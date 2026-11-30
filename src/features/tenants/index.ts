@@ -3,7 +3,7 @@ export type { AuthFormState, ProfileFormState } from "./actions";
 export { AuthForm } from "./auth-form";
 export { recordInAppSwitch } from "./in-app-actions";
 export { BusinessSettings } from "./business-settings";
-export { getCurrentTenant, getTenantFor, NOT_ALLOWED } from "./current-tenant";
+export { getCurrentTenant, getTenantFor, NOT_ALLOWED, openBrandOrgId } from "./current-tenant";
 export type { CurrentTenant } from "./current-tenant";
 export { zernioProfileName } from "./profile-name";
 export { recordSignupPlan, setupTenantForUser } from "./server";

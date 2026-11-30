@@ -36,13 +36,7 @@ import {
   UNCOUNTED_FILTER,
 } from "./plans";
 import { UpgradeLink } from "./upgrade-link";
-import {
-  UPGRADE,
-  upgradeCopy,
-  upgradeLabel,
-  upgradeLine,
-  type UpgradeReason,
-} from "./upgrade";
+import { UPGRADE, upgradeCopy, upgradeLabel, upgradeLine, type UpgradeReason } from "./upgrade";
 import { NEVER_DARK, replyLimit, replyLimitNote } from "./reply-limit";
 import { getStripe } from "./stripe-client";
 import { planIsLive } from "./subscription";
@@ -160,8 +154,14 @@ export async function YourPlanSection({
   org,
   notice,
   upgrade,
+  preCard = false,
+  highlight,
 }: {
   org: YourPlanOrg;
+  /** Before the card (1 Dec): just the plans to start the free month, no Free block or intro. */
+  preCard?: boolean;
+  /** Before the card: the plan picked on the site, highlighted. */
+  highlight?: PlanId;
   /** From Stripe's return: "done" or "cancelled" after checkout, "top_up" after buying more. */
   notice?: "done" | "cancelled" | "top_up";
   /** Opened from a limit: the upgrade screen for it on top (Free plan, 20 Nov). */
@@ -217,7 +217,7 @@ export async function YourPlanSection({
     const limit = status?.limit ?? replyLimit(0, free.replies, now);
     return (
       <div className="flex max-w-[1100px] flex-col gap-5">
-        {intro}
+        {!preCard && intro}
         {notice === "done" && (
           <p
             className="border-honey-border bg-honey-tint rounded-xl border px-4 py-3 text-sm"
@@ -233,76 +233,80 @@ export async function YourPlanSection({
           </p>
         )}
         {/* A limit's ?upgrade= opens the upgrade pop-up over this page on Free (23 Nov). */}
-        <section className="card hexbg border-honey-border flex flex-col gap-4 border p-6">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex flex-wrap items-center gap-5">
-              <PlanBees plan="free" />
-              <div className="flex flex-col gap-1">
-                <h3 className="font-display text-[30px] leading-tight font-semibold">Free</h3>
-                <span className="text-ink-2 text-sm">
-                  {ended
-                    ? `Your paid plan ended on ${localDay(bill!.current_period_end!)}. You’re on Free now: everything you set up is still here.`
-                    : "No card, no time limit. Waggle drafts, you approve."}
-                </span>
+        {!preCard && (
+          <section className="card hexbg border-honey-border flex flex-col gap-4 border p-6">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex flex-wrap items-center gap-5">
+                <PlanBees plan="free" />
+                <div className="flex flex-col gap-1">
+                  <h3 className="font-display text-[30px] leading-tight font-semibold">Free</h3>
+                  <span className="text-ink-2 text-sm">
+                    {ended
+                      ? `Your paid plan ended on ${localDay(bill!.current_period_end!)}. You’re on Free now: everything you set up is still here.`
+                      : "No card, no time limit. Waggle drafts, you approve."}
+                  </span>
+                </div>
               </div>
+              {org.isOwner && getStripe() && (
+                <PlanButton
+                  action={choosePlan}
+                  fields={{ ...fields, plan: "solo", interval: "month" }}
+                  label={
+                    firstTime
+                      ? `Try ${plans.solo.name}: ${freeWords}`
+                      : `Upgrade to ${plans.solo.name}`
+                  }
+                  pendingLabel="Starting…"
+                  honey
+                />
+              )}
             </div>
-            {org.isOwner && getStripe() && (
-              <PlanButton
-                action={choosePlan}
-                fields={{ ...fields, plan: "solo", interval: "month" }}
-                label={
-                  firstTime
-                    ? `Try ${plans.solo.name}: ${freeWords}`
-                    : `Upgrade to ${plans.solo.name}`
-                }
-                pendingLabel="Starting…"
-                honey
-              />
+            {org.isOwner && getStripe() && firstTime && (
+              <span className="meta">
+                {freeWords[0]!.toUpperCase() + freeWords.slice(1)}, then ${plans.solo.monthlyUsd} a
+                month ({perDay(plans.solo.monthlyUsd)}). We email you 3 days before the first
+                charge; cancel before then and you pay nothing.
+              </span>
             )}
-          </div>
-          {org.isOwner && getStripe() && firstTime && (
-            <span className="meta">
-              {freeWords[0]!.toUpperCase() + freeWords.slice(1)}, then ${plans.solo.monthlyUsd} a
-              month ({perDay(plans.solo.monthlyUsd)}). We email you 3 days before the first charge;
-              cancel before then and you pay nothing.
-            </span>
-          )}
-          <div className="text-ink-2 flex flex-wrap items-center gap-x-8 gap-y-3 text-sm">
-            <span className="flex items-center gap-3">
-              <CombMeter used={limit.used} allowance={limit.allowance} size={11} />
+            <div className="text-ink-2 flex flex-wrap items-center gap-x-8 gap-y-3 text-sm">
+              <span className="flex items-center gap-3">
+                <CombMeter used={limit.used} allowance={limit.allowance} size={11} />
+                <span>
+                  <b className="text-ink">
+                    {limit.used} of {limit.allowance}
+                  </b>{" "}
+                  replies this month · resets {day(limit.resetsAt)}
+                </span>
+              </span>
               <span>
                 <b className="text-ink">
-                  {limit.used} of {limit.allowance}
+                  {accounts} of {free.accounts}
                 </b>{" "}
-                replies this month · resets {day(limit.resetsAt)}
+                account{free.accounts === 1 ? "" : "s"} connected
               </span>
+            </div>
+            <span className="meta">
+              Replies count when you approve a draft. Extra accounts (${EXTRAS.accountUsd} each) and
+              reply top-ups (${EXTRAS.topUp.usd} for {EXTRAS.topUp.replies}) are on paid plans.{" "}
+              {upgradeLine("top_up")}
             </span>
-            <span>
-              <b className="text-ink">
-                {accounts} of {free.accounts}
-              </b>{" "}
-              account{free.accounts === 1 ? "" : "s"} connected
-            </span>
-          </div>
-          <span className="meta">
-            Replies count when you approve a draft. Extra accounts (${EXTRAS.accountUsd} each) and
-            reply top-ups (${EXTRAS.topUp.usd} for {EXTRAS.topUp.replies}) are on paid plans.{" "}
-            {upgradeLine("top_up")}
-          </span>
-          {org.isOwner && (
-            <span className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-              <UpgradeLink reason="accounts" className="action-link">
-                Connect more accounts
-              </UpgradeLink>
-              <UpgradeLink reason="replies" className="action-link">
-                Get more replies
-              </UpgradeLink>
-            </span>
-          )}
-        </section>
+            {org.isOwner && (
+              <span className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                <UpgradeLink reason="accounts" className="action-link">
+                  Connect more accounts
+                </UpgradeLink>
+                <UpgradeLink reason="replies" className="action-link">
+                  Get more replies
+                </UpgradeLink>
+              </span>
+            )}
+          </section>
+        )}
         {getStripe() ? (
           <section id="change-plan" className="flex scroll-mt-6 flex-col gap-3">
-            <h3 className="text-base font-semibold">Plans</h3>
+            <h3 className={preCard ? "section-title" : "text-base font-semibold"}>
+              {preCard ? "Pick your plan" : "Plans"}
+            </h3>
             <PlanCards
               orgId={org.id}
               plans={cards}
@@ -313,12 +317,16 @@ export async function YourPlanSection({
               trial={firstTime}
               trialDays={offerDays}
               freeLine={`${limit.used} of ${limit.allowance} AI replies used this month`}
+              compact={preCard}
+              highlight={highlight}
               action={choosePlan}
             />
             <span className="meta">
-              {firstTime
-                ? "Cancel any time and you go back to Free."
-                : "Paid plans are charged at checkout. Cancel any time and you go back to Free."}
+              {preCard
+                ? "Cancel any time before the first charge and you pay nothing."
+                : firstTime
+                  ? "Cancel any time and you go back to Free."
+                  : "Paid plans are charged at checkout. Cancel any time and you go back to Free."}
             </span>
           </section>
         ) : (

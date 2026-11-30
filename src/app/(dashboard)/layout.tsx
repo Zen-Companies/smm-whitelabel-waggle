@@ -1,6 +1,7 @@
 import { TimeZoneCookie } from "@/components/app/time-zone-cookie";
 
 import { headers } from "next/headers";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import {
@@ -20,7 +21,14 @@ import {
   writeRepliesAfterUpgrade,
 } from "@/features/approvals";
 
-import { AccessGate, BillingHost, PlanChip, PlanMenuRow, PromoBar } from "@/features/billing";
+import {
+  AccessGate,
+  BillingHost,
+  PlanChip,
+  PlanMenuRow,
+  preCardFor,
+  PromoBar,
+} from "@/features/billing";
 
 import { touchActivity } from "@/features/crm";
 
@@ -28,10 +36,18 @@ import { Feedback } from "@/features/feedback";
 
 import { can, listMyOrgs } from "@/features/orgs";
 
-import { AppHeader, ConfirmEmailLine, getCurrentTenant, signOut } from "@/features/tenants";
+import {
+  AppHeader,
+  ConfirmEmailLine,
+  getCurrentTenant,
+  getOpenOrg,
+  openBrandOrgId,
+  signOut,
+} from "@/features/tenants";
 
 import { PATH_HEADER } from "@/lib/routes";
 import { getServiceClient } from "@/lib/supabase/service";
+import { PreCardShell } from "./pre-card-shell";
 
 /** The top bar with Your plan beside the account button (approved 18 Nov). */
 
@@ -135,7 +151,45 @@ async function DashboardFeedback() {
 
 // gutters (16 on phones). Each page sets its own width inside.
 
+/**
+ * Before the card (/plan only, decided 1 Dec): a card-first Owner without a free month has no
+ * brand yet, so /plan (the free-month offer) shows in its own simple frame (PreCardShell) and
+ * every other page redirects there. Everyone else gets the app as before. The organization is the
+ * open brand's, else the open organization (as setup's pages pick it).
+ */
+async function PreCardSwitch({ children }: { children: React.ReactNode }) {
+  const [brandOrg, openOrg, orgs, h] = await Promise.all([
+    openBrandOrgId(),
+    getOpenOrg(),
+    listMyOrgs(),
+    headers(),
+  ]);
+  const orgId = brandOrg ?? openOrg?.id ?? null;
+  const role = orgs.find((o) => o.id === orgId)?.role;
+  if (!orgId || !role) return children;
+  const pre = await preCardFor({
+    orgId,
+    isOwner: can(role, "billing.view"),
+    path: h.get(PATH_HEADER) ?? "/",
+  });
+  if (!pre || pre === "open") return children;
+  if (pre.route.kind === "redirect") redirect(pre.route.to);
+  return <PreCardShell pre={pre} />;
+}
+
 export default function DashboardLayout({ children }: LayoutProps<"/">) {
+  return (
+    <div className="flex min-h-dvh flex-col pb-16 md:pb-0 lg:has-[[data-fit-screen]]:h-dvh">
+      <Suspense fallback={<div className="border-line h-14 border-b" />}>
+        <PreCardSwitch>
+          <AppShell>{children}</AppShell>
+        </PreCardSwitch>
+      </Suspense>
+    </div>
+  );
+}
+
+function AppShell({ children }: { children: React.ReactNode }) {
   return (
     // Phones: room under the content for the bottom tabs.
 
@@ -143,7 +197,7 @@ export default function DashboardLayout({ children }: LayoutProps<"/">) {
 
     // scrolls; its own areas scroll instead.
 
-    <div className="flex min-h-dvh flex-col pb-16 md:pb-0 lg:has-[[data-fit-screen]]:h-dvh">
+    <>
       <Suspense fallback={null}>
         <TopPromo />
       </Suspense>
@@ -190,6 +244,6 @@ export default function DashboardLayout({ children }: LayoutProps<"/">) {
       <Suspense fallback={null}>
         <ConnectTag />
       </Suspense>
-    </div>
+    </>
   );
 }
