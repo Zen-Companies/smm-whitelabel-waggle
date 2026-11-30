@@ -8,9 +8,7 @@ import {
   parsePlanKey,
   isPayingBill,
   planIsLive,
-  topUpRefusal,
-  topUpsOpen,
-  FREE_MONTH_NO_TOP_UPS,
+  topUpsAllowed,
   type SubscriptionLike,
 } from "./subscription";
 
@@ -131,23 +129,6 @@ describe("rules", () => {
     expect(carriedReplies({ planReplies: 200, topUpReplies: 200, used: 350 })).toBe(50);
     expect(carriedReplies({ planReplies: 200, topUpReplies: 200, used: 500 })).toBe(0);
   });
-  it("extra replies are bought only once the plan is paid, never in the free month (30 Nov)", () => {
-    expect(topUpsOpen("active")).toBe(true);
-    expect(topUpsOpen("past_due")).toBe(true);
-    expect(topUpsOpen("trialing")).toBe(false);
-    expect(topUpsOpen("canceled")).toBe(false);
-    expect(topUpsOpen(null)).toBe(false);
-  });
-  it("says why a top-up is refused, in place", () => {
-    expect(topUpRefusal({ status: "active" })).toBeNull();
-    expect(topUpRefusal({ status: "trialing" })).toBe(FREE_MONTH_NO_TOP_UPS);
-    expect(FREE_MONTH_NO_TOP_UPS).toBe(
-      "Extra replies can’t be bought during your free month. Start your plan now, then you can add 200 for $15.",
-    );
-    // Free, or no plan: the upgrade line, as before.
-    expect(topUpRefusal(null)).toMatch(/upgrade to Solo/);
-    expect(topUpRefusal({ status: "canceled" })).toMatch(/upgrade to Solo/);
-  });
   it("automatic top-up: opt-in, at most twice a month", () => {
     expect(autoTopUpAllowed(false, 0)).toBe(false);
     expect(autoTopUpAllowed(true, 1)).toBe(true);
@@ -170,5 +151,48 @@ describe("isPayingBill (Give a month, get a month: paying Owners only)", () => {
     for (const status of ["canceled", "incomplete", "incomplete_expired", "unpaid", "paused"]) {
       expect(isPayingBill({ plan: "solo", status })).toBe(false);
     }
+  });
+});
+
+describe("topUpsAllowed: who can buy 200 more replies (Jason, 30 Nov)", () => {
+  it("Free never; Solo and Team in the free month yes; paid yes", () => {
+    // Free: no paid plan, or one that ended.
+    expect(topUpsAllowed(null)).toBe(false);
+    expect(topUpsAllowed({ plan: null, status: null })).toBe(false);
+    expect(topUpsAllowed({ plan: "solo", status: "canceled" })).toBe(false);
+    expect(topUpsAllowed({ plan: "solo", status: "incomplete_expired" })).toBe(false);
+    // The free month.
+    expect(topUpsAllowed({ plan: "solo", status: "trialing" })).toBe(true);
+    expect(topUpsAllowed({ plan: "business", status: "trialing" })).toBe(true);
+    // Paid, and paid but the card being retried.
+    expect(topUpsAllowed({ plan: "solo", status: "active" })).toBe(true);
+    expect(topUpsAllowed({ plan: "business", status: "active" })).toBe(true);
+    expect(topUpsAllowed({ plan: "solo", status: "past_due" })).toBe(true);
+    // A status without a Waggle plan isn't one.
+    expect(topUpsAllowed({ plan: "free", status: "active" })).toBe(false);
+  });
+});
+
+describe("the free days offered (30 Nov: the trial ends at the first charge, before them)", () => {
+  it("keeps the days offered at checkout, not Stripe's shorter trial", () => {
+    const start = 1_800_000_000;
+    const row = billingFromSubscription(
+      sub({ trial_start: start, trial_end: start + 27 * 86_400, metadata: { free_days: "30" } }),
+    );
+    expect(row.trial_days).toBe(30);
+    expect(row.trial_ends_at).toBe(new Date((start + 27 * 86_400) * 1000).toISOString());
+  });
+
+  it("older subscriptions (no free_days) count the trial itself", () => {
+    const start = 1_800_000_000;
+    expect(
+      billingFromSubscription(sub({ trial_start: start, trial_end: start + 30 * 86_400 }))
+        .trial_days,
+    ).toBe(30);
+    expect(
+      billingFromSubscription(
+        sub({ trial_start: start, trial_end: start + 7 * 86_400, metadata: { free_days: "x" } }),
+      ).trial_days,
+    ).toBe(7);
   });
 });

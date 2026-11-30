@@ -125,6 +125,10 @@ export const UPGRADE: Record<UpgradeReason, UpgradeCopy> = Object.fromEntries(
 
 /** "To connect more accounts, upgrade to Solo or above." */
 export function upgradeLine(reason: UpgradeReason): string {
+  // Free never buys replies (Jason, 30 Nov): Solo and Team can, in their free month too.
+  if (reason === "top_up") {
+    return `Extra replies aren’t on Free. Upgrade to ${PLANS.solo.name} or ${PLANS.business.name} to buy more.`;
+  }
   const u = UPGRADE[reason];
   return `To ${u.todo}, upgrade to ${PLANS[u.plan].name} or above.`;
 }

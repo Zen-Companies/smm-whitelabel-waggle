@@ -19,9 +19,10 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { ROLE_HINT, ROLE_LABEL } from "@/features/orgs/client";
 import { DayBanner } from "./day-price";
 import { Sheet } from "./upgrade-popup";
+import { freeMonthExtraNote } from "./free-month-extras-copy";
 import { buyTopUpNow, changeExtraAccounts, choosePlan } from "./plan-actions";
 import { PlanButton, TopUpButton } from "./plan-forms";
-import { BUSINESS_CALL_URL, EXTRAS, type PaidPlanId, type Plan, type PlanId } from "./plans";
+import { BUSINESS_CALL_URL, EXTRAS, type Plan, type PlanId } from "./plans";
 import { painTiles, type ReplyPain } from "./reply-pain";
 import type { OfferReason } from "./upgrade";
 import { upgradeOffer, type UpgradeOffer } from "./upgrade-offer";
@@ -54,15 +55,12 @@ export interface OfferOrg {
    */
   promoTag?: string | null;
   /**
-   * A new organization's free month (no Free plan, 30 Nov): 1 account until it pays. Its plan and
-   * accounts connected now, for the "Start Solo now" pop-up (board C). Null otherwise.
+   * In the free month (Stripe trialing; the full plan, Jason 30 Nov): the day of the first charge,
+   * where an extra account added now is billed (prorated for the free days), then monthly.
    */
-  freeMonth?: { plan: PaidPlanId; connected: number; yearly: boolean } | null;
-  /**
-   * Any free month on a paid plan (Stripe trialing; 30 Nov): no extra replies until it starts, so
-   * out of or low on replies opens "Start Solo now" instead of a top-up. Null otherwise.
-   */
-  trialPlan?: { plan: PaidPlanId; yearly: boolean } | null;
+  freeMonth?: { chargeAt: string; chargeOn: string } | null;
+  /** The business's time zone (first-charge.ts), for the real first-charge day in offers. */
+  zone?: string | null;
 }
 
 const TEAM_HREF = "/settings/team";
@@ -134,14 +132,21 @@ function OfferActions({
   return (
     <div className="flex flex-wrap items-start gap-2">
       {payable && offer.extra === "account" && (
-        <PlanButton
-          action={changeExtraAccounts}
-          fields={{ orgId: org.orgId, delta: "1" }}
-          label={`Add an account · $${EXTRAS.accountUsd} a month`}
-          pendingLabel="Adding…"
-          honey
-          className="items-start"
-        />
+        <div className="flex flex-col gap-1">
+          <PlanButton
+            action={changeExtraAccounts}
+            fields={{ orgId: org.orgId, delta: "1" }}
+            label={`Add an account · $${EXTRAS.accountUsd} a month`}
+            pendingLabel="Adding…"
+            honey
+            className="items-start"
+          />
+          {org.freeMonth && (
+            <span className="text-ink-3 max-w-[280px] text-xs">
+              {freeMonthExtraNote(org.freeMonth.chargeOn)}
+            </span>
+          )}
+        </div>
       )}
       {payable && offer.extra === "topUp" && (
         <TopUpButton

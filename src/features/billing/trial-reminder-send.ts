@@ -94,7 +94,7 @@ async function handle(
   const { data: bill, error: billErr } = await db
     .from("org_billing")
     .select(
-      "stripe_subscription_id, status, cancel_at_period_end, trial_ends_at, trial_days, time_zone",
+      "stripe_subscription_id, status, cancel_at_period_end, trial_ends_at, trial_days, time_zone, trial_extra_cents",
     )
     .eq("organization_id", r.organization_id)
     .maybeSingle();
@@ -108,6 +108,9 @@ async function handle(
           ? "too_late"
           : null;
   if (reason) return skip(db, r, reason);
+  // The first bill also carries the free days extra accounts were connected (Jason, 30 Nov;
+  // pending invoice items, free-month-extras.ts), so the email says the whole first charge.
+  const amountCents = r.amount_cents + Math.max(0, bill?.trial_extra_cents ?? 0);
 
   const [{ data: org }, { data: team, error: teamErr }] = await Promise.all([
     db.from("organizations").select("name").eq("id", r.organization_id).maybeSingle(),
@@ -139,7 +142,7 @@ async function handle(
         orgName: org?.name ?? "your organization",
         plan: r.plan,
         interval: r.billing_interval,
-        amountCents: r.amount_cents,
+        amountCents,
         chargeAt: r.charge_at,
         appUrl: deps.appUrl,
         trialDays: storedTrialDays(bill),
@@ -163,7 +166,7 @@ async function handle(
     organization_id: r.organization_id,
     action: "billing.trial_reminder_sent",
     actor: "system",
-    details: { subscription: id, recipients: to.length, amountCents: r.amount_cents },
+    details: { subscription: id, recipients: to.length, amountCents },
   });
   return "sent";
 }

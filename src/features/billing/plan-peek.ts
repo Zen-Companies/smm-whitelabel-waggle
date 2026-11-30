@@ -15,8 +15,6 @@ export interface PeekRow {
 export type PeekAction =
   | { kind: "upgrade" }
   | { kind: "top_up" }
-  /** The free month (30 Nov): no top-ups; the plan starts now. */
-  | { kind: "start_plan"; planName: string }
   | { kind: "update_card" }
   | { kind: "call" }
   | { kind: "none" };
@@ -110,11 +108,6 @@ export function planPeek(input: PeekInput): PlanPeek {
   } else if (state.kind === "reached") {
     note = "New messages still come in. Waggle stops writing.";
     action = state.free ? { kind: "upgrade" } : { kind: "top_up" };
-    if (state.startPlan) {
-      note =
-        "Extra replies can’t be bought during your free month. Start your plan now, then add more.";
-      action = { kind: "start_plan", planName: state.startPlan };
-    }
   } else if (state.kind === "free") {
     action = { kind: "upgrade" };
   } else if (input.planId === "team") {

@@ -8,6 +8,8 @@ import {
   type Plan,
   type PlanId,
 } from "./plans";
+import { firstChargeAt } from "./first-charge";
+import { chargeDay } from "./trial-reminder";
 import { countdownOf, popupCountdown, type OpenDm } from "./dm-countdown";
 import type { ReplyPain } from "./reply-pain";
 import type { OfferReason } from "./upgrade";
@@ -193,6 +195,11 @@ export interface PopupInput {
   trialDays?: number;
   facts: PopupFacts;
   now: Date;
+  /**
+   * The business's time zone (first-charge.ts): with it, a free month's note says the real day of
+   * the first charge (Jason, 30 Nov: "$0 today, then $49 on <date>").
+   */
+  timeZone?: string | null;
 }
 
 const n = (v: number) => v.toLocaleString("en-US");
@@ -227,14 +234,18 @@ export function payWords(
   free: Plan,
   trial: boolean,
   trialDays: number = TRIAL.days,
+  /** The real day of the first charge, when known (Jason, 30 Nov). */
+  chargeOn: string | null = null,
 ): { note: string; reminder: string | null; cardLabel: string; success: string; price: string } {
   const price = `$${n(plan.monthlyUsd)} a month`;
   const perMonth = price;
   return trial
     ? {
         price: perMonth,
-        // No date in an offer (Jason, 26 Nov: "never say it ends on a date").
-        note: `Add a card, pay $0 today. Then ${price} after ${yourTrial(trialDays)}. Cancel before it ends and you pay nothing.`,
+        // The real first-charge day when known (Jason, 30 Nov, replacing "never a date" of 26 Nov).
+        note: chargeOn
+          ? `Add a card, pay $0 today. Then $${n(plan.monthlyUsd)} on ${chargeOn}, then monthly. Cancel before then and you pay nothing.`
+          : `Add a card, pay $0 today. Then ${price} after ${yourTrial(trialDays)}. Cancel before it ends and you pay nothing.`,
         reminder: TRIAL_REMINDER,
         cardLabel: startTrialLabel(trialDays),
         success: trialStartedLine(trialDays),
@@ -344,7 +355,14 @@ export function popupContent(input: PopupInput): PopupContent {
   const solo = plans.solo;
   const planId = offeredBy(version);
   const plan = plans[planId];
-  const pay = payWords(plan, free, trial, trialDays);
+  const chargeOn =
+    trial && input.timeZone
+      ? chargeDay(
+          firstChargeAt({ start: input.now, freeDays: trialDays, timeZone: input.timeZone }),
+          input.timeZone,
+        )
+      : null;
+  const pay = payWords(plan, free, trial, trialDays, chargeOn);
   const used = facts.connected.length > 0 ? facts.connected.length : null;
   const firstId = facts.connected[0];
   const first = firstId ? label(firstId) : null;

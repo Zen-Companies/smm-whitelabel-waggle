@@ -17,7 +17,9 @@ describe("every Free limit says how to lift it", () => {
     expect(upgradeLine("replies")).toBe(
       "To get more replies this month, upgrade to Solo or above.",
     );
-    expect(upgradeLine("top_up")).toBe("To buy more replies, upgrade to Solo or above.");
+    expect(upgradeLine("top_up")).toBe(
+      "Extra replies aren’t on Free. Upgrade to Solo or Team to buy more.",
+    );
     expect(upgradeLine("accounts")).toBe("To connect more accounts, upgrade to Solo or above.");
     expect(upgradeLine("team")).toBe("To invite your team, upgrade to Team or above.");
     expect(upgradeLabel("auto_reply")).toBe("Upgrade to Solo");
