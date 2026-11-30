@@ -1039,20 +1039,6 @@ label:not(:has(:checked)) .choice-bee {
 .part-in {
   animation: part-in 220ms ease-out both;
 }
-/* The Inbox tour before the card (approved 1 Dec): a new bubble or box glides in softly. */
-@keyframes tour-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-.tour-in {
-  animation: tour-in 500ms ease-out both;
-}
 @keyframes tick-pop {
   0% {
     transform: scale(0.6);
@@ -1085,7 +1071,6 @@ label:not(:has(:checked)) .choice-bee {
 }
 @media (prefers-reduced-motion: reduce) {
   .part-in,
-  .tour-in,
   .tick-pop,
   .send-pulse {
     animation: none;

@@ -152,10 +152,9 @@ async function DashboardFeedback() {
 // gutters (16 on phones). Each page sets its own width inside.
 
 /**
- * Before the card (board "Quick tour in the Inbox before the card", approved 1 Dec): a card-first
- * Owner without a free month has no brand yet, so the app around the page is the tour's own
- * (PreCardShell): /inbox is the example Inbox with the tour, /plan the free-month offer, every
- * other page goes to one of them. Everyone else gets the app as before. The organization is the
+ * Before the card (/plan only, decided 1 Dec): a card-first Owner without a free month has no
+ * brand yet, so /plan (the free-month offer) shows in its own simple frame (PreCardShell) and
+ * every other page redirects there. Everyone else gets the app as before. The organization is the
  * open brand's, else the open organization (as setup's pages pick it).
  */
 async function PreCardSwitch({ children }: { children: React.ReactNode }) {

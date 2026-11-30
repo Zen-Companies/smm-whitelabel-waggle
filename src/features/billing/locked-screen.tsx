@@ -1,5 +1,4 @@
 import "server-only";
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { getCurrentUser } from "@/lib/supabase/server";
@@ -15,15 +14,7 @@ import { chargeDay } from "./trial-reminder";
 import { offerTrialDays } from "./referrals";
 import { offerCopy, type OfferCopy } from "./free-month-offer";
 import { FreeMonthOfferView } from "./free-month-offer-view";
-import {
-  preCardRoute,
-  seesPreCard,
-  TOUR_SEEN_COOKIE,
-  tourAgainHref,
-  tourSeen,
-  type PreCardRoute,
-} from "./inbox-tour";
-import { InboxTour } from "./inbox-tour-view";
+import { preCardRoute, seesPreCard, type PreCardRoute } from "./pre-card";
 import { billingFromSubscription, planIsLive } from "./subscription";
 import { loadCheckoutReturn, looksLikeSessionId } from "./trial-conversion";
 import { loadOrgAccess, loadPlans } from "./usage";
@@ -33,10 +24,9 @@ import { loadOrgAccess, loadPlans } from "./usage";
 // everyone else sees the page as before. Card before setup: setup's questions connect accounts.
 // How an organization is classified: access.ts.
 //
-// Its Owner (board "Quick tour in the Inbox before the card", approved 1 Dec): /inbox is the
-// example Inbox with the 3-step tour (first time), /plan the free-month offer, and every other
-// page goes to one of them (inbox-tour.ts). Teammates, and anyone whose free month or plan ended,
-// keep the locked card.
+// Its Owner (before the card: /plan only, decided 1 Dec): /plan is the free-month offer and every
+// other page redirects there (pre-card.ts). No tour, no example Inbox. Teammates, and anyone whose
+// free month or plan ended, keep the locked card.
 
 /** Once per request (the layout's gate and its pop-ups share it). */
 export const orgAccessNow = cache((orgId: string) => loadOrgAccess(getServiceClient(), orgId));
@@ -74,17 +64,13 @@ const storeCheckoutReturn = cache(async (orgId: string, sessionId: string): Prom
   return true;
 });
 
-/** The tour and the offer, for a card-first Owner without a free month (approved 1 Dec). */
+/** The offer on /plan, for a card-first Owner without a free month (1 Dec). */
 export interface PreCard {
   route: PreCardRoute;
   orgId: string;
-  userId: string;
-  /** The plan picked at sign-up, as the site says it. */
-  pick: "solo" | "team";
   offer: OfferCopy;
   /** Where Stripe comes back to (success: Free month started; cancel: the gate sends to /plan). */
   back: string;
-  tourHref: string;
 }
 
 /**
@@ -105,7 +91,7 @@ async function signupPick(db: ServiceClient, orgId: string): Promise<PaidPlanId 
 }
 
 /**
- * Before the card (approved 1 Dec): what the Owner of a card-first organization without a free
+ * Before the card (/plan only, 1 Dec): what the Owner of a card-first organization without a free
  * month sees on `path`. Null: anyone else, or a page the gate skips. "open": a Stripe return was
  * just stored, so the page shows at once. Never locks anyone out by mistake: a failed check is null.
  */
@@ -135,11 +121,9 @@ export async function preCardFor({
     return "open";
   }
   const named = url.searchParams.has("start") || url.searchParams.has("pick");
-  const [plans, offerDays, user, jar, stored] = await Promise.all([
+  const [plans, offerDays, stored] = await Promise.all([
     loadPlans(db),
     offerTrialDays(db, orgId, bill, new Date()),
-    getCurrentUser(),
-    cookies(),
     named ? null : signupPick(db, orgId).catch(() => null),
   ]);
   // The address's pick wins; else the one stored at sign-up; else Solo.
@@ -152,16 +136,10 @@ export async function preCardFor({
     firstChargeAt({ start: new Date(), freeDays: offerDays ?? TRIAL.days, timeZone: zone }),
     zone,
   );
-  const sitePick = pick === "business" ? "team" : "solo";
   return {
-    // A refused card has been to Stripe already: straight to /plan, where it's said.
-    route: preCardRoute(
-      `${url.pathname}${url.search}`,
-      cardRefused || tourSeen(jar.get(TOUR_SEEN_COOKIE)?.value, user.id),
-    ),
+    // Every page but /plan redirects there (a refused card is said on /plan).
+    route: preCardRoute(`${url.pathname}${url.search}`),
     orgId,
-    userId: user.id,
-    pick: sitePick,
     offer: offerCopy(plans, {
       pick,
       trialDays: offerDays ?? undefined,
@@ -171,11 +149,10 @@ export async function preCardFor({
     // Stripe's success opens Free month started on /welcome; its cancel (and a refused card)
     // comes back through the gate to /plan, with the pick.
     back: lockedBack("/welcome", pick),
-    tourHref: tourAgainHref(sitePick),
   };
 }
 
-/** The tour or the offer, in place of the page (any other page redirects to one of them). */
+/** The offer, in place of the page (any other page redirects to /plan). */
 export function PreCardPage({
   pre,
   signOut,
@@ -186,21 +163,8 @@ export function PreCardPage({
   aside?: React.ReactNode;
 }) {
   if (pre.route.kind === "redirect") redirect(pre.route.to);
-  if (pre.route.kind === "tour") {
-    return (
-      <InboxTour userId={pre.userId} pick={pre.pick}>
-        {aside}
-      </InboxTour>
-    );
-  }
   return (
-    <FreeMonthOfferView
-      orgId={pre.orgId}
-      copy={pre.offer}
-      back={pre.back}
-      tourHref={pre.tourHref}
-      signOut={signOut}
-    >
+    <FreeMonthOfferView orgId={pre.orgId} copy={pre.offer} back={pre.back} signOut={signOut}>
       {aside}
     </FreeMonthOfferView>
   );
@@ -225,7 +189,7 @@ export async function AccessGate({
   children: React.ReactNode;
 }) {
   if (gateSkips(path)) return children;
-  // The card-first Owner before the card: the tour, the offer, or a redirect to one of them.
+  // The card-first Owner before the card: the offer on /plan, or a redirect to it.
   const pre = await preCardFor({ orgId, isOwner, path });
   if (pre === "open") return children;
   if (pre) return <PreCardPage pre={pre} signOut={signOut} aside={aside} />;

@@ -7,8 +7,8 @@ import {
   type PlanId,
 } from "./plans";
 
-// /plan as the free-month offer (board "Quick tour in the Inbox before the card", approved 1 Dec):
-// what a card-first Owner sees after the tour, before the card. It takes over the separate start
+// /plan as the free-month offer (before the card: /plan only, decided 1 Dec): what a card-first
+// Owner sees right after sign-up, before the card. It takes over the separate start
 // screen's words (the ticks, the real first-charge date, "Why a card?"). Pure, tested.
 
 export interface OfferCard {
@@ -27,7 +27,6 @@ export interface OfferCard {
 }
 
 export interface OfferCopy {
-  done: string;
   title: string;
   body: string;
   /** Solo, then Team (only plans for sale). */
@@ -75,9 +74,8 @@ export function offerCopy(
     };
   });
   return {
-    done: "Tour done",
-    title: "Now do this with your real customers",
-    body: "Start your free month, connect your accounts, and Waggle reads the last 30 days you missed.",
+    title: "Start your free month",
+    body: "Connect your accounts and Waggle reads the last 30 days of messages you missed.",
     cards,
     ticks: [
       "We email you before the first charge",

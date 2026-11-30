@@ -4,13 +4,13 @@ import { PLANS } from "./plans";
 
 const chargeOn = "December 27";
 
-describe("/plan as the free-month offer (approved 1 Dec)", () => {
+describe("/plan as the free-month offer (/plan only, 1 Dec)", () => {
   it("the heading, the line, the ticks and Why a card?", () => {
     const c = offerCopy(PLANS, { pick: "solo", chargeOn });
-    expect(c.done).toBe("Tour done");
-    expect(c.title).toBe("Now do this with your real customers");
+    expect(c).not.toHaveProperty("done");
+    expect(c.title).toBe("Start your free month");
     expect(c.body).toBe(
-      "Start your free month, connect your accounts, and Waggle reads the last 30 days you missed.",
+      "Connect your accounts and Waggle reads the last 30 days of messages you missed.",
     );
     expect(c.ticks).toEqual([
       "We email you before the first charge",

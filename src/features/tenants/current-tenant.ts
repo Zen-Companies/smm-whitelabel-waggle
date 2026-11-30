@@ -51,7 +51,7 @@ const loadOpenBrand = cache(async () => {
 
 /**
  * The organization of the brand the dashboard would open, or null when there's none (no
- * redirect): the dashboard's gate before the card asks it first (the tour, approved 1 Dec).
+ * redirect): the dashboard's gate before the card asks it first (/plan only, 1 Dec).
  */
 export async function openBrandOrgId(): Promise<string | null> {
   return (await loadOpenBrand()).tenant?.organization_id ?? null;

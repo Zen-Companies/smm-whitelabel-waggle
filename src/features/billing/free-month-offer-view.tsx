@@ -1,23 +1,20 @@
 "use client";
 
 import { Check, CircleAlert } from "lucide-react";
-import { BeeBody } from "@/components/app/bee";
 import { cn } from "cn";
 import type { OfferCopy } from "./free-month-offer";
 import { PlanForm } from "./locked-view";
 
-// /plan as the free-month offer (board "Quick tour in the Inbox before the card", approved 1 Dec):
-// the end of the tour, before the card. "✓ Tour done · Now do this with your real customers",
-// Solo and Team side by side (the plan picked at sign-up highlighted), "$0 today · $49 on <date>",
+// /plan as the free-month offer (before the card: /plan only, decided 1 Dec): right after sign-up,
+// before the card. "Start your free month", Solo and Team side by side (the plan picked at sign-up highlighted), "$0 today · $49 on <date>",
 // Start my free month (Stripe opens only on this tap, #125's card check on the way back), the
 // three ticks and "Why a card?". A refused card (#125) is said in place with Use another card.
-// "See the tour again" and Sign out. Feedback in place, no toasts (design.md §4).
+// Sign out. No promotion bar. Feedback in place, no toasts (design.md §4).
 
 export function FreeMonthOfferView({
   orgId,
   copy,
   back,
-  tourHref,
   signOut,
   children,
 }: {
@@ -25,8 +22,6 @@ export function FreeMonthOfferView({
   copy: OfferCopy;
   /** Where Stripe comes back to (success: Free month started on /welcome). */
   back: string;
-  /** "See the tour again" (/inbox?tour=1, the pick kept). */
-  tourHref: string;
   signOut: () => Promise<void>;
   /** Above the offer: invites to a team. */
   children?: React.ReactNode;
@@ -36,12 +31,6 @@ export function FreeMonthOfferView({
       {children}
       <section aria-labelledby="offer-title" className="flex flex-col gap-5">
         <div className="flex flex-col gap-2">
-          <span className="text-success inline-flex items-center gap-1.5 text-[14px] font-semibold">
-            ✓ {copy.done} ·
-            <svg width="22" height="15" viewBox="0 0 24 16" aria-hidden>
-              <BeeBody flutter={false} />
-            </svg>
-          </span>
           <h1
             id="offer-title"
             className="font-display m-0 text-[26px] leading-[1.15] font-semibold md:text-[32px]"
@@ -109,13 +98,6 @@ export function FreeMonthOfferView({
         </p>
 
         <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-          {/* A full page load: the tour lives in the layout, which a soft navigation keeps. */}
-          <a
-            href={tourHref}
-            className="text-ink hover:text-ink-2 inline-flex min-h-10 items-center text-[14px] font-semibold underline"
-          >
-            See the tour again
-          </a>
           <form action={signOut}>
             <button
               type="submit"
