@@ -8,15 +8,9 @@ import { cancelUndoneKey, queueForOwners, queueQuietly } from "@/lib/crm";
 import { getCurrentUser } from "@/lib/supabase/server";
 import { viewerTimeZone } from "@/lib/time/viewer-zone";
 import { getServiceClient, type ServiceClient } from "@/lib/supabase/service";
-import { freeMonthCapped } from "./access";
-import {
-  auditOrg,
-  loadBilling,
-  loadFreePlan,
-  trialConvertedKey,
-  type BillingRecord,
-} from "./billing-store";
-import { endTrialNow } from "./end-trial";
+import { auditOrg, loadBilling, type BillingRecord } from "./billing-store";
+import { businessZone, checkoutTrialEnd } from "./first-charge";
+import { changeFreeMonthExtras, freeMonthExtraDone } from "./free-month-extras";
 import { PRICE_KEYS, type Interval } from "./catalog";
 import {
   checkoutAllowed,
@@ -42,9 +36,9 @@ import {
   isExtraAccountKey,
   parsePlanKey,
   planIsLive,
-  topUpRefusal,
-  FREE_MONTH_NO_TOP_UPS,
+  topUpsAllowed,
 } from "./subscription";
+import { chargeDay } from "./trial-reminder";
 
 // Settings → Your plan (T86). Only the organization's Owner manages the bill (billing.view,
 // T53); checked here too, since a Server Action is reachable without the page.
@@ -127,6 +121,20 @@ function popupReturn(
   for (const k of ["checkout", "session_id", "welcome"]) url.searchParams.delete(k);
   url.searchParams.set("upgrade", reason);
   return `${url.pathname}?${url.searchParams.toString()}&`;
+}
+
+/** Stripe fills this into a success URL with the Checkout Session's id. */
+const SESSION = "{CHECKOUT_SESSION_ID}";
+
+/**
+ * The free month's way back from Checkout: the card check first (/api/billing/card-check), then
+ * `ok` (the page with the success pop-up) or, when the card is refused, `no` (the cancel page,
+ * where the locked screen says why). Stripe fills the session id in the outer URL only; the route
+ * puts it into `ok` where SESSION_ID stands.
+ */
+function cardCheckReturn(ok: string, no: string): string {
+  const q = new URLSearchParams({ ok: ok.replace(SESSION, "SESSION_ID"), no });
+  return `/api/billing/card-check?session_id=${SESSION}&${q.toString()}`;
 }
 
 function readChoice(
@@ -249,6 +257,17 @@ export async function choosePlan(
         : null;
     const bankedIds = ref?.bankedIds ?? [];
     const trialDays = free ? free.days : null;
+    // The first charge (Jason, 30 Nov): 2 days before the free days end, a weekend moved to the
+    // Friday before, in the business's time zone (first-charge.ts). Stripe charges when the
+    // trial ends, so that moment is the trial's end. Too soon for Stripe (a very short trial):
+    // trial_period_days as before.
+    const trialEnd = trialDays
+      ? checkoutTrialEnd({
+          now,
+          freeDays: trialDays,
+          timeZone: businessZone(zone, bill?.time_zone),
+        })
+      : null;
     const promoMeta =
       free && (free.reasons.length || bankedIds.length)
         ? {
@@ -256,6 +275,9 @@ export async function choosePlan(
             ...(bankedIds.length ? { banked_referrals: bankedIds.join(",") } : {}),
           }
         : {};
+    const cancelPath =
+      quietCancel ??
+      (returnTo ? `${returnTo}checkout=cancelled` : `${PLAN_PATH}?checkout=cancelled`);
     const session = await stripe.checkout.sessions.create({
       mode: "subscription",
       customer,
@@ -267,8 +289,16 @@ export async function choosePlan(
       ],
       payment_method_collection: "always",
       subscription_data: {
-        metadata: { organization_id: orgId, ...promoMeta },
-        ...(trialDays ? { trial_period_days: trialDays } : {}),
+        metadata: {
+          organization_id: orgId,
+          ...promoMeta,
+          ...(trialDays ? { free_days: String(trialDays) } : {}),
+        },
+        ...(trialEnd
+          ? { trial_end: trialEnd }
+          : trialDays
+            ? { trial_period_days: trialDays }
+            : {}),
       },
       allow_promotion_codes: false,
       // Prices are in US dollars (Pricing Bible): no local-currency conversion at checkout.
@@ -278,28 +308,37 @@ export async function choosePlan(
         organization_id: orgId,
         kind: "plan",
         ...(firstTime ? { first: "1" } : {}),
+        // The free month's card is checked on the way back (card-check.ts).
+        ...(trialDays ? { card_check: "1" } : {}),
         ...promoMeta,
       },
       client_reference_id: orgId,
       // A first checkout comes back with its session id, so Your plan can ask Stripe what it
       // started and tell the ads (TrialConversionTag). Stripe fills {CHECKOUT_SESSION_ID}.
       // From the upgrade pop-up (23 Nov): back to the page it was on, the pop-up open again.
+      // A free month comes back through the card check (no prepaid, a $1 hold released), which
+      // then goes on to the same page, or back to the cancel page when the card is refused.
       success_url: appUrl(
-        returnTo
-          ? `${returnTo}checkout=done&session_id={CHECKOUT_SESSION_ID}`
-          : firstTime
-            ? `${PLAN_PATH}?checkout=done&session_id={CHECKOUT_SESSION_ID}`
-            : `${PLAN_PATH}?checkout=done`,
+        trialDays
+          ? cardCheckReturn(
+              returnTo
+                ? `${returnTo}checkout=done&session_id=${SESSION}`
+                : `${PLAN_PATH}?checkout=done&session_id=${SESSION}`,
+              cancelPath,
+            )
+          : returnTo
+            ? `${returnTo}checkout=done&session_id=${SESSION}`
+            : firstTime
+              ? `${PLAN_PATH}?checkout=done&session_id=${SESSION}`
+              : `${PLAN_PATH}?checkout=done`,
       ),
-      cancel_url: appUrl(
-        quietCancel ??
-          (returnTo ? `${returnTo}checkout=cancelled` : `${PLAN_PATH}?checkout=cancelled`),
-      ),
+      cancel_url: appUrl(cancelPath),
     });
     await auditOrg(db, orgId, "billing.checkout_started", user.id, {
       plan: choice.plan,
       interval: choice.interval,
       trialDays,
+      firstChargeAt: trialEnd ? new Date(trialEnd * 1000).toISOString() : null,
     });
     url = session.url;
   } catch (e) {
@@ -368,22 +407,6 @@ async function topUpCheckoutUrl(
   return session.url;
 }
 
-/**
- * Why buying replies is refused, or null (topUpRefusal). A refusal during the free month is
- * audited: the owner tried, and is offered starting the plan instead (30 Nov).
- */
-async function refuseTopUp(
-  who: { db: ServiceClient; orgId: string; user: { id: string } },
-  bill: BillingRecord | null,
-  what: "top_up" | "auto_top_up",
-): Promise<string | null> {
-  const refused = topUpRefusal(bill);
-  if (refused && bill?.status === "trialing") {
-    await auditOrg(who.db, who.orgId, "billing.top_up_refused_free_month", who.user.id, { what });
-  }
-  return refused;
-}
-
 /** 200 more AI replies, one time, through Stripe's checkout page (no saved card). */
 export async function buyTopUp(
   _prev: PlanActionState,
@@ -394,8 +417,8 @@ export async function buyTopUp(
   const stripe = getStripe();
   if (!stripe) return { error: NO_STRIPE };
   const bill = await loadBilling(who.db, who.orgId);
-  const refused = await refuseTopUp(who, bill, "top_up");
-  if (!bill || refused) return { error: refused ?? upgradeLine("top_up") };
+  // Solo and Team, in the free month too (Jason, 30 Nov); never Free.
+  if (!bill || !topUpsAllowed(bill)) return { error: upgradeLine("top_up") };
   let url: string | null;
   try {
     url = await topUpCheckoutUrl(stripe, who.db, who.orgId, who.user.id, bill);
@@ -412,8 +435,8 @@ export async function buyTopUp(
 
 /**
  * One-click top-up (Pricing Bible, 18 Nov; design "Billing round 2"): after the owner confirms
- * in place, 200 more replies charged to the card on the plan right away. Not during the free
- * month (decided 30 Nov): running out there starts the plan now instead (endFreeMonthNow).
+ * in place, 200 more replies charged to the card on the plan right away, in the free month
+ * too (Jason, 30 Nov).
  * No saved card, or the bank wants the owner to confirm: Stripe's checkout page instead.
  * `nonce` (one per confirm) makes a double tap charge once.
  */
@@ -428,8 +451,8 @@ export async function buyTopUpNow(
   const stripe = getStripe();
   if (!stripe) return { error: NO_STRIPE };
   const bill = await loadBilling(who.db, who.orgId);
-  const refused = await refuseTopUp(who, bill, "top_up");
-  if (!bill || refused) return { error: refused ?? upgradeLine("top_up") };
+  // Solo and Team, in the free month too (Jason, 30 Nov); never Free.
+  if (!bill || !topUpsAllowed(bill)) return { error: upgradeLine("top_up") };
   let r: TopUpCharge;
   try {
     r = await chargeTopUp(who.db, stripe, bill, {
@@ -456,7 +479,7 @@ export async function buyTopUpNow(
     return { error: "Your bank declined it. Update your card, then try again.", fresh: true };
   }
   if (r.reason === "unavailable") return { error: STRIPE_DOWN };
-  if (r.reason === "free_month") return { error: FREE_MONTH_NO_TOP_UPS };
+  if (r.reason === "no_plan") return { error: upgradeLine("top_up") };
   let url: string | null;
   try {
     url = await topUpCheckoutUrl(stripe, who.db, who.orgId, who.user.id, bill);
@@ -480,12 +503,29 @@ export async function changeExtraAccounts(
   const bill = await loadBilling(who.db, who.orgId);
   if (!bill?.stripe_subscription_id || !planIsLive(bill.status))
     return { error: upgradeLine("extra_account") };
-  // A new organization's free month connects 1 account (30 Nov): more come with paying now.
-  if (
-    delta > 0 &&
-    freeMonthCapped({ freePlan: await loadFreePlan(who.db, who.orgId), status: bill.status })
-  ) {
-    return { error: "Your free month includes 1 account. Start your plan now to connect more." };
+  // In the free month (Jason, 30 Nov): nothing charged now; the free days the extra is
+  // connected go on the first bill, then $10 a month (free-month-extras.ts).
+  if (bill.status === "trialing") {
+    const nonce = z.uuid().safeParse(formData.get("nonce"));
+    const r = await changeFreeMonthExtras(who.db, stripe, bill, {
+      delta,
+      now: new Date(),
+      key: `extra-free-month:${who.orgId}:${nonce.success ? nonce.data : crypto.randomUUID()}`,
+      actor: who.user.id,
+    });
+    if (r.ok) {
+      revalidatePath(PLAN_PATH);
+      return {
+        done: freeMonthExtraDone(
+          delta,
+          r.cents,
+          chargeDay(r.chargeAt, businessZone(bill.time_zone)),
+        ),
+      };
+    }
+    if (r.reason === "none_to_remove") return { error: "There are no extra accounts to remove." };
+    if (r.reason === "unavailable") return { error: STRIPE_DOWN };
+    // The free month ended meanwhile: the paid way below.
   }
   const next = bill.extra_accounts + delta;
   if (next < 0) return { error: "There are no extra accounts to remove." };
@@ -533,10 +573,9 @@ export async function setAutoTopUp(
   const who = await ownerOf(formData.get("orgId"));
   if (!who) return { error: NOT_OWNER };
   const on = formData.get("on") === "1";
-  // Free has no add-ons (19 Nov); the free month buys no replies (30 Nov). Off always works.
+  // Free has no add-ons (19 Nov); Solo and Team in the free month do (Jason, 30 Nov).
   const bill = await loadBilling(who.db, who.orgId);
-  const refused = on ? await refuseTopUp(who, bill, "auto_top_up") : null;
-  if (refused) return { error: refused };
+  if (on && !topUpsAllowed(bill)) return { error: upgradeLine("top_up") };
   const { error } = await who.db
     .from("org_billing")
     .update({ auto_top_up: on, updated_at: new Date().toISOString() })
@@ -545,75 +584,6 @@ export async function setAutoTopUp(
   await auditOrg(who.db, who.orgId, "billing.auto_top_up", who.user.id, { on });
   revalidatePath(PLAN_PATH);
   return { done: on ? "Automatic top-up is on." : "Automatic top-up is off." };
-}
-
-/**
- * "Start Solo now · $49" (board C, approved 30 Nov): a new organization's free month connects 1
- * account, and no free month buys extra replies (30 Nov); this ends the free days now and charges
- * the plan on the card the free month started with (end-trial.ts says exactly how). Then the
- * tapped connect carries on by itself, or top-ups open. Any free month on a paid plan can end
- * early (a Free organization's trial too). A decline changes nothing and says so in place.
- * `nonce` (one per confirm) makes a double tap charge once.
- */
-export async function endFreeMonthNow(
-  _prev: PlanActionState,
-  formData: FormData,
-): Promise<PlanActionState> {
-  const who = await ownerOf(formData.get("orgId"));
-  if (!who) return { error: NOT_OWNER };
-  const nonce = z.uuid().safeParse(formData.get("nonce"));
-  if (!nonce.success) return { error: "Reload the page and try again." };
-  const stripe = getStripe();
-  if (!stripe) return { error: NO_STRIPE };
-  const { db, orgId, user } = who;
-  const bill = await loadBilling(db, orgId);
-  if (!bill?.stripe_subscription_id || bill.status !== "trialing" || !isPaidPlanId(bill.plan)) {
-    return { error: "Your free month has already ended. Reload the page to see your plan." };
-  }
-  const r = await endTrialNow(
-    stripe,
-    bill.stripe_subscription_id,
-    `end-trial:${orgId}:${nonce.data}`,
-  );
-  if (!r.ok) {
-    await auditOrg(db, orgId, "billing.free_month_end_failed", user.id, { reason: r.reason });
-    if (r.reason === "declined") {
-      return { error: "Your bank declined it. Update your card, then try again.", fresh: true };
-    }
-    if (r.reason === "needs_action") {
-      return {
-        error: "Your bank wants you to confirm this payment. Update your card, then try again.",
-        fresh: true,
-      };
-    }
-    if (r.reason === "not_trialing") {
-      return { error: "Your free month has already ended. Reload the page to see your plan." };
-    }
-    return { error: STRIPE_DOWN, fresh: true };
-  }
-  // Stored now, so the tapped connect that carries on finds room (the webhook lands later and
-  // changes nothing). Its first payment goes to HighLevel once (the webhook uses the same key).
-  const row = billingFromSubscription(r.sub);
-  await db
-    .from("org_billing")
-    .update({
-      ...row,
-      first_paid_at: bill.first_paid_at ?? new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    })
-    .eq("organization_id", orgId);
-  await auditOrg(db, orgId, "billing.free_month_ended_early", user.id, {
-    plan: row.plan,
-    subscription: r.sub.id,
-  });
-  await queueQuietly(() =>
-    queueForOwners(db, orgId, {
-      event: "trial_converted",
-      dedupeKey: trialConvertedKey(r.sub.id),
-    }),
-  );
-  revalidatePath("/", "layout");
-  return { done: `You’re on ${row.plan ? PLANS[row.plan].name : "your plan"} now.` };
 }
 
 /**

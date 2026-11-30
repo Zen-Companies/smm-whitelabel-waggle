@@ -15,8 +15,9 @@ describe("signupPlanCard (the site's plan card, 25 Nov)", () => {
         "About 300 replies a month",
         "Replies on its own once you trust it",
       ],
-      priceLine: "$0 today. Then $49 a month from December 25. We email you 3 days before.",
-      thenLine: "$0 today, then $49 a month from December 25",
+      // Wed 25 Nov + 30 days = Fri 25 Dec; the first charge 2 days before: Wed 23 Dec.
+      priceLine: "$0 today. Then $49 on December 23, then monthly. We email you 3 days before.",
+      thenLine: "$0 today, then $49 on December 23",
       other: { start: "team", name: "Team" },
     });
   });
@@ -26,7 +27,7 @@ describe("signupPlanCard (the site's plan card, 25 Nov)", () => {
     expect(card?.name).toBe("Team");
     expect(card?.bullets[0]).toBe("6 social accounts");
     expect(card?.bullets[1]).toBe("About 750 replies a month");
-    expect(card?.priceLine).toContain("Then $99 a month");
+    expect(card?.priceLine).toContain("Then $99 on December 23");
     expect(card?.other).toEqual({ start: "solo", name: "Solo" });
   });
 

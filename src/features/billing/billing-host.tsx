@@ -13,15 +13,17 @@ import { loadPromotions } from "./promotions-store";
 import { perDayFromWeek, type ReplyPain } from "./reply-pain";
 import { getStripe } from "./stripe-client";
 import {
-  activeAccountsInOrg,
   loadOrgAccess,
   loadPlans,
   loadReplyLimit,
   orgPlanId,
   planLimitsOn,
 } from "./usage";
-import { freeMonthCapped } from "./access";
 import { isPaidPlanId } from "./plans";
+import { chargeDay } from "./trial-reminder";
+import { businessZone } from "./first-charge";
+import { validTimeZone } from "@/lib/time/zone";
+import { viewerTimeZone } from "@/lib/time/viewer-zone";
 
 // The plan banner and pop-ups for a layout (Walter's flow, 20 Nov). Mounted by the dashboard
 // layout (banner on every page) and the setup layout (pop-ups only), so any link to
@@ -71,29 +73,20 @@ async function loadHostProps(input: {
   const { orgId, isOwner, canInvite, tenantId, needsYouStatuses } = input;
   const db = getServiceClient();
   const now = new Date();
-  const [{ bill, freePlan, access }, plans, limitsOn, promotions] = await Promise.all([
+  const [{ bill, access }, plans, limitsOn, promotions] = await Promise.all([
     loadOrgAccess(db, orgId),
     loadPlans(db),
     planLimitsOn(db),
     loadPromotions(),
   ]);
-  // A new organization's free month: 1 account until it pays (board C, 30 Nov).
+  // In the free month (the full plan, Jason 30 Nov): an extra account is added now and goes on
+  // the first bill, so the offer says the real day of the first charge.
   const freeMonth =
-    limitsOn &&
-    bill &&
-    isPaidPlanId(bill.plan) &&
-    freeMonthCapped({ freePlan, status: bill.status })
+    bill && isPaidPlanId(bill.plan) && bill.status === "trialing" && bill.trial_ends_at
       ? {
-          plan: bill.plan,
-          connected: await activeAccountsInOrg(db, orgId),
-          yearly: bill.billing_interval === "year",
+          chargeAt: bill.trial_ends_at,
+          chargeOn: chargeDay(bill.trial_ends_at, validTimeZone(bill.time_zone)),
         }
-      : null;
-  // Any free month on a paid plan (Stripe trialing): extra replies can't be bought, so running
-  // out or low offers starting the plan now (30 Nov), a Free organization's trial too.
-  const trialPlan =
-    limitsOn && bill && isPaidPlanId(bill.plan) && bill.status === "trialing"
-      ? { plan: bill.plan, yearly: bill.billing_interval === "year" }
       : null;
   // The first paid plan starts with its first month free (24 Nov), as checkout decides it.
   const trial = checkoutTrialDays(bill) !== null;
@@ -148,7 +141,7 @@ async function loadHostProps(input: {
       interval: bill?.billing_interval === "year" ? "year" : "month",
       promoTag: cyberTag(now, promotions),
       freeMonth,
-      trialPlan,
+      zone: businessZone(await viewerTimeZone(), bill?.time_zone),
     },
   };
 }

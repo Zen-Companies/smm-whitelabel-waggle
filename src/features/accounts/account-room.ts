@@ -9,7 +9,7 @@ import { limitPopupHref } from "./free-full";
  * The plan's connected accounts (Pricing Bible) for a connect that doesn't go through Zernio's
  * sign-in (Bluesky's password, Telegram's code, WhatsApp's and LINE's own keys). Null when
  * there's room. Otherwise where the refusal shows, the same as the sign-in connects
- * (actions.ts, start-connect.ts): on Free (or in a new organization's free month) the pop-up over the page naming the platform,
+ * (actions.ts, start-connect.ts): on Free the pop-up over the page naming the platform,
  * on a paid plan the "accounts all in use" line in place. Queues the CRM event like they do.
  */
 export async function accountsFullHref(

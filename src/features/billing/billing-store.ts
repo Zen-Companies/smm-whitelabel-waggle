@@ -134,6 +134,22 @@ export function paidFields(
 }
 
 /**
+ * Pure (Jason, 30 Nov): the free month's extras waiting on the first bill (trial_extra_cents) are
+ * on that bill once the subscription leaves its free month for a billed status (active, past due,
+ * unpaid), so the running total is cleared. A free month that ends without a bill (cancelled)
+ * keeps it until the jobs route deletes the pending items (free-month-extras.ts).
+ */
+export function trialExtrasAfter(
+  before: { status: string | null; trial_extra_cents: number } | null,
+  status: string | null,
+): { trial_extra_cents?: 0 } {
+  if (!before || before.status !== "trialing" || before.trial_extra_cents === 0) return {};
+  return status && ["active", "past_due", "unpaid"].includes(status)
+    ? { trial_extra_cents: 0 }
+    : {};
+}
+
+/**
  * One trial_converted per subscription (its first payment happens once), whichever saw it
  * first: Stripe's webhook, or "Start Solo now" ending the free month in the app (30 Nov), which
  * stores the paid plan before the webhook lands.
@@ -174,6 +190,12 @@ export async function applyStripeEvent(db: ServiceClient, event: Stripe.Event): 
       const row = billingFromSubscription(sub);
       const orgId = await orgForCustomer(db, sub.metadata.organization_id, row.stripe_customer_id);
       if (!orgId) return "ignored: no organization";
+      // A free month whose card was refused (card-check.ts, 30 Nov) never started: none of its
+      // events (created, a late trial_will_end, the cancel itself) change the bill.
+      const stored = await loadBilling(db, orgId);
+      if (stored?.card_refused_subscriptions?.includes(sub.id)) {
+        return "ignored: card refused for the free month";
+      }
       // Reminder before the first charge (Pricing Bible, 24 Nov): Stripe sends this 3 days before
       // the trial ends. Stored only; the jobs route emails the Owner(s), once per subscription.
       // Queued before the out-of-order checks below: a trial_will_end that lands after a newer
@@ -187,7 +209,7 @@ export async function applyStripeEvent(db: ServiceClient, event: Stripe.Event): 
           });
         }
       }
-      const before = await loadBilling(db, orgId);
+      const before = stored;
       const eventAt = new Date(event.created * 1000).toISOString();
       // Out of order: an older event never overwrites what a newer one stored.
       if (
@@ -210,6 +232,7 @@ export async function applyStripeEvent(db: ServiceClient, event: Stripe.Event): 
           organization_id: orgId,
           ...row,
           ...paidFields(before, row.status, new Date()),
+          ...trialExtrasAfter(before, row.status),
           stripe_event_at: eventAt,
           updated_at: new Date().toISOString(),
         },

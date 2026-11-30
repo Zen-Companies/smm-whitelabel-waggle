@@ -41,3 +41,31 @@ export function startOfDayIn(now: Date, timeZone: string): Date {
   guess = midnightWall - offsetMinutes(new Date(guess), timeZone) * 60_000;
   return new Date(guess);
 }
+
+/** The calendar day `at` falls on in `timeZone` (weekday 0 = Sunday … 6 = Saturday). */
+export function wallDateIn(
+  at: Date,
+  timeZone: string,
+): { year: number; month: number; day: number; weekday: number } {
+  const local = new Date(at.getTime() + offsetMinutes(at, timeZone) * 60_000);
+  return {
+    year: local.getUTCFullYear(),
+    month: local.getUTCMonth() + 1,
+    day: local.getUTCDate(),
+    weekday: local.getUTCDay(),
+  };
+}
+
+/**
+ * The UTC instant of a wall-clock time in `timeZone` (month 1–12; days past the month's end roll
+ * over, as Date.UTC does). Daylight saving is taken at that moment, not today's.
+ */
+export function wallTimeToUtc(
+  wall: { year: number; month: number; day: number; hour: number; minute?: number },
+  timeZone: string,
+): Date {
+  const asUtc = Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute ?? 0);
+  let guess = asUtc - offsetMinutes(new Date(asUtc), timeZone) * 60_000;
+  guess = asUtc - offsetMinutes(new Date(guess), timeZone) * 60_000;
+  return new Date(guess);
+}

@@ -3,9 +3,7 @@ import { UsageAtCostCard } from "./usage-at-cost-card";
 import { CombMeter, PlanBees, RestingBee, TrialCells } from "@/components/app/bee-plan";
 import { getServiceClient, type ServiceClient } from "@/lib/supabase/service";
 import { viewerTimeZone } from "@/lib/time/viewer-zone";
-import Link from "next/link";
-import { FREE_MONTH_ACCOUNTS, freeMonthCapped, freeMonthRepliesCopy } from "./access";
-import { StartPlanNow } from "./free-month-popup";
+import { freeMonthExtraNote } from "./free-month-extras-copy";
 import { loadBilling, loadFreePlan, loadTopUps, type BillingRecord } from "./billing-store";
 import {
   buyTopUpNow,
@@ -41,7 +39,6 @@ import { UpgradeLink } from "./upgrade-link";
 import {
   UPGRADE,
   upgradeCopy,
-  upgradeHref,
   upgradeLabel,
   upgradeLine,
   type UpgradeReason,
@@ -49,7 +46,7 @@ import {
 import { NEVER_DARK, replyLimit, replyLimitNote } from "./reply-limit";
 import { getStripe } from "./stripe-client";
 import { planIsLive } from "./subscription";
-import { firstChargeLine } from "./trial-reminder";
+import { chargeDay, firstChargeLine } from "./trial-reminder";
 import { loadPlans, loadReplyLimit } from "./usage";
 
 // Settings → Organization → Your plan (T86; approved 17 Nov, canvas "Settings · Your plan, with
@@ -337,32 +334,21 @@ export async function YourPlanSection({
   const plan = plans[planId];
   const status = await loadReplyLimit(db, org.id, now);
   const limit = status?.limit ?? replyLimit(0, plan.replies, now);
-  // Any free month (decided 30 Nov): no extra replies until the plan starts; "Start Solo now"
-  // (the same pop-up as a 2nd account) where a top-up would be.
-  const trialing = bill.status === "trialing";
-  const note = replyLimitNote(limit, planId, { freeMonth: trialing });
-  const startNow = trialing
-    ? {
-        copy: freeMonthRepliesCopy(plan, {
-          out: limit.level === "reached",
-          resetsOn: day(limit.resetsAt),
-          yearly: bill.billing_interval === "year",
-        }),
-        stripeReady: !!getStripe(),
-      }
-    : null;
+  const note = replyLimitNote(limit, planId);
   const [topUps, card] = await Promise.all([
     loadTopUps(db, org.id, plan.replies, now),
     org.isOwner ? loadCardLabel(bill) : Promise.resolve(null),
   ]);
-  // A new organization's free month connects 1 account until it pays (board C, 30 Nov).
-  const freeMonth = freeMonthCapped({ freePlan, status: bill.status });
-  const allowance = freeMonth ? FREE_MONTH_ACCOUNTS : accountAllowance(plan, bill.extra_accounts);
+  // The free month is the full plan (Jason, 30 Nov): its accounts and extras as on any plan.
+  const freeMonth = bill.status === "trialing";
+  const allowance = accountAllowance(plan, bill.extra_accounts);
   const price = priceLine(bill);
-  // The first charge after the trial: the plan plus any extra accounts.
+  // The first charge after the free month: the plan, any extra accounts for the month ahead, and
+  // the free days those extras were connected (pending on the first bill, free-month-extras.ts).
   const firstCharge =
     price.chargeUsd +
-    bill.extra_accounts * EXTRAS.accountUsd * (bill.billing_interval === "year" ? 12 : 1);
+    bill.extra_accounts * EXTRAS.accountUsd * (bill.billing_interval === "year" ? 12 : 1) +
+    (freeMonth ? Math.max(0, bill.trial_extra_cents) / 100 : 0);
   // A trial from before its length was stored is the old 7-day one, never the free month.
   const trialLength = storedTrialDays(bill);
   // Pricing Bible (24 Nov): the billing date shown in the app, "First charge: December 24 ($49)".
@@ -504,18 +490,7 @@ export async function YourPlanSection({
             <span className="text-ink-2 text-sm">
               {limit.level === "reached" ? note.body : `${note.body}`}
             </span>
-            {limit.level === "reached" && org.isOwner && startNow && (
-              <div className="flex flex-wrap gap-2">
-                <StartPlanNow
-                  orgId={org.id}
-                  stripeReady={startNow.stripeReady}
-                  copy={startNow.copy}
-                  label={startNow.copy.cta}
-                  honey
-                />
-              </div>
-            )}
-            {limit.level === "reached" && org.isOwner && !startNow && (
+            {limit.level === "reached" && org.isOwner && (
               <div className="flex flex-wrap gap-2">
                 <TopUpButton
                   action={buyTopUpNow}
@@ -568,19 +543,15 @@ export async function YourPlanSection({
                     quiet
                   />
                 )}
-                {freeMonth ? (
-                  <Link
-                    href={upgradeHref("accounts", "/settings/accounts")}
-                    className="action-link text-sm"
-                  >
-                    Connect up to {plan.accounts}: start {plan.name} now
-                  </Link>
-                ) : (
-                  <PlanButton
-                    action={changeExtraAccounts}
-                    fields={{ ...fields, delta: "1" }}
-                    label={`+ Add an account · $${EXTRAS.accountUsd}/mo`}
-                  />
+                <PlanButton
+                  action={changeExtraAccounts}
+                  fields={{ ...fields, delta: "1" }}
+                  label={`+ Add an account · $${EXTRAS.accountUsd}/mo`}
+                />
+                {freeMonth && bill.trial_ends_at && (
+                  <span className="text-ink-3 basis-full text-xs">
+                    {freeMonthExtraNote(chargeDay(bill.trial_ends_at, zone))}
+                  </span>
                 )}
               </>
             )}
@@ -590,22 +561,13 @@ export async function YourPlanSection({
             value={
               <span>
                 +{EXTRAS.topUp.replies} for ${EXTRAS.topUp.usd}, one time
-                {trialing && <span className="text-ink-3"> · once your plan starts</span>}
                 {topUps.thisMonth > 0 && (
                   <span className="text-ink-3"> · {topUps.thisMonth} bought this month</span>
                 )}
               </span>
             }
           >
-            {org.isOwner && limit.level !== "reached" && startNow && (
-              <StartPlanNow
-                orgId={org.id}
-                stripeReady={startNow.stripeReady}
-                copy={startNow.copy}
-                label={`Start ${plan.name} now`}
-              />
-            )}
-            {org.isOwner && limit.level !== "reached" && !startNow && (
+            {org.isOwner && limit.level !== "reached" && (
               <TopUpButton
                 action={buyTopUpNow}
                 orgId={org.id}
@@ -621,12 +583,11 @@ export async function YourPlanSection({
             value={
               <span className="text-ink-3 text-sm">
                 {bill.auto_top_up ? "On" : "Off"} · at most {EXTRAS.autoTopUp.maxPerMonth} a month,
-                email receipt each time{trialing && " · once your plan starts"}
+                email receipt each time
               </span>
             }
           >
-            {/* The free month can't turn it on (30 Nov); turning it off always works. */}
-            {org.isOwner && (!trialing || bill.auto_top_up) && (
+            {org.isOwner && (
               <PlanButton
                 action={setAutoTopUp}
                 fields={{ ...fields, on: bill.auto_top_up ? "0" : "1" }}

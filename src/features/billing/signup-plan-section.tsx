@@ -9,6 +9,8 @@ import { successReason } from "./banners";
 import { loadBilling } from "./billing-store";
 import { checkoutTrialDays, isPaidPlanId } from "./plans";
 import { signupCheckoutPlan, signupPlanCard, type SignupPlanCard } from "./signup-plan";
+import { businessZone } from "./first-charge";
+import { viewerTimeZone } from "@/lib/time/viewer-zone";
 import { AutoCheckout } from "./start-checkout-view";
 import { getStripe } from "./stripe-client";
 import { planIsLive } from "./subscription";
@@ -24,7 +26,7 @@ export const loadSignupPlan = cache(
     if (!start) return null;
     await connection();
     const plans = await loadPlans(getServiceClient());
-    return signupPlanCard(start, plans, new Date());
+    return signupPlanCard(start, plans, new Date(), businessZone(await viewerTimeZone()));
   },
 );
 

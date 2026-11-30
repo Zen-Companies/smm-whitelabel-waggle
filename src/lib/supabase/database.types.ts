@@ -2039,6 +2039,10 @@ export type Database = {
           auto_top_up: boolean
           billing_interval: string | null
           cancel_at_period_end: boolean
+          card_checked_at: string | null
+          card_refused_at: string | null
+          card_refused_reason: string | null
+          card_refused_subscriptions: string[]
           current_period_end: string | null
           ended_at: string | null
           extra_accounts: number
@@ -2055,6 +2059,7 @@ export type Database = {
           time_zone: string | null
           trial_days: number | null
           trial_ends_at: string | null
+          trial_extra_cents: number
           updated_at: string
         }
         ComputedFields: never
@@ -2063,6 +2068,10 @@ export type Database = {
           auto_top_up?: boolean
           billing_interval?: string | null
           cancel_at_period_end?: boolean
+          card_checked_at?: string | null
+          card_refused_at?: string | null
+          card_refused_reason?: string | null
+          card_refused_subscriptions?: string[]
           current_period_end?: string | null
           ended_at?: string | null
           extra_accounts?: number
@@ -2079,6 +2088,7 @@ export type Database = {
           time_zone?: string | null
           trial_days?: number | null
           trial_ends_at?: string | null
+          trial_extra_cents?: number
           updated_at?: string
         }
         Update: {
@@ -2086,6 +2096,10 @@ export type Database = {
           auto_top_up?: boolean
           billing_interval?: string | null
           cancel_at_period_end?: boolean
+          card_checked_at?: string | null
+          card_refused_at?: string | null
+          card_refused_reason?: string | null
+          card_refused_subscriptions?: string[]
           current_period_end?: string | null
           ended_at?: string | null
           extra_accounts?: number
@@ -2102,6 +2116,7 @@ export type Database = {
           time_zone?: string | null
           trial_days?: number | null
           trial_ends_at?: string | null
+          trial_extra_cents?: number
           updated_at?: string
         }
         Relationships: []

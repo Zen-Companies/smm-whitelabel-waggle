@@ -39,11 +39,12 @@ const loadChip = cache(
     const live = !!bill && planIsLive(bill.status) && isPlanId(bill.plan);
     // Free counts replies too (19 Nov).
     const replies = await loadReplyLimit(db, orgId, now);
-    // A new organization's free month: 1 account until it pays (30 Nov).
+    // The free month is the full plan (Jason, 30 Nov): "Solo · free month · 2/3 accounts",
+    // the plan's accounts with any extras.
     const freeMonthAccounts = replies?.plan.freeMonth
       ? {
-          used: Math.min(await activeAccountsInOrg(db, orgId), replies.plan.details.accounts),
-          allowance: replies.plan.details.accounts,
+          used: await activeAccountsInOrg(db, orgId),
+          allowance: accountAllowance(replies.plan.details, replies.plan.extraAccounts),
         }
       : null;
     const state = planChipState({
@@ -90,8 +91,8 @@ const loadChip = cache(
       accounts: {
         connected: accounts,
         allowance: accountAllowance(plan.details, plan.extraAccounts),
-        // The free month has no extras (30 Nov): more accounts come with paying now.
-        paid: plan.plan !== "free" && !plan.freeMonth,
+        // Extras on any paid plan, in the free month too (Jason, 30 Nov).
+        paid: plan.plan !== "free",
       },
       brands: { count: ids.length, limit: plan.details.brands },
       autoReplyIncluded: plan.details.features.autoReply,
@@ -165,8 +166,8 @@ export async function PlanChip({ orgId, isOwner }: PlanViewer) {
       )}
     </>
   );
-  // Free and out of replies (Walter's playbook, tap 5), or a free month out of replies (30 Nov):
-  // the out-of-replies pop-up opens in place over this page, at once; else Your plan.
+  // Free and out of replies (Walter's playbook, tap 5): the out-of-replies pop-up opens in place
+  // over this page, at once; everything else goes to Your plan.
   const pill = outOnFree(state) ? (
     <UpgradeLink reason="out" instant aria-label={pillLabel} className={pillClass}>
       {inner}
@@ -233,13 +234,6 @@ function PeekAction({ peek, soloReplies }: { peek: PlanPeek; soloReplies: number
       return (
         <UpgradeLink reason="replies" className={PEEK_BUTTON}>
           Get {soloReplies.toLocaleString("en-US")} replies
-        </UpgradeLink>
-      );
-    case "start_plan":
-      // The free month (30 Nov): no top-ups; "Start Solo now" opens over this page.
-      return (
-        <UpgradeLink reason="out" className={PEEK_BUTTON}>
-          Start {peek.action.planName} now
         </UpgradeLink>
       );
     case "top_up":
@@ -318,9 +312,7 @@ function PeekCard({ peek, soloReplies }: { peek: PlanPeek; soloReplies: number }
 }
 
 /** Free out of replies opens the out-of-replies pop-up in place; everything else Your plan. */
-/** Out of replies on Free, or in a free month (30 Nov: its plan starts now, no top-up). */
-const outOnFree = (state: PlanChipState) =>
-  state.kind === "reached" && (!!state.free || !!state.startPlan);
+const outOnFree = (state: PlanChipState) => state.kind === "reached" && !!state.free;
 
 function summary(state: PlanChipState, renews: string | null): { title: string; line: string } {
   switch (state.kind) {

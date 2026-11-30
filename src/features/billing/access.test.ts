@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   accessEndedAt,
-  FREE_MONTH_ACCOUNTS,
-  freeMonthAccountsCopy,
-  freeMonthCapped,
-  freeMonthRepliesCopy,
   GRACE_DAYS,
   isSignupMode,
   lockedBack,
@@ -104,17 +100,6 @@ describe("orgAccess: how an organization is classified", () => {
   });
 });
 
-describe("freeMonthCapped: 1 account during the free month", () => {
-  it("only a new organization's trial is capped", () => {
-    expect(FREE_MONTH_ACCOUNTS).toBe(1);
-    expect(freeMonthCapped({ freePlan: false, status: "trialing" })).toBe(true);
-    expect(freeMonthCapped({ freePlan: false, status: "active" })).toBe(false);
-    expect(freeMonthCapped({ freePlan: false, status: null })).toBe(false);
-    // Existing Free organizations keep their trial exactly as it was (3 on Solo, 6 on Team).
-    expect(freeMonthCapped({ freePlan: true, status: "trialing" })).toBe(false);
-  });
-});
-
 describe("the grace period before an unpaid free month's accounts disconnect", () => {
   it("counts from the first failed charge (the trial's end), or when a cancel took effect", () => {
     const end = now.getTime() - 2 * day;
@@ -208,6 +193,7 @@ describe("the locked screen's words (board B)", () => {
     expect(c.body).toBe(
       "Solo: $0 for 30 days, then $49/month. Cancel anytime. We email you before the first charge.",
     );
+    expect(c.note).toBeNull();
     expect(c.primary).toEqual({ label: "Start my free month", plan: "solo" });
     expect(c.secondary).toEqual({ label: "Choose Team instead", plan: "business" });
   });
@@ -227,6 +213,26 @@ describe("the locked screen's words (board B)", () => {
     const c = lockedCopy("trial_ended", PLANS, { isOwner: true, unpaidPlan: "business" });
     expect(c.primary).toEqual({ label: "Start Team · $99", plan: "business" });
     expect(c.body).toBe("Start Team to keep Waggle answering.");
+  });
+
+  it("start, with the real day of the first charge (Jason, 30 Nov)", () => {
+    const c = lockedCopy("start", PLANS, { isOwner: true, chargeOn: "January 8" });
+    expect(c.body).toBe(
+      "Solo: $0 today, then $49 on January 8 and monthly after. Cancel anytime. We email you before the first charge.",
+    );
+  });
+
+  it("a card refused for the free month: said in place, and another card can start it", () => {
+    const c = lockedCopy("start", PLANS, { isOwner: true, cardRefused: true, chargeOn: "January 8" });
+    expect(c.title).toBe("This card can’t be used for the free month.");
+    expect(c.body).toBe(
+      "Please use a debit or credit card. Solo: $0 today, then $49 on January 8 and monthly after.",
+    );
+    expect(c.primary).toEqual({ label: "Use another card", plan: "solo" });
+    expect(c.secondary).toEqual({ label: "Choose Team instead", plan: "business" });
+    expect(c.note).toBe("Nothing was charged.");
+    // Teammates see the Owner line as before.
+    expect(lockedCopy("start", PLANS, { isOwner: false, cardRefused: true }).primary).toBeNull();
   });
 
   it("teammates are told who can start it, with no buttons", () => {
@@ -271,62 +277,6 @@ describe("right after sign-up: the locked screen with the picked plan, no jump t
     );
     expect(c.primary).toEqual({ label: "Start my free month", plan: "business" });
     expect(c.secondary).toEqual({ label: "Choose Solo instead", plan: "solo" });
-  });
-});
-
-describe("the 2nd account during the free month (board C)", () => {
-  it("Solo: $49 today, up to 3 accounts, the tapped platform connects after", () => {
-    const c = freeMonthAccountsCopy(PLANS.solo, { connected: 1, platform: "facebook" });
-    expect(c.top).toBe("Free month · 1 of 1 account");
-    expect(c.title).toBe("Your free month includes 1 account");
-    expect(c.body).toEqual([
-      { text: "Start Solo now to connect up to 3 accounts. " },
-      { text: "$49 today", bold: true },
-      { text: ", then monthly from today. Your free days end now." },
-    ]);
-    expect(c.cta).toBe("Start Solo now · $49");
-    expect(c.keep).toBe("Keep my free month");
-    expect(c.note).toBe("Uses the card you added. After paying, Facebook connects right away.");
-  });
-
-  it("Team: $99 today, up to 6", () => {
-    const c = freeMonthAccountsCopy(PLANS.business, { connected: 1, platform: null });
-    expect(c.body[0]!.text).toBe("Start Team now to connect up to 6 accounts. ");
-    expect(c.cta).toBe("Start Team now · $99");
-    expect(c.note).toBe("Uses the card you added. After paying, it connects right away.");
-  });
-});
-
-describe("out of replies during the free month (30 Nov): start the plan, no top-ups", () => {
-  it("Solo: $49 today, the free days end now, then 200 for $15", () => {
-    const c = freeMonthRepliesCopy(PLANS.solo, { out: true, resetsOn: "December 1" });
-    expect(c.top).toBe("Free month · replies used up");
-    expect(c.title).toBe("You’re out of AI replies");
-    expect(c.body.map((s) => s.text).join("")).toBe(
-      "Waggle has stopped writing replies until December 1. New messages still arrive in your Inbox, and you can answer them yourself. " +
-        "Extra replies can’t be bought during your free month. Start Solo now: $49 today, then monthly from today. Your free days end now. " +
-        "After that you can add 200 replies for $15 whenever you need them.",
-    );
-    expect(c.body.find((s) => s.bold)?.text).toBe("$49 today");
-    expect(c.cta).toBe("Start Solo now · $49");
-    expect(c.keep).toBe("Keep my free month");
-    expect(c.note).toBe("Uses the card you added.");
-    expect(c.success).toBe("You’re on Solo");
-    expect(c.paid).toBe("Paid today. It renews from today. You can add 200 replies for $15 now.");
-  });
-
-  it("running low, Team: $99 today", () => {
-    const c = freeMonthRepliesCopy(PLANS.business, { out: false });
-    expect(c.top).toBe("Free month");
-    expect(c.title).toBe("Need more AI replies?");
-    expect(c.body[0]!.text).toBe("Extra replies can’t be bought during your free month. ");
-    expect(c.cta).toBe("Start Team now · $99");
-  });
-
-  it("the 2nd account's pop-up keeps its own paid line", () => {
-    expect(freeMonthAccountsCopy(PLANS.solo, { connected: 1, platform: null }).paid).toBe(
-      "Paid today. It renews from today, and you can connect more accounts now.",
-    );
   });
 });
 

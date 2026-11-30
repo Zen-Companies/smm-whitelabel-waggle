@@ -45,25 +45,6 @@ describe("planChipState", () => {
     ).toBe("reached");
   });
 
-  it("replies used up in the free month: start the plan now, no top-up (30 Nov)", () => {
-    const out = planChipState({
-      ...base,
-      status: "trialing",
-      trialEndsAt: "2026-11-24T09:00:00Z",
-      replies: { used: 300, allowance: 300 },
-    })!;
-    expect(out).toEqual({ kind: "reached", startPlan: "Team" });
-    expect(planChipText(out)).toBe("Replies used up · Start Team now");
-    expect(planChipText(out, true)).toBe("Start Team");
-    // Once paid, the top-up as before.
-    const paid = planChipState({
-      ...base,
-      status: "active",
-      replies: { used: 300, allowance: 300 },
-    });
-    expect(paid).toEqual({ kind: "reached" });
-  });
-
   it("no paid plan is Free (19 Nov): its replies, and Upgrade to Solo when they run out", () => {
     const free = planChipState({
       ...base,
@@ -94,17 +75,27 @@ describe("planChipState", () => {
   });
 });
 
-describe("the free month's chip (no Free plan, 30 Nov)", () => {
-  it("says Solo · free month · 1/1 account", () => {
-    const state = planChipState({
+describe("the free month's chip (the full plan, Jason 30 Nov)", () => {
+  const chip = (accounts: { used: number; allowance: number }, planName = "Solo") =>
+    planChipState({
       status: "trialing",
-      planName: "Solo",
+      planName,
       trialEndsAt: "2026-12-30T00:00:00Z",
       replies: { used: 2, allowance: 300 },
       now: new Date("2026-12-01T00:00:00Z"),
-      freeMonthAccounts: { used: 1, allowance: 1 },
+      freeMonthAccounts: accounts,
     });
-    expect(state && planChipText(state)).toBe("Solo · free month · 1/1 account");
+
+  it("says Solo · free month · N/3 accounts", () => {
+    const state = chip({ used: 2, allowance: 3 });
+    expect(state && planChipText(state)).toBe("Solo · free month · 2/3 accounts");
     expect(state && planChipText(state, true)).toBe("29 days left");
+  });
+
+  it("counts extras in the free month, and Team's 6", () => {
+    const four = chip({ used: 4, allowance: 4 });
+    expect(four && planChipText(four)).toBe("Solo · free month · 4/4 accounts");
+    const team = chip({ used: 1, allowance: 6 }, "Team");
+    expect(team && planChipText(team)).toBe("Team · free month · 1/6 accounts");
   });
 });
