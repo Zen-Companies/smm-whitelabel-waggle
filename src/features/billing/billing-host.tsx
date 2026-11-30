@@ -9,6 +9,8 @@ import type { OpenDm } from "./dm-countdown";
 import { loadOpenDms } from "./open-dms";
 import type { OfferOrg } from "./offer-dialogs";
 import { checkoutTrialDays } from "./plans";
+import { cyberTag } from "./promotions";
+import { loadPromotions } from "./promotions-store";
 import { perDayFromWeek, type ReplyPain } from "./reply-pain";
 import { getStripe } from "./stripe-client";
 import { loadPlans, loadReplyLimit, orgPlanId, planLimitsOn } from "./usage";
@@ -61,10 +63,11 @@ async function loadHostProps(input: {
   const { orgId, isOwner, canInvite, tenantId, needsYouStatuses } = input;
   const db = getServiceClient();
   const now = new Date();
-  const [bill, plans, limitsOn] = await Promise.all([
+  const [bill, plans, limitsOn, promotions] = await Promise.all([
     loadBilling(db, orgId),
     loadPlans(db),
     planLimitsOn(db),
+    loadPromotions(),
   ]);
   // The first paid plan starts with its first month free (24 Nov), as checkout decides it.
   const trial = checkoutTrialDays(bill) !== null;
@@ -114,6 +117,7 @@ async function loadHostProps(input: {
       trialDays: offerDays ?? undefined,
       stripeReady: !!stripe,
       interval: bill?.billing_interval === "year" ? "year" : "month",
+      promoTag: cyberTag(now, promotions),
     },
   };
 }

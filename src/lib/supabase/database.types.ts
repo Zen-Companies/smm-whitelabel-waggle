@@ -2670,6 +2670,7 @@ export type Database = {
           last_day_starts_at: string | null
           last_headline: string
           last_subline: string
+          look: string
           name: string
           reward_months: number
           starts_at: string | null
@@ -2705,6 +2706,7 @@ export type Database = {
           last_day_starts_at?: string | null
           last_headline?: string
           last_subline?: string
+          look?: string
           name: string
           reward_months?: number
           starts_at?: string | null
@@ -2739,6 +2741,7 @@ export type Database = {
           last_day_starts_at?: string | null
           last_headline?: string
           last_subline?: string
+          look?: string
           name?: string
           reward_months?: number
           starts_at?: string | null

@@ -8,6 +8,7 @@ import {
   PROMO_TIME_ZONE,
   barTextOf,
   parseBarText,
+  parseLook,
   type BarAudience,
   type Promotion,
   type PromotionKind,
@@ -29,6 +30,7 @@ export function rowToPromotion(r: PromotionRow): Promotion {
     name: r.name,
     kind: r.kind === "referral" ? "referral" : "seasonal",
     enabled: r.enabled,
+    look: parseLook(r.look),
     startsAt: date(r.starts_at),
     endsAt: date(r.ends_at),
     trialDays: r.trial_days,
@@ -53,9 +55,6 @@ export function rowToPromotion(r: PromotionRow): Promotion {
   };
 }
 
-/** What staff edit  };
-}
-
 /** What staff edit: every column but the bookkeeping ones. */
 export type PromotionFields = Omit<PromotionRow, "created_at" | "updated_at" | "updated_by">;
 
@@ -77,6 +76,7 @@ export function promotionToFields(p: Promotion): PromotionFields {
     name: p.name,
     kind: p.kind,
     enabled: p.enabled,
+    look: p.look,
     starts_at: iso(p.startsAt),
     ends_at: iso(p.endsAt),
     trial_days: p.trialDays,
@@ -113,6 +113,7 @@ export function newPromotionFields(kind: PromotionKind, id: string, name: string
     name,
     kind,
     enabled: false,
+    look: "classic",
     starts_at: null,
     ends_at: null,
     trial_days: 30,
@@ -251,6 +252,7 @@ export const promotionFormSchema = z
     // undoes a switch flipped after the page loaded.
     starts_at: when("Starts"),
     ends_at: when("Ends"),
+    look: z.enum(["classic", "cyber"], { error: "Look: pick Classic or Cyber Monday." }),
     trial_days: whole(1, 90, "Trial days"),
     reward_months: whole(0, 12, "Reward months"),
     bar_enabled: on,

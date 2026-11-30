@@ -16,6 +16,7 @@ import { cn } from "cn";
 import type { CarryOnActions, CarryOnPlan } from "./carry-on";
 import { CheckoutSuccess } from "./checkout-success";
 import { choosePlan, type PlanActionState } from "./plan-actions";
+import { CyberPill } from "./promo-look";
 import type { CheckoutSuccess as Confirmed } from "./popup-actions";
 import type { PopupContent, Seg, StripBox } from "./popup-copy";
 import { browserWallet, type Wallet } from "./wallet";
@@ -184,6 +185,10 @@ export interface PopupOrg {
   orgId: string;
   isOwner: boolean;
   stripeReady: boolean;
+  /** Its first paid plan starts with a free trial (the Cyber pill only says so then). */
+  trial?: boolean;
+  /** The Cyber look's tag (OfferOrg.promoTag). */
+  promoTag?: string | null;
 }
 
 function PayButtons({
@@ -290,6 +295,7 @@ export function UpgradePopup({
           ) : confirmed ? (
             // The success moment (approved 24 Nov): one primary button, then Go to my Inbox.
             <CheckoutSuccess
+              promoTag={org.promoTag ?? null}
               content={content}
               confirmed={confirmed}
               carryOn={carryOn}
@@ -320,6 +326,7 @@ export function UpgradePopup({
   return (
     <Sheet labelledBy="upgrade-title" onClose={onClose} closable={content.closable}>
       <div className="flex flex-col gap-[11px]">
+        {org.trial && org.promoTag && <CyberPill tag={org.promoTag} className="sm:-mt-1" />}
         <Strip boxes={content.strip} />
         <div className="flex flex-col gap-[3px]">
           <h2 id="upgrade-title" className="font-display m-0 text-[21px] leading-[1.2] font-bold">
