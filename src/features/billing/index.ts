@@ -65,6 +65,7 @@ export type { OrgPlan } from "./usage";
 export { getStripe } from "./stripe-client";
 export { InvalidStripeWebhookError, receiveStripeEvent, verifyStripeEvent } from "./stripe-webhook";
 export { loadBilling } from "./billing-store";
+export { appUrl } from "./stripe-client";
 export type { BillingRecord } from "./billing-store";
 export { YourPlanSection } from "./your-plan-view";
 export type { YourPlanOrg } from "./your-plan-view";

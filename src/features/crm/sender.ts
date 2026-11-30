@@ -19,9 +19,11 @@ import {
   referralLinkFields,
   signupReferralFields,
 } from "@/lib/crm";
+import type { Json } from "@/lib/supabase/database.types";
 import type { ServiceClient } from "@/lib/supabase/service";
+import { moveContactEmail } from "./email-move";
 import { crmFields } from "./fields";
-import { loadContact, loadSnapshot } from "./snapshot";
+import { loadContact, loadSnapshot, type CrmContact } from "./snapshot";
 
 export const CRM_MAX_ATTEMPTS = 6;
 
@@ -113,6 +115,35 @@ async function ownerLink(
   return referralLinkFields({ owner: true, link: await ownerReferralLink(db, orgId) });
 }
 
+/**
+ * account_deleted (30 Nov) carries the person's email and name, saved when it was queued: a login
+ * that deleted itself is gone by the time this is sent.
+ */
+function storedContact(row: Row): CrmContact | null {
+  if (row.event !== "account_deleted") return null;
+  const d = row.details as { contact_email?: unknown; contact_name?: unknown } | null;
+  return typeof d?.contact_email === "string" && d.contact_email
+    ? {
+        email: d.contact_email,
+        name: typeof d.contact_name === "string" && d.contact_name ? d.contact_name : null,
+      }
+    : null;
+}
+
+/** The HighLevel contact Waggle last sent this person's events to, if any. */
+async function lastContactId(db: ServiceClient, userId: string): Promise<string | null> {
+  const { data } = await db
+    .from("crm_events")
+    .select("ghl_contact_id")
+    .eq("user_id", userId)
+    .eq("status", "sent")
+    .not("ghl_contact_id", "is", null)
+    .order("sent_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return data?.ghl_contact_id ?? null;
+}
+
 /** A note queued with the event (details.note = { title, body }), if any. */
 function noteOf(details: unknown): { title: string; body: string } | null {
   const n = (details as { note?: { title?: unknown; body?: unknown } } | null)?.note;
@@ -132,18 +163,42 @@ export async function deliverCrmEvents(deps: {
   if (!client) return { ...out, notConfigured: true };
   const now = deps.now?.() ?? new Date();
 
-  const { data: due, error } = await db
-    .from("crm_events")
-    .select("id, organization_id, user_id, event, details, attempts, created_at")
-    .eq("status", "pending")
-    .or(`next_attempt_at.is.null,next_attempt_at.lte.${now.toISOString()}`)
-    .order("created_at")
-    .limit(200);
-  if (error) throw new Error(`crm: queue lookup failed: ${error.message}`);
+  const columns = "id, organization_id, user_id, event, details, attempts, created_at";
+  const dueNow = `next_attempt_at.is.null,next_attempt_at.lte.${now.toISOString()}`;
+  const [{ data: due, error }, { data: moves, error: movesError }] = await Promise.all([
+    db
+      .from("crm_events")
+      .select(columns)
+      .eq("status", "pending")
+      .or(dueNow)
+      .order("created_at")
+      .limit(200),
+    // Email changes waiting to move a contact (30 Nov), due or not.
+    db
+      .from("crm_events")
+      .select("id, organization_id, user_id, event, details, attempts, created_at, next_attempt_at")
+      .eq("status", "pending")
+      .eq("event", "email_changed")
+      .order("created_at")
+      .limit(200),
+  ]);
+  if (error || movesError) {
+    throw new Error(`crm: queue lookup failed: ${(error ?? movesError)?.message}`);
+  }
 
-  // One event per person per run, their oldest.
+  // One event per person per run, their oldest. A pending email change goes first and holds the
+  // person's other events until it's done: sent earlier, they would land on a new contact under
+  // the new address before the old contact is moved there.
   const firsts = new Map<string, Row>();
-  for (const r of (due ?? []) as Row[]) if (!firsts.has(r.user_id)) firsts.set(r.user_id, r);
+  const moving = new Set<string>();
+  for (const m of moves ?? []) {
+    if (moving.has(m.user_id)) continue;
+    moving.add(m.user_id);
+    if (!m.next_attempt_at || new Date(m.next_attempt_at) <= now) firsts.set(m.user_id, m);
+  }
+  for (const r of (due ?? []) as Row[]) {
+    if (!firsts.has(r.user_id) && !moving.has(r.user_id)) firsts.set(r.user_id, r);
+  }
 
   for (const row of firsts.values()) {
     if (deps.shouldContinue && !deps.shouldContinue()) break;
@@ -180,7 +235,7 @@ export async function deliverCrmEvents(deps: {
 
     try {
       if (!isCrmEvent(row.event)) throw new GhlError(`unknown event ${row.event}`, 400);
-      const contact = await loadContact(db, row.user_id);
+      const contact = (await loadContact(db, row.user_id)) ?? storedContact(row);
       if (!contact) {
         await db
           .from("crm_events")
@@ -215,6 +270,15 @@ export async function deliverCrmEvents(deps: {
           fields,
         }));
       } else {
+        // email_changed: the contact moves to the new address first, never a second contact.
+        if (row.event === "email_changed") {
+          const oldEmail = (row.details as { old_email?: unknown } | null)?.old_email;
+          await moveContactEmail(client, {
+            knownId: await lastContactId(db, row.user_id),
+            oldEmail: typeof oldEmail === "string" ? oldEmail : "",
+            newEmail: contact.email,
+          });
+        }
         const snapshot = await loadSnapshot(db, { ...row, event: row.event }, now);
         // Sign-up also carries the first campaign, never over one the contact already has.
         const raw = (row.details as { utm?: unknown } | null)?.utm;
@@ -239,6 +303,16 @@ export async function deliverCrmEvents(deps: {
         await client.addTags(contactId, extra ? [CRM_TRIGGER_TAG, extra] : [CRM_TRIGGER_TAG]);
       }
       if (note) await client.addNote(contactId, note);
+      // A deleted login's email and name were kept only to reach HighLevel: dropped once sent.
+      const scrub = storedContact(row)
+        ? {
+            details: Object.fromEntries(
+              Object.entries((row.details ?? {}) as Record<string, Json>).filter(
+                ([k]) => k !== "contact_email" && k !== "contact_name",
+              ),
+            ),
+          }
+        : {};
       await db
         .from("crm_events")
         .update({
@@ -246,6 +320,7 @@ export async function deliverCrmEvents(deps: {
           sent_at: now.toISOString(),
           ghl_contact_id: contactId,
           last_error: null,
+          ...scrub,
         })
         .eq("id", row.id);
       out.sent += 1;

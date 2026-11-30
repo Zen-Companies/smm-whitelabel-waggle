@@ -2039,6 +2039,8 @@ export type Database = {
           extra_accounts: number
           founding: boolean
           organization_id: string
+          pay_link: string | null
+          pay_link_invoice: string | null
           plan: string | null
           status: string | null
           stripe_customer_id: string
@@ -2058,6 +2060,8 @@ export type Database = {
           extra_accounts?: number
           founding?: boolean
           organization_id: string
+          pay_link?: string | null
+          pay_link_invoice?: string | null
           plan?: string | null
           status?: string | null
           stripe_customer_id: string
@@ -2076,6 +2080,8 @@ export type Database = {
           extra_accounts?: number
           founding?: boolean
           organization_id?: string
+          pay_link?: string | null
+          pay_link_invoice?: string | null
           plan?: string | null
           status?: string | null
           stripe_customer_id?: string

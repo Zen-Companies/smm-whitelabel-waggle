@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type Stripe from "stripe";
 import { z } from "zod";
+import { cancelUndoneKey, queueForOwners, queueQuietly } from "@/lib/crm";
 import { getCurrentUser } from "@/lib/supabase/server";
 import { viewerTimeZone } from "@/lib/time/viewer-zone";
 import { getServiceClient, type ServiceClient } from "@/lib/supabase/service";
@@ -192,6 +193,18 @@ export async function choosePlan(
         interval: choice.interval,
         was: bill.plan,
       });
+      // A pending cancel is undone by choosing a plan (30 Nov): HighLevel hears cancel_undone.
+      // Queued here because the stored bill is already current when Stripe's webhook lands; the
+      // same key there means it goes out once.
+      if (bill.cancel_at_period_end && !billingFromSubscription(updated).cancel_at_period_end) {
+        await auditOrg(db, orgId, "billing.cancel_undone", user.id, { subscription: sub.id });
+        await queueQuietly(() =>
+          queueForOwners(db, orgId, {
+            event: "cancel_undone",
+            dedupeKey: cancelUndoneKey(bill),
+          }),
+        );
+      }
       revalidatePath(PLAN_PATH);
       return { done: `You're on ${PLANS[choice.plan].name} now.` };
     }

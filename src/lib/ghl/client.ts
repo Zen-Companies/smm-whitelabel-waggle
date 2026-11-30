@@ -2,7 +2,8 @@
 //   POST /contacts/upsert           find-or-create a contact by email, set its custom fields
 //   POST /contacts/{id}/tags        add tags (the trigger tag `waggle-app-event`)
 //   POST /contacts/{id}/notes       a note on the contact (feedback, page ratings)
-//   GET  /contacts/search/duplicate the contact by email, to keep its first UTMs
+//   GET  /contacts/search/duplicate the contact by email, to keep its first UTMs (and its id)
+//   PUT  /contacts/{id}             move a contact to a new email (email_changed, 30 Nov)
 // Checked against HighLevel's API on 18 Nov. Never send `tags` in the upsert: it replaces every
 // tag the contact has. Auth is a Private Integration Token on the Waggle sub-account.
 
@@ -48,6 +49,13 @@ export interface GhlClient {
   addNote(contactId: string, note: { title: string; body: string }): Promise<void>;
   /** An existing contact's custom fields by plain key (`utm_source`), or {} when there's none. */
   contactFields(email: string): Promise<Record<string, string>>;
+  /** The id of the contact with this email, or null when there's none. */
+  findContactId(email: string): Promise<string | null>;
+  /**
+   * Changes the contact's primary email (only that field). HighLevel answers 400 when another
+   * contact already has the address, and 404 when the contact is gone.
+   */
+  updateContactEmail(contactId: string, email: string): Promise<void>;
 }
 
 /** Pure: how long a 429 says to wait (HighLevel sends no Retry-After; its own headers say). */
@@ -79,7 +87,11 @@ export function upsertBody(locationId: string, input: GhlContactInput) {
 export function createGhlClient(config: GhlConfig, doFetch: typeof fetch = fetch): GhlClient {
   /** Field id → plain key, read once per client (the sub-account's fields rarely change). */
   let fieldKeys: Promise<Map<string, string>> | null = null;
-  const call = async (method: "POST" | "GET", path: string, body?: unknown): Promise<unknown> => {
+  const call = async (
+    method: "POST" | "GET" | "PUT",
+    path: string,
+    body?: unknown,
+  ): Promise<unknown> => {
     let res: Response;
     try {
       res = await doFetch(`${GHL_BASE_URL}${path}`, {
@@ -152,6 +164,17 @@ export function createGhlClient(config: GhlConfig, doFetch: typeof fetch = fetch
         }
       }
       return out;
+    },
+    async findContactId(email) {
+      const found = (await call(
+        "GET",
+        `/contacts/search/duplicate?locationId=${encodeURIComponent(config.locationId)}&email=${encodeURIComponent(email)}`,
+      )) as { contact?: { id?: unknown } | null };
+      const id = found.contact?.id;
+      return typeof id === "string" && id ? id : null;
+    },
+    async updateContactEmail(contactId, email) {
+      await call("PUT", `/contacts/${encodeURIComponent(contactId)}`, { email });
     },
     async addNote(contactId, note) {
       await call("POST", `/contacts/${encodeURIComponent(contactId)}/notes`, {

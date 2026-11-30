@@ -1,6 +1,7 @@
 import * as Sentry from "@sentry/nextjs";
 import { pauseAccountItems } from "@/features/inbox";
 import { writeAudit } from "@/lib/audit";
+import { queueAccountDeleted, queueQuietly } from "@/lib/crm";
 import { JOB_EXTERNAL_TIMEOUT_MS } from "@/lib/jobs";
 import { getPlatformPause } from "@/lib/social/platform-pause";
 import type { SocialProvider } from "@/lib/social/types";
@@ -101,6 +102,23 @@ async function recordIssue(
   return issue;
 }
 
+/** account_deleted when no business of the organization is left active. */
+async function queueIfLastBusiness(db: ServiceClient, tenantId: string, now: Date): Promise<void> {
+  const { data: t } = await db
+    .from("tenants")
+    .select("organization_id")
+    .eq("id", tenantId)
+    .maybeSingle();
+  const orgId = t?.organization_id;
+  if (!orgId) return;
+  const { count } = await db
+    .from("tenants")
+    .select("id", { count: "exact", head: true })
+    .eq("organization_id", orgId)
+    .is("offboarded_at", null);
+  if (count === 0) await queueAccountDeleted(db, { orgId, via: "business_offboarded", now });
+}
+
 export type OffboardResult =
   { ok: true; purgeAfter: string; issue: string | null } | { error: string };
 
@@ -114,6 +132,8 @@ export async function offboardBrand(
   });
   if (error) throw new Error(`offboard_tenant failed: ${error.message}`);
   if (!purgeAfter) return { error: "That business isn't active any more. Refresh the page." };
+  // CRM (30 Nov): the organization's last business going away is account_deleted for its owners.
+  await queueQuietly(() => queueIfLastBusiness(deps.db, input.tenantId, nowOf(deps)));
   const failures = await releaseAccounts(deps, input.tenantId, input.actorId);
   const issue = await recordIssue(deps, input.tenantId, input.actorId, failures);
   return { ok: true, purgeAfter, issue };

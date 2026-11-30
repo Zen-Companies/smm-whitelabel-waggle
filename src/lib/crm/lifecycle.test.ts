@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lifecycleEvents, type BillState } from "./lifecycle";
+import { cancelUndoneKey, lifecycleEvents, type BillState } from "./lifecycle";
 
 const bill = (status: string, plan = "business", cancel = false): BillState => ({
   status,
@@ -58,5 +58,32 @@ describe("lifecycleEvents", () => {
     expect(lifecycleEvents(bill("past_due"), bill("canceled"), true)).toEqual([
       { event: "canceled", details: { after_paying: true } },
     ]);
+  });
+
+  it("keeping the plan before a pending cancel ends is cancel_undone (30 Nov)", () => {
+    expect(names(bill("active", "business", true), bill("active"))).toEqual(["cancel_undone"]);
+    expect(names(bill("trialing", "solo", true), bill("trialing", "solo"))).toEqual([
+      "cancel_undone",
+    ]);
+    // Kept while changing plan (Choose a plan in the app): both.
+    expect(names(bill("active", "solo", true), bill("active", "business"))).toEqual([
+      "plan_changed",
+      "cancel_undone",
+    ]);
+    // Not an undo: it ended, it was never pending, or it's still pending.
+    expect(names(bill("active", "business", true), bill("canceled"))).toEqual([]);
+    expect(names(bill("active"), bill("active"))).toEqual([]);
+    expect(names(bill("active", "business", true), bill("active", "business", true))).toEqual([]);
+    expect(names(null, bill("active"))).toEqual(["trial_converted"]);
+  });
+});
+
+describe("cancelUndoneKey", () => {
+  it("is the same for the app and the webhook, and new for each cancel", () => {
+    const before = { stripe_subscription_id: "sub_1", stripe_event_at: "2026-11-30T10:00:00.000Z" };
+    expect(cancelUndoneKey(before)).toBe("cancel_undone:sub_1:2026-11-30T10:00:00.000Z");
+    expect(cancelUndoneKey({ ...before, stripe_event_at: "2026-12-02T09:00:00.000Z" })).not.toBe(
+      cancelUndoneKey(before),
+    );
   });
 });

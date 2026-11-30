@@ -14,7 +14,8 @@ export const CRM_EVENTS = {
   business_info_saved: "A business profile is saved for the first time",
   trial_converted: "Stripe: the first payment goes through (trial over, or no trial)",
   plan_changed: "Stripe: the subscription moves to another plan",
-  payment_failed: "Stripe: a payment fails (subscription becomes past due)",
+  payment_failed:
+    "Stripe: a payment fails (subscription becomes past due); waggle_pay_link is the unpaid invoice's own pay page (Stripe's failed-payment emails are off: this is the only one)",
   payment_recovered: "Stripe: a past-due subscription is paid",
   canceled: "Stripe: the owner cancels (details.after_paying says which email)",
   trial_expired: "Stripe: the subscription ends without ever being paid",
@@ -29,6 +30,12 @@ export const CRM_EVENTS = {
     "The Owner's referral link (25 Nov): fields only (waggle_referral_link), no trigger tag, no workflow. Once per code per Owner, when the code is made or first shown",
   connect_failed:
     "A connect failed, came back with no account, or was abandoned (2 h, no return); once per brand + platform per 6 h",
+  email_changed:
+    "A login's email actually changed (after its confirmation link, or changed by our team): the HighLevel contact is moved to the new address first (no new contact), then fields + waggle_old_email. Queued by the database, once per change",
+  cancel_undone:
+    "The owner keeps the plan before a pending cancel ends (Choose a plan in the app, or Don't cancel / renew in Stripe's portal). Once per undo; waggle_ends_on is blank",
+  account_deleted:
+    "The account is going away: the owner closes the organization, our team offboards its last business, or a login deletes itself. Fields + waggle_deleted_on (when the data is fully removed). Sent even after the login or organization is gone",
 } as const;
 
 export type CrmEvent = keyof typeof CRM_EVENTS;
@@ -72,6 +79,9 @@ export const CRM_FIELDS = [
   "waggle_referral_role",
   "waggle_referral_with",
   "waggle_referral_ends",
+  // payment_failed only (30 Nov), blank otherwise: Stripe's hosted page for the unpaid invoice
+  // (pay with a new card, no sign-in), else https://app.gowaggle.ai/plan.
+  "waggle_pay_link",
 ] as const;
 export type CrmField = (typeof CRM_FIELDS)[number];
 
@@ -94,6 +104,15 @@ export const CRM_CONNECT_FIELDS = [
   "waggle_connect_in_app",
 ] as const;
 export type CrmConnectField = (typeof CRM_CONNECT_FIELDS)[number];
+
+/**
+ * Sent with one event each (30 Nov), next to every field above; Walter creates them in HighLevel.
+ * `waggle_old_email`: the address before, on `email_changed` only. `waggle_deleted_on`: the day
+ * the data is fully removed (YYYY-MM-DD; the 3-month purge, or the same day when nothing is
+ * kept), on `account_deleted` only.
+ */
+export const CRM_ACCOUNT_FIELDS = ["waggle_old_email", "waggle_deleted_on"] as const;
+export type CrmAccountField = (typeof CRM_ACCOUNT_FIELDS)[number];
 
 /** Two events for the same person at least this far apart (the workflow clears the tag first). */
 export const CRM_MIN_GAP_MS = 30_000;

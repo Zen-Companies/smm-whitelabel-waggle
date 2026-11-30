@@ -1,6 +1,7 @@
 // Waggle → CRM (GoHighLevel): the contract and the queue. Sending lives in features/crm.
 // Start with features/crm/README.md.
 export {
+  CRM_ACCOUNT_FIELDS,
   CRM_CONNECT_FIELDS,
   CRM_EVENTS,
   CRM_FIELDS,
@@ -13,8 +14,21 @@ export {
   CRM_TRIGGER_TAG,
   isCrmEvent,
 } from "./catalog";
-export type { CrmConnectField, CrmEvent, CrmField, CrmOwnerField } from "./catalog";
-export { lifecycleEvents } from "./lifecycle";
+export type {
+  CrmAccountField,
+  CrmConnectField,
+  CrmEvent,
+  CrmField,
+  CrmOwnerField,
+} from "./catalog";
+export { cancelUndoneKey, lifecycleEvents } from "./lifecycle";
+export {
+  accountDeletedKey,
+  deletedOnDay,
+  queueAccountDeleted,
+  withdrawLoginDeleted,
+} from "./account-deleted";
+export type { AccountDeletedVia } from "./account-deleted";
 export type { BillState, LifecycleEvent } from "./lifecycle";
 export {
   organizationHasPaid,
