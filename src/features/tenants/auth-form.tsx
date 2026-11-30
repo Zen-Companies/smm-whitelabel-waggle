@@ -211,14 +211,14 @@ export function AuthForm({
                 {pending
                   ? "Please wait…"
                   : withPlan
-                    ? "Create account and start my free month"
+                    ? "Next: start my free month"
                     : isSignup
                       ? "Create login"
                       : "Sign in"}
               </Button>
               {withPlan && (
                 <p className="text-ink-3 -mt-2 text-center text-[13px]">
-                  Next: add a card. Nothing is charged today.
+                  Next you add a card. $0 today. We email you before the first charge.
                 </p>
               )}
               {isSignup && (

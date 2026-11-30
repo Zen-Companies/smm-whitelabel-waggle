@@ -8,7 +8,15 @@ import { cancelUndoneKey, queueForOwners, queueQuietly } from "@/lib/crm";
 import { getCurrentUser } from "@/lib/supabase/server";
 import { viewerTimeZone } from "@/lib/time/viewer-zone";
 import { getServiceClient, type ServiceClient } from "@/lib/supabase/service";
-import { auditOrg, loadBilling, type BillingRecord } from "./billing-store";
+import { freeMonthCapped } from "./access";
+import {
+  auditOrg,
+  loadBilling,
+  loadFreePlan,
+  trialConvertedKey,
+  type BillingRecord,
+} from "./billing-store";
+import { endTrialNow } from "./end-trial";
 import { PRICE_KEYS, type Interval } from "./catalog";
 import {
   checkoutAllowed,
@@ -450,6 +458,13 @@ export async function changeExtraAccounts(
   const bill = await loadBilling(who.db, who.orgId);
   if (!bill?.stripe_subscription_id || !planIsLive(bill.status))
     return { error: upgradeLine("extra_account") };
+  // A new organization's free month connects 1 account (30 Nov): more come with paying now.
+  if (
+    delta > 0 &&
+    freeMonthCapped({ freePlan: await loadFreePlan(who.db, who.orgId), status: bill.status })
+  ) {
+    return { error: "Your free month includes 1 account. Start your plan now to connect more." };
+  }
   const next = bill.extra_accounts + delta;
   if (next < 0) return { error: "There are no extra accounts to remove." };
   try {
@@ -507,4 +522,96 @@ export async function setAutoTopUp(
   await auditOrg(who.db, who.orgId, "billing.auto_top_up", who.user.id, { on });
   revalidatePath(PLAN_PATH);
   return { done: on ? "Automatic top-up is on." : "Automatic top-up is off." };
+}
+
+/**
+ * "Start Solo now · $49" (board C, approved 30 Nov): a new organization's free month connects 1
+ * account; this ends the free days now and charges the plan on the card the free month started
+ * with (end-trial.ts says exactly how). Then the tapped connect carries on by itself. A decline
+ * changes nothing and says so in place. `nonce` (one per confirm) makes a double tap charge once.
+ */
+export async function endFreeMonthNow(
+  _prev: PlanActionState,
+  formData: FormData,
+): Promise<PlanActionState> {
+  const who = await ownerOf(formData.get("orgId"));
+  if (!who) return { error: NOT_OWNER };
+  const nonce = z.uuid().safeParse(formData.get("nonce"));
+  if (!nonce.success) return { error: "Reload the page and try again." };
+  const stripe = getStripe();
+  if (!stripe) return { error: NO_STRIPE };
+  const { db, orgId, user } = who;
+  const [bill, freePlan] = await Promise.all([loadBilling(db, orgId), loadFreePlan(db, orgId)]);
+  if (!bill?.stripe_subscription_id || !freeMonthCapped({ freePlan, status: bill.status })) {
+    return { error: "Your free month has already ended. Reload the page to see your plan." };
+  }
+  const r = await endTrialNow(
+    stripe,
+    bill.stripe_subscription_id,
+    `end-trial:${orgId}:${nonce.data}`,
+  );
+  if (!r.ok) {
+    await auditOrg(db, orgId, "billing.free_month_end_failed", user.id, { reason: r.reason });
+    if (r.reason === "declined") {
+      return { error: "Your bank declined it. Update your card, then try again.", fresh: true };
+    }
+    if (r.reason === "needs_action") {
+      return {
+        error: "Your bank wants you to confirm this payment. Update your card, then try again.",
+        fresh: true,
+      };
+    }
+    if (r.reason === "not_trialing") {
+      return { error: "Your free month has already ended. Reload the page to see your plan." };
+    }
+    return { error: STRIPE_DOWN, fresh: true };
+  }
+  // Stored now, so the tapped connect that carries on finds room (the webhook lands later and
+  // changes nothing). Its first payment goes to HighLevel once (the webhook uses the same key).
+  const row = billingFromSubscription(r.sub);
+  await db
+    .from("org_billing")
+    .update({
+      ...row,
+      first_paid_at: bill.first_paid_at ?? new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    })
+    .eq("organization_id", orgId);
+  await auditOrg(db, orgId, "billing.free_month_ended_early", user.id, {
+    plan: row.plan,
+    subscription: r.sub.id,
+  });
+  await queueQuietly(() =>
+    queueForOwners(db, orgId, {
+      event: "trial_converted",
+      dedupeKey: trialConvertedKey(r.sub.id),
+    }),
+  );
+  revalidatePath("/", "layout");
+  return { done: `You’re on ${row.plan ? PLANS[row.plan].name : "your plan"} now.` };
+}
+
+/**
+ * The locked screen's button after a free month or a plan ended (board B): "Start Solo · $49".
+ * A first charge that failed (past due) is paid on its own invoice page, the pay link HighLevel
+ * also emails; without one, Stripe's billing page to update the card (Stripe retries it). A
+ * subscription that ended starts a new one at checkout, paid today (no second free month).
+ */
+export async function restartPlan(
+  prev: PlanActionState,
+  formData: FormData,
+): Promise<PlanActionState> {
+  const who = await ownerOf(formData.get("orgId"));
+  if (!who) return { error: NOT_OWNER };
+  const bill = await loadBilling(who.db, who.orgId);
+  if (bill && (bill.status === "past_due" || bill.status === "unpaid")) {
+    await auditOrg(who.db, who.orgId, "billing.restart_pay_invoice", who.user.id, {
+      via: bill.pay_link ? "pay_link" : "portal",
+    });
+    if (bill.pay_link && /^https:\/\/[a-z0-9.-]*stripe\.com\//.test(bill.pay_link)) {
+      redirect(bill.pay_link);
+    }
+    return openBillingPortal(prev, formData);
+  }
+  return choosePlan(prev, formData);
 }

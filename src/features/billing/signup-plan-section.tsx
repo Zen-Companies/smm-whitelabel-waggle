@@ -31,8 +31,8 @@ export const loadSignupPlan = cache(
 export interface SignupPlanLinks {
   /** The same page with the other plan. */
   switchHref: string | null;
-  /** The same page without a plan. */
-  freeHref: string;
+  /** The same page without a plan ("Start on Free instead"); null when Free isn't offered. */
+  freeHref: string | null;
 }
 
 function Links({ card, links }: { card: SignupPlanCard; links: SignupPlanLinks }) {
@@ -40,15 +40,18 @@ function Links({ card, links }: { card: SignupPlanCard; links: SignupPlanLinks }
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
       {card.other && links.switchHref && (
         <Link href={links.switchHref} className="action-link with-arrow">
-          Switch to {card.other.name}
+          {/* No Free plan (board A, 30 Nov): "Team?" switches the plan in place. */}
+          {links.freeHref ? `Switch to ${card.other.name}` : `${card.other.name}?`}
         </Link>
       )}
-      <Link
-        href={links.freeHref}
-        className="text-ink-2 hover:text-ink inline-flex min-h-10 items-center text-sm font-semibold transition-colors duration-150"
-      >
-        Start on Free instead
-      </Link>
+      {links.freeHref && (
+        <Link
+          href={links.freeHref}
+          className="text-ink-2 hover:text-ink inline-flex min-h-10 items-center text-sm font-semibold transition-colors duration-150"
+        >
+          Start on Free instead
+        </Link>
+      )}
     </div>
   );
 }

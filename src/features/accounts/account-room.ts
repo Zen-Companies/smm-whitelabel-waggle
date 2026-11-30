@@ -1,15 +1,15 @@
 import "server-only";
-import { orgOnFree, roomForAnotherAccount } from "@/features/billing";
+import { roomForAnotherAccount } from "@/features/billing";
 import { queueForOwners, queueQuietly } from "@/lib/crm";
 import type { ServiceClient } from "@/lib/supabase/service";
 import { connectErrorHref } from "./connect-return";
-import { freeFullHref } from "./free-full";
+import { limitPopupHref } from "./free-full";
 
 /**
  * The plan's connected accounts (Pricing Bible) for a connect that doesn't go through Zernio's
  * sign-in (Bluesky's password, Telegram's code, WhatsApp's and LINE's own keys). Null when
  * there's room. Otherwise where the refusal shows, the same as the sign-in connects
- * (actions.ts, start-connect.ts): on Free the upgrade pop-up over the page naming the platform,
+ * (actions.ts, start-connect.ts): on Free (or in a new organization's free month) the pop-up over the page naming the platform,
  * on a paid plan the "accounts all in use" line in place. Queues the CRM event like they do.
  */
 export async function accountsFullHref(
@@ -26,8 +26,8 @@ export async function accountsFullHref(
       dedupeKey: `account_limit:${tenant.organizationId}:${new Date().toISOString().slice(0, 10)}`,
     }),
   );
-  if (await orgOnFree(db, tenant.organizationId)) {
-    return freeFullHref(db, tenant.id, origin, platform);
-  }
-  return connectErrorHref(origin, "accounts_full", platform);
+  return (
+    (await limitPopupHref(db, tenant, origin, platform)) ??
+    connectErrorHref(origin, "accounts_full", platform)
+  );
 }

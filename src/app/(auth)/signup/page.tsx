@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { cache, Suspense } from "react";
 import { AuthSplit, AuthWall } from "@/features/auth";
 import {
@@ -9,6 +10,7 @@ import {
   RefCatcher,
   SignupPlanPanel,
   SignupPlanStrip,
+  signupModeNow,
   type SignupPlanCard,
   type SignupPlanLinks,
 } from "@/features/billing";
@@ -21,24 +23,33 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 /**
  * The plan picked on gowaggle.ai (board "From the site's plan card to that plan in the app",
- * option A, 25 Nov): /signup?plan=solo or plan=team. Solo or Team on sale only; anything else is
- * today's page. Someone already signed in goes to Your plan's checkout link for it.
+ * option A, 25 Nov): /signup?plan=solo or plan=team. Solo or Team on sale only. Without one, Solo
+ * while new sign-ups start on the free month (30 Nov), else today's page. Someone already signed
+ * in with a picked plan goes to Your plan's checkout link for it.
  */
 const pickedPlan = cache(
   async (
     searchParams: SearchParams,
   ): Promise<{ card: SignupPlanCard; links: SignupPlanLinks } | null> => {
     const params = await searchParams;
-    const card = await loadSignupPlan(parseStartParam(params.plan));
+    const picked = parseStartParam(params.plan);
+    // No Free plan for new sign-ups (approved 30 Nov): with no plan from the site, Solo with its
+    // free month (Team? switches it), and no "Start on Free instead". Staff → Switches can bring
+    // Free back for new sign-ups; then this page is today's again.
+    await connection();
+    const noFree = (await signupModeNow()) === "trial";
+    const card = await loadSignupPlan(picked ?? (noFree ? "solo" : null));
     if (!card) return null;
-    const supabase = await createServerSupabase();
-    const { data } = await supabase.auth.getUser();
-    if (data.user) redirect(startCheckoutPath(card.start));
+    if (picked) {
+      const supabase = await createServerSupabase();
+      const { data } = await supabase.auth.getUser();
+      if (data.user) redirect(startCheckoutPath(card.start));
+    }
     return {
       card,
       links: {
         switchHref: card.other ? signupPlanHref(params, card.other.start) : null,
-        freeHref: signupPlanHref(params, null),
+        freeHref: noFree ? null : signupPlanHref(params, null),
       },
     };
   },

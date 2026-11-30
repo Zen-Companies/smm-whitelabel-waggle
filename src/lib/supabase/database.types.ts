@@ -2002,6 +2002,7 @@ export type Database = {
           closed_by: string | null
           created_at: string
           created_by: string | null
+          free_plan: boolean
           id: string
           name: string
           personal_of: string | null
@@ -2013,6 +2014,7 @@ export type Database = {
           closed_by?: string | null
           created_at?: string
           created_by?: string | null
+          free_plan?: boolean
           id?: string
           name: string
           personal_of?: string | null
@@ -2023,6 +2025,7 @@ export type Database = {
           closed_by?: string | null
           created_at?: string
           created_by?: string | null
+          free_plan?: boolean
           id?: string
           name?: string
           personal_of?: string | null
@@ -2032,11 +2035,14 @@ export type Database = {
       }
       org_billing: {
         Row: {
+          accounts_released_at: string | null
           auto_top_up: boolean
           billing_interval: string | null
           cancel_at_period_end: boolean
           current_period_end: string | null
+          ended_at: string | null
           extra_accounts: number
+          first_paid_at: string | null
           founding: boolean
           organization_id: string
           pay_link: string | null
@@ -2053,11 +2059,14 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          accounts_released_at?: string | null
           auto_top_up?: boolean
           billing_interval?: string | null
           cancel_at_period_end?: boolean
           current_period_end?: string | null
+          ended_at?: string | null
           extra_accounts?: number
+          first_paid_at?: string | null
           founding?: boolean
           organization_id: string
           pay_link?: string | null
@@ -2073,11 +2082,14 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          accounts_released_at?: string | null
           auto_top_up?: boolean
           billing_interval?: string | null
           cancel_at_period_end?: boolean
           current_period_end?: string | null
+          ended_at?: string | null
           extra_accounts?: number
+          first_paid_at?: string | null
           founding?: boolean
           organization_id?: string
           pay_link?: string | null
@@ -2840,6 +2852,53 @@ export type Database = {
           organization_id?: string
           replies?: number
           stripe_ref?: string
+        }
+        Relationships: []
+      }
+      signup_settings: {
+        Row: {
+          id: boolean
+          new_signups: string
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          id?: boolean
+          new_signups?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          id?: boolean
+          new_signups?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      signup_settings_changes: {
+        Row: {
+          after: string
+          before: string | null
+          changed_by: string | null
+          created_at: string
+          id: string
+        }
+        ComputedFields: never
+        Insert: {
+          after: string
+          before?: string | null
+          changed_by?: string | null
+          created_at?: string
+          id?: string
+        }
+        Update: {
+          after?: string
+          before?: string | null
+          changed_by?: string | null
+          created_at?: string
+          id?: string
         }
         Relationships: []
       }

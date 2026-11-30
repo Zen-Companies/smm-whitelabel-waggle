@@ -44,7 +44,10 @@ export { UpgradeLink } from "./upgrade-link";
 export { NEVER_DARK, limitEmailDue, replyLimit, replyLimitNote } from "./reply-limit";
 export type { ReplyLimit, ReplyLimitLevel } from "./reply-limit";
 export {
+  accountLimitKind,
+  activeAccountsInOrg,
   countAiReplies,
+  loadOrgAccess,
   freeAccountsFull,
   loadOrgPlan,
   loadReplyLimit,
@@ -96,3 +99,16 @@ export {
 } from "./signup-plan-section";
 export type { SignupPlanLinks } from "./signup-plan-section";
 export type { SignupPlanCard } from "./signup-plan";
+export {
+  FREE_MONTH_ACCOUNTS,
+  GRACE_DAYS,
+  isSignupMode,
+  releaseDue,
+  type AccessBill,
+  type LockReason,
+  type OrgAccess,
+  type SignupMode,
+} from "./access";
+export { AccessGate, gateSkips, orgAccessNow } from "./locked-screen";
+export { SignupModeSwitch } from "./signup-mode-switch";
+export { loadSignupMode, signupModeNow } from "./signup-mode";

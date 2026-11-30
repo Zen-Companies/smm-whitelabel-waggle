@@ -28,6 +28,8 @@ export interface SubscriptionLike {
   trial_end: number | null;
   /** When the trial started (absent on old fixtures). */
   trial_start?: number | null;
+  /** When the subscription ended (cancelled, or expired unpaid). */
+  ended_at?: number | null;
   metadata: Record<string, string>;
   items: {
     data: Array<{
@@ -50,6 +52,8 @@ export interface BillingRow {
   current_period_end: string | null;
   cancel_at_period_end: boolean;
   extra_accounts: number;
+  /** When it ended (no Free plan, 30 Nov: the grace before an unpaid free month disconnects). */
+  ended_at: string | null;
 }
 
 const iso = (s: number | null | undefined) => (s ? new Date(s * 1000).toISOString() : null);
@@ -75,6 +79,7 @@ export function billingFromSubscription(sub: SubscriptionLike): BillingRow {
     current_period_end: iso(planItem?.current_period_end ?? sub.items.data[0]?.current_period_end),
     cancel_at_period_end: sub.cancel_at_period_end || !!sub.cancel_at,
     extra_accounts: extra,
+    ended_at: iso(sub.ended_at),
   };
 }
 

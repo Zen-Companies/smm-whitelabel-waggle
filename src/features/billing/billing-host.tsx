@@ -2,7 +2,6 @@ import "server-only";
 import { getServiceClient, type ServiceClient } from "@/lib/supabase/service";
 import { offerTrialDays } from "./referrals";
 import { billingBanner } from "./banners";
-import { loadBilling } from "./billing-store";
 import { BillingPopups, type OutOfReplies, type ReplyUsage } from "./billing-popups";
 import type { CarryOnActions } from "./carry-on";
 import type { OpenDm } from "./dm-countdown";
@@ -13,7 +12,16 @@ import { cyberTag } from "./promotions";
 import { loadPromotions } from "./promotions-store";
 import { perDayFromWeek, type ReplyPain } from "./reply-pain";
 import { getStripe } from "./stripe-client";
-import { loadPlans, loadReplyLimit, orgPlanId, planLimitsOn } from "./usage";
+import {
+  activeAccountsInOrg,
+  loadOrgAccess,
+  loadPlans,
+  loadReplyLimit,
+  orgPlanId,
+  planLimitsOn,
+} from "./usage";
+import { freeMonthCapped } from "./access";
+import { isPaidPlanId } from "./plans";
 
 // The plan banner and pop-ups for a layout (Walter's flow, 20 Nov). Mounted by the dashboard
 // layout (banner on every page) and the setup layout (pop-ups only), so any link to
@@ -63,22 +71,37 @@ async function loadHostProps(input: {
   const { orgId, isOwner, canInvite, tenantId, needsYouStatuses } = input;
   const db = getServiceClient();
   const now = new Date();
-  const [bill, plans, limitsOn, promotions] = await Promise.all([
-    loadBilling(db, orgId),
+  const [{ bill, freePlan, access }, plans, limitsOn, promotions] = await Promise.all([
+    loadOrgAccess(db, orgId),
     loadPlans(db),
     planLimitsOn(db),
     loadPromotions(),
   ]);
+  // A new organization's free month: 1 account until it pays (board C, 30 Nov).
+  const freeMonth =
+    limitsOn &&
+    bill &&
+    isPaidPlanId(bill.plan) &&
+    freeMonthCapped({ freePlan, status: bill.status })
+      ? {
+          plan: bill.plan,
+          connected: await activeAccountsInOrg(db, orgId),
+          yearly: bill.billing_interval === "year",
+        }
+      : null;
   // The first paid plan starts with its first month free (24 Nov), as checkout decides it.
   const trial = checkoutTrialDays(bill) !== null;
   const stripe = getStripe();
   const status = limitsOn ? await loadReplyLimit(db, orgId, now) : null;
   const offerDays = await offerTrialDays(db, orgId, bill, now);
-  const banner = billingBanner({
-    limitsOn,
-    plan: status?.plan.plan ?? null,
-    level: status?.limit.level ?? null,
-  });
+  // Locked (no Free plan and no plan yet): the locked screen says it all, no banner.
+  const banner = !access.open
+    ? null
+    : billingBanner({
+        limitsOn,
+        plan: status?.plan.plan ?? null,
+        level: status?.limit.level ?? null,
+      });
   const out: OutOfReplies | null =
     banner === "out" && status
       ? {
@@ -118,6 +141,7 @@ async function loadHostProps(input: {
       stripeReady: !!stripe,
       interval: bill?.billing_interval === "year" ? "year" : "month",
       promoTag: cyberTag(now, promotions),
+      freeMonth,
     },
   };
 }

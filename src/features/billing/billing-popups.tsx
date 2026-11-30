@@ -27,6 +27,8 @@ import { upgradeOffer } from "./upgrade-offer";
 import { carryOnPlan, type CarryOnActions } from "./carry-on";
 import { bannerCountdown, countdownOf, endOfLocalDay, type OpenDm } from "./dm-countdown";
 import { UpgradePopup } from "./upgrade-popup";
+import { freeMonthAccountsCopy } from "./access";
+import { FreeMonthPopup } from "./free-month-popup";
 import { useMinute } from "./use-minute";
 import { welcomeFor } from "./welcome";
 
@@ -314,6 +316,44 @@ export function BillingPopups({
       />
     );
   })();
+  // A new organization's free month (board C, 30 Nov): a 2nd account opens "Start Solo now".
+  const freeMonthPopup = (() => {
+    const fm = org.freeMonth;
+    if (!fm || local || paidReturn || popup?.kind !== "upgrade") return null;
+    if (popup.reason !== "accounts" && popup.reason !== "extra_account") return null;
+    const version = popupVersion("accounts", {
+      platform: params.get("platform"),
+      platforms: params.get("platforms"),
+    });
+    const platform =
+      version.v === "accounts"
+        ? version.platform
+        : version.v === "accounts_pick"
+          ? (version.picked.at(-1) ?? null)
+          : null;
+    return (
+      <FreeMonthPopup
+        orgId={org.orgId}
+        isOwner={org.isOwner}
+        stripeReady={org.stripeReady}
+        copy={freeMonthAccountsCopy(org.plans[fm.plan], {
+          connected: fm.connected,
+          platform,
+          yearly: fm.yearly,
+        })}
+        back={back}
+        carryOn={
+          platform
+            ? carryOnPlan({ v: "accounts", platform }, { canConnect: !!connect })
+            : carryOnPlan({ v: "accounts", platform: null }, { canConnect: !!connect })
+        }
+        actions={{ connect, workerBee, writeReplies }}
+        onClose={close}
+        onDone={done}
+      />
+    );
+  })();
+
   const hideNudge = () => {
     write(() => localStorage, STORAGE.nudgeHiddenAt, String(Date.now()));
     setStored((s) => ({ ...s, nudge: false }));
@@ -337,7 +377,8 @@ export function BillingPopups({
         />
       )}
       {freePopup}
-      {!free && !returning && popup?.kind === "upgrade" && (
+      {freeMonthPopup}
+      {!free && !returning && !freeMonthPopup && popup?.kind === "upgrade" && (
         <UpgradeDialog
           reason={popup.reason}
           org={org}

@@ -5,6 +5,7 @@ import {
   checkAccountsHealth,
   requestBackfillForAll,
   sweepAbandonedConnects,
+  sweepEndedFreeMonths,
 } from "@/features/accounts";
 import {
   deliverDueDigests,
@@ -245,6 +246,20 @@ export async function POST(request: Request): Promise<Response> {
       return { error: true };
     });
 
+    // No Free plan (30 Nov): a new organization's free month that ended unpaid keeps its accounts
+    // for 3 days, then they're removed from Zernio (answers and history stay). Every 10 minutes.
+    const freeMonths =
+      new Date().getUTCMinutes() % 10 === 0
+        ? await sweepEndedFreeMonths({
+            db,
+            social: getSocialProvider,
+            shouldContinue: () => deadline.remainingMs() > 15_000,
+          }).catch((e: unknown) => {
+            Sentry.captureException(e);
+            return { error: true };
+          })
+        : null;
+
     // MCP: the AI-assistant activity log keeps 90 days.
     const mcpCallsPruned = await pruneCalls(db, new Date());
     const dmWindowsEscalated = await escalateClosingDmWindows(db);
@@ -349,6 +364,7 @@ export async function POST(request: Request): Promise<Response> {
       mcpCallsPruned,
       offboarding,
       idle,
+      freeMonths,
     });
   } catch (error) {
     // Visible in the Vercel logs even without Sentry. Our own error text only, never customer

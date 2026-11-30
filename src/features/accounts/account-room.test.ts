@@ -15,9 +15,8 @@ const crm = vi.hoisted(() => ({
 vi.mock("@/features/billing", () => billing);
 vi.mock("@/lib/crm", () => crm);
 vi.mock("./free-full", () => ({
-  freeFullHref: vi.fn(
-    async (_db: unknown, _t: string, origin: string, platform: string) =>
-      `${origin}?upgrade=accounts&platform=${platform}`,
+  limitPopupHref: vi.fn(async (_db: unknown, _t: unknown, origin: string, platform: string) =>
+    (await billing.orgOnFree()) ? `${origin}?upgrade=accounts&platform=${platform}` : null,
   ),
 }));
 

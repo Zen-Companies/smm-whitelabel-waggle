@@ -2,8 +2,8 @@
 
 import * as Sentry from "@sentry/nextjs";
 import { headers } from "next/headers";
-import { orgOnFree, roomForAnotherAccount } from "@/features/billing";
-import { freeFullHref } from "./free-full";
+import { roomForAnotherAccount } from "@/features/billing";
+import { limitPopupHref } from "./free-full";
 import { loadPlatformStatuses, recordSignin, statusOf } from "@/features/platforms";
 import { ensureZernioProfile, getTenantFor } from "@/features/tenants";
 import { writeAudit } from "@/lib/audit";
@@ -82,9 +82,9 @@ export async function startConnect(
   if (social && !(await roomForAnotherAccount(db, tenant.id))) {
     await queueAccountLimit(db, tenant.organizationId);
     // Free: the upgrade pop-up over this page, never an add-on (19 and 23 Nov).
-    if (await orgOnFree(db, tenant.organizationId)) {
-      return { kind: "upgrade", href: await freeFullHref(db, tenant.id, origin, id) };
-    }
+    // A new organization's free month: "Start Solo now" (board C, 30 Nov).
+    const popup = await limitPopupHref(db, tenant, origin, id);
+    if (popup) return { kind: "upgrade", href: popup };
     return fail("accounts_full", id);
   }
 

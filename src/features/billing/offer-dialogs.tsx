@@ -21,7 +21,7 @@ import { DayBanner } from "./day-price";
 import { Sheet } from "./upgrade-popup";
 import { buyTopUpNow, changeExtraAccounts, choosePlan } from "./plan-actions";
 import { PlanButton, TopUpButton } from "./plan-forms";
-import { BUSINESS_CALL_URL, EXTRAS, type Plan, type PlanId } from "./plans";
+import { BUSINESS_CALL_URL, EXTRAS, type PaidPlanId, type Plan, type PlanId } from "./plans";
 import { painTiles, type ReplyPain } from "./reply-pain";
 import type { OfferReason } from "./upgrade";
 import { upgradeOffer, type UpgradeOffer } from "./upgrade-offer";
@@ -53,6 +53,11 @@ export interface OfferOrg {
    * on top of the upgrade pop-up and the success modal. null: Classic, or nothing running.
    */
   promoTag?: string | null;
+  /**
+   * A new organization's free month (no Free plan, 30 Nov): 1 account until it pays. Its plan and
+   * accounts connected now, for the "Start Solo now" pop-up (board C). Null otherwise.
+   */
+  freeMonth?: { plan: PaidPlanId; connected: number; yearly: boolean } | null;
 }
 
 const TEAM_HREF = "/settings/team";
