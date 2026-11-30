@@ -57,7 +57,6 @@ async function SetupGate({ children }: { children: React.ReactNode }) {
       path={h.get(PATH_HEADER) ?? "/welcome"}
       signOut={signOut}
       aside={<PendingInvites invites={invites} />}
-      noAuto={invites.length > 0}
     >
       {children}
     </AccessGate>
