@@ -2,22 +2,19 @@ import "server-only";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { getCurrentUser } from "@/lib/supabase/server";
-import { getServiceClient, type ServiceClient } from "@/lib/supabase/service";
-import { viewerTimeZone } from "@/lib/time/viewer-zone";
+import { getServiceClient } from "@/lib/supabase/service";
 import { lockedBack, lockedCopy, lockedPick } from "./access";
 import { auditOrg } from "./billing-store";
 import { quietCancelPath } from "./checkout-return";
 import { LockedView } from "./locked-view";
-import { businessZone, firstChargeAt } from "./first-charge";
-import { isCustomPrice, isPaidPlanId, TRIAL, type PaidPlanId } from "./plans";
-import { chargeDay } from "./trial-reminder";
+import { isCustomPrice, isPaidPlanId } from "./plans";
 import { offerTrialDays } from "./referrals";
-import { offerCopy, type OfferCopy } from "./free-month-offer";
-import { FreeMonthOfferView } from "./free-month-offer-view";
 import { preCardRoute, seesPreCard, type PreCardRoute } from "./pre-card";
 import { billingFromSubscription, planIsLive } from "./subscription";
 import { loadCheckoutReturn, looksLikeSessionId } from "./trial-conversion";
 import { loadOrgAccess, loadPlans } from "./usage";
+import { PromoPass } from "./promo-surfaces";
+import { YourPlanSection } from "./your-plan-view";
 
 // The gate on every dashboard and setup page (no Free plan for new sign-ups, approved 30 Nov):
 // an organization without the Free plan and without a free month or a plan can't use the page;
@@ -64,30 +61,12 @@ const storeCheckoutReturn = cache(async (orgId: string, sessionId: string): Prom
   return true;
 });
 
-/** The offer on /plan, for a card-first Owner without a free month (1 Dec). */
+/** Before the card, a card-first Owner without a free month sees Your plan itself (1 Dec). */
 export interface PreCard {
   route: PreCardRoute;
-  orgId: string;
-  offer: OfferCopy;
-  /** Where Stripe comes back to (success: Free month started; cancel: the gate sends to /plan). */
-  back: string;
-}
-
-/**
- * The plan picked at sign-up when the address doesn't say (signed in again later): the
- * organization's `signup_plan_picked` history row (recordSignupPlan). Null: none.
- */
-async function signupPick(db: ServiceClient, orgId: string): Promise<PaidPlanId | null> {
-  const { data } = await db
-    .from("organization_audit")
-    .select("details")
-    .eq("organization_id", orgId)
-    .eq("action", "signup_plan_picked")
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  const plan = (data?.details as { plan?: unknown } | null)?.plan;
-  return plan === "business" || plan === "solo" ? plan : null;
+  org: { id: string; name: string };
+  /** #125's card check refused the last card: said above the plans. */
+  cardRefused: boolean;
 }
 
 /**
@@ -120,53 +99,34 @@ export async function preCardFor({
   ) {
     return "open";
   }
-  const named = url.searchParams.has("start") || url.searchParams.has("pick");
-  const [plans, offerDays, stored] = await Promise.all([
-    loadPlans(db),
-    offerTrialDays(db, orgId, bill, new Date()),
-    named ? null : signupPick(db, orgId).catch(() => null),
-  ]);
-  // The address's pick wins; else the one stored at sign-up; else Solo.
-  if (stored === "business") url.searchParams.set("pick", "team");
-  const pick = lockedPick(url.searchParams, plans);
-  const cardRefused = !!bill?.card_refused_at;
-  // The day the first charge would be if the free month started now (#125).
-  const zone = businessZone(await viewerTimeZone(), bill?.time_zone);
-  const chargeOn = chargeDay(
-    firstChargeAt({ start: new Date(), freeDays: offerDays ?? TRIAL.days, timeZone: zone }),
-    zone,
-  );
+  const { data: org } = await db.from("organizations").select("name").eq("id", orgId).maybeSingle();
   return {
     // Every page but /plan redirects there (a refused card is said on /plan).
     route: preCardRoute(`${url.pathname}${url.search}`),
-    orgId,
-    offer: offerCopy(plans, {
-      pick,
-      trialDays: offerDays ?? undefined,
-      chargeOn,
-      cardRefused,
-    }),
-    // Stripe's success opens Free month started on /welcome; its cancel (and a refused card)
-    // comes back through the gate to /plan, with the pick.
-    back: lockedBack("/welcome", pick),
+    org: { id: orgId, name: org?.name ?? "" },
+    cardRefused: !!bill?.card_refused_at,
   };
 }
 
-/** The offer, in place of the page (any other page redirects to /plan). */
-export function PreCardPage({
-  pre,
-  signOut,
-  aside,
-}: {
-  pre: PreCard;
-  signOut: () => Promise<void>;
-  aside?: React.ReactNode;
-}) {
+/**
+ * /plan before the card: the real Your plan page (its plans, prices and Start my free month),
+ * not a copy of it (Febron, 1 Dec). Any other page redirects to /plan.
+ */
+export function PreCardPage({ pre, aside }: { pre: PreCard; aside?: React.ReactNode }) {
   if (pre.route.kind === "redirect") redirect(pre.route.to);
   return (
-    <FreeMonthOfferView orgId={pre.orgId} copy={pre.offer} back={pre.back} signOut={signOut}>
+    <main className="mx-auto flex w-full max-w-[1100px] flex-col gap-4 px-4 py-5 md:px-8 md:py-6">
       {aside}
-    </FreeMonthOfferView>
+      {pre.cardRefused && (
+        <p role="alert" className="danger-box m-0">
+          <b className="font-semibold">This card can&apos;t be used for the free month.</b> Please
+          use a debit or credit card. Nothing was charged.
+        </p>
+      )}
+      {/* The promotion's pass (e.g. Cyber Monday), not the moving top bar. */}
+      <PromoPass orgId={pre.org.id} />
+      <YourPlanSection org={{ ...pre.org, isOwner: true }} preCard />
+    </main>
   );
 }
 
@@ -192,7 +152,7 @@ export async function AccessGate({
   // The card-first Owner before the card: the offer on /plan, or a redirect to it.
   const pre = await preCardFor({ orgId, isOwner, path });
   if (pre === "open") return children;
-  if (pre) return <PreCardPage pre={pre} signOut={signOut} aside={aside} />;
+  if (pre) return <PreCardPage pre={pre} aside={aside} />;
 
   const { access, bill } = await orgAccessNow(orgId).catch((e: unknown) => {
     // Never locks anyone out by mistake: the page shows as before.

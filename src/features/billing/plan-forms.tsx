@@ -90,6 +90,7 @@ export function PlanCards({
   trial = false,
   trialDays = TRIAL.days,
   freeLine = null,
+  compact = false,
   action,
 }: {
   orgId: string;
@@ -108,6 +109,8 @@ export function PlanCards({
   trialDays?: number;
   /** Free's row when it's the plan: "12 of 100 AI replies used this month". */
   freeLine?: string | null;
+  /** Before the card (1 Dec): fits one screen on a computer (no bees, tighter, 4 bullets). */
+  compact?: boolean;
   action: Action;
 }) {
   const [interval, setInterval] = useState<"month" | "year">(currentInterval ?? "month");
@@ -175,7 +178,7 @@ export function PlanCards({
         </div>
         {note && <span className="meta">{note}</span>}
       </div>
-      <div className="grid gap-4 pt-3 md:grid-cols-3">
+      <div className={cn("grid md:grid-cols-3", compact ? "gap-3 pt-2" : "gap-4 pt-3")}>
         {paid.map((p) => {
           // Business: a custom price set on a call, never a checkout (24 Nov).
           const byCall = isCustomPrice(p.id);
@@ -190,7 +193,8 @@ export function PlanCards({
             <div
               key={p.id}
               className={cn(
-                "bg-surface relative flex flex-col gap-2.5 rounded-2xl border p-5",
+                "bg-surface relative flex flex-col rounded-2xl border",
+                compact ? "gap-1.5 p-4" : "gap-2.5 p-5",
                 isCurrent || promoted
                   ? "border-honey border-2 shadow-[0_6px_24px_rgba(246,178,27,0.18)]"
                   : "border-line",
@@ -207,7 +211,7 @@ export function PlanCards({
                   </span>
                 )
               )}
-              <PlanBees plan={p.id} />
+              {!compact && <PlanBees plan={p.id} />}
               <b className="font-display text-[22px] font-semibold">{p.name}</b>
               {byCall ? (
                 <span className="flex flex-col">
@@ -226,8 +230,8 @@ export function PlanCards({
                   {price}
                 </span>
               )}
-              <ul className="flex flex-col gap-2 text-sm">
-                {p.bullets.map((b) => (
+              <ul className={cn("flex flex-col text-sm", compact ? "gap-1" : "gap-2")}>
+                {(compact ? p.bullets.slice(0, 4) : p.bullets).map((b) => (
                   <li key={b} className="flex items-start gap-2">
                     <span aria-hidden className="text-honey">
                       ⬢
@@ -275,7 +279,7 @@ export function PlanCards({
           );
         })}
       </div>
-      {trial && !live && (
+      {trial && !live && !compact && (
         <p className="meta">
           Solo and Team start with{" "}
           {trialDays === TRIAL.days ? "your first month free" : `${trialDays} days free`}. A card
