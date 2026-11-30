@@ -25,14 +25,8 @@ export interface CurrentTenant {
   role: OrgRole;
 }
 
-/**
- * The open brand (T47, T54): within the open organization (organization cookie, if it is one of
- * the user's), the brand in the brand cookie, else that organization's first. Tenants are read
- * through RLS, so a cookie can't open someone else's. Every dashboard query filters on this id,
- * which keeps one brand's data out of another's pages. No brand to open (a new login, or an
- * organization with no brands yet) → /welcome, "Add your first brand". Cached per request.
- */
-export const getCurrentTenant = cache(async (): Promise<CurrentTenant> => {
+/** The open brand's row as getCurrentTenant picks it (no redirects). Cached per request. */
+const loadOpenBrand = cache(async () => {
   const user = await getCurrentUser();
   await requireBeta();
   const supabase = await createServerSupabase();
@@ -52,7 +46,27 @@ export const getCurrentTenant = cache(async (): Promise<CurrentTenant> => {
     brandCookie,
     store.get(ORG_COOKIE)?.value,
   );
-  const tenant = open.brand;
+  return { user, tenant: open.brand, brandCookie };
+});
+
+/**
+ * The organization of the brand the dashboard would open, or null when there's none (no
+ * redirect): the dashboard's gate before the card asks it first (the tour, approved 1 Dec).
+ */
+export async function openBrandOrgId(): Promise<string | null> {
+  return (await loadOpenBrand()).tenant?.organization_id ?? null;
+}
+
+/**
+ * The open brand (T47, T54): within the open organization (organization cookie, if it is one of
+ * the user's), the brand in the brand cookie, else that organization's first. Tenants are read
+ * through RLS, so a cookie can't open someone else's. Every dashboard query filters on this id,
+ * which keeps one brand's data out of another's pages. No brand to open (a new login, or an
+ * organization with no brands yet) → /welcome, "Add your first brand". Cached per request.
+ */
+export const getCurrentTenant = cache(async (): Promise<CurrentTenant> => {
+  const { user, tenant, brandCookie } = await loadOpenBrand();
+  const supabase = await createServerSupabase();
   // T21: the open brand (or the only one) was offboarded: say so instead of switching silently.
   if (!tenant || (brandCookie && tenant.id !== brandCookie)) {
     const closed = await closedBrandFor(user.id, brandCookie);

@@ -5,7 +5,7 @@ import { Suspense } from "react";
 import { Brand } from "@/components/app/brand";
 import { ConnectTrace, connectAccount } from "@/features/accounts";
 import { updateAutonomyMode, writeRepliesAfterUpgrade } from "@/features/approvals";
-import { AccessGate, BillingHost, PromoBar } from "@/features/billing";
+import { AccessGate, BillingHost } from "@/features/billing";
 import { Feedback } from "@/features/feedback";
 import { can, listMyOrgs, loadPendingInvites, OrgMenu, PendingInvites } from "@/features/orgs";
 import { getOpenOrg, signOut } from "@/features/tenants";
@@ -34,16 +34,10 @@ async function SetupOffers() {
   );
 }
 
-/** The moving promotion bar above the header (approved 24 Nov). */
-async function SetupPromo() {
-  const open = await getOpenOrg();
-  if (!open) return null;
-  return <PromoBar orgId={open.id} isOwner={can(open.role, "billing.view")} />;
-}
-
 /**
  * No Free plan for new sign-ups (approved 30 Nov): an organization without a free month or a plan
- * sees the locked screen on setup's pages (card before setup). Invites to a team show above it.
+ * can't use setup's pages (card before setup). Its Owner goes to the Inbox tour (first time) or
+ * /plan's free-month offer (approved 1 Dec); teammates see the locked card, invites above it.
  */
 async function SetupGate({ children }: { children: React.ReactNode }) {
   const [open, h] = await Promise.all([getOpenOrg(), headers()]);
@@ -73,9 +67,7 @@ async function SetupFeedback() {
 export default function SetupLayout({ children }: LayoutProps<"/">) {
   return (
     <div className="bg-page flex min-h-dvh flex-col">
-      <Suspense fallback={null}>
-        <SetupPromo />
-      </Suspense>
+      {/* No promotion bar on /welcome and setup (approved 1 Dec); it shows in the app. */}
       <header className="border-line bg-surface border-b">
         <div className="mx-auto flex min-h-14 max-w-[1240px] items-center gap-4 px-4 md:px-8">
           <Link href="/welcome" className="flex min-h-14 items-center" aria-label="Waggle">
