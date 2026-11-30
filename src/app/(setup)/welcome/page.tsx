@@ -8,6 +8,7 @@ import {
   conversionEventId,
   isNewRegistration,
   matchKeys,
+  SiteAnalytics,
 } from "@/features/ad-tracking";
 import { can, initialsOf, isOrgRole, respondToInvite, ROLE_LABEL } from "@/features/orgs";
 import { headers } from "next/headers";
@@ -178,6 +179,17 @@ async function Content({
             externalId={keys.externalId}
           />
         )}
+        {/* Analytics' sign_up, the end of the sign-up funnel (30 Nov). */}
+        <SiteAnalytics
+          signUp={
+            keys
+              ? {
+                  userId: user.id,
+                  method: user.app_metadata?.provider === "google" ? "google" : "email",
+                }
+              : undefined
+          }
+        />
         {betaBanner}
         {/* A new Owner: Stripe Checkout first, then back here into setup (25 Nov). */}
         {start && !hasBrand && (
