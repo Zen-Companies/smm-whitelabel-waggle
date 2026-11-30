@@ -262,6 +262,101 @@ describe("a free month that ended unpaid", () => {
   });
 });
 
+describe("a paid plan that ended (approved 30 Nov)", () => {
+  const sweep = (social: MockSocialProvider) =>
+    sweepEndedFreeMonths({ db, social: () => social, shouldContinue: () => true, limit: 1000 });
+  const paidEnded = (orgId: string, endedDaysAgo: number) =>
+    bill(orgId, {
+      status: "canceled",
+      trial_ends_at: new Date(Date.now() - 90 * DAY).toISOString(),
+      first_paid_at: new Date(Date.now() - 80 * DAY).toISOString(),
+      ended_at: new Date(Date.now() - endedDaysAgo * DAY).toISOString(),
+    });
+
+  it("locks and disconnects 3 days after Stripe ended the subscription, not before", async () => {
+    const { orgId, tenantId } = await newOwner("Lapsed Barber");
+    const account = await connect(tenantId, "instagram");
+    await paidEnded(orgId, 2);
+    expect((await loadOrgAccess(db, orgId)).access).toEqual({ open: false, reason: "plan_ended" });
+    const social = new MockSocialProvider();
+    const disconnect = vi.spyOn(social, "disconnectAccount");
+    await sweep(social);
+    expect(disconnect).not.toHaveBeenCalledWith(
+      expect.objectContaining({ accountId: account.zernioAccountId }),
+    );
+
+    await paidEnded(orgId, 4);
+    await sweep(social);
+    expect(disconnect).toHaveBeenCalledWith(
+      expect.objectContaining({ accountId: account.zernioAccountId }),
+    );
+    const row = await db
+      .from("social_accounts")
+      .select("status, released_at")
+      .eq("id", account.id)
+      .single();
+    expect(row.data!.status).toBe("disconnected");
+    // Removed on purpose: no reconnect email or banner.
+    expect(row.data!.released_at).not.toBeNull();
+    const audit = await db
+      .from("audit_log")
+      .select("details")
+      .eq("tenant_id", tenantId)
+      .eq("action", "account_disconnected");
+    expect(
+      audit.data!.some((a) => (a.details as { reason?: string }).reason === "paid_plan_ended"),
+    ).toBe(true);
+    const orgAudit = await db
+      .from("organization_audit")
+      .select("details")
+      .eq("organization_id", orgId)
+      .eq("action", "billing.free_month_accounts_released");
+    expect(orgAudit.data![0]!.details).toMatchObject({
+      reason: "paid_plan_ended",
+      disconnected: 1,
+    });
+
+    // Idempotent.
+    const calls = disconnect.mock.calls.length;
+    await sweep(social);
+    expect(disconnect.mock.calls.length).toBe(calls);
+  });
+
+  it("restarting within the 3 days disconnects nothing", async () => {
+    const { orgId, tenantId } = await newOwner("Came Back Gym");
+    const account = await connect(tenantId, "facebook");
+    await paidEnded(orgId, 2);
+    // A new subscription, paid today.
+    await bill(orgId, { status: "active", ended_at: null });
+    await db
+      .from("org_billing")
+      .update({ ended_at: new Date(Date.now() - 5 * DAY).toISOString() })
+      .eq("organization_id", orgId);
+    const social = new MockSocialProvider();
+    const disconnect = vi.spyOn(social, "disconnectAccount");
+    await sweep(social);
+    expect(disconnect).not.toHaveBeenCalledWith(
+      expect.objectContaining({ accountId: account.zernioAccountId }),
+    );
+    expect((await loadOrgAccess(db, orgId)).access).toEqual({ open: true });
+  });
+
+  it("a legacy Free organization that paid and ended is treated like any ended paid plan", async () => {
+    const { orgId, tenantId } = await newOwner("Old Free Then Paid");
+    await db.from("organizations").update({ free_plan: true }).eq("id", orgId);
+    const account = await connect(tenantId, "instagram");
+    await paidEnded(orgId, 4);
+    // It falls back to Free (never locked), as before.
+    expect((await loadOrgAccess(db, orgId)).access).toEqual({ open: true });
+    const social = new MockSocialProvider();
+    const disconnect = vi.spyOn(social, "disconnectAccount");
+    await sweep(social);
+    expect(disconnect).toHaveBeenCalledWith(
+      expect.objectContaining({ accountId: account.zernioAccountId }),
+    );
+  });
+});
+
 describe("existing Free organizations", () => {
   it("stay exactly as they are: Free limits and pop-ups, a 3-account trial, never swept", async () => {
     const { orgId, tenantId } = await newOwner("Old Friend Café");

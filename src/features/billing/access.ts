@@ -90,9 +90,18 @@ export function accessEndedAt(bill: AccessBill | null): Date | null {
 }
 
 /**
- * Pure: whether an unpaid free month's accounts should be disconnected now: an organization
- * without the Free plan, never paid, whose access ended GRACE_DAYS ago or more. Paying within
- * the grace makes it live again, so nothing is disconnected.
+ * Pure: whether an organization's connected accounts should be disconnected now (GRACE_DAYS after
+ * access ended; paying or restarting within the grace makes the plan live again, so nothing is
+ * disconnected). Two cases:
+ *
+ * - An unpaid free month (never paid): only organizations without the Free plan. From the first
+ *   failed charge (the trial's end) or when a cancel took effect.
+ * - A paid plan that ended (paid at least once, then cancelled, or its payments failed until
+ *   Stripe ended the subscription; approved 30 Nov): every organization, legacy Free ones too.
+ *   An organization that paid has left Free behind; when what it paid for ends, its accounts
+ *   stop costing like anyone's. Counted from Stripe's ended_at only: a subscription still being
+ *   retried (past due) or kept open unpaid (`unpaid`) hasn't ended, and an ending stored before
+ *   ended_at existed (null) is never swept.
  */
 export function releaseDue(input: {
   freePlan: boolean;
@@ -100,11 +109,17 @@ export function releaseDue(input: {
   now: Date;
 }): boolean {
   const { freePlan, bill, now } = input;
-  if (freePlan || !bill || bill.first_paid_at) return false;
+  if (!bill) return false;
+  const grace = GRACE_DAYS * 86_400_000;
+  if (bill.first_paid_at) {
+    if (!bill.status || !ENDED.has(bill.status) || !bill.ended_at) return false;
+    return now.getTime() - new Date(bill.ended_at).getTime() >= grace;
+  }
+  if (freePlan) return false;
   if (!bill.trial_ends_at && !bill.stripe_subscription_id) return false;
   const ended = accessEndedAt(bill);
   if (!ended) return false;
-  return now.getTime() - ended.getTime() >= GRACE_DAYS * 86_400_000;
+  return now.getTime() - ended.getTime() >= grace;
 }
 
 export interface LockedCopy {
@@ -156,10 +171,8 @@ export function lockedCopy(
       ? { label: `Start ${restart.name} · ${usd(restart.monthlyUsd)}`, plan: restartId }
       : null,
     secondary: null,
-    note:
-      reason === "trial_ended"
-        ? `Without a plan, your connected accounts disconnect after ${GRACE_DAYS} days. Your answers and history are kept.`
-        : "Your answers and history are kept.",
+    // Both endings disconnect after the grace (a paid plan that ended too, 30 Nov).
+    note: `Without a plan, your connected accounts disconnect after ${GRACE_DAYS} days. Your answers and history are kept.`,
   };
 }
 

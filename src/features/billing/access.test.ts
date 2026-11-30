@@ -147,21 +147,54 @@ describe("the grace period before an unpaid free month's accounts disconnect", (
         now,
       }),
     ).toBe(false);
-    // Paid once before (a plan that later ended): not this sweep.
-    expect(
-      releaseDue({
-        freePlan: false,
-        bill: bill({
-          status: "canceled",
-          ended_at: iso(now.getTime() - 9 * day),
-          first_paid_at: iso(now.getTime() - 60 * day),
-        }),
-        now,
-      }),
-    ).toBe(false);
     // Still in the free month, or never started one.
     expect(releaseDue({ freePlan: false, bill: bill(), now })).toBe(false);
     expect(releaseDue({ freePlan: false, bill: null, now })).toBe(false);
+  });
+});
+
+describe("a paid plan that ended (paid once, then cancelled or failed until Stripe ended it)", () => {
+  const paidEnded = (daysAgo: number, over: Partial<AccessBill> = {}) =>
+    bill({
+      status: "canceled",
+      trial_ends_at: iso(now.getTime() - 90 * day),
+      first_paid_at: iso(now.getTime() - 80 * day),
+      ended_at: iso(now.getTime() - daysAgo * day),
+      ...over,
+    });
+
+  it(`disconnects ${GRACE_DAYS} days after Stripe's ended_at, not before`, () => {
+    expect(releaseDue({ freePlan: false, bill: paidEnded(2.9), now })).toBe(false);
+    expect(releaseDue({ freePlan: false, bill: paidEnded(3), now })).toBe(true);
+    expect(
+      releaseDue({ freePlan: false, bill: paidEnded(3, { status: "incomplete_expired" }), now }),
+    ).toBe(true);
+  });
+
+  it("legacy Free organizations that paid and ended are treated like any ended paid plan", () => {
+    expect(releaseDue({ freePlan: true, bill: paidEnded(5), now })).toBe(true);
+    // A legacy Free organization that never paid: still never.
+    expect(
+      releaseDue({
+        freePlan: true,
+        bill: bill({ status: "canceled", ended_at: iso(now.getTime() - 9 * day) }),
+        now,
+      }),
+    ).toBe(false);
+  });
+
+  it("never while Stripe still retries or keeps it open unpaid, after restarting, or without ended_at", () => {
+    expect(releaseDue({ freePlan: false, bill: paidEnded(9, { status: "past_due" }), now })).toBe(
+      false,
+    );
+    expect(releaseDue({ freePlan: false, bill: paidEnded(9, { status: "unpaid" }), now })).toBe(
+      false,
+    );
+    expect(releaseDue({ freePlan: false, bill: paidEnded(9, { status: "active" }), now })).toBe(
+      false,
+    );
+    // An ending stored before ended_at existed: never swept.
+    expect(releaseDue({ freePlan: true, bill: paidEnded(9, { ended_at: null }), now })).toBe(false);
   });
 });
 
