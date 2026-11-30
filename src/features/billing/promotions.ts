@@ -12,6 +12,20 @@
 export type PromotionKind = "seasonal" | "referral";
 
 /**
+ * How a promotion looks (approved 30 Nov). Classic: the black and honey bar and pass. Cyber: the
+ * Cyber Monday touches from gowaggle.ai (ink strip with a rainbow line, the dark tag, a turning
+ * rainbow edge, holographic text). Buttons stay honey either way.
+ */
+export type PromotionLook = "classic" | "cyber";
+
+export const PROMOTION_LOOKS: readonly PromotionLook[] = ["classic", "cyber"];
+
+/** Pure: a stored look; anything unknown is Classic. */
+export function parseLook(v: unknown): PromotionLook {
+  return v === "cyber" ? "cyber" : "classic";
+}
+
+/**
  * Who sees a promotion's bar. Paying Owners: a paid plan with its card, live (the referral bar:
  * only they can refer, Pricing Bible).
  */
@@ -67,6 +81,8 @@ export interface Promotion {
   name: string;
   kind: PromotionKind;
   enabled: boolean;
+  /** Classic or Cyber Monday (Staff → Promotions → Look). */
+  look: PromotionLook;
   /** null: already running. */
   startsAt: Date | null;
   /** null: no end. Only switches it off: never shown to owners (24 Nov). */
@@ -112,6 +128,7 @@ export const PROMOTIONS: readonly Promotion[] = [
     name: "Black Friday 2026",
     kind: "seasonal",
     enabled: true,
+    look: "classic",
     startsAt: null,
     // No end date (Pricing Bible, 24 Nov): the offer runs until our team switches it off, and the
     // app never says when it ends. A date set on Staff → Promotions only switches it off.
@@ -146,6 +163,7 @@ export const PROMOTIONS: readonly Promotion[] = [
     name: "Give a month, get a month",
     kind: "referral",
     enabled: true,
+    look: "classic",
     startsAt: null,
     // Pricing Bible, 24 Nov: give a month, get a month runs everyday, with no end date shown
     // (Staff → Promotions can still set one to switch it off).
@@ -286,6 +304,7 @@ export function audienceIncludes(audience: BarAudience, v: Viewer): boolean {
 
 export interface ActiveBar {
   promotionId: string;
+  look: PromotionLook;
   copy: BarCopy;
   link: PromoBar["link"];
 }
@@ -303,6 +322,7 @@ export function activeBar(
     const copy = p.bar;
     return {
       promotionId: p.id,
+      look: p.look,
       link: p.bar.link,
       copy: {
         label: copy.label,
@@ -355,6 +375,9 @@ export function barHiddenToday(
 export interface PassView {
   promotionId: string;
   kind: PromotionKind;
+  look: PromotionLook;
+  /** The tag on the Cyber look: the bar's label ("Cyber Monday"), else the promotion's name. */
+  tag: string;
   dayName: [string, string];
   headline: string;
   small: string;
@@ -389,6 +412,8 @@ export function passFor(
     return {
       promotionId: season.id,
       kind: "seasonal",
+      look: season.look,
+      tag: tagOf(season),
       dayName: season.pass.dayName,
       headline: season.pass.headline,
       small: season.pass.small,
@@ -405,6 +430,8 @@ export function passFor(
   return {
     promotionId: referral.id,
     kind: "referral",
+    look: referral.look,
+    tag: tagOf(referral),
     dayName: referral.pass.dayName,
     headline: referral.pass.headline,
     small: fill(referral.pass.small, { name: input.referrerName ?? "A friend" }),
@@ -412,10 +439,39 @@ export function passFor(
   };
 }
 
+/** Pure: the tag text a promotion shows on the Cyber look (never hard-coded "Cyber Monday"). */
+export function tagOf(p: Pick<Promotion, "name" | "bar">): string {
+  return p.bar.label.trim() || p.name;
+}
+
+/**
+ * Pure: the small Cyber pill's tag for the upgrade pop-up and the success modal: the running
+ * seasonal promotion's tag when its look is Cyber, else none (Classic, or nothing running).
+ */
+export function cyberTag(now: Date, list: readonly Promotion[] = PROMOTIONS): string | null {
+  const season = activeSeasonal(now, list);
+  return season && season.look === "cyber" ? tagOf(season) : null;
+}
+
 /** Pure: a "free." headline split so its last word can be honey. */
 export function splitLastWord(text: string): [string, string] {
   const i = text.trimEnd().lastIndexOf(" ");
   return i < 0 ? ["", text] : [text.slice(0, i + 1), text.slice(i + 1)];
+}
+
+/**
+ * Pure: the Cyber pass's headline split so its last words are holographic: what follows the last
+ * " on " ("… free on |Solo and Team.|"), else the last word ("… is |free.|").
+ */
+export function splitHoloWords(text: string): [string, string] {
+  const i = text.lastIndexOf(" on ");
+  if (i >= 0 && text.slice(i + 4).trim()) return [text.slice(0, i + 4), text.slice(i + 4)];
+  return splitLastWord(text);
+}
+
+/** Pure: the Cyber pass's price line: "$0 first month", or the days when they differ. */
+export function freeLine(trialDays: number): string {
+  return trialDays === 30 ? "$0 first month" : `$0 for ${trialDays} days`;
 }
 
 /** Sign-up from a friend's link: which card shows. */

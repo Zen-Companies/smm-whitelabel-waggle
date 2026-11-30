@@ -15,12 +15,15 @@ import {
   BAR_COOKIE,
   barHiddenToday,
   fill,
+  freeLine,
   inviteState,
   passFor,
   promotionOn,
   REFERRAL_COPY,
+  splitHoloWords,
   splitLastWord,
 } from "./promotions";
+import { CyberTag } from "./promo-look";
 import { loadPromotions } from "./promotions-store";
 import { referrerForCode, referrerOf } from "./referrals";
 import { upgradeHref } from "./upgrade";
@@ -42,9 +45,7 @@ export async function PromoBar({ orgId, isOwner }: { orgId: string; isOwner: boo
     });
     return null;
   });
-  return shown ? (
-    <PromoBarView bar={shown.bar} timeZone={shown.zone} popup={shown.popup} />
-  ) : null;
+  return shown ? <PromoBarView bar={shown.bar} timeZone={shown.zone} popup={shown.popup} /> : null;
 }
 
 async function loadBar(orgId: string, isOwner: boolean) {
@@ -109,8 +110,41 @@ export async function PromoPass({ orgId }: { orgId: string }) {
     return null;
   });
   if (!pass) return null;
-  const [lead, honey] = splitLastWord(pass.headline);
   const href = upgradeHref("nudge", "/plan");
+  const choose = (
+    <Link
+      href={href}
+      scroll={false}
+      className="bg-honey hover:bg-honey-hover text-ink inline-flex min-h-11 items-center justify-center rounded-[11px] px-4 text-[13px] font-semibold whitespace-nowrap"
+    >
+      Choose a plan
+    </Link>
+  );
+  if (pass.look === "cyber") {
+    // The Cyber look (approved 30 Nov): the site's Pricing row on the page's own surface, a
+    // turning rainbow edge, the dark tag, holographic last words. The button stays honey.
+    const [lead, holo] = splitHoloWords(pass.headline);
+    return (
+      <section
+        aria-label={pass.tag}
+        className="cm-ring flex max-w-[1100px] flex-col gap-3.5 rounded-[28px] px-5 py-5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-5 sm:px-[26px] sm:py-[22px]"
+      >
+        <CyberTag label={pass.tag} className="w-fit px-3.5 py-2 text-[11px] sm:text-xs" />
+        <div className="flex min-w-0 flex-1 flex-col gap-1 sm:min-w-[240px]">
+          <h2 className="m-0 text-[20px] leading-[1.2] font-semibold tracking-[-0.02em] sm:text-[22px]">
+            {lead}
+            <span className="cm-holo-text">{holo}</span>
+          </h2>
+          <p className="text-ink-2 m-0 text-[13.5px]">{pass.small}</p>
+        </div>
+        <div className="flex shrink-0 flex-col items-stretch gap-2 sm:items-end">
+          <b className="cm-holo-text w-fit text-[18px] font-bold">{freeLine(pass.trialDays)}</b>
+          {choose}
+        </div>
+      </section>
+    );
+  }
+  const [lead, honey] = splitLastWord(pass.headline);
   return (
     <section aria-label={pass.dayName.join(" ")} className="promo-pass-shadow max-w-[1100px]">
       <div className="promo-pass promo-shine flex flex-col gap-3 px-6 py-5 sm:flex-row sm:items-center sm:gap-[22px] sm:px-[30px]">
@@ -139,13 +173,7 @@ export async function PromoPass({ orgId }: { orgId: string }) {
             +{pass.trialDays}
             <span className="ml-[3px] text-[13px] tracking-normal">days</span>
           </span>
-          <Link
-            href={href}
-            scroll={false}
-            className="bg-honey hover:bg-honey-hover text-ink inline-flex min-h-11 items-center justify-center rounded-[11px] px-4 text-[13px] font-semibold whitespace-nowrap"
-          >
-            Choose a plan
-          </Link>
+          {choose}
         </div>
       </div>
     </section>

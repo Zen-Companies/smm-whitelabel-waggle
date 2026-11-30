@@ -1080,6 +1080,57 @@ label:not(:has(:checked)) .choice-bee {
   }
 }
 
+/* The Cyber Monday look (board "Cyber Monday look", approved 30 Nov; gowaggle.ai's "Cyber Monday
+   touches"): only on a promotion whose Look is Cyber, so it goes away when the promotion ends.
+   A rainbow edge that slowly turns on the page's own surface (light and dark), holographic text
+   and an ink strip with a 2px rainbow line. Reduced motion: no spin, no foil. */
+@property --cm-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+.cm-ring {
+  border: 1.5px solid transparent;
+  background:
+    linear-gradient(var(--surface), var(--surface)) padding-box,
+    conic-gradient(from var(--cm-angle), #ff5fb4, #8b6cff, #2fb8ff, #4fe3b0, #ffd166, #ff5fb4)
+      border-box;
+  box-shadow: 0 10px 28px -10px rgb(139 108 255 / 0.55);
+  animation: cm-spin 5s linear infinite;
+}
+@keyframes cm-spin {
+  to {
+    --cm-angle: 360deg;
+  }
+}
+.cm-holo-text {
+  background: linear-gradient(90deg, #e0409a, #7c5cff, #1a9be0, #e0409a);
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: cm-foil 6s linear infinite alternate;
+}
+@keyframes cm-foil {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+.cm-strip {
+  background:
+    linear-gradient(90deg, #ff5fb4, #8b6cff, #2fb8ff, #4fe3b0, #ffd166) bottom / 100% 2px no-repeat,
+    #141822;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cm-ring,
+  .cm-holo-text {
+    animation: none;
+  }
+}
+
 /* Promotions (board "Promotions in the app", approved 24 Nov; Walter's website strip and pass).
    The bar drifts, the pass's light sweeps, the success honeycombs burst once. All stop with
    reduced motion. */

@@ -10,6 +10,7 @@ import { ConversionTag } from "@/features/ad-tracking/client";
 import { cn } from "cn";
 import { CARRY_ON_DELAY_MS, type CarryOnActions, type CarryOnPlan } from "./carry-on";
 import type { CheckoutSuccess as Confirmed } from "./popup-actions";
+import { CyberPill } from "./promo-look";
 import type { PopupContent } from "./popup-copy";
 
 // After checkout (board "Promotions in the app", 4 · After checkout, approved 24 Nov): the bee
@@ -206,6 +207,7 @@ function CarryOnLine({
 
 /** The success moment, once Stripe confirmed the checkout. */
 export function CheckoutSuccess({
+  promoTag = null,
   content,
   confirmed,
   carryOn,
@@ -213,6 +215,8 @@ export function CheckoutSuccess({
   back,
   onDone,
 }: {
+  /** The Cyber look's tag: a small pill on top when the free month started. */
+  promoTag?: string | null;
   content: PopupContent;
   confirmed: Confirmed;
   /** What the tap carries on to, by itself after the moment. */
@@ -235,6 +239,7 @@ export function CheckoutSuccess({
   return (
     <div className="flex flex-col gap-3 sm:mt-2">
       {confirmed.tag && <ConversionTag {...confirmed.tag} />}
+      {promoTag && confirmed.freeUntil && <CyberPill tag={promoTag} className="self-center" />}
       <Celebration />
       <div className="flex flex-col gap-1 text-center">
         <h2

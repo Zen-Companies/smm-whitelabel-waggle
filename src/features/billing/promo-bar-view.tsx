@@ -10,6 +10,7 @@ import {
   barHiddenValue,
   type ActiveBar,
   type BarLine,
+  type PromotionLook,
 } from "./promotions";
 import { promoBarHref } from "./banners";
 
@@ -18,7 +19,30 @@ import { promoBarHref } from "./banners";
 // the plan pop-up in place (an Owner on Free), or Your plan when the pop-up doesn't apply. × hides it for the rest of the viewer's day (a cookie the server
 // reads, so it never flashes back in). Reduced motion: still, one line cut with ….
 
-function Sep() {
+// The Cyber look (approved 30 Nov): the site's ink strip with a 2px rainbow line, a lavender
+// label, link and accents, thin lavender separators instead of honey hexagons.
+const LOOK = {
+  classic: {
+    strip: "bg-[#0d0b08] py-[9px]",
+    accent: "text-honey",
+    label: "text-honey text-[11px] tracking-[2px]",
+  },
+  cyber: {
+    strip: "cm-strip pt-[10px] pb-[11px]",
+    accent: "text-[#b9a6ff]",
+    label: "text-[#b9a6ff] text-[11px] tracking-[2.6px]",
+  },
+} as const;
+
+function Sep({ look }: { look: PromotionLook }) {
+  if (look === "cyber") {
+    return (
+      <span
+        aria-hidden
+        className="mx-3.5 inline-block h-3 w-px shrink-0 self-center bg-[rgb(185_166_255/0.5)]"
+      />
+    );
+  }
   return (
     <span aria-hidden className="text-honey px-3.5 opacity-55">
       ⬢
@@ -26,20 +50,21 @@ function Sep() {
   );
 }
 
-function Lines({ label, lines }: { label: string; lines: BarLine[] }) {
+function Lines({ label, lines, look }: { label: string; lines: BarLine[]; look: PromotionLook }) {
+  const s = LOOK[look];
   return (
     <>
-      <b className="text-honey text-[11px] tracking-[2px] whitespace-nowrap uppercase">{label}</b>
+      <b className={`${s.label} whitespace-nowrap uppercase`}>{label}</b>
       {lines.map((l, i) => (
         <Fragment key={i}>
-          <Sep />
+          <Sep look={look} />
           <span className="whitespace-nowrap">
             {l.text}
-            {l.honey && <span className="text-honey">{l.honey}</span>}
+            {l.honey && <span className={s.accent}>{l.honey}</span>}
           </span>
         </Fragment>
       ))}
-      <Sep />
+      <Sep look={look} />
     </>
   );
 }
@@ -70,6 +95,9 @@ export function PromoBarView({
   const q = params.toString();
   const href = promoBarHref({ link: bar.link, here: q ? `${path}?${q}` : path, popup });
   const { label, lines, phoneLines, cta, phoneCta } = bar.copy;
+  const look = bar.look;
+  const s = LOOK[look];
+  const joiner = look === "cyber" ? " · " : " ⬢ ";
   const hide = () => {
     try {
       const secure = window.location.protocol === "https:" ? "; Secure" : "";
@@ -86,7 +114,7 @@ export function PromoBarView({
     <div
       role="region"
       aria-label={label}
-      className="flex items-center gap-3 bg-[#0d0b08] py-[9px] pr-2.5 pl-3.5 text-[13px] font-medium text-[#fff6e6] sm:pr-3.5"
+      className={`flex items-center gap-3 ${s.strip} pr-2.5 pl-3.5 text-[13px] font-medium text-[#fff6e6] sm:pr-3.5`}
     >
       <Link
         href={href}
@@ -95,7 +123,8 @@ export function PromoBarView({
           // The pop-up opens from the address on this same page: change it in the browser only
           // (Next keeps useSearchParams in sync), instead of a server round trip that re-renders
           // the whole page first (~8 s on staging with nothing on screen, QA 25 Nov).
-          if (!samePage(href, path) || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+          if (!samePage(href, path) || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0)
+            return;
           e.preventDefault();
           window.history.pushState(null, "", href);
         }}
@@ -105,30 +134,34 @@ export function PromoBarView({
         <span className="promo-fade min-w-0 flex-1 overflow-hidden">
           {/* Computer */}
           <span aria-hidden className="promo-marquee hidden motion-reduce:!hidden sm:flex">
-            <Lines label={label} lines={lines} />
-            <Lines label={label} lines={lines} />
+            <Lines label={label} lines={lines} look={look} />
+            <Lines label={label} lines={lines} look={look} />
           </span>
           {/* Phone: shorter lines */}
           <span aria-hidden className="promo-marquee flex motion-reduce:!hidden sm:!hidden">
-            <Lines label={label} lines={phoneLines} />
-            <Lines label={label} lines={phoneLines} />
+            <Lines label={label} lines={phoneLines} look={look} />
+            <Lines label={label} lines={phoneLines} look={look} />
           </span>
           {/* Reduced motion: still, one line */}
           <span aria-hidden className="hidden truncate motion-reduce:block">
-            <b className="text-honey text-[11px] tracking-[2px] uppercase">{label}</b>
-            <span className="text-honey px-2 opacity-55">⬢</span>
+            <b className={`${s.label} uppercase`}>{label}</b>
+            {look === "cyber" ? (
+              <span className="mx-2 inline-block h-3 w-px bg-[rgb(185_166_255/0.5)] align-middle" />
+            ) : (
+              <span className="text-honey px-2 opacity-55">⬢</span>
+            )}
             <span className="max-sm:hidden">
               {lines
                 .slice(0, 2)
                 .map((l) => `${l.text}${l.honey ?? ""}`)
-                .join(" ⬢ ")}
+                .join(joiner)}
             </span>
             <span className="sm:hidden">
-              {phoneLines.map((l) => `${l.text}${l.honey ?? ""}`).join(" ⬢ ")}
+              {phoneLines.map((l) => `${l.text}${l.honey ?? ""}`).join(joiner)}
             </span>
           </span>
         </span>
-        <span aria-hidden className="text-honey shrink-0 font-bold whitespace-nowrap">
+        <span aria-hidden className={`${s.accent} shrink-0 font-bold whitespace-nowrap`}>
           <span className="max-sm:hidden">{cta}</span>
           <span className="sm:hidden">{phoneCta}</span>
         </span>
