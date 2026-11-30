@@ -20,6 +20,9 @@ import { PlatformMark } from "@/components/app/platform-mark";
 import { ConnectingScreen } from "./connecting-screen";
 import { ConnectProblemBox } from "./connect-step-parts";
 import type { ConnectProblem } from "./first-connect";
+import { aiScreenToOpen, isAiScreen } from "./ai-flow";
+import { TeachChoice } from "./ai-choice";
+import { AiConnectScreen, AiPasteScreen, AiReviewScreen, loadTeachWay } from "./ai-screens";
 
 // Setup steps 2 and 3 (Walter's flow, one screen at a time; boards approved 20 Nov), on the
 // first-connect engine. Step 1 (Connect) is /welcome.
@@ -28,8 +31,11 @@ export async function SetupView({
   requested,
   connecting,
   problem = null,
+  ai,
 }: {
   requested: string | null;
+  /** Connect your AI's open tab (?ai=claude). */
+  ai?: string;
   connecting?: string;
   /** What a failed first connect came back with (23 Nov): said on the connecting screen. */
   problem?: ConnectProblem | null;
@@ -54,7 +60,10 @@ export async function SetupView({
     loadSetupData(db, { tenantId: tenant.id, organizationId: tenant.organizationId, now }),
   ]);
   let d = firstLoad;
-  if (setupEntry({ connected: d.connected, connecting: !!connecting }) === "welcome") {
+  // Set up with your AI (approved 30 Nov): its screens open without a connected account too
+  // (skipped or failed connecting: "Set up with your AI anyway").
+  const aiAsked = isAiScreen(requested);
+  if (!aiAsked && setupEntry({ connected: d.connected, connecting: !!connecting }) === "welcome") {
     redirect("/welcome");
   }
   // Right after connect the brand is named from the best source (the exact page name, else the AI
@@ -72,6 +81,44 @@ export async function SetupView({
   const firstName = firstNameOf(user.user_metadata?.full_name, user.email);
   const facts = flowFactsOf(d);
   const done = stepsDone({ connected: d.connected, saved: d.savedScreen, finished: d.finished });
+
+  // Right after connecting: "Now teach Waggle your answers. How?", then the AI way's screens.
+  if (d.connected || aiAsked) {
+    const way = await loadTeachWay(db, tenant.id);
+    const aiScreen = aiScreenToOpen({
+      requested,
+      teachWay: way.teachWay,
+      reviewed: way.reviewed,
+      finished: d.finished,
+      savedScreen: d.savedScreen,
+    });
+    if (aiScreen) {
+      const p = d.progress;
+      return (
+        <SetupFrame step={3} done={done} wayOut={!d.finished}>
+          {aiScreen === "teach" && (
+            <TeachChoice
+              connected={d.connected}
+              platform={d.platform}
+              found={p ? p.commentsFound + p.messagesFound : null}
+              reading={!!p && p.phase !== "ready"}
+            />
+          )}
+          {aiScreen === "ai" && <AiConnectScreen ai={ai} />}
+          {aiScreen === "ai-review" && (
+            <AiReviewScreen db={db} tenantId={tenant.id} finished={d.finished} />
+          )}
+          {aiScreen === "ai-paste" && (
+            <AiPasteScreen
+              db={db}
+              tenantId={tenant.id}
+              businessName={d.namePending ? null : d.brandName}
+            />
+          )}
+        </SetupFrame>
+      );
+    }
+  }
 
   // Signed in, the account is on its way (board "Setup, start to finish", approved 23 Nov): the
   // connecting screen checks by itself and opens step 2; a failed sign-in says why in place.

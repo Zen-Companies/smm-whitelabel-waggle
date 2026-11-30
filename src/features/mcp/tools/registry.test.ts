@@ -4,7 +4,7 @@ import { TOOLS, toolByName } from "./registry";
 
 // The registry is the contract with Claude, ChatGPT and Grok (docs/mcp/PLAN.md §3).
 describe("MCP tool registry", () => {
-  it("has the 28 planned tools, unique snake_case names, a title and a description each", () => {
+  it("has the 31 planned tools, unique snake_case names, a title and a description each", () => {
     expect(TOOLS.map((t) => t.name).sort()).toEqual(
       [
         "add_answer",
@@ -17,6 +17,7 @@ describe("MCP tool registry", () => {
         "get_analytics",
         "get_conversation",
         "get_post_performance",
+        "get_setup_status",
         "get_week",
         "hide_comment",
         "list_brands",
@@ -31,6 +32,8 @@ describe("MCP tool registry", () => {
         "preview_text_fix",
         "resolve_item",
         "run_week_check",
+        "save_business_info",
+        "save_voice",
         "search_knowledge",
         "undo_reply",
         "update_answer",
@@ -117,4 +120,17 @@ it("changes to posts are two steps: previews save in Waggle only, one tool appli
   expect(kindOf(toolByName("duplicate_post")!)).toBe("act");
   expect(kindOf(toolByName("get_week")!)).toBe("read");
   expect(toolByName("run_week_check")!.ability).toBe("replies.approve");
+});
+
+it("setup tools: status reads; business info and voice need brand.settings and stay in Waggle", () => {
+  expect(toolByName("get_setup_status")!.access).toBe("read");
+  for (const name of ["save_business_info", "save_voice"]) {
+    const t = toolByName(name)!;
+    expect(t.ability, name).toBe("brand.settings");
+    expect(t.annotations, name).toMatchObject({ openWorldHint: false, readOnlyHint: false });
+    expect(t.description, name).toMatch(/to check/);
+    expect(kindOf(t), name).toBe("act");
+  }
+  expect(toolByName("save_business_info")!.description).toMatch(/never guess or invent prices/);
+  expect(toolByName("save_voice")!.description).toMatch(/style only, never for facts/);
 });

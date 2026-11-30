@@ -468,3 +468,37 @@ An independent review of the branch found nothing critical. Fixed:
   links write audit rows.
 - **Open:** whether Zernio's presign enforces the declared file size (the page caps it, the PUT
   goes to Zernio's storage).
+
+## Set up with your AI (2026-11-30, board "Set up with your AI")
+
+The owner connects their own AI (Claude, ChatGPT or Grok) from setup and says "Set up my Waggle".
+The server instructions carry the playbook: `get_setup_status` → `save_business_info` →
+`save_voice` → `add_answer` for each real customer question → give the owner `review_url`.
+Three new tools (31 in all), registry-driven like the rest (Staff → MCP tools lists them):
+
+- **`get_setup_status`** (read, `ai-setup.loadSetupStatus`): done / missing, `next_step`, and the
+  customers' real questions from the 30-day read, each with `asked` and `answered`, plus
+  `review_url` (`APP_URL/setup?screen=ai-review`). The questions are **short anonymised
+  questions**, never message text: the catch-up's grouped top questions first, then single
+  questions from the read's faq/lead messages, each through `anonymiseQuestion`
+  (`features/ai-setup/anonymise.ts`: the asking sentence only; the sender's name parts, names after
+  greetings, "my name is", "my daughter X", @handles, emails, links, phone numbers, street
+  addresses, units, order/booking/account numbers removed; health and payment details dropped
+  whole; at most 120 characters), deduped, at most 15. While the read runs it says to do business
+  info and voice first and come back.
+- **`save_business_info`** (act, brand.settings, `LOCAL_ACTION`): name, type, address, hours,
+  area, contact, and offers (item, optional price). A field sent again replaces the earlier one.
+- **`save_voice`** (act, brand.settings): tone + 3 to 5 example replies.
+- **`add_answer`** (existing): while the brand's AI setup is open (`tenants.teach_way = 'ai'`, not
+  reviewed) the answer is staged (`status: "to_check"`, `entry_id: null`); otherwise live as
+  before (`status: "live"`). This closes the "possible next step" of the 17 Nov security review
+  for setup: answers an assistant writes during setup wait for the owner before drafting uses them.
+
+Everything written lands in `setup_items` as **to check** and is invisible to drafting (it isn't
+in `kb_entries`, and the voice isn't in `voice_profiles`) until the owner taps **Looks right** in
+Waggle; each price needs its own tick, checked again on the server. Audit: `setup_items_saved`
+(kind, counts, `via`), `ai_setup_confirmed`; never the text. No Waggle AI call anywhere in this
+path. "Connected" on the setup page is the person's `mcp_grants` row covering the brand, matched to
+the assistant by its client name (`aiKeyOf`). Not built: a ChatGPT app directory listing (until
+then ChatGPT's custom MCP server needs a Business/Enterprise/Edu plan; the paste fallback covers
+everyone else).

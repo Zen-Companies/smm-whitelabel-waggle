@@ -3,6 +3,7 @@ import { inboxRules, platformLabel } from "@/lib/social/platforms";
 import { retrieveKbEntries, type KbMatch } from "@/features/knowledge-base";
 import type { LlmClient } from "@/lib/llm/client";
 import type { ServiceClient } from "@/lib/supabase/service";
+import type { VoiceProfile } from "@/lib/voice/profile";
 import { groundingIssues, type GroundingIssue } from "./grounding";
 import {
   DRAFT_PROMPT_VERSION,
@@ -71,6 +72,8 @@ export async function generateDraft(
     platform?: string;
     /** Booking requests with a connected calendar (T81d): the owner's busy times. */
     calendar?: CalendarContext | null;
+    /** The owner's confirmed voice (style only); never a source of facts. */
+    voice?: VoiceProfile | null;
   },
 ): Promise<GeneratedDraft> {
   const prompts = DRAFT_PROMPTS[input.promptVersion ?? DRAFT_PROMPT_VERSION];
@@ -94,6 +97,7 @@ export async function generateDraft(
       history: input.history,
       platform: input.platform,
       calendar: input.calendar ?? null,
+      voice: input.voice ?? null,
     }),
     signal: input.signal?.(),
   });

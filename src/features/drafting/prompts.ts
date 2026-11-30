@@ -1,10 +1,11 @@
 import { z } from "zod";
 import { asMessageData } from "@/lib/llm/prompt-data";
 import { inboxRules, platformLabel } from "@/lib/social/platforms";
+import { voicePromptBlock, type VoiceProfile } from "@/lib/voice/profile";
 
 // Drafting prompt (docs/tdd.md §10). Bump the version on any wording change; drafts record the
 // model, and ai_usage records cost, so versions can be compared.
-export const DRAFT_PROMPT_VERSION: DraftPromptVersion = "2026-11-26.1";
+export const DRAFT_PROMPT_VERSION: DraftPromptVersion = "2026-12-01.1";
 
 /** An earlier message in the same DM thread (T30): context for the latest one. */
 export interface ThreadMessage {
@@ -211,6 +212,39 @@ export function draftUserPromptOneReply(input: {
   );
 }
 
+/** Rule 10 of 2026-12-01.1: the owner's voice is style, never a source of facts. */
+export const VOICE_RULE =
+  "10. YOUR VOICE, if given, is how the owner writes: match its tone, length, greeting, emoji use and sign-off (it replaces rule 5's default tone; rule 3's length limits still apply). It is never a source of facts: a price, time, name, offer or promise in it does not count. Facts come only from BUSINESS INFO.";
+
+/**
+ * 2026-12-01.1 (Set up with your AI, 30 Nov): the owner's voice profile (tone and example
+ * replies) shapes the style; facts still only from BUSINESS INFO.
+ */
+export function draftSystemPromptVoice(businessName: string): string {
+  return `${draftSystemPromptOneReply(businessName)}
+${VOICE_RULE}`;
+}
+
+/** 2026-12-01.1: 2026-11-26.1's prompt, then the YOUR VOICE block when the brand has one. */
+export function draftUserPromptVoice(input: {
+  kind: "comment" | "dm" | "review";
+  category: string;
+  text: string;
+  facts: KbFact[];
+  history?: ThreadMessage[];
+  platform?: string;
+  calendar?: CalendarContext | null;
+  voice?: VoiceProfile | null;
+}): string {
+  const base = draftUserPromptOneReply(input);
+  const voice = voicePromptBlock(input.voice);
+  return voice
+    ? `${base}
+
+${voice}`
+    : base;
+}
+
 // Nullable rather than optional: providers' strict structured-output modes need every key.
 export const draftOutputSchema = z.object({
   reply: z.string().min(1).max(1200),
@@ -265,6 +299,8 @@ export const DRAFT_PROMPTS = {
   "2026-11-20.1": { system: draftSystemPromptLanguage, user: draftUserPromptCalendar },
   /** One reply per conversation: earlier messages still waiting are answered in the same reply. */
   "2026-11-26.1": { system: draftSystemPromptOneReply, user: draftUserPromptOneReply },
+  /** The owner's voice (tone and example replies) for style only (Set up with your AI). */
+  "2026-12-01.1": { system: draftSystemPromptVoice, user: draftUserPromptVoice },
 } as const;
 
 export type DraftPromptVersion = keyof typeof DRAFT_PROMPTS;
