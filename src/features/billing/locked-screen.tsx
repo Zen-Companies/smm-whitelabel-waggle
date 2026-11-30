@@ -1,14 +1,11 @@
 import "server-only";
 import { cache } from "react";
-import { parseStartParam, START_PLAN_ID } from "@/lib/checkout-link";
 import { getServiceClient } from "@/lib/supabase/service";
-import { lockedCopy } from "./access";
-import { successReason } from "./banners";
+import { lockedBack, lockedCopy, lockedPick } from "./access";
 import { quietCancelPath } from "./checkout-return";
 import { LockedView } from "./locked-view";
-import { checkoutAllowed, isCustomPrice, isPaidPlanId } from "./plans";
+import { isCustomPrice, isPaidPlanId } from "./plans";
 import { offerTrialDays } from "./referrals";
-import { AutoCheckout } from "./start-checkout-view";
 import { loadOrgAccess, loadPlans } from "./usage";
 
 // The gate on every dashboard and setup page (no Free plan for new sign-ups, approved 30 Nov):
@@ -30,7 +27,6 @@ export async function AccessGate({
   path,
   signOut,
   aside,
-  noAuto = false,
   children,
 }: {
   orgId: string;
@@ -41,8 +37,6 @@ export async function AccessGate({
   signOut: () => Promise<void>;
   /** Above the locked card (invites waiting for this login). */
   aside?: React.ReactNode;
-  /** Don't open Stripe by itself (someone with an invite to a team chooses first). */
-  noAuto?: boolean;
   children: React.ReactNode;
 }) {
   if (gateSkips(path)) return children;
@@ -62,24 +56,17 @@ export async function AccessGate({
     access.reason === "start" ? offerTrialDays(db, orgId, bill, new Date()) : null,
   ]);
   const unpaid = bill && (bill.status === "past_due" || bill.status === "unpaid");
+  const url = new URL(path || "/", "http://waggle.local");
+  // Right after sign-up (/welcome?start=solo, or team): the picked plan is ready on Start my free
+  // month, and Stripe opens only when the Owner taps it (30 Nov). Backing out comes back here.
+  const pick = lockedPick(url.searchParams, plans);
   const copy = lockedCopy(access.reason, plans, {
     isOwner,
     trialDays: offerDays ?? undefined,
     unpaidPlan: unpaid && isPaidPlanId(bill.plan) && !isCustomPrice(bill.plan) ? bill.plan : null,
+    pick,
   });
-  const url = new URL(path || "/", "http://waggle.local");
-  const back = quietCancelPath(`${url.pathname}${url.search}`) ?? "/welcome";
-  // Right after sign-up (/welcome?start=solo, or team): Stripe's free-month checkout opens by
-  // itself (board A, step 3). Backing out comes back here, to the locked screen.
-  const start = parseStartParam(url.searchParams.get("start"));
-  const autoPlan =
-    start &&
-    !noAuto &&
-    access.reason === "start" &&
-    isOwner &&
-    checkoutAllowed(plans[START_PLAN_ID[start]])
-      ? START_PLAN_ID[start]
-      : null;
+  const back = lockedBack(quietCancelPath(`${url.pathname}${url.search}`) ?? "/welcome", pick);
   return (
     <LockedView
       orgId={orgId}
@@ -89,16 +76,6 @@ export async function AccessGate({
       signOut={signOut}
     >
       {aside}
-      {autoPlan && (
-        <AutoCheckout
-          orgId={orgId}
-          planId={autoPlan}
-          planName={plans[autoPlan].name}
-          back={back}
-          reason={successReason(autoPlan)}
-          quietCancel
-        />
-      )}
     </LockedView>
   );
 }

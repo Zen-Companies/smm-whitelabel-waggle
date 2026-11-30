@@ -83,7 +83,8 @@ export async function signUp(_prev: AuthFormState, formData: FormData): Promise<
       name: fullName,
     }).catch((e: unknown) => Sentry.captureException(e));
   }
-  // With a plan from the site (25 Nov): setup's first page opens Checkout for it, then setup.
+  // With a plan (25 Nov; Solo by default since 30 Nov): setup's first page, which shows the locked
+  // screen with that plan on Start my free month; Stripe opens only when the Owner taps it.
   redirect(afterSignupPath(start));
 }
 

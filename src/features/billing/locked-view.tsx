@@ -8,7 +8,8 @@ import { choosePlan, restartPlan, type PlanActionState } from "./plan-actions";
 // The locked screen (board B, "No Free plan", approved 30 Nov): a new organization without a free
 // month or a plan, on every dashboard and setup page. "Start your free month to use Waggle" with
 // Start my free month / Choose Team instead / Sign out; after an unpaid free month, "Your free
-// month has ended." with Start Solo · $49. Each button opens Stripe as the plan cards do; backing
+// month has ended." with Start Solo · $49. Each button opens Stripe as the plan cards do (never by
+// itself, 30 Nov: right after sign-up the picked plan waits on Start my free month); backing
 // out of Stripe comes back here quietly. Feedback in place, no toasts (design.md §4).
 
 function PlanForm({
@@ -74,7 +75,7 @@ export function LockedView({
   back: string;
   restart: boolean;
   signOut: () => Promise<void>;
-  /** Above the card: the automatic checkout right after sign-up, or invites to a team. */
+  /** Above the card: invites to a team. */
   children?: React.ReactNode;
 }) {
   return (
