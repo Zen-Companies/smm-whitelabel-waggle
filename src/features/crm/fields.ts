@@ -5,6 +5,7 @@ import { PLANS, isPlanId } from "@/features/billing";
 import {
   readableDay,
   referralRewardedFields,
+  type CrmAccountField,
   type CrmConnectField,
   type CrmEvent,
   type CrmField,
@@ -29,6 +30,8 @@ export interface CrmSnapshot {
   replyLimit: number | null;
   resetsOn: Date | null;
   daysInactive: number;
+  /** payment_failed: where to pay the unpaid invoice (Stripe's hosted page, else Your plan). */
+  payLink?: string | null;
 }
 
 /**
@@ -54,6 +57,8 @@ const iso = (v: string | null) => {
 
 /** When access ends: the period's (or trial's) end once a cancel is asked for or done. */
 function endsOn(s: CrmSnapshot): string {
+  // The plan was kept (30 Nov): nothing ends, even if a new cancel was asked for since.
+  if (s.event === "cancel_undone") return "";
   const ending = s.cancelAtPeriodEnd || s.status === "canceled" || s.event === "trial_expired";
   if (!ending) return "";
   return day(
@@ -74,11 +79,21 @@ function connectFields(s: CrmSnapshot): Partial<Record<CrmConnectField, string>>
   };
 }
 
+/** `email_changed` and `account_deleted` only (30 Nov): the address before, the removal day. */
+function accountFields(s: CrmSnapshot): Partial<Record<CrmAccountField, string>> {
+  if (s.event === "email_changed") return { waggle_old_email: text(s.details.old_email) };
+  if (s.event === "account_deleted") return { waggle_deleted_on: day(text(s.details.deleted_on)) };
+  return {};
+}
+
 export function crmFields(
   s: CrmSnapshot,
-): Record<CrmField, string> & Partial<Record<CrmConnectField, string>> {
+): Record<CrmField, string> &
+  Partial<Record<CrmConnectField, string>> &
+  Partial<Record<CrmAccountField, string>> {
   return {
     ...connectFields(s),
+    ...accountFields(s),
     waggle_event: s.event,
     waggle_event_at: s.eventAt.toISOString(),
     // referral_rewarded names the plan its month was applied to (queued with the event).
@@ -105,5 +120,6 @@ export function crmFields(
     ...(s.event === "referral_rewarded"
       ? referralRewardedFields(s.details)
       : referralRewardedFields({})),
+    waggle_pay_link: s.event === "payment_failed" ? (s.payLink ?? "") : "",
   };
 }

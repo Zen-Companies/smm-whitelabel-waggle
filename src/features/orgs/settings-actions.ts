@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { queueAccountDeleted, queueQuietly } from "@/lib/crm";
 import { checkPicture, PICTURE_ERRORS, removePicture, storePicture } from "@/lib/pictures";
 import { getCurrentUser } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/service";
@@ -129,6 +130,10 @@ export async function closeOrganization(
     p_actor: ctx.user.id,
   });
   if (error) return { error: errorOf(error) };
+  // CRM (30 Nov): account_deleted for its owners, queued while every row it reads still exists.
+  await queueQuietly(() =>
+    queueAccountDeleted(getServiceClient(), { orgId: ctx.org.id, via: "organization_closed" }),
+  );
   // Its brands are closed now: open the personal organization instead of a closed brand. The
   // brand cookie's name is the tenants feature's (waggle_brand); this feature can't import it.
   const personal = (await listMyOrgs()).find((o) => o.personal);

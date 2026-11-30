@@ -16,10 +16,14 @@ vi.mock("./referrals", () => ({
   markReferralRewardDue: vi.fn(),
   queueReferralMonthsApplied: vi.fn(),
 }));
+const lifecycle = vi.fn((): { event: string; details: Record<string, unknown> }[] => []);
+const queueForOwners = vi.fn();
 vi.mock("@/lib/crm", () => ({
-  lifecycleEvents: () => [],
+  cancelUndoneKey: (b: { stripe_subscription_id: string; stripe_event_at: string }) =>
+    `cancel_undone:${b.stripe_subscription_id}:${b.stripe_event_at}`,
+  lifecycleEvents: () => lifecycle(),
   organizationHasPaid: async () => false,
-  queueForOwners: vi.fn(),
+  queueForOwners: (...a: unknown[]) => queueForOwners(...a),
   queueQuietly: vi.fn(),
 }));
 const writeAudit = vi.fn(async () => undefined);
@@ -62,6 +66,10 @@ function fakeDb(stored: Record<string, unknown>) {
         writes.push(table);
         return Promise.resolve({ error: null });
       },
+      update: (row: Record<string, unknown>) => {
+        writes.push(`${table} ${JSON.stringify(row)}`);
+        return { eq: () => Promise.resolve({ error: null }) };
+      },
     };
     return q;
   };
@@ -91,5 +99,76 @@ describe("Stripe's trial_will_end", () => {
       d.client,
       expect.objectContaining({ action: "billing.trial_reminder_queued" }),
     );
+  });
+});
+
+describe("CRM events from Stripe (30 Nov)", () => {
+  const stored = {
+    organization_id: "org-1",
+    stripe_subscription_id: "sub_1",
+    stripe_event_at: "2026-12-01T10:00:00.000Z",
+    status: "active",
+    plan: "solo",
+    cancel_at_period_end: true,
+  };
+
+  it("a kept plan is keyed by the undo, not the Stripe event (the app may have queued it)", async () => {
+    lifecycle.mockReturnValueOnce([{ event: "cancel_undone", details: {} }]);
+    queueForOwners.mockClear();
+    const d = fakeDb(stored);
+    const event = {
+      id: "evt_undo",
+      type: "customer.subscription.updated",
+      created: Date.parse("2026-12-02T10:00:00Z") / 1000,
+      data: { object: { ...sub, status: "active" } },
+    } as unknown as Stripe.Event;
+    await applyStripeEvent(d.client, event);
+    expect(queueForOwners).toHaveBeenCalledWith(d.client, "org-1", {
+      event: "cancel_undone",
+      details: {},
+      dedupeKey: "cancel_undone:sub_1:2026-12-01T10:00:00.000Z",
+    });
+    expect(writeAudit).toHaveBeenCalledWith(
+      d.client,
+      expect.objectContaining({ action: "billing.cancel_undone" }),
+    );
+  });
+
+  it("payment_failed names the unpaid invoice", async () => {
+    lifecycle.mockReturnValueOnce([{ event: "payment_failed", details: {} }]);
+    queueForOwners.mockClear();
+    const d = fakeDb({ ...stored, cancel_at_period_end: false });
+    const event = {
+      id: "evt_fail",
+      type: "customer.subscription.updated",
+      created: Date.parse("2026-12-02T10:00:00Z") / 1000,
+      data: { object: { ...sub, status: "past_due", latest_invoice: "in_9" } },
+    } as unknown as Stripe.Event;
+    await applyStripeEvent(d.client, event);
+    expect(queueForOwners).toHaveBeenCalledWith(d.client, "org-1", {
+      event: "payment_failed",
+      details: { invoice: "in_9" },
+      dedupeKey: "evt_fail:payment_failed",
+    });
+  });
+
+  it("invoice.payment_failed stores the hosted invoice page as the pay link", async () => {
+    const d = fakeDb({ organization_id: "org-1" });
+    const event = {
+      id: "evt_inv",
+      type: "invoice.payment_failed",
+      created: Date.parse("2026-12-02T10:00:00Z") / 1000,
+      data: {
+        object: {
+          id: "in_9",
+          customer: "cus_1",
+          hosted_invoice_url: "https://invoice.stripe.com/i/acct_1/test_abc",
+        },
+      },
+    } as unknown as Stripe.Event;
+    expect(await applyStripeEvent(d.client, event)).toBe("pay link stored");
+    expect(d.writes).toEqual([
+      'org_billing {"pay_link":"https://invoice.stripe.com/i/acct_1/test_abc","pay_link_invoice":"in_9"}',
+    ]);
   });
 });

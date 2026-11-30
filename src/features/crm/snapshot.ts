@@ -1,7 +1,7 @@
 // Gathers the facts one contact's fields are made from, at send time (so a later event never
 // sends stale numbers). Reads only.
 
-import { loadBilling, loadReplyLimit } from "@/features/billing";
+import { appUrl, loadBilling, loadReplyLimit } from "@/features/billing";
 import type { CrmEvent } from "@/lib/crm";
 import type { ServiceClient } from "@/lib/supabase/service";
 import type { CrmSnapshot } from "./fields";
@@ -26,6 +26,25 @@ export async function loadContact(db: ServiceClient, userId: string): Promise<Cr
     name: typeof meta?.full_name === "string" ? meta.full_name.trim() || null : null,
   };
 }
+
+/**
+ * payment_failed (30 Nov): Stripe's hosted page for the unpaid invoice, stored from
+ * invoice.payment_failed, when it's the invoice this failure is about (or the failure didn't
+ * name one). Else Your plan, where the Owner can fix the card after signing in.
+ */
+export function payLinkOf(
+  bill: { pay_link?: string | null; pay_link_invoice?: string | null } | null,
+  details: unknown,
+): string {
+  const invoice = (details as { invoice?: unknown } | null)?.invoice;
+  const matches = typeof invoice !== "string" || !invoice || invoice === bill?.pay_link_invoice;
+  return bill?.pay_link && matches ? bill.pay_link : appUrl("/plan");
+}
+
+const storedBusiness = (details: unknown): string => {
+  const b = (details as { business?: unknown } | null)?.business;
+  return typeof b === "string" ? b : "";
+};
 
 export async function loadSnapshot(
   db: ServiceClient,
@@ -55,7 +74,8 @@ export async function loadSnapshot(
     event: row.event,
     eventAt: now,
     details: (row.details ?? {}) as Record<string, unknown>,
-    business: brands.data?.[0]?.name ?? "",
+    // account_deleted keeps the name it was queued with, for when the organization is gone.
+    business: brands.data?.[0]?.name ?? storedBusiness(row.details),
     // No paid plan is Free (19 Nov); an ending event still names the plan that ended.
     planId: live ? bill!.plan : ENDING.has(row.event) && bill?.plan ? bill.plan : "free",
     status: bill?.status ?? null,
@@ -67,6 +87,7 @@ export async function loadSnapshot(
     repliesUsed: limit ? limit.limit.used : null,
     replyLimit: limit ? limit.limit.allowance : null,
     resetsOn: limit ? limit.limit.resetsAt : null,
+    payLink: row.event === "payment_failed" ? payLinkOf(bill, row.details) : null,
     daysInactive: lastSeen
       ? Math.max(0, Math.floor((now.getTime() - lastSeen.getTime()) / DAY_MS))
       : 0,

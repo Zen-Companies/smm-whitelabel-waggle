@@ -30,15 +30,18 @@ HighLevel's workflows can send the right emails. The contract is Walter's "Waggl
 
 ## Events and where they start
 
-| Event                                                                                                    | Queued from                                                                             |
-| -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| trial_started, trial_converted, plan_changed, payment_failed, payment_recovered, canceled, trial_expired | `features/billing/billing-store.ts` (Stripe subscription events, via `lifecycleEvents`) |
-| account_connected                                                                                        | `features/accounts/events.ts` (the organization's first account)                        |
-| first_reply_approved                                                                                     | `features/approvals/decisions.ts` (the organization's first approved draft, once)       |
-| business_info_saved                                                                                      | `features/tenants/actions.ts` (first save of a business profile)                        |
-| usage_80, usage_100                                                                                      | `features/billing` reply limit (once per month each)                                    |
-| account_limit                                                                                            | `features/accounts` connect actions (once a day)                                        |
-| inactive, app_active                                                                                     | `activity.ts` (sweep in the jobs route; a visit)                                        |
+| Event                                                                                                    | Queued from                                                                                                        |
+| -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| trial_started, trial_converted, plan_changed, payment_failed, payment_recovered, canceled, trial_expired | `features/billing/billing-store.ts` (Stripe subscription events, via `lifecycleEvents`)                            |
+| account_connected                                                                                        | `features/accounts/events.ts` (the organization's first account)                                                   |
+| first_reply_approved                                                                                     | `features/approvals/decisions.ts` (the organization's first approved draft, once)                                  |
+| business_info_saved                                                                                      | `features/tenants/actions.ts` (first save of a business profile)                                                   |
+| usage_80, usage_100                                                                                      | `features/billing` reply limit (once per month each)                                                               |
+| account_limit                                                                                            | `features/accounts` connect actions (once a day)                                                                   |
+| inactive, app_active                                                                                     | `activity.ts` (sweep in the jobs route; a visit)                                                                   |
+| cancel_undone                                                                                            | `billing/billing-store.ts` (Stripe) and `billing/plan-actions.ts` (choosing a plan), one key                       |
+| email_changed                                                                                            | the database: trigger `crm_email_changed` on `auth.users`                                                          |
+| account_deleted                                                                                          | `orgs/settings-actions.ts` (Close), `offboarding/offboard.ts` (last business), `account/actions.ts` (Delete login) |
 
 ## Failed connects (Fix 1, 24 Nov)
 
@@ -100,3 +103,23 @@ the queue waits, so local and staging are safe by default. Tests never call High
 | `waggle_trial_ends`    | The trial's end as "December 24" (US Eastern), on every event (was `2026-12-24` before 25 Nov).                                                                                                                                                                                                                                                                                                                                                   |
 | `waggle_trial_ends_at` | The trial's end, ISO (`2026-12-24T15:00:00.000Z`), on every event.                                                                                                                                                                                                                                                                                                                                                                                |
 | Checkout link          | `https://app.gowaggle.ai/plan?start=solo` (or `start=team`): an Owner on Free goes straight to Stripe Checkout (first month free, card). Signed out: sign in, then back to the link. Teammates see a note to ask the Owner. Never Business. `src/lib/checkout-link.ts`.                                                                                                                                                                           |
+
+## Email changes, kept plans, deleted accounts and the pay link (Walter, 30 Nov)
+
+| Event / field     | When it goes                                                                                                                                                                                                                                                                         | What HighLevel gets besides every usual field                                                                                 |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| `email_changed`   | A login's email actually changes: after the confirmation link is opened (Settings → Account → Change email), or when our team changes it. Queued by a database trigger, once per change.                                                                                             | The contact is **moved** to the new address first (no new contact), then `waggle_old_email` = the address before.             |
+| `cancel_undone`   | The owner had a cancel pending and keeps the plan before it ends: "Don't cancel" / renew in Stripe's portal, or choosing a plan in the app. Once per undo.                                                                                                                           | `waggle_ends_on` is blank.                                                                                                    |
+| `account_deleted` | The owner closes an organization (Settings → General → Close); our team offboards an organization's last business (Staff → Brands); a login deletes itself (Settings → Account → Delete login). For an organization: every owner. Sent even after the login or organization is gone. | `waggle_deleted_on` = the day the data is fully removed (`2027-02-28`: the 3-month purge; the same day when nothing is kept). |
+| `waggle_pay_link` | On `payment_failed` only, blank on every other event.                                                                                                                                                                                                                                | Stripe's hosted page for the unpaid invoice (pay with a new card, no sign-in), else `https://app.gowaggle.ai/plan`.           |
+
+- **No duplicate contact on an email change.** The sender moves the contact Waggle last sent to (`crm_events.ghl_contact_id`),
+  else the one HighLevel finds by the old email (`email-move.ts`). While an email change waits, that person's other events wait
+  too, so none of them makes a contact under the new address first. If HighLevel already has a contact with the new address,
+  the event goes to that one (HighLevel refuses two contacts with one email).
+- **After deletion.** account_deleted keeps the email, name and business on its queue row (dropped once sent); its row is kept when the
+  login or organization goes (every other row of a deleted login is still removed with it).
+- **Pay link.** Stored from Stripe's `invoice.payment_failed` (the webhook endpoint must send it). A hosted invoice link
+  expires 30 days after the invoice is finalized (Waggle's invoices have no due date), at most 120 days. Stripe's own
+  failed-payment emails are off, so HighLevel's email is the only one.
+- Walter creates three fields in HighLevel: `waggle_old_email`, `waggle_deleted_on`, `waggle_pay_link`.

@@ -2,7 +2,13 @@ import { queueUsageCharge } from "./usage-charges";
 import "server-only";
 import type Stripe from "stripe";
 import { writeAudit } from "@/lib/audit";
-import { lifecycleEvents, organizationHasPaid, queueForOwners, queueQuietly } from "@/lib/crm";
+import {
+  cancelUndoneKey,
+  lifecycleEvents,
+  organizationHasPaid,
+  queueForOwners,
+  queueQuietly,
+} from "@/lib/crm";
 import { monthStart } from "@/lib/llm/spend";
 import type { Database } from "@/lib/supabase/database.types";
 import type { ServiceClient } from "@/lib/supabase/service";
@@ -208,11 +214,20 @@ export async function applyStripeEvent(db: ServiceClient, event: Stripe.Event): 
           : false;
       const lifecycle = lifecycleEvents(before, row, hasPaid);
       for (const e of lifecycle) {
+        // A kept plan (30 Nov) is keyed by the undo itself, so the in-app plan choice that
+        // already queued it (plan-actions.ts) isn't sent twice.
+        const undo = e.event === "cancel_undone" && before;
+        // A failed payment names its unpaid invoice, so waggle_pay_link (30 Nov) is that one's.
+        const invoice =
+          e.event === "payment_failed" ? customerId(sub.latest_invoice ?? null) : null;
         await queueForOwners(db, orgId, {
           event: e.event,
-          details: e.details,
-          dedupeKey: `${event.id}:${e.event}`,
+          details: invoice ? { ...e.details, invoice } : e.details,
+          dedupeKey: undo ? cancelUndoneKey(before) : `${event.id}:${e.event}`,
         });
+        if (undo) {
+          await auditOrg(db, orgId, "billing.cancel_undone", "system", { subscription: sub.id });
+        }
       }
       // Give a month, get a month (GHL campaign, 24 Nov): the first plan's trial starts with the
       // friend's month or banked months, so those months are applied now (referral_rewarded).
@@ -274,6 +289,20 @@ export async function applyStripeEvent(db: ServiceClient, event: Stripe.Event): 
         start: inv.period_start,
         end: inv.period_end,
       });
+    }
+    case "invoice.payment_failed": {
+      // waggle_pay_link (30 Nov): the unpaid invoice's hosted page, where the owner pays with a
+      // new card without signing in. Stored only; the CRM sender reads it for payment_failed.
+      const inv = event.data.object;
+      if (!inv.id || !inv.hosted_invoice_url) return "ignored";
+      const orgId = await orgForCustomer(db, undefined, customerId(inv.customer) ?? "");
+      if (!orgId) return "ignored: no organization";
+      const { error } = await db
+        .from("org_billing")
+        .update({ pay_link: inv.hosted_invoice_url, pay_link_invoice: inv.id })
+        .eq("organization_id", orgId);
+      if (error) throw new Error(`billing: saving the pay link failed: ${error.message}`);
+      return "pay link stored";
     }
     case "invoice.paid": {
       const inv = event.data.object;
