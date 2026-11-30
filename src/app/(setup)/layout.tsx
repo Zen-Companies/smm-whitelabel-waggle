@@ -1,13 +1,16 @@
 import { LogOut } from "lucide-react";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Brand } from "@/components/app/brand";
 import { ConnectTrace, connectAccount } from "@/features/accounts";
 import { updateAutonomyMode, writeRepliesAfterUpgrade } from "@/features/approvals";
-import { BillingHost, PromoBar } from "@/features/billing";
+import { AccessGate, BillingHost, PromoBar } from "@/features/billing";
 import { Feedback } from "@/features/feedback";
-import { can, listMyOrgs, OrgMenu } from "@/features/orgs";
+import { can, listMyOrgs, loadPendingInvites, OrgMenu, PendingInvites } from "@/features/orgs";
 import { getOpenOrg, signOut } from "@/features/tenants";
+import { PATH_HEADER } from "@/lib/routes";
+import { getCurrentUser } from "@/lib/supabase/server";
 
 async function Switcher() {
   const [orgs, open] = await Promise.all([listMyOrgs(), getOpenOrg()]);
@@ -36,6 +39,29 @@ async function SetupPromo() {
   const open = await getOpenOrg();
   if (!open) return null;
   return <PromoBar orgId={open.id} isOwner={can(open.role, "billing.view")} />;
+}
+
+/**
+ * No Free plan for new sign-ups (approved 30 Nov): an organization without a free month or a plan
+ * sees the locked screen on setup's pages (card before setup). Invites to a team show above it.
+ */
+async function SetupGate({ children }: { children: React.ReactNode }) {
+  const [open, h] = await Promise.all([getOpenOrg(), headers()]);
+  if (!open) return children;
+  const user = await getCurrentUser();
+  const invites = await loadPendingInvites(user.id);
+  return (
+    <AccessGate
+      orgId={open.id}
+      isOwner={can(open.role, "billing.view")}
+      path={h.get(PATH_HEADER) ?? "/welcome"}
+      signOut={signOut}
+      aside={<PendingInvites invites={invites} />}
+      noAuto={invites.length > 0}
+    >
+      {children}
+    </AccessGate>
+  );
 }
 
 async function SetupFeedback() {
@@ -73,7 +99,9 @@ export default function SetupLayout({ children }: LayoutProps<"/">) {
       </header>
       {/* Confirm later's line shows in the app only, once setup is done (21 Nov): during
           onboarding "Wrong email?" led to Settings, which sends you back to setup. */}
-      {children}
+      <Suspense fallback={null}>
+        <SetupGate>{children}</SetupGate>
+      </Suspense>
       {/* Fix 1 (24 Nov): a connect that came back here is recorded (renders nothing). */}
       <Suspense fallback={null}>
         <ConnectTrace />

@@ -132,7 +132,9 @@ select is_empty(
                                 -- Staff → Promotions (24 Nov): global, server-only.
                                 'promotions', 'promotion_changes',
                                 -- Reminder before the first charge (24 Nov): per organization, server-only.
-                                'trial_reminders')
+                                'trial_reminders',
+                                -- No Free plan for new sign-ups (30 Nov): the global switch, server-only.
+                                'signup_settings', 'signup_settings_changes')
        and not exists (select 1 from information_schema.columns c
                        where c.table_schema = 'public' and c.table_name = t.table_name
                          and c.column_name = 'tenant_id') $$,

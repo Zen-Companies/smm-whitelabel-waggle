@@ -2,7 +2,13 @@
 // Pure: which chip the header shows, from what Your plan already knows.
 
 export type PlanChipState =
-  | { kind: "trial"; planName: string; daysLeft: number }
+  | {
+      kind: "trial";
+      planName: string;
+      daysLeft: number;
+      /** A new organization's free month (no Free plan, 30 Nov): its 1 account, in use or not. */
+      accounts?: { used: number; allowance: number };
+    }
   | { kind: "plan"; planName: string; used: number; allowance: number }
   /** Free (19 Nov): no paid plan. Its offer is always Upgrade to Solo, never an add-on. */
   | { kind: "free"; used: number; allowance: number }
@@ -21,6 +27,8 @@ export function planChipState(input: {
   now: Date;
   /** Stripe is set up on this server. Unused since Free (no paid plan is still a plan). */
   stripeOn?: boolean;
+  /** A new organization's free month: accounts connected of the 1 it includes. */
+  freeMonthAccounts?: { used: number; allowance: number } | null;
 }): PlanChipState | null {
   if (!input.planName) {
     // No replies counted (an organization holding a test brand): nothing to show.
@@ -32,7 +40,12 @@ export function planChipState(input: {
   if (input.replies && input.replies.used >= input.replies.allowance) return { kind: "reached" };
   if (input.status === "trialing" && input.trialEndsAt) {
     const left = Math.ceil((new Date(input.trialEndsAt).getTime() - input.now.getTime()) / DAY_MS);
-    return { kind: "trial", planName: input.planName, daysLeft: Math.max(0, left) };
+    return {
+      kind: "trial",
+      planName: input.planName,
+      daysLeft: Math.max(0, left),
+      ...(input.freeMonthAccounts ? { accounts: input.freeMonthAccounts } : {}),
+    };
   }
   return {
     kind: "plan",
@@ -47,6 +60,11 @@ export function planChipText(state: PlanChipState, short = false): string {
   switch (state.kind) {
     case "trial": {
       const days = state.daysLeft === 1 ? "1 day left" : `${state.daysLeft} days left`;
+      // Board C (30 Nov): "Solo · free month · 1/1 account".
+      if (state.accounts && !short) {
+        const a = state.accounts;
+        return `${state.planName} · free month · ${a.used}/${a.allowance} account${a.allowance === 1 ? "" : "s"}`;
+      }
       return short ? days : `${state.planName} trial · ${days}`;
     }
     case "plan":

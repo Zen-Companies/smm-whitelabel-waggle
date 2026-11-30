@@ -72,7 +72,13 @@ describe("billingFromSubscription", () => {
       current_period_end: new Date(1_797_000_000_000).toISOString(),
       cancel_at_period_end: false,
       extra_accounts: 0,
+      ended_at: null,
     });
+  });
+  it("keeps when it ended (the grace before an unpaid free month disconnects)", () => {
+    expect(
+      billingFromSubscription(sub({ status: "canceled", ended_at: 1_796_000_000 })),
+    ).toMatchObject({ status: "canceled", ended_at: new Date(1_796_000_000_000).toISOString() });
   });
   it("keeps how long the trial is (30 days with the free month)", () => {
     const row = billingFromSubscription(

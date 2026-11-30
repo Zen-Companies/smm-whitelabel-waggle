@@ -97,7 +97,7 @@ function SmallBee() {
  * connecting it. Stay here instead", then the tap carries on by itself. Only ever shown once
  * Stripe has confirmed (the success moment). A switch that can't be saved says so in place.
  */
-function CarryOnLine({
+export function CarryOnLine({
   plan,
   actions,
   back,

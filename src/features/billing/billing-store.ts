@@ -117,6 +117,29 @@ export async function loadTopUps(
   };
 }
 
+/**
+ * Pure (no Free plan, 30 Nov): the first time a subscription is active it has been paid
+ * (first_paid_at, kept for good); a live plan again clears the unpaid free month's "accounts
+ * released" mark, so a later ending is swept again.
+ */
+export function paidFields(
+  before: { first_paid_at: string | null; accounts_released_at: string | null } | null,
+  status: string | null,
+  now: Date,
+): { first_paid_at?: string; accounts_released_at?: null } {
+  return {
+    ...(status === "active" && !before?.first_paid_at ? { first_paid_at: now.toISOString() } : {}),
+    ...(planIsLive(status) && before?.accounts_released_at ? { accounts_released_at: null } : {}),
+  };
+}
+
+/**
+ * One trial_converted per subscription (its first payment happens once), whichever saw it
+ * first: Stripe's webhook, or "Start Solo now" ending the free month in the app (30 Nov), which
+ * stores the paid plan before the webhook lands.
+ */
+export const trialConvertedKey = (subscriptionId: string) => `trial_converted:${subscriptionId}`;
+
 /** The organization id a subscription belongs to: its metadata, else the stored customer. */
 async function orgForCustomer(
   db: ServiceClient,
@@ -186,6 +209,7 @@ export async function applyStripeEvent(db: ServiceClient, event: Stripe.Event): 
         {
           organization_id: orgId,
           ...row,
+          ...paidFields(before, row.status, new Date()),
           stripe_event_at: eventAt,
           updated_at: new Date().toISOString(),
         },
@@ -223,7 +247,11 @@ export async function applyStripeEvent(db: ServiceClient, event: Stripe.Event): 
         await queueForOwners(db, orgId, {
           event: e.event,
           details: invoice ? { ...e.details, invoice } : e.details,
-          dedupeKey: undo ? cancelUndoneKey(before) : `${event.id}:${e.event}`,
+          dedupeKey: undo
+            ? cancelUndoneKey(before)
+            : e.event === "trial_converted"
+              ? trialConvertedKey(sub.id)
+              : `${event.id}:${e.event}`,
         });
         if (undo) {
           await auditOrg(db, orgId, "billing.cancel_undone", "system", { subscription: sub.id });
@@ -353,4 +381,19 @@ async function addTopUp(
     ref,
   });
   return `top-up +${EXTRAS.topUp.replies}${automatic ? " (automatic)" : ""}`;
+}
+
+/**
+ * Whether the organization has the Free plan (organizations.free_plan, no Free plan for new
+ * sign-ups, 30 Nov): every organization from before the cutover, and any made while Staff →
+ * Switches said Free. An organization that can't be read counts as Free: never locked by mistake.
+ */
+export async function loadFreePlan(db: ServiceClient, orgId: string): Promise<boolean> {
+  const { data, error } = await db
+    .from("organizations")
+    .select("free_plan")
+    .eq("id", orgId)
+    .maybeSingle();
+  if (error) throw new Error(`billing: reading the organization failed: ${error.message}`);
+  return data?.free_plan ?? true;
 }

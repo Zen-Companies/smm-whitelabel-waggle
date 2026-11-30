@@ -29,7 +29,7 @@ vi.mock("@/lib/crm", () => ({
 const writeAudit = vi.fn(async () => undefined);
 vi.mock("@/lib/audit", () => ({ writeAudit: (...a: unknown[]) => writeAudit(...(a as [])) }));
 
-const { applyStripeEvent } = await import("./billing-store");
+const { applyStripeEvent, paidFields } = await import("./billing-store");
 
 const TRIAL_END = Date.parse("2026-12-24T10:00:00Z") / 1000;
 const sub = {
@@ -170,5 +170,38 @@ describe("CRM events from Stripe (30 Nov)", () => {
     expect(d.writes).toEqual([
       'org_billing {"pay_link":"https://invoice.stripe.com/i/acct_1/test_abc","pay_link_invoice":"in_9"}',
     ]);
+  });
+});
+
+describe("paidFields (no Free plan, 30 Nov)", () => {
+  const now = new Date("2026-12-10T12:00:00Z");
+  it("marks the first payment once, and never moves it", () => {
+    expect(paidFields(null, "active", now)).toEqual({ first_paid_at: now.toISOString() });
+    expect(
+      paidFields({ first_paid_at: null, accounts_released_at: null }, "trialing", now),
+    ).toEqual({});
+    expect(
+      paidFields(
+        { first_paid_at: "2026-11-01T00:00:00Z", accounts_released_at: null },
+        "active",
+        now,
+      ),
+    ).toEqual({});
+  });
+  it("a live plan again clears the swept mark so a later ending is swept again", () => {
+    expect(
+      paidFields(
+        { first_paid_at: null, accounts_released_at: "2026-12-05T00:00:00Z" },
+        "active",
+        now,
+      ),
+    ).toEqual({ first_paid_at: now.toISOString(), accounts_released_at: null });
+    expect(
+      paidFields(
+        { first_paid_at: null, accounts_released_at: "2026-12-05T00:00:00Z" },
+        "canceled",
+        now,
+      ),
+    ).toEqual({});
   });
 });

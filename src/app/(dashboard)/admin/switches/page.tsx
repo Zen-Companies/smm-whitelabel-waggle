@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { SwitchesView } from "@/features/mcp";
 import { BrandSwitches } from "@/features/staff";
 import { EmailDefaultSwitch } from "@/features/alerts";
+import { SignupModeSwitch } from "@/features/billing";
 
 export const metadata = { title: "Switches" };
 
@@ -13,6 +14,9 @@ export default function Page(props: PageProps<"/admin/switches">) {
         <h1 className="page-title">Switches</h1>
         <p className="text-ink-2">Turn features on for everyone, or for one business.</p>
       </div>
+      <Suspense fallback={<div className="skeleton h-40" />}>
+        <SignupModeSwitch />
+      </Suspense>
       <Suspense fallback={<PageLoading words={LOADING_WORDS.admin} />}>
         <SwitchesView searchParams={props.searchParams} />
       </Suspense>

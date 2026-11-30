@@ -1,5 +1,6 @@
 import { TimeZoneCookie } from "@/components/app/time-zone-cookie";
 
+import { headers } from "next/headers";
 import { Suspense } from "react";
 
 import {
@@ -19,7 +20,7 @@ import {
   writeRepliesAfterUpgrade,
 } from "@/features/approvals";
 
-import { BillingHost, PlanChip, PlanMenuRow, PromoBar } from "@/features/billing";
+import { AccessGate, BillingHost, PlanChip, PlanMenuRow, PromoBar } from "@/features/billing";
 
 import { touchActivity } from "@/features/crm";
 
@@ -27,8 +28,9 @@ import { Feedback } from "@/features/feedback";
 
 import { can, listMyOrgs } from "@/features/orgs";
 
-import { AppHeader, ConfirmEmailLine, getCurrentTenant } from "@/features/tenants";
+import { AppHeader, ConfirmEmailLine, getCurrentTenant, signOut } from "@/features/tenants";
 
+import { PATH_HEADER } from "@/lib/routes";
 import { getServiceClient } from "@/lib/supabase/service";
 
 /** The top bar with Your plan beside the account button (approved 18 Nov). */
@@ -104,6 +106,25 @@ async function TopPromo() {
   );
 }
 
+/**
+ * No Free plan for new sign-ups (approved 30 Nov): an organization without a free month or a plan
+ * sees the locked screen instead of the page (Staff pages stay open).
+ */
+async function DashboardGate({ children }: { children: React.ReactNode }) {
+  const [tenant, orgs, h] = await Promise.all([getCurrentTenant(), listMyOrgs(), headers()]);
+  const org = orgs.find((o) => o.id === tenant.organizationId);
+  return (
+    <AccessGate
+      orgId={tenant.organizationId}
+      isOwner={!!org && can(org.role, "billing.view")}
+      path={h.get(PATH_HEADER) ?? "/"}
+      signOut={signOut}
+    >
+      {children}
+    </AccessGate>
+  );
+}
+
 async function DashboardFeedback() {
   const tenant = await getCurrentTenant();
 
@@ -156,7 +177,9 @@ export default function DashboardLayout({ children }: LayoutProps<"/">) {
         </div>
       </Suspense>
 
-      {children}
+      <Suspense fallback={null}>
+        <DashboardGate>{children}</DashboardGate>
+      </Suspense>
 
       <TimeZoneCookie />
 

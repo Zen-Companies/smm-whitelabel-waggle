@@ -3,7 +3,9 @@ import { UsageAtCostCard } from "./usage-at-cost-card";
 import { CombMeter, PlanBees, RestingBee, TrialCells } from "@/components/app/bee-plan";
 import { getServiceClient, type ServiceClient } from "@/lib/supabase/service";
 import { viewerTimeZone } from "@/lib/time/viewer-zone";
-import { loadBilling, loadTopUps, type BillingRecord } from "./billing-store";
+import Link from "next/link";
+import { FREE_MONTH_ACCOUNTS, freeMonthCapped } from "./access";
+import { loadBilling, loadFreePlan, loadTopUps, type BillingRecord } from "./billing-store";
 import {
   buyTopUpNow,
   changeExtraAccounts,
@@ -35,7 +37,14 @@ import {
   UNCOUNTED_FILTER,
 } from "./plans";
 import { UpgradeLink } from "./upgrade-link";
-import { UPGRADE, upgradeCopy, upgradeLabel, upgradeLine, type UpgradeReason } from "./upgrade";
+import {
+  UPGRADE,
+  upgradeCopy,
+  upgradeHref,
+  upgradeLabel,
+  upgradeLine,
+  type UpgradeReason,
+} from "./upgrade";
 import { NEVER_DARK, replyLimit, replyLimitNote } from "./reply-limit";
 import { getStripe } from "./stripe-client";
 import { planIsLive } from "./subscription";
@@ -162,12 +171,13 @@ export async function YourPlanSection({
 }) {
   const db = getServiceClient();
   const now = new Date();
-  const [bill, counts, owners, plans, zone] = await Promise.all([
+  const [bill, counts, owners, plans, zone, freePlan] = await Promise.all([
     loadBilling(db, org.id),
     loadCounts(db, org.id),
     ownerNames(db, org.id),
     loadPlans(db),
     viewerTimeZone(),
+    loadFreePlan(db, org.id),
   ]);
   const localDay = (d: Date | string) => dayIn(d, zone);
   const { accounts } = counts;
@@ -175,7 +185,8 @@ export async function YourPlanSection({
   const planId: PaidPlanId | null = live && isPaidPlanId(bill!.plan) ? bill!.plan : null;
   const fields = { orgId: org.id };
 
-  const cards: PlanCardData[] = PLAN_IDS.map((id) => ({
+  // No Free plan for new sign-ups (30 Nov): Free is offered only where the organization has it.
+  const cards: PlanCardData[] = PLAN_IDS.filter((id) => freePlan || id !== "free").map((id) => ({
     id,
     name: plans[id].name,
     monthlyUsd: plans[id].monthlyUsd,
@@ -330,7 +341,9 @@ export async function YourPlanSection({
     loadTopUps(db, org.id, plan.replies, now),
     org.isOwner ? loadCardLabel(bill) : Promise.resolve(null),
   ]);
-  const allowance = accountAllowance(plan, bill.extra_accounts);
+  // A new organization's free month connects 1 account until it pays (board C, 30 Nov).
+  const freeMonth = freeMonthCapped({ freePlan, status: bill.status });
+  const allowance = freeMonth ? FREE_MONTH_ACCOUNTS : accountAllowance(plan, bill.extra_accounts);
   const price = priceLine(bill);
   // The first charge after the trial: the plan plus any extra accounts.
   const firstCharge =
@@ -530,11 +543,20 @@ export async function YourPlanSection({
                     quiet
                   />
                 )}
-                <PlanButton
-                  action={changeExtraAccounts}
-                  fields={{ ...fields, delta: "1" }}
-                  label={`+ Add an account · $${EXTRAS.accountUsd}/mo`}
-                />
+                {freeMonth ? (
+                  <Link
+                    href={upgradeHref("accounts", "/settings/accounts")}
+                    className="action-link text-sm"
+                  >
+                    Connect up to {plan.accounts}: start {plan.name} now
+                  </Link>
+                ) : (
+                  <PlanButton
+                    action={changeExtraAccounts}
+                    fields={{ ...fields, delta: "1" }}
+                    label={`+ Add an account · $${EXTRAS.accountUsd}/mo`}
+                  />
+                )}
               </>
             )}
           </Row>
