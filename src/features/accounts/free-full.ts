@@ -34,9 +34,8 @@ export async function freeFullHref(
 
 /**
  * A connect refused because the plan's accounts are all in use: the pop-up over the page, or null
- * for a paid plan (the "accounts all in use" line in place, with the extra account). On Free,
- * Free's upgrade pop-up (above). In a new organization's free month (no Free plan, 30 Nov): the
- * "Start Solo now" pop-up naming the platform (board C); after paying, that connect carries on.
+ * for a paid plan or a free month (the "accounts all in use" line in place, with the extra
+ * account). On Free, Free's upgrade pop-up (above).
  */
 export async function limitPopupHref(
   db: ServiceClient,
@@ -46,6 +45,5 @@ export async function limitPopupHref(
 ): Promise<string | null> {
   const kind = await accountLimitKind(db, tenant.organizationId);
   if (kind === "free") return freeFullHref(db, tenant.id, origin, platform);
-  if (kind === "free_month") return upgradeHref("accounts", origin, { platform });
   return null;
 }

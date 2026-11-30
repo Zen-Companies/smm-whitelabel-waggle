@@ -76,6 +76,9 @@ export { ReplyLimitNotice } from "./reply-limit-notice";
 export { chargeUsageAtCost } from "./usage-charges";
 export { TrialConversionTag } from "./trial-tag";
 export { sendTrialReminders } from "./trial-reminder-send";
+export { checkPendingFreeMonthCards } from "./card-check";
+export { releaseCancelledFreeMonthExtras } from "./free-month-extras";
+export { cardCheckReturnPath } from "./card-check-return";
 export { PLAN_HREF, PlanChip, PlanMenuRow, PlanMoreRow } from "./plan-chip";
 export type { PlanViewer } from "./plan-chip";
 export { blackFridayOn } from "./promo";
@@ -100,7 +103,6 @@ export {
 export type { SignupPlanLinks } from "./signup-plan-section";
 export type { SignupPlanCard } from "./signup-plan";
 export {
-  FREE_MONTH_ACCOUNTS,
   GRACE_DAYS,
   isSignupMode,
   releaseDue,

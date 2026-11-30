@@ -1,22 +1,18 @@
-import { platformLabel } from "@/lib/social/platforms";
-import { EXTRAS, isPaidPlanId, TRIAL, type PaidPlanId, type Plan, type PlanId } from "./plans";
+import { isPaidPlanId, TRIAL, type PaidPlanId, type Plan, type PlanId } from "./plans";
 import { planIsLive } from "./subscription";
-import { outLine } from "./upgrade-offer";
 
 // No Free plan for new sign-ups (board "No Free plan", Option A, approved 30 Nov by Febron, from
-// Walter). Pure: who may use Waggle, what the locked screen says, the free month's 1 account and
-// when an unpaid free month's accounts disconnect.
+// Walter). Pure: who may use Waggle, what the locked screen says and when an unpaid free month's
+// accounts disconnect. The free month is the full plan (Jason, 30 Nov: Solo's 3 accounts, Team's 6,
+// extras and top-ups as on any plan; the 1-account free month of the first version is gone).
 //
 // How an organization is classified: organizations.free_plan.
 //   true  → it has the Free plan, as before (no card, 1 account, 100 replies) whenever no paid
 //           plan is live. Every organization that existed at the cutover (the migration set it),
 //           and any made while Staff → Switches said "New sign-ups start on: Free".
 //   false → no Free plan. Until a free month or a paid plan exists it sees the locked screen; its
-//           free month connects 1 account; if the free month ends unpaid, access ends and its
+//           free month is the full plan; if the free month ends unpaid, access ends and its
 //           accounts disconnect after GRACE_DAYS.
-
-/** Connected accounts during a new organization's free month (Solo's 3 or Team's 6 once paid). */
-export const FREE_MONTH_ACCOUNTS = 1;
 
 /** Days after an unpaid free month ends before its accounts disconnect (card retry, pay link). */
 export const GRACE_DAYS = 3;
@@ -66,11 +62,6 @@ export function orgAccess(input: {
   }
   if (!everSubscribed(bill)) return { open: false, reason: "start" };
   return { open: false, reason: bill!.first_paid_at ? "plan_ended" : "trial_ended" };
-}
-
-/** Pure: a new organization's free month connects FREE_MONTH_ACCOUNTS (Free ones keep theirs). */
-export function freeMonthCapped(input: { freePlan: boolean; status: string | null }): boolean {
-  return !input.freePlan && input.status === "trialing";
 }
 
 const ENDED = new Set(["canceled", "incomplete_expired"]);
@@ -143,17 +134,38 @@ export function lockedCopy(
     trialDays?: number;
     /** After a free month whose first charge failed: its plan (that invoice is what gets paid). */
     unpaidPlan?: PaidPlanId | null;
+    /** Start: the day the first charge would be if the free month started now (first-charge.ts). */
+    chargeOn?: string | null;
+    /** Start: the last card was refused for the free month (prepaid, or the $1 hold failed). */
+    cardRefused?: boolean;
   },
 ): LockedCopy {
   const solo = plans.solo;
   const team = plans.business;
   const days = opts.trialDays ?? TRIAL.days;
   const ownerOnly = "Only the organization’s Owner can start it. Ask them to open Waggle.";
+  // The real first-charge day (Jason, 30 Nov: "$0 today, then $49 on <date>").
+  const thenOn = (p: Plan) =>
+    opts.chargeOn
+      ? `${p.name}: $0 today, then ${usd(p.monthlyUsd)} on ${opts.chargeOn} and monthly after.`
+      : `${p.name}: $0 for ${days} days, then ${usd(p.monthlyUsd)}/month.`;
+  // A card refused for the free month (card-check.ts): said in place, another card starts it.
+  if (reason === "start" && opts.cardRefused && opts.isOwner) {
+    return {
+      title: "This card can’t be used for the free month.",
+      body: `Please use a debit or credit card. ${thenOn(plans.solo)}`,
+      primary: { label: "Use another card", plan: "solo" },
+      secondary: plans.business.forSale
+        ? { label: `Choose ${plans.business.name} instead`, plan: "business" }
+        : null,
+      note: "Nothing was charged.",
+    };
+  }
   if (reason === "start") {
     return {
       title: "Start your free month to use Waggle",
       body: opts.isOwner
-        ? `${solo.name}: $0 for ${days} days, then ${usd(solo.monthlyUsd)}/month. Cancel anytime. We email you before the first charge.`
+        ? `${thenOn(solo)} Cancel anytime. We email you before the first charge.`
         : ownerOnly,
       primary: opts.isOwner ? { label: "Start my free month", plan: "solo" } : null,
       secondary:
@@ -174,82 +186,5 @@ export function lockedCopy(
     secondary: null,
     // Both endings disconnect after the grace (a paid plan that ended too, 30 Nov).
     note: `Without a plan, your connected accounts disconnect after ${GRACE_DAYS} days. Your answers and history are kept.`,
-  };
-}
-
-export interface CopySeg {
-  text: string;
-  bold?: boolean;
-}
-
-export interface FreeMonthAccountsCopy {
-  top: string;
-  title: string;
-  body: CopySeg[];
-  cta: string;
-  keep: string;
-  note: string;
-  /** After paying: "You’re on Solo". */
-  success: string;
-  /** After paying: the line under it, what's open now. */
-  paid: string;
-}
-
-/**
- * Pure: the pop-up for a 2nd account during the free month (board C). `plan` is the free month's
- * plan (Solo, or Team: $99 for 6); the price is taken today and the plan renews from today.
- */
-export function freeMonthAccountsCopy(
-  plan: Plan,
-  opts: { connected: number; platform: string | null; yearly?: boolean },
-): FreeMonthAccountsCopy {
-  const price = opts.yearly && plan.yearlyUsd !== null ? plan.yearlyUsd : plan.monthlyUsd;
-  const n = FREE_MONTH_ACCOUNTS;
-  return {
-    top: `Free month · ${Math.min(opts.connected, n)} of ${n} account${n === 1 ? "" : "s"}`,
-    title: `Your free month includes ${n} account${n === 1 ? "" : "s"}`,
-    body: [
-      { text: `Start ${plan.name} now to connect up to ${plan.accounts} accounts. ` },
-      { text: `${usd(price)} today`, bold: true },
-      {
-        text: `, then ${opts.yearly ? "yearly" : "monthly"} from today. Your free days end now.`,
-      },
-    ],
-    cta: `Start ${plan.name} now · ${usd(price)}`,
-    keep: "Keep my free month",
-    note: `Uses the card you added. After paying, ${opts.platform ? platformLabel(opts.platform) : "it"} connects right away.`,
-    success: `You’re on ${plan.name}`,
-    paid: "Paid today. It renews from today, and you can connect more accounts now.",
-  };
-}
-
-/**
- * Pure: out of (`out`) or running low on AI replies during the free month (decided by Febron,
- * 30 Nov). Extra replies can't be bought in the free month: the same "Start Solo now · $49" as a
- * 2nd account (Team: $99), then top-ups (200 for $15) work as on any paid plan.
- */
-export function freeMonthRepliesCopy(
-  plan: Plan,
-  opts: { out: boolean; resetsOn?: string; yearly?: boolean },
-): FreeMonthAccountsCopy {
-  const price = opts.yearly && plan.yearlyUsd !== null ? plan.yearlyUsd : plan.monthlyUsd;
-  const more = `${EXTRAS.topUp.replies} replies for $${EXTRAS.topUp.usd}`;
-  return {
-    top: opts.out ? "Free month · replies used up" : "Free month",
-    title: opts.out ? "You’re out of AI replies" : "Need more AI replies?",
-    body: [
-      ...(opts.out ? [{ text: `${outLine(opts.resetsOn)} ` }] : []),
-      { text: "Extra replies can’t be bought during your free month. " },
-      { text: `Start ${plan.name} now: ` },
-      { text: `${usd(price)} today`, bold: true },
-      {
-        text: `, then ${opts.yearly ? "yearly" : "monthly"} from today. Your free days end now. After that you can add ${more} whenever you need them.`,
-      },
-    ],
-    cta: `Start ${plan.name} now · ${usd(price)}`,
-    keep: "Keep my free month",
-    note: "Uses the card you added.",
-    success: `You’re on ${plan.name}`,
-    paid: `Paid today. It renews from today. You can add ${more} now.`,
   };
 }

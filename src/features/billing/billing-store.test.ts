@@ -29,7 +29,7 @@ vi.mock("@/lib/crm", () => ({
 const writeAudit = vi.fn(async () => undefined);
 vi.mock("@/lib/audit", () => ({ writeAudit: (...a: unknown[]) => writeAudit(...(a as [])) }));
 
-const { applyStripeEvent, paidFields } = await import("./billing-store");
+const { applyStripeEvent, paidFields, trialExtrasAfter } = await import("./billing-store");
 
 const TRIAL_END = Date.parse("2026-12-24T10:00:00Z") / 1000;
 const sub = {
@@ -203,5 +203,18 @@ describe("paidFields (no Free plan, 30 Nov)", () => {
         now,
       ),
     ).toEqual({});
+  });
+});
+
+describe("trialExtrasAfter (Jason, 30 Nov): the free month's extras once the first bill is made", () => {
+  it("clears the running total when the free month is billed, keeps it otherwise", () => {
+    const t = { status: "trialing", trial_extra_cents: 723 };
+    expect(trialExtrasAfter(t, "active")).toEqual({ trial_extra_cents: 0 });
+    expect(trialExtrasAfter(t, "past_due")).toEqual({ trial_extra_cents: 0 });
+    expect(trialExtrasAfter(t, "trialing")).toEqual({});
+    // Cancelled in the free month: the jobs route deletes the pending items first.
+    expect(trialExtrasAfter(t, "canceled")).toEqual({});
+    expect(trialExtrasAfter({ status: "active", trial_extra_cents: 0 }, "active")).toEqual({});
+    expect(trialExtrasAfter(null, "active")).toEqual({});
   });
 });

@@ -6,7 +6,10 @@ import { lockedCopy } from "./access";
 import { successReason } from "./banners";
 import { quietCancelPath } from "./checkout-return";
 import { LockedView } from "./locked-view";
-import { checkoutAllowed, isCustomPrice, isPaidPlanId } from "./plans";
+import { businessZone, firstChargeAt } from "./first-charge";
+import { checkoutAllowed, isCustomPrice, isPaidPlanId, TRIAL } from "./plans";
+import { chargeDay } from "./trial-reminder";
+import { viewerTimeZone } from "@/lib/time/viewer-zone";
 import { offerTrialDays } from "./referrals";
 import { AutoCheckout } from "./start-checkout-view";
 import { loadOrgAccess, loadPlans } from "./usage";
@@ -62,10 +65,22 @@ export async function AccessGate({
     access.reason === "start" ? offerTrialDays(db, orgId, bill, new Date()) : null,
   ]);
   const unpaid = bill && (bill.status === "past_due" || bill.status === "unpaid");
+  // The day the first charge would be if the free month started now (Jason, 30 Nov).
+  const zone = businessZone(await viewerTimeZone(), bill?.time_zone);
+  const chargeOn =
+    access.reason === "start"
+      ? chargeDay(
+          firstChargeAt({ start: new Date(), freeDays: offerDays ?? TRIAL.days, timeZone: zone }),
+          zone,
+        )
+      : null;
   const copy = lockedCopy(access.reason, plans, {
     isOwner,
     trialDays: offerDays ?? undefined,
     unpaidPlan: unpaid && isPaidPlanId(bill.plan) && !isCustomPrice(bill.plan) ? bill.plan : null,
+    chargeOn,
+    // The last card was refused for the free month (card-check.ts): said in place.
+    cardRefused: access.reason === "start" && !!bill?.card_refused_at,
   });
   const url = new URL(path || "/", "http://waggle.local");
   const back = quietCancelPath(`${url.pathname}${url.search}`) ?? "/welcome";

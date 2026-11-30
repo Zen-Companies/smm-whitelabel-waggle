@@ -3,23 +3,22 @@ import type Stripe from "stripe";
 import type { ServiceClient } from "@/lib/supabase/service";
 import { auditOrg, loadBilling, loadTopUps, type BillingRecord } from "./billing-store";
 import { PRICE_KEYS } from "./catalog";
-import { EXTRAS, isPlanId } from "./plans";
+import { EXTRAS } from "./plans";
 import { getStripe, priceId } from "./stripe-client";
-import { autoTopUpAllowed, planIsLive, topUpsOpen } from "./subscription";
+import { autoTopUpAllowed, topUpsAllowed } from "./subscription";
 
 // Charging 200 more replies to the card already on the plan: the one-click top-up (Pricing
-// Bible, 18 Nov: one tap and a confirm) and the automatic top-up (opt-in, at most twice a month).
-// Stripe emails the receipt. Neither ever charges during the free month (Stripe trialing; decided
-// by Febron, 30 Nov, replacing "also during the trial" of 18 Nov): running out there starts the
-// plan now instead ("Start Solo now · $49", end-trial.ts), then top-ups work as on any plan.
+// Bible, 18 Nov: one tap and a confirm) and the automatic top-up (opt-in, at most twice a
+// month). Stripe emails the receipt. Solo and Team can buy them in the free month too, charged
+// right away (Jason, 30 Nov); Free never can (topUpsAllowed).
 
 export type TopUpCharge =
   | { ok: true; ref: string }
   /** No saved card, or the bank wants the owner to confirm: use Stripe's checkout page. */
   | { ok: false; reason: "needs_checkout" }
   | { ok: false; reason: "declined" | "unavailable" }
-  /** The plan is in its free month: no extra replies until it starts (30 Nov). */
-  | { ok: false; reason: "free_month" };
+  /** Free (no live Solo or Team plan): no top-ups ever, it upgrades instead. */
+  | { ok: false; reason: "no_plan" };
 
 /** "Visa ending 4242" for the saved card, or null (for the confirm line and Your plan). */
 export async function cardLabel(stripe: Stripe, bill: BillingRecord): Promise<string | null> {
@@ -51,8 +50,8 @@ export async function chargeTopUp(
   bill: BillingRecord,
   opts: { automatic: boolean; idempotencyKey: string; actor: string },
 ): Promise<TopUpCharge> {
-  // Checked here too, so no caller can charge a trialing subscription for replies.
-  if (!topUpsOpen(bill.status)) return { ok: false, reason: "free_month" };
+  // Checked here too, so no caller can charge Free for replies.
+  if (!topUpsAllowed(bill)) return { ok: false, reason: "no_plan" };
   let card: string | null;
   try {
     card = await savedCard(stripe, bill);
@@ -174,16 +173,9 @@ export async function tryAutoTopUp(
 ): Promise<boolean> {
   const stripe = getStripe();
   const bill = await loadBilling(db, orgId);
-  if (
-    !stripe ||
-    !bill?.stripe_subscription_id ||
-    !planIsLive(bill.status) ||
-    !isPlanId(bill.plan)
-  ) {
-    return false;
-  }
-  // Never during the free month (30 Nov): no top-ups at all until the plan starts.
-  if (!topUpsOpen(bill.status)) return false;
+  // Solo and Team, in the free month too (Jason, 30 Nov: as many top-ups as they want, charged
+  // as today; the owner opted in to automatic ones). Never Free.
+  if (!stripe || !bill?.stripe_subscription_id || !topUpsAllowed(bill)) return false;
   const topUps = await loadTopUps(db, orgId, planReplies, now);
   if (!autoTopUpAllowed(bill.auto_top_up, topUps.automaticThisMonth)) return false;
   try {

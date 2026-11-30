@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { startOfDayIn, validTimeZone } from "./zone";
+import { startOfDayIn, validTimeZone, wallDateIn, wallTimeToUtc } from "./zone";
 
 describe("the viewer's day", () => {
   it("starts at local midnight", () => {
@@ -31,5 +31,36 @@ describe("the viewer's day", () => {
     expect(validTimeZone("Asia/Manila")).toBe("Asia/Manila");
     expect(validTimeZone("Not/AZone")).toBe("UTC");
     expect(validTimeZone(undefined)).toBe("UTC");
+  });
+});
+
+describe("wall times in a zone", () => {
+  it("knows the local calendar day and weekday", () => {
+    // 03:00 UTC on Saturday 2 Jan 2027 is still Friday 1 Jan in New York (EST, -5).
+    expect(wallDateIn(new Date("2027-01-02T03:00:00Z"), "America/New_York")).toEqual({
+      year: 2027,
+      month: 1,
+      day: 1,
+      weekday: 5,
+    });
+    expect(wallDateIn(new Date("2027-01-02T03:00:00Z"), "Asia/Manila").weekday).toBe(6);
+  });
+
+  it("turns a local wall time into UTC, with the daylight saving of that day", () => {
+    // 10:00 in New York: EST (-5) in January, EDT (-4) in July.
+    expect(
+      wallTimeToUtc({ year: 2027, month: 1, day: 15, hour: 10 }, "America/New_York").toISOString(),
+    ).toBe("2027-01-15T15:00:00.000Z");
+    expect(
+      wallTimeToUtc({ year: 2027, month: 7, day: 15, hour: 10 }, "America/New_York").toISOString(),
+    ).toBe("2027-07-15T14:00:00.000Z");
+    // The day after the spring change (14 Mar 2027) is already EDT.
+    expect(
+      wallTimeToUtc({ year: 2027, month: 3, day: 15, hour: 10 }, "America/New_York").toISOString(),
+    ).toBe("2027-03-15T14:00:00.000Z");
+    // Days past the month's end roll over; Manila has no daylight saving.
+    expect(
+      wallTimeToUtc({ year: 2027, month: 1, day: 32, hour: 10 }, "Asia/Manila").toISOString(),
+    ).toBe("2027-02-01T02:00:00.000Z");
   });
 });

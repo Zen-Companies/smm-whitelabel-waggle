@@ -6,17 +6,13 @@ export type PlanChipState =
       kind: "trial";
       planName: string;
       daysLeft: number;
-      /** A new organization's free month (no Free plan, 30 Nov): its 1 account, in use or not. */
+      /** In the free month (the full plan, Jason 30 Nov): accounts connected of the plan's. */
       accounts?: { used: number; allowance: number };
     }
   | { kind: "plan"; planName: string; used: number; allowance: number }
   /** Free (19 Nov): no paid plan. Its offer is always Upgrade to Solo, never an add-on. */
   | { kind: "free"; used: number; allowance: number }
-  /**
-   * Replies used up. `free`: Free (Upgrade to Solo). `startPlan`: the free month (30 Nov), whose
-   * plan starts now instead of a top-up ("Start Solo now").
-   */
-  | { kind: "reached"; free?: boolean; startPlan?: string }
+  | { kind: "reached"; free?: boolean }
   | { kind: "past_due" };
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -31,7 +27,7 @@ export function planChipState(input: {
   now: Date;
   /** Stripe is set up on this server. Unused since Free (no paid plan is still a plan). */
   stripeOn?: boolean;
-  /** A new organization's free month: accounts connected of the 1 it includes. */
+  /** In the free month: accounts connected of the plan's (with extras). */
   freeMonthAccounts?: { used: number; allowance: number } | null;
 }): PlanChipState | null {
   if (!input.planName) {
@@ -41,11 +37,7 @@ export function planChipState(input: {
     return { kind: "free", used: input.replies.used, allowance: input.replies.allowance };
   }
   if (input.status === "past_due") return { kind: "past_due" };
-  if (input.replies && input.replies.used >= input.replies.allowance) {
-    return input.status === "trialing"
-      ? { kind: "reached", startPlan: input.planName }
-      : { kind: "reached" };
-  }
+  if (input.replies && input.replies.used >= input.replies.allowance) return { kind: "reached" };
   if (input.status === "trialing" && input.trialEndsAt) {
     const left = Math.ceil((new Date(input.trialEndsAt).getTime() - input.now.getTime()) / DAY_MS);
     return {
@@ -68,7 +60,7 @@ export function planChipText(state: PlanChipState, short = false): string {
   switch (state.kind) {
     case "trial": {
       const days = state.daysLeft === 1 ? "1 day left" : `${state.daysLeft} days left`;
-      // Board C (30 Nov): "Solo · free month · 1/1 account".
+      // Jason, 30 Nov: "Solo · free month · 2/3 accounts".
       if (state.accounts && !short) {
         const a = state.accounts;
         return `${state.planName} · free month · ${a.used}/${a.allowance} account${a.allowance === 1 ? "" : "s"}`;
@@ -81,11 +73,6 @@ export function planChipText(state: PlanChipState, short = false): string {
       return short ? replyCount(state) : "Free · Upgrade";
     case "reached":
       if (state.free) return short ? "Upgrade" : "Replies used up · Upgrade to Solo";
-      if (state.startPlan) {
-        return short
-          ? `Start ${state.startPlan}`
-          : `Replies used up · Start ${state.startPlan} now`;
-      }
       return short ? "Add 200 replies" : "Replies used up · Add 200 for $15";
     case "past_due":
       return short ? "Update card" : "Card declined · Update card";
