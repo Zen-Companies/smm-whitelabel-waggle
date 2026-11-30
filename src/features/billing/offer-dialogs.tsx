@@ -48,6 +48,11 @@ export interface OfferOrg {
   stripeReady: boolean;
   /** The interval a switch keeps. */
   interval: "month" | "year";
+  /**
+   * The running seasonal promotion's tag when its Look is Cyber ("Cyber Monday"): the small pill
+   * on top of the upgrade pop-up and the success modal. null: Classic, or nothing running.
+   */
+  promoTag?: string | null;
 }
 
 const TEAM_HREF = "/settings/team";
