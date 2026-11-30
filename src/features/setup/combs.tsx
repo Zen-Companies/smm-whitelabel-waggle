@@ -24,3 +24,15 @@ export function Combs({ on, of, size = 16 }: { on: number; of: number; size?: nu
     </span>
   );
 }
+
+/**
+ * Card-first onboarding (approved 30 Nov): the 5 honeycombs on top of every setup step after the
+ * card, one filled per step (card-first.ts's combsFilled).
+ */
+export function SetupCombs({ on, of = 5 }: { on: number; of?: number }) {
+  return (
+    <span className="flex justify-center" role="img" aria-label={`${on} of ${of} steps done`}>
+      <Combs on={on} of={of} size={18} />
+    </span>
+  );
+}

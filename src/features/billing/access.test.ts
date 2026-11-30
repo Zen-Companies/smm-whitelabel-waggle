@@ -3,7 +3,9 @@ import {
   accessEndedAt,
   GRACE_DAYS,
   isSignupMode,
+  lockedBack,
   lockedCopy,
+  lockedPick,
   orgAccess,
   releaseDue,
   type AccessBill,
@@ -237,6 +239,44 @@ describe("the locked screen's words (board B)", () => {
     const c = lockedCopy("start", PLANS, { isOwner: false });
     expect(c.primary).toBeNull();
     expect(c.body).toBe("Only the organization’s Owner can start it. Ask them to open Waggle.");
+  });
+});
+
+describe("right after sign-up: the locked screen with the picked plan, no jump to Stripe (30 Nov)", () => {
+  const q = (s: string) => new URLSearchParams(s);
+
+  it("the plan picked at sign-up is the one Start my free month starts; Solo by default", () => {
+    expect(lockedPick(q("start=solo"), PLANS)).toBe("solo");
+    expect(lockedPick(q("start=team"), PLANS)).toBe("business");
+    expect(lockedPick(q(""), PLANS)).toBe("solo");
+    expect(lockedPick(q("start=business"), PLANS)).toBe("solo");
+  });
+
+  it("back from Stripe without starting: the pick rides along as pick=team", () => {
+    expect(lockedPick(q("pick=team"), PLANS)).toBe("business");
+    expect(lockedPick(q("pick=solo"), PLANS)).toBe("solo");
+  });
+
+  it("Team off sale: Solo", () => {
+    const offSale = { ...PLANS, business: { ...PLANS.business, forSale: false } };
+    expect(lockedPick(q("start=team"), offSale)).toBe("solo");
+  });
+
+  it("Stripe comes back to the same screen, Team still picked", () => {
+    expect(lockedBack("/welcome", "business")).toBe("/welcome?pick=team");
+    expect(lockedBack("/welcome?all=1", "business")).toBe("/welcome?all=1&pick=team");
+    expect(lockedBack("/welcome?pick=team", "solo")).toBe("/welcome");
+    expect(lockedBack("/welcome", "solo")).toBe("/welcome");
+  });
+
+  it("Team picked: Start my free month starts Team, Choose Solo instead", () => {
+    const c = lockedCopy("start", PLANS, { isOwner: true, pick: "business" });
+    expect(c.title).toBe("Start your free month to use Waggle");
+    expect(c.body).toBe(
+      "Team: $0 for 30 days, then $99/month. Cancel anytime. We email you before the first charge.",
+    );
+    expect(c.primary).toEqual({ label: "Start my free month", plan: "business" });
+    expect(c.secondary).toEqual({ label: "Choose Solo instead", plan: "solo" });
   });
 });
 

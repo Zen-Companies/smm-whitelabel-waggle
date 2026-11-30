@@ -1229,3 +1229,32 @@ label:not(:has(:checked)) .choice-bee {
     display: none;
   }
 }
+
+/* Card-first onboarding (approved 30 Nov): while Waggle reads, topic bubbles drift into the
+   honeycomb (each 1.8 s, one after another). Reduced motion: they sit still. */
+@keyframes hive-drift {
+  0% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--from-x)), calc(-50% + var(--from-y))) scale(1);
+  }
+  25% {
+    opacity: 1;
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% + 22px)) scale(0.4);
+  }
+}
+.hive-drift {
+  opacity: 0;
+  animation: hive-drift 1.8s ease-in infinite both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hive-drift {
+    animation: none;
+    opacity: 1;
+  }
+}

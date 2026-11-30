@@ -27,8 +27,8 @@ export async function GET(request: NextRequest) {
   const { data, error } = await supabase.auth.exchangeCodeForSession(code);
   if (error || !data.user) return back("google");
   const { organizationId } = await setupTenantForUser(data.user);
-  // Google sign-up from the site's plan card (25 Nov): next is /welcome?start=solo, which opens
-  // Checkout for that plan; the pick is recorded once, here.
+  // Google sign-up with a plan (25 Nov): next is /welcome?start=solo, the locked screen with that
+  // plan on Start my free month (no jump to Stripe, 30 Nov); the pick is recorded once, here.
   const start = signupStartOf(next);
   if (start) await recordSignupPlan({ organizationId, userId: data.user.id, start, via: "google" });
 

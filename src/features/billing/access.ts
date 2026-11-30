@@ -1,4 +1,12 @@
-import { isPaidPlanId, TRIAL, type PaidPlanId, type Plan, type PlanId } from "./plans";
+import { parseStartParam, START_PLAN_ID } from "@/lib/checkout-link";
+import {
+  checkoutAllowed,
+  isPaidPlanId,
+  TRIAL,
+  type PaidPlanId,
+  type Plan,
+  type PlanId,
+} from "./plans";
 import { planIsLive } from "./subscription";
 
 // No Free plan for new sign-ups (board "No Free plan", Option A, approved 30 Nov by Febron, from
@@ -114,6 +122,27 @@ export function releaseDue(input: {
   return now.getTime() - ended.getTime() >= grace;
 }
 
+// Right after sign-up (/welcome?start=solo, or team) the locked screen shows with the picked plan
+// ready on Start my free month; Stripe opens only when the Owner taps it (Febron, 30 Nov: no jump
+// straight to Checkout). Backing out of Stripe comes back to the same screen: Stripe's way back
+// drops `start` (quietCancelPath), so a Team pick rides along as `pick=team`.
+
+/** Pure: the plan the locked screen starts: the one picked at sign-up, else Solo. */
+export function lockedPick(params: URLSearchParams, plans: Record<PlanId, Plan>): PaidPlanId {
+  const start = parseStartParam(params.get("start") ?? params.get("pick"));
+  const id = start ? START_PLAN_ID[start] : "solo";
+  return checkoutAllowed(plans[id]) ? id : "solo";
+}
+
+/** Pure: the page Stripe comes back to, keeping a Team pick (`pick=team`). */
+export function lockedBack(back: string, pick: PaidPlanId): string {
+  const url = new URL(back, "http://waggle.local");
+  if (pick === "business") url.searchParams.set("pick", "team");
+  else url.searchParams.delete("pick");
+  const q = url.searchParams.toString();
+  return q ? `${url.pathname}?${q}` : url.pathname;
+}
+
 export interface LockedCopy {
   title: string;
   body: string;
@@ -134,14 +163,14 @@ export function lockedCopy(
     trialDays?: number;
     /** After a free month whose first charge failed: its plan (that invoice is what gets paid). */
     unpaidPlan?: PaidPlanId | null;
+    /** Start: the plan picked at sign-up (lockedPick); Solo when not given. */
+    pick?: PaidPlanId;
     /** Start: the day the first charge would be if the free month started now (first-charge.ts). */
     chargeOn?: string | null;
     /** Start: the last card was refused for the free month (prepaid, or the $1 hold failed). */
     cardRefused?: boolean;
   },
 ): LockedCopy {
-  const solo = plans.solo;
-  const team = plans.business;
   const days = opts.trialDays ?? TRIAL.days;
   const ownerOnly = "Only the organization’s Owner can start it. Ask them to open Waggle.";
   // The real first-charge day (Jason, 30 Nov: "$0 today, then $49 on <date>").
@@ -162,15 +191,19 @@ export function lockedCopy(
     };
   }
   if (reason === "start") {
+    const pickId: PaidPlanId = opts.pick ?? "solo";
+    const otherId: PaidPlanId = pickId === "solo" ? "business" : "solo";
+    const picked = plans[pickId];
+    const other = plans[otherId];
     return {
       title: "Start your free month to use Waggle",
       body: opts.isOwner
-        ? `${thenOn(solo)} Cancel anytime. We email you before the first charge.`
+        ? `${thenOn(picked)} Cancel anytime. We email you before the first charge.`
         : ownerOnly,
-      primary: opts.isOwner ? { label: "Start my free month", plan: "solo" } : null,
+      primary: opts.isOwner ? { label: "Start my free month", plan: pickId } : null,
       secondary:
-        opts.isOwner && team.forSale
-          ? { label: `Choose ${team.name} instead`, plan: "business" }
+        opts.isOwner && other.forSale
+          ? { label: `Choose ${other.name} instead`, plan: otherId }
           : null,
       note: null,
     };

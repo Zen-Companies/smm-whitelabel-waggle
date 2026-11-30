@@ -21,6 +21,7 @@ export function AddBrandForm({
   submitLabel = "Add brand",
   autoFocus = true,
   first = false,
+  next,
 }: {
   orgId: string;
   orgName: string;
@@ -30,11 +31,14 @@ export function AddBrandForm({
   submitLabel?: string;
   autoFocus?: boolean;
   first?: boolean;
+  /** After adding: "/today" (card-first's Connect later, 30 Nov); setup otherwise. */
+  next?: "/today";
 }) {
   const [state, action, pending] = useActionState<AddBrandState, FormData>(addBrand, {});
   return (
     <form action={action} className="flex flex-col gap-5">
       <input type="hidden" name="orgId" value={orgId} />
+      {next && <input type="hidden" name="next" value={next} />}
       <div className="flex flex-col gap-1.5">
         <label htmlFor="brand-name" className="font-semibold">
           {first ? "Business name" : "Brand name"}

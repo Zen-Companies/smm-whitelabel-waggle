@@ -8,16 +8,18 @@ import { choosePlan, restartPlan, type PlanActionState } from "./plan-actions";
 // The locked screen (board B, "No Free plan", approved 30 Nov): a new organization without a free
 // month or a plan, on every dashboard and setup page. "Start your free month to use Waggle" with
 // Start my free month / Choose Team instead / Sign out; after an unpaid free month, "Your free
-// month has ended." with Start Solo · $49. Each button opens Stripe as the plan cards do; backing
+// month has ended." with Start Solo · $49. Each button opens Stripe as the plan cards do (never by
+// itself, 30 Nov: right after sign-up the picked plan waits on Start my free month); backing
 // out of Stripe comes back here quietly. Feedback in place, no toasts (design.md §4).
 
-function PlanForm({
+export function PlanForm({
   orgId,
   plan,
   label,
   back,
   primary,
   restart,
+  reason,
 }: {
   orgId: string;
   plan: string;
@@ -27,6 +29,8 @@ function PlanForm({
   primary: boolean;
   /** After a free month or plan ended: pay the failed invoice, or a new checkout. */
   restart: boolean;
+  /** Where Stripe's success lands: `started` opens Free month started (card-first, 30 Nov). */
+  reason?: string;
 }) {
   const [state, run, pending] = useActionState<PlanActionState, FormData>(
     restart ? restartPlan : choosePlan,
@@ -38,7 +42,7 @@ function PlanForm({
       <input type="hidden" name="plan" value={plan} />
       <input type="hidden" name="interval" value="month" />
       <input type="hidden" name="back" value={back} />
-      <input type="hidden" name="reason" value={plan === "solo" ? "nudge" : "team"} />
+      <input type="hidden" name="reason" value={reason ?? (plan === "solo" ? "nudge" : "team")} />
       <input type="hidden" name="cancel" value="quiet" />
       <button
         type="submit"
@@ -74,7 +78,7 @@ export function LockedView({
   back: string;
   restart: boolean;
   signOut: () => Promise<void>;
-  /** Above the card: the automatic checkout right after sign-up, or invites to a team. */
+  /** Above the card: invites to a team. */
   children?: React.ReactNode;
 }) {
   return (
