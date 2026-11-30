@@ -91,6 +91,7 @@ export function PlanCards({
   trialDays = TRIAL.days,
   freeLine = null,
   compact = false,
+  highlight,
   action,
 }: {
   orgId: string;
@@ -111,6 +112,8 @@ export function PlanCards({
   freeLine?: string | null;
   /** Before the card (1 Dec): fits one screen on a computer (no bees, tighter, 4 bullets). */
   compact?: boolean;
+  /** The plan picked on the site (Team): highlighted as "Your pick" instead of Solo. */
+  highlight?: PlanId;
   action: Action;
 }) {
   const [interval, setInterval] = useState<"month" | "year">(currentInterval ?? "month");
@@ -185,7 +188,7 @@ export function PlanCards({
           const isCurrent = live && current === p.id && (byCall || currentInterval === interval);
           const yearly = interval === "year" && p.yearlyUsd !== null;
           const noYearly = interval === "year" && p.yearlyUsd === null;
-          const promoted = p.id === PROMOTED_PLAN && !live;
+          const promoted = p.id === (highlight ?? PROMOTED_PLAN) && !live;
           // What the card says it costs, and the same as a price a day (decision 4).
           const shownUsd = yearly ? p.yearlyUsd! : p.monthlyUsd;
           const price = yearly ? `$${shownUsd} a year` : `$${shownUsd} a month`;
@@ -207,7 +210,7 @@ export function PlanCards({
               ) : (
                 promoted && (
                   <span className="bg-honey text-ink absolute -top-3 left-5 rounded-full px-2.5 py-0.5 text-xs font-semibold">
-                    Most popular
+                    {highlight && highlight !== PROMOTED_PLAN ? "Your pick" : "Most popular"}
                   </span>
                 )
               )}

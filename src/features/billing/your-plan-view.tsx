@@ -155,10 +155,13 @@ export async function YourPlanSection({
   notice,
   upgrade,
   preCard = false,
+  highlight,
 }: {
   org: YourPlanOrg;
   /** Before the card (1 Dec): just the plans to start the free month, no Free block or intro. */
   preCard?: boolean;
+  /** Before the card: the plan picked on the site, highlighted. */
+  highlight?: PlanId;
   /** From Stripe's return: "done" or "cancelled" after checkout, "top_up" after buying more. */
   notice?: "done" | "cancelled" | "top_up";
   /** Opened from a limit: the upgrade screen for it on top (Free plan, 20 Nov). */
@@ -315,6 +318,7 @@ export async function YourPlanSection({
               trialDays={offerDays}
               freeLine={`${limit.used} of ${limit.allowance} AI replies used this month`}
               compact={preCard}
+              highlight={highlight}
               action={choosePlan}
             />
             <span className="meta">

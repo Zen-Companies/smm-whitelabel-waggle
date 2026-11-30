@@ -1,4 +1,5 @@
 import "server-only";
+import { parseStartParam } from "@/lib/checkout-link";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { getCurrentUser } from "@/lib/supabase/server";
@@ -67,6 +68,8 @@ export interface PreCard {
   org: { id: string; name: string };
   /** #125's card check refused the last card: said above the plans. */
   cardRefused: boolean;
+  /** Team picked on the site (?start=team / ?pick=team): highlighted; else Solo. */
+  highlight?: "business";
 }
 
 /**
@@ -105,6 +108,9 @@ export async function preCardFor({
     route: preCardRoute(`${url.pathname}${url.search}`),
     org: { id: orgId, name: org?.name ?? "" },
     cardRefused: !!bill?.card_refused_at,
+    ...(parseStartParam(url.searchParams.get("start") ?? url.searchParams.get("pick")) === "team"
+      ? { highlight: "business" as const }
+      : {}),
   };
 }
 
@@ -125,7 +131,7 @@ export function PreCardPage({ pre, aside }: { pre: PreCard; aside?: React.ReactN
       )}
       {/* The promotion's pass (e.g. Cyber Monday), not the moving top bar. */}
       <PromoPass orgId={pre.org.id} />
-      <YourPlanSection org={{ ...pre.org, isOwner: true }} preCard />
+      <YourPlanSection org={{ ...pre.org, isOwner: true }} preCard highlight={pre.highlight} />
     </main>
   );
 }
