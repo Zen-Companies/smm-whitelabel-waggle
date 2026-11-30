@@ -26,6 +26,7 @@ async function Setup({ searchParams }: Props) {
       connecting={one(params.connecting)}
       problem={connectProblem(params, banner?.tone === "error" ? banner.text : null)}
       go={params.go === "1"}
+      ai={one(params.ai)}
     />
   );
 }

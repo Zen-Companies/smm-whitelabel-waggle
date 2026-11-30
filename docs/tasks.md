@@ -377,6 +377,9 @@ From the same review, agreed 2026-11-05 to hold until Phase 6 is done:
 - [ ] **T45. Ice breakers from Business info**: up to 4 starter questions (80 characters each) shown when someone opens a new DM, suggested from the owner's topics and set with `/v1/accounts/{accountId}/instagram-ice-breakers` and `/messenger-ice-breakers`. Owner approves the wording.
 - [ ] **T46. Post analytics**: reach, likes, comments and shares per Waggle post (`GET /v1/analytics`), shown on the Posts page; Instagram account insights later.
 
+- [x] **Set up with your AI** (board "Set up with your AI", approved 30 Nov; branch `setup-with-your-ai`).
+      _Built 2026-11-30:_ after connecting, "Now teach Waggle your answers. How?": Set up with your AI (ChatGPT, Claude, Grok connect to Waggle's MCP server and fill in business info, offers, the owner's voice and answers to the customers' real, anonymised questions; Waggle's page fills in live; everything waits as "to check" until Looks right, each price ticked on its own) or Answer a few questions (as before). Paste fallback read without AI. Voice profile used for style only (draft prompt 2026-12-01.1). New MCP tools get_setup_status, save_business_info, save_voice. See tdd.md "Set up with your AI". Not built: ChatGPT app directory listing.
+
 ## Later
 
 - [ ] **T21. Customer offboarding**

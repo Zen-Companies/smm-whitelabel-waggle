@@ -14,7 +14,13 @@ import { headers } from "next/headers";
 import { connectBanner, loadUnfinishedConnect, type UnfinishedConnect } from "@/features/accounts";
 import { freeAccountsFull, SignupCheckout, TrialConversionTag } from "@/features/billing";
 import { loadPlatformStatuses } from "@/features/platforms";
-import { connectProblem, deviceOf, isInAppBrowser, WelcomeConnect } from "@/features/setup";
+import {
+  connectProblem,
+  deviceOf,
+  isInAppBrowser,
+  setUpWithAiAnyway,
+  WelcomeConnect,
+} from "@/features/setup";
 import { AddBrandForm, getCurrentTenant, getOpenOrg } from "@/features/tenants";
 import { parseStartParam, startCheckoutPath } from "@/lib/checkout-link";
 import { createServerSupabase, getCurrentUser } from "@/lib/supabase/server";
@@ -205,6 +211,14 @@ async function Content({
           invites={<InviteList invites={invites} email={user.email} />}
           email={user.email}
         />
+        {/* Set up with your AI (approved 30 Nov): skipped or failed connecting, the choice still
+            shows; the AI does the basics and gets the real questions once an account connects. */}
+        <form action={setUpWithAiAnyway} className="text-ink-2 text-[13.5px]">
+          Can&apos;t connect right now?{" "}
+          <button type="submit" className="link-inline cursor-pointer">
+            Set up with your AI anyway
+          </button>
+        </form>
       </>
     );
   }

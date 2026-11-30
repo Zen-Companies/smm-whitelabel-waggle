@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { aiSetupOpen, stageAnswer } from "@/features/ai-setup";
 import { KB_CONTENT_MAX, KB_TITLE_MAX, saveAnswer } from "@/features/knowledge-base";
 import { LEAD_STAGES, loadBoardLeads, type LeadStage } from "@/features/leads";
 import { writeAudit } from "@/lib/audit";
@@ -37,7 +38,7 @@ const ANSWER_RULE =
 export const addAnswer = defineTool({
   name: "add_answer",
   title: "Add a business info answer",
-  description: `Adds a question and answer to the brand's business info (Teach Waggle), which Waggle uses when it writes replies. Use it when a message got no good reply because Waggle didn't know something. ${ANSWER_RULE} If search_knowledge already has an answer to the question, use update_answer instead. Waggle can use the new answer within a few minutes.`,
+  description: `Adds a question and answer to the brand's business info (Teach Waggle), which Waggle uses when it writes replies. Use it when a message got no good reply because Waggle didn't know something. ${ANSWER_RULE} If search_knowledge already has an answer to the question, use update_answer instead. Waggle can use the new answer within a few minutes. During setup (get_setup_status), answers wait in Waggle as "to check" (status to_check, no entry_id) until the owner confirms them, and aren't used before; use the customers' question exactly as get_setup_status lists it.`,
   access: "act",
   ability: "brand.settings",
   annotations: CHANGES_REPLIES,
@@ -57,9 +58,31 @@ export const addAnswer = defineTool({
       .max(KB_CONTENT_MAX)
       .describe("The owner's answer, in their words."),
   }),
-  output: z.object({ entry_id: z.uuid(), title: z.string() }),
+  output: z.object({
+    entry_id: z
+      .uuid()
+      .nullable()
+      .describe("The business info entry; null while it waits to be checked."),
+    title: z.string(),
+    status: z.enum(["live", "to_check"]),
+  }),
   async run(ctx, input) {
     const tenantId = await resolveBrand(ctx, input.brand_id);
+    // Set up with your AI (30 Nov): while setup is open, the answer waits for the owner's check.
+    if (await aiSetupOpen(ctx.db, tenantId)) {
+      await stageAnswer(
+        ctx.db,
+        {
+          tenantId,
+          actor: ctx.principal.userId,
+          source: "assistant",
+          clientName: ctx.principal.clientName,
+          via: viaOf(ctx.principal),
+        },
+        { question: input.question, answer: input.answer },
+      );
+      return { entry_id: null, title: input.question, status: "to_check" as const };
+    }
     const r = await saveAnswer(ctx.db, {
       tenantId,
       actor: ctx.principal.userId,
@@ -70,7 +93,7 @@ export const addAnswer = defineTool({
     if (!r.ok) {
       throw new ToolError(r.error === "save_failed" ? "unavailable" : "invalid_input", r.message);
     }
-    return { entry_id: r.id, title: r.title };
+    return { entry_id: r.id, title: r.title, status: "live" as const };
   },
 });
 
