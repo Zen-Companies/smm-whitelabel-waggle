@@ -8,7 +8,17 @@ import { platformLabel } from "@/lib/social/platforms";
 import { getCurrentUser } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import { nameBrandFromProfile } from "./brand-name-server";
-import { upgradeHref } from "@/features/billing";
+import { orgOnFree, upgradeHref } from "@/features/billing";
+import {
+  askedAgo,
+  bubbleWords,
+  combsFilled,
+  draftedLine,
+  firstNameOnly,
+  moreDmsLine,
+  pickFirstReply,
+} from "./card-first";
+import { FirstReplyScreen } from "./first-reply-screen";
 import { firstNameOf } from "./copy";
 import { nextScreen, openScreen, setupEntry, stepsDone } from "./flow";
 import { SetupChat } from "./setup-chat";
@@ -49,10 +59,14 @@ export async function SetupView({
   }
   const db = getServiceClient();
   const now = new Date();
-  const [user, firstLoad] = await Promise.all([
+  const [user, firstLoad, onFree] = await Promise.all([
     getCurrentUser(),
     loadSetupData(db, { tenantId: tenant.id, organizationId: tenant.organizationId, now }),
+    orgOnFree(db, tenant.organizationId),
   ]);
+  // Card-first (approved 30 Nov): started the free month with a card. The honeycomb, the first
+  // real reply and the time-saved line are theirs; Free mode keeps setup as it was.
+  const cardFirst = !onFree;
   let d = firstLoad;
   if (setupEntry({ connected: d.connected, connecting: !!connecting }) === "welcome") {
     redirect("/welcome");
@@ -92,7 +106,35 @@ export async function SetupView({
     );
   }
 
-  const screen = openScreen({ requested, saved: d.savedScreen, facts });
+  // The first real reply (card-first): the newest missed DM Waggle wrote a reply for that can still
+  // be answered, else a comment. None (or nobody here may send): the screen is skipped.
+  const first =
+    cardFirst && !d.finished && can(tenant.role, "replies.approve")
+      ? pickFirstReply([...d.batches.money, ...d.batches.rest])
+      : null;
+  const savedLine = cardFirst ? draftedLine(d.replies.drafted) : null;
+  if (requested === "first" && first) {
+    const r = first.reply;
+    const name = firstNameOnly(r.author);
+    return (
+      <SetupFrame step={3} done={done} combs={combsFilled("first")} note={savedLine}>
+        <FirstReplyScreen
+          name={name}
+          ago={askedAgo(r.receivedAt, now)}
+          message={r.text}
+          reply={r.reply}
+          pair={`${r.itemId}:${r.draftId}`}
+          more={moreDmsLine(first.moreDms)}
+        />
+      </SetupFrame>
+    );
+  }
+
+  const screen = openScreen({
+    requested: requested === "first" ? "chat" : requested,
+    saved: d.savedScreen,
+    facts,
+  });
   const after = nextScreen(screen, facts);
 
   // Step 2: the reading, then one Results card (board "Replica update", approved 23 Nov). One
@@ -103,13 +145,13 @@ export async function SetupView({
     // Connected moments ago, its read on its way: show reading and look again until it starts.
     if (!p && d.startingRead) {
       return (
-        <SetupFrame step={2} done={done}>
+        <SetupFrame step={2} done={done} combs={cardFirst ? combsFilled("reading") : null}>
           <StartingRead handle={d.platform} days={d.strip} now={now.toISOString()} />
         </SetupFrame>
       );
     }
     return (
-      <SetupFrame step={2} done={done}>
+      <SetupFrame step={2} done={done} combs={cardFirst ? combsFilled("reading") : null}>
         {/* Around the story: the reading goes on whichever scene shows. */}
         <ReadingProvider initial={p} days={d.strip}>
           <Step2Story
@@ -140,6 +182,8 @@ export async function SetupView({
             days={d.strip}
             now={now.toISOString()}
             into3={after ?? "chat"}
+            firstReply={!!first}
+            bubbles={cardFirst ? bubbleWords(d.wanted.topics) : null}
             atResults={requested === "wanted" || requested === "replies"}
           />
         </ReadingProvider>
@@ -154,8 +198,15 @@ export async function SetupView({
     const saved =
       d.finished && !d.chat.saved.mode ? { ...d.chat.saved, mode: d.replyMode } : d.chat.saved;
     return (
-      <SetupFrame step={3} done={done} wayOut={!d.finished}>
+      <SetupFrame
+        step={3}
+        done={done}
+        wayOut={!d.finished}
+        combs={cardFirst ? combsFilled(d.finished ? "done" : "answers") : null}
+        note={savedLine}
+      >
         <SetupChat
+          cardFirst={cardFirst}
           firstName={firstName}
           brandName={d.brandName}
           namePending={d.namePending}

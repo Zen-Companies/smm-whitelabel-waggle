@@ -25,6 +25,8 @@ import type { SetupScreen } from "./flow";
 import { ConnectSubmit } from "./connect-pending";
 import { ReadingPart, useReading } from "./reading-part";
 import { skipSetupAnswers } from "./actions";
+import { messagesSoFar } from "./card-first";
+import { Combs } from "./combs";
 import { PRIMARY, ScreenButton, ScreenTitle } from "./setup-frame";
 import {
   answerableLine,
@@ -88,6 +90,10 @@ export interface Step2StoryProps {
   into3: SetupScreen;
   /** Open on the results (an old ?screen=wanted|replies link). */
   atResults: boolean;
+  /** Card-first (30 Nov): a first real reply waits, so Yes opens it (/setup?screen=first). */
+  firstReply?: boolean;
+  /** Card-first: the topics drifting into the honeycomb while Waggle reads; null: none. */
+  bubbles?: string[] | null;
 }
 
 const REDUCE = "(prefers-reduced-motion: reduce)";
@@ -169,6 +175,9 @@ export function Step2Story(props: Step2StoryProps) {
               title={reading ? "Reading your last 30 days…" : "Waggle read your last 30 days"}
               sub={reading ? "About two minutes." : undefined}
             />
+            {props.bubbles && reading && p && (
+              <ReadingHive bubbles={props.bubbles} found={p} still={reduced} />
+            )}
             {strip}
           </div>
         </>
@@ -207,6 +216,7 @@ function Results({
         />
         <Chips props={props} />
         <AskRow
+          firstReply={props.firstReply ?? false}
           into3={props.into3}
           footer={resultsFooter(storyFactsOf(props, reading))}
           className="card"
@@ -279,6 +289,7 @@ function Results({
         )}
 
         <AskRow
+          firstReply={props.firstReply ?? false}
           into3={props.into3}
           footer={footer}
           className={cn("part-in", (tiles.length > 0 || chips) && "border-line border-t")}
@@ -295,11 +306,13 @@ function Results({
  * defaults and opens the Inbox, where Waggle's replies wait unsent.
  */
 function AskRow({
+  firstReply,
   into3,
   footer,
   className,
   delay,
 }: {
+  firstReply: boolean;
   into3: SetupScreen;
   footer: ReturnType<typeof resultsFooter>;
   className?: string;
@@ -316,9 +329,15 @@ function AskRow({
         <span className="text-ink-2 text-sm">{copy.sub}</span>
       </span>
       <span className="flex flex-wrap gap-2">
-        <ScreenButton to={into3} className={PRIMARY}>
-          {copy.yes}
-        </ScreenButton>
+        {firstReply ? (
+          <Link href="/setup?screen=first" className={`${PRIMARY} no-underline`}>
+            {copy.yes}
+          </Link>
+        ) : (
+          <ScreenButton to={into3} className={PRIMARY}>
+            {copy.yes}
+          </ScreenButton>
+        )}
         <form action={skipSetupAnswers} className="contents">
           <SkipButton />
         </form>
@@ -536,5 +555,59 @@ function SkipButton() {
     >
       {pending ? "Loading…" : "Skip for now"}
     </button>
+  );
+}
+
+/**
+ * Card-first (board "Card-first onboarding", 6 · approved 30 Nov): while Waggle reads, what
+ * customers asked about (topics only, never names, handles or their words) drifts into the
+ * honeycomb, each bubble about 1.8 s; with "N messages so far" from the reading's counters.
+ * Reduced motion: the bubbles sit still beside the comb.
+ */
+function ReadingHive({
+  bubbles,
+  found,
+  still,
+}: {
+  bubbles: string[];
+  found: { messagesFound: number; commentsFound: number };
+  still: boolean;
+}) {
+  const shown = bubbles.length > 0 ? bubbles : ["", "", ""];
+  return (
+    <div className="flex flex-col items-center gap-2" aria-hidden={false}>
+      <div className="relative flex h-[92px] w-full max-w-[320px] items-center justify-center overflow-hidden">
+        {shown.map((b, i) => (
+          <span
+            key={`${b}-${i}`}
+            aria-hidden
+            className={cn(
+              "border-line bg-surface absolute rounded-full border px-2.5 py-1 text-[12.5px] whitespace-nowrap shadow-sm",
+              !still && "hive-drift",
+            )}
+            style={
+              {
+                "--from-x": `${[-130, 0, 130][i % 3]}px`,
+                "--from-y": `${[-20, -40, -20][i % 3]}px`,
+                left: "50%",
+                top: "50%",
+                transform: still
+                  ? `translate(calc(-50% + ${[-110, 0, 110][i % 3]}px), calc(-50% + ${[-24, -34, -24][i % 3]}px))`
+                  : undefined,
+                animationDelay: `${i * 0.6}s`,
+              } as React.CSSProperties
+            }
+          >
+            💬{b ? ` ${b}` : ""}
+          </span>
+        ))}
+        <span className="relative z-[1] mt-8">
+          <Combs on={1} of={3} size={20} />
+        </span>
+      </div>
+      <span className="text-ink-2 text-[13.5px] font-semibold tabular-nums" aria-live="polite">
+        {messagesSoFar(found)}
+      </span>
+    </div>
   );
 }

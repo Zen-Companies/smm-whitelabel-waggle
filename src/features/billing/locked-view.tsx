@@ -12,13 +12,14 @@ import { choosePlan, restartPlan, type PlanActionState } from "./plan-actions";
 // itself, 30 Nov: right after sign-up the picked plan waits on Start my free month); backing
 // out of Stripe comes back here quietly. Feedback in place, no toasts (design.md §4).
 
-function PlanForm({
+export function PlanForm({
   orgId,
   plan,
   label,
   back,
   primary,
   restart,
+  reason,
 }: {
   orgId: string;
   plan: string;
@@ -28,6 +29,8 @@ function PlanForm({
   primary: boolean;
   /** After a free month or plan ended: pay the failed invoice, or a new checkout. */
   restart: boolean;
+  /** Where Stripe's success lands: `started` opens Free month started (card-first, 30 Nov). */
+  reason?: string;
 }) {
   const [state, run, pending] = useActionState<PlanActionState, FormData>(
     restart ? restartPlan : choosePlan,
@@ -39,7 +42,7 @@ function PlanForm({
       <input type="hidden" name="plan" value={plan} />
       <input type="hidden" name="interval" value="month" />
       <input type="hidden" name="back" value={back} />
-      <input type="hidden" name="reason" value={plan === "solo" ? "nudge" : "team"} />
+      <input type="hidden" name="reason" value={reason ?? (plan === "solo" ? "nudge" : "team")} />
       <input type="hidden" name="cancel" value="quiet" />
       <button
         type="submit"
