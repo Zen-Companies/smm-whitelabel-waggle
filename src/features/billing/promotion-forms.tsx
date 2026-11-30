@@ -12,7 +12,8 @@ import {
   type PromotionFormState,
 } from "./promotion-actions";
 import { bothZones, utcToWall, wallToUtc, type PromotionFields } from "./promotion-records";
-import { parseBarText, splitLastWord, type BarLine } from "./promotions";
+import { CyberTag } from "./promo-look";
+import { freeLine, parseBarText, splitHoloWords, splitLastWord, type BarLine } from "./promotions";
 
 // Staff → Promotions (docs/plans/promotions.md, 24 Nov), on the Staff → Plans pattern. Feedback
 // in place, never a toast (design.md §4).
@@ -60,20 +61,16 @@ export function PromotionToggle({
     setPromotionEnabled,
     {},
   );
-  const [on, setOn] = useState(enabled);
+  // What it turns to comes from the saved state (the prop), never from local state flipped in the
+  // click: that re-rendered before the form read the button's value, so it sent the old position
+  // and the server saw no change (30 Nov). While saving, it shows the new position.
+  const next = enabled ? "off" : "on";
+  const on = pending ? !enabled : enabled;
   return (
     <form action={action} className="flex items-center gap-2">
       <input type="hidden" name="id" value={id} />
-      {/* The switch submits what it turns to ("on" or "off"). */}
-      <Switch
-        type="submit"
-        name="enabled"
-        value={on ? "off" : "on"}
-        on={on}
-        disabled={pending}
-        label={`${name}: on`}
-        onClick={() => setOn(!on)}
-      />
+      <input type="hidden" name="enabled" value={next} />
+      <Switch type="submit" on={on} disabled={pending} label={`${name}: on`} />
       {state.error && (
         <span role="alert" className="text-danger text-xs">
           {state.error}
@@ -167,24 +164,78 @@ function zones(wall: string): string {
   return d ? bothZones(d) : "Not a date yet.";
 }
 
-function BarPreview({ label, lines, cta }: { label: string; lines: BarLine[]; cta: string }) {
+function BarPreview({
+  label,
+  lines,
+  cta,
+  cyber,
+}: {
+  label: string;
+  lines: BarLine[];
+  cta: string;
+  cyber: boolean;
+}) {
+  const accent = cyber ? "text-[#b9a6ff]" : "text-honey";
   return (
-    <div className="flex items-center gap-3 overflow-hidden rounded-lg bg-[#0d0b08] px-3.5 py-[9px] text-[13px] font-medium text-[#fff6e6]">
+    <div
+      className={`flex items-center gap-3 overflow-hidden rounded-lg px-3.5 text-[13px] font-medium text-[#fff6e6] ${cyber ? "cm-strip pt-[10px] pb-[11px]" : "bg-[#0d0b08] py-[9px]"}`}
+    >
       <span className="flex min-w-0 flex-1 items-center overflow-hidden whitespace-nowrap">
-        <b className="text-honey text-[11px] tracking-[2px] uppercase">{label || "Label"}</b>
+        <b
+          className={`${accent} text-[11px] uppercase ${cyber ? "tracking-[2.6px]" : "tracking-[2px]"}`}
+        >
+          {label || "Label"}
+        </b>
         {lines.map((l, i) => (
           <Fragment key={i}>
-            <span aria-hidden className="text-honey px-3 opacity-55">
-              ⬢
-            </span>
+            {cyber ? (
+              <span
+                aria-hidden
+                className="mx-3 inline-block h-3 w-px shrink-0 bg-[rgb(185_166_255/0.5)]"
+              />
+            ) : (
+              <span aria-hidden className="text-honey px-3 opacity-55">
+                ⬢
+              </span>
+            )}
             <span>
               {l.text}
-              {l.honey && <span className="text-honey">{l.honey}</span>}
+              {l.honey && <span className={accent}>{l.honey}</span>}
             </span>
           </Fragment>
         ))}
       </span>
-      <span className="text-honey shrink-0 font-bold whitespace-nowrap">{cta}</span>
+      <span className={`${accent} shrink-0 font-bold whitespace-nowrap`}>{cta}</span>
+    </div>
+  );
+}
+
+function CyberPassPreview({
+  tag,
+  headline,
+  small,
+  trialDays,
+}: {
+  tag: string;
+  headline: string;
+  small: string;
+  trialDays: string;
+}) {
+  const [lead, holo] = splitHoloWords(headline);
+  const days = Number(trialDays);
+  return (
+    <div className="cm-ring flex flex-col gap-3 rounded-[24px] px-5 py-4">
+      <CyberTag label={tag || "Label"} className="w-fit px-3 py-1.5 text-[11px]" />
+      <div className="flex flex-col gap-1">
+        <b className="text-[18px] leading-[1.2] font-semibold tracking-[-0.02em]">
+          {lead}
+          <span className="cm-holo-text">{holo}</span>
+        </b>
+        <span className="text-ink-2 text-[13px]">{small}</span>
+      </div>
+      <b className="cm-holo-text w-fit text-[16px]">
+        {Number.isInteger(days) && days > 0 ? freeLine(days) : "$0 first month"}
+      </b>
     </div>
   );
 }
@@ -290,6 +341,7 @@ export function PromotionEditForm({
   const group = "border-line flex flex-col gap-4 border-t px-5 py-5";
   const head = "meta text-xs font-semibold tracking-wide uppercase";
   const seasonal = v.kind === "seasonal";
+  const cyber = v.look === "cyber";
 
   return (
     <form action={action} className="card overflow-hidden p-0">
@@ -300,6 +352,15 @@ export function PromotionEditForm({
             <span className={head}>Promotion</span>
             {/* On/off is the switch above the form (it saves at once), not a form field. */}
             <Field label="Name">{text("name", 60)}</Field>
+            <Field
+              label="Look"
+              hint="Cyber Monday: the ink bar with a rainbow line, a turning rainbow edge on Your plan and a small pill in the plan pop-ups. Buttons stay honey."
+            >
+              <select name="look" value={v.look} onChange={set("look")} className="field w-fit">
+                <option value="classic">Classic (black and honey)</option>
+                <option value="cyber">Cyber Monday</option>
+              </select>
+            </Field>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Starts (US Eastern)" hint={zones(v.starts_at)}>
                 {date("starts_at")}
@@ -409,22 +470,37 @@ export function PromotionEditForm({
             <span className="meta text-xs">
               Top bar, computer{v.bar_enabled ? "" : " (off: nobody sees it)"}
             </span>
-            <BarPreview label={v.bar_label} lines={parseBarText(v.bar_text)} cta={v.bar_cta} />
+            <BarPreview
+              label={v.bar_label}
+              lines={parseBarText(v.bar_text)}
+              cta={v.bar_cta}
+              cyber={cyber}
+            />
             <span className="meta text-xs">Top bar, phone</span>
             <div className="max-w-[360px]">
               <BarPreview
                 label={v.bar_label}
                 lines={parseBarText(v.bar_phone_text)}
                 cta={v.bar_phone_cta}
+                cyber={cyber}
               />
             </div>
             <span className="meta text-xs">Your plan</span>
-            <PassPreview
-              dayName={[v.day_name_1, v.day_name_2]}
-              headline={v.headline}
-              small={v.subline.replace("{name}", "Harbour Bean Café")}
-              trialDays={v.trial_days}
-            />
+            {cyber ? (
+              <CyberPassPreview
+                tag={v.bar_label.trim() || v.name}
+                headline={v.headline}
+                small={v.subline.replace("{name}", "Harbour Bean Café")}
+                trialDays={v.trial_days}
+              />
+            ) : (
+              <PassPreview
+                dayName={[v.day_name_1, v.day_name_2]}
+                headline={v.headline}
+                small={v.subline.replace("{name}", "Harbour Bean Café")}
+                trialDays={v.trial_days}
+              />
+            )}
           </div>
         </aside>
       </div>

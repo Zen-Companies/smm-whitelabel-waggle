@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   activeBar,
+  cyberTag,
+  freeLine,
+  parseLook,
+  splitHoloWords,
+  tagOf,
   audienceIncludes,
   barHiddenToday,
   barHiddenValue,
@@ -244,5 +249,54 @@ describe("the friend's pass after the program is switched off (review of release
     expect(
       passFor({ now: after, referred: true, referralTrialDays: 0, referrerName: "X" }, OFF),
     ).toBeNull();
+  });
+});
+
+describe("the Look (Cyber Monday look, 30 Nov)", () => {
+  const cyber: Promotion[] = PROMOTIONS.map((p): Promotion =>
+    p.kind === "seasonal" ? { ...p, look: "cyber", bar: { ...p.bar, label: "Cyber Monday" } } : p,
+  );
+  it("reads a stored look; anything unknown is Classic", () => {
+    expect(parseLook("cyber")).toBe("cyber");
+    expect(parseLook("classic")).toBe("classic");
+    expect(parseLook("neon")).toBe("classic");
+    expect(parseLook(null)).toBe("classic");
+  });
+  it("the code defaults are Classic", () => {
+    for (const p of PROMOTIONS) expect(p.look).toBe("classic");
+  });
+  it("carries the look into the bar and the pass", () => {
+    expect(activeBar(tuesday, neverPaidOwner)?.look).toBe("classic");
+    expect(activeBar(tuesday, neverPaidOwner, cyber)?.look).toBe("cyber");
+    const pass = passFor({ now: tuesday, referred: false, referrerName: null }, cyber);
+    expect(pass?.look).toBe("cyber");
+    expect(pass?.tag).toBe("Cyber Monday");
+  });
+  it("the tag is the promotion's label, else its name (never hard-coded)", () => {
+    expect(tagOf({ name: "Xmas 2026", bar: { ...PROMOTIONS[0].bar, label: " Xmas " } })).toBe(
+      "Xmas",
+    );
+    expect(tagOf({ name: "Xmas 2026", bar: { ...PROMOTIONS[0].bar, label: "  " } })).toBe(
+      "Xmas 2026",
+    );
+  });
+  it("the pop-up pill shows only while a Cyber seasonal promotion runs", () => {
+    expect(cyberTag(tuesday)).toBeNull();
+    expect(cyberTag(tuesday, cyber)).toBe("Cyber Monday");
+    const ended = cyber.map((p): Promotion => (p.kind === "seasonal" ? { ...p, endsAt: END } : p));
+    expect(cyberTag(after, ended)).toBeNull();
+    const off = cyber.map((p): Promotion => (p.kind === "seasonal" ? { ...p, enabled: false } : p));
+    expect(cyberTag(tuesday, off)).toBeNull();
+  });
+  it("splits the headline's last words for the holographic text", () => {
+    expect(splitHoloWords("Your first month is free on Solo and Team.")).toEqual([
+      "Your first month is free on ",
+      "Solo and Team.",
+    ]);
+    expect(splitHoloWords("Your first month is free.")).toEqual(["Your first month is ", "free."]);
+  });
+  it("says $0 first month, or the days when they differ", () => {
+    expect(freeLine(30)).toBe("$0 first month");
+    expect(freeLine(45)).toBe("$0 for 45 days");
   });
 });

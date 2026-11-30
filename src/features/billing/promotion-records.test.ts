@@ -58,6 +58,12 @@ describe("rows and the app's promotions", () => {
     expect(f).not.toHaveProperty("updated_at");
     expect(f.id).toBe("give-a-month");
   });
+  it("keeps the Look, and reads an unknown one as Classic (30 Nov)", () => {
+    const f = { ...promotionToFields(PROMOTIONS[0]), look: "cyber" };
+    expect(rowToPromotion(asRow(f)).look).toBe("cyber");
+    expect(rowToPromotion(asRow({ ...f, look: "neon" })).look).toBe("classic");
+    expect(newPromotionFields("seasonal", "xmas-2026", "Christmas").look).toBe("classic");
+  });
   it("starts a new promotion off", () => {
     expect(newPromotionFields("seasonal", "xmas-2026", "Christmas").enabled).toBe(false);
     expect(newPromotionFields("referral", "ref-2", "Ref").audience).toBe("paying_owners");
@@ -101,6 +107,13 @@ describe("the edit form", () => {
   it("accepts the Black Friday promotion and stores UTC", () => {
     const r = parsePromotionForm(form());
     expect("value" in r && r.value.ends_at).toBe("2026-12-01T04:59:59.000Z");
+  });
+  it("saves the Look (Classic or Cyber Monday) and refuses anything else", () => {
+    const r = parsePromotionForm(form({ look: "cyber" }));
+    expect("value" in r && r.value.look).toBe("cyber");
+    expect(parsePromotionForm(form({ look: "neon" }))).toEqual({
+      error: "Look: pick Classic or Cyber Monday.",
+    });
   });
   it("leaves on/off to the switch: a stale form can't undo it", () => {
     const r = parsePromotionForm(form({ enabled: "on" }));
