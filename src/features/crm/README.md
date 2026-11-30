@@ -117,8 +117,8 @@ the queue waits, so local and staging are safe by default. Tests never call High
   else the one HighLevel finds by the old email (`email-move.ts`). While an email change waits, that person's other events wait
   too, so none of them makes a contact under the new address first. If HighLevel already has a contact with the new address,
   the event goes to that one (HighLevel refuses two contacts with one email).
-- **After deletion.** account_deleted keeps the email, name and business on its queue row (dropped once sent); `crm_events`
-  rows are no longer deleted with the login or organization. A deleted login's other waiting events are marked skipped.
+- **After deletion.** account_deleted keeps the email, name and business on its queue row (dropped once sent); its row is kept when the
+  login or organization goes (every other row of a deleted login is still removed with it).
 - **Pay link.** Stored from Stripe's `invoice.payment_failed` (the webhook endpoint must send it). A hosted invoice link
   expires 30 days after the invoice is finalized (Waggle's invoices have no due date), at most 120 days. Stripe's own
   failed-payment emails are off, so HighLevel's email is the only one.

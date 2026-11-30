@@ -69,6 +69,14 @@ const later = () => {
 };
 
 afterAll(async () => {
+  // account_deleted rows outlive their logins: leave nothing pending for the next test file.
+  await db
+    .from("crm_events")
+    .delete()
+    .in(
+      "user_id",
+      cleanup.map((c) => c.userId),
+    );
   for (const c of cleanup) {
     await db.from("organizations").delete().eq("id", c.orgId);
     await db.auth.admin.deleteUser(c.userId).catch(() => undefined);
@@ -254,6 +262,7 @@ describe("account_deleted", () => {
     const { data } = await anonClient().auth.signUp({ email, password: "password123" });
     const userId = data.user!.id;
     const { data: orgId } = await db.rpc("create_personal_org", { p_user: userId });
+    cleanup.push({ userId, orgId: orgId! });
     // An event about that organization from before.
     await queueCrmEvent(db, { event: "inactive", userId, orgId: orgId!, dedupeKey: "empty:old" });
     await db.from("crm_events").update({ status: "sent" }).eq("user_id", userId);
@@ -262,8 +271,6 @@ describe("account_deleted", () => {
     const { data: org } = await db.from("organizations").select("id").eq("id", orgId!);
     expect(org).toEqual([]);
     await queueAccountDeleted(db, { orgId: orgId!, via: "login_deleted", userIds: [userId] });
-    expect((await db.auth.admin.deleteUser(userId)).error).toBeNull();
-
     // The older row is kept with no organization, instead of being deleted with it.
     const { data: rows } = await db
       .from("crm_events")
@@ -274,6 +281,7 @@ describe("account_deleted", () => {
       { event: "inactive", organization_id: null },
       { event: "account_deleted", organization_id: null },
     ]);
+    expect((await db.auth.admin.deleteUser(userId)).error).toBeNull();
 
     await deliverCrmEvents({ db, client: ghl, now: later() });
     expect(lastFor(email)?.input.fields).toMatchObject({
@@ -284,7 +292,7 @@ describe("account_deleted", () => {
     });
   });
 
-  it("a deleted login's other waiting events are skipped, not lost in an error", async () => {
+  it("a deleted login's other rows still go with it, as before; only account_deleted stays", async () => {
     const owner = await ownerWithBrand("Quiet Cafe");
     cleanup.push(owner);
     await queueCrmEvent(db, {
@@ -294,14 +302,13 @@ describe("account_deleted", () => {
       dedupeKey: "gone:inactive",
     });
     await db.rpc("prepare_login_deletion", { p_user: owner.userId });
+    await queueAccountDeleted(db, {
+      orgId: owner.orgId,
+      via: "login_deleted",
+      userIds: [owner.userId],
+    });
     expect((await db.auth.admin.deleteUser(owner.userId)).error).toBeNull();
-    await deliverCrmEvents({ db, client: ghl, now: later() });
-    const { data } = await db
-      .from("crm_events")
-      .select("status")
-      .eq("user_id", owner.userId)
-      .eq("event", "inactive")
-      .single();
-    expect(data?.status).toBe("skipped");
+    const { data } = await db.from("crm_events").select("event").eq("user_id", owner.userId);
+    expect(data?.map((r) => r.event).sort()).toEqual(["account_deleted"]);
   });
 });

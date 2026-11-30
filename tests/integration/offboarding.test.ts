@@ -109,6 +109,9 @@ beforeAll(async () => {
 afterAll(async () => {
   await db.from("tenants").delete().in("id", [brand, second]);
   for (const id of userIds) await db.auth.admin.deleteUser(id);
+  // Offboarding an organization's last business queues account_deleted (30 Nov), whose row
+  // outlives the login: removed so another file's CRM queue never sends it.
+  await db.from("crm_events").delete().in("user_id", userIds);
 });
 
 describe("offboard", () => {
@@ -122,6 +125,13 @@ describe("offboard", () => {
 
     const t = await tenant(brand);
     expect(t.offboarded_at).not.toBeNull();
+    // Its organization still has Staying Cafe: not account_deleted yet (30 Nov, last business only).
+    const { count: crm } = await db
+      .from("crm_events")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", ownerId)
+      .eq("event", "account_deleted");
+    expect(crm).toBe(0);
     const months = (new Date(t.purge_after!).getTime() - Date.now()) / (24 * 3600 * 1000);
     expect(months).toBeGreaterThan(88);
     expect(months).toBeLessThan(93);
@@ -260,6 +270,17 @@ describe("the hard delete after 3 months", () => {
     const otherProfile = `prof_${randomUUID().slice(0, 8)}`;
     await db.from("tenants").update({ zernio_profile_id: otherProfile }).eq("id", second);
     await offboardBrand(deps, { tenantId: second, actorId: adminId });
+    // The organization's last business: account_deleted for its owner (30 Nov), once.
+    const { data: crm } = await db
+      .from("crm_events")
+      .select("details")
+      .eq("user_id", ownerId)
+      .eq("event", "account_deleted");
+    expect(crm).toHaveLength(1);
+    expect(crm![0].details).toMatchObject({
+      via: "business_offboarded",
+      deleted_on: (await tenant(second)).purge_after!.slice(0, 10),
+    });
     await db
       .from("tenants")
       .update({ purge_after: new Date(Date.now() - 1000).toISOString() })
