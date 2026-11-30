@@ -19,8 +19,6 @@ import { StateLabel } from "@/components/app/state-mark";
 
 import { clockTime, shortTime } from "@/components/app/time";
 
-import { NotConnectedYet } from "@/features/accounts";
-
 import { MarkItemRead } from "@/features/alerts";
 
 import { can } from "@/features/orgs";
@@ -42,6 +40,10 @@ import { allowanceNotice } from "./allowance-notice";
 import { messageWords } from "./attachments";
 
 import { CaughtUpCard } from "./caught-up-card";
+
+import { EMPTY_LIST_LINE, InboxEmptyCard } from "./inbox-empty-card";
+
+import { connectTarget, inboxEmptyState } from "./inbox-empty";
 
 import { ApprovalCard, RecentSends } from "./approval-card";
 
@@ -582,7 +584,7 @@ export async function InboxView({
 
     supabase.from("social_accounts").select("platform").eq("tenant_id", tenant.id),
 
-    supabase.from("tenants").select("replies_paused").eq("id", tenant.id).single(),
+    supabase.from("tenants").select("replies_paused, setup_done_at").eq("id", tenant.id).single(),
 
     // T32: this month's AI allowance (service role: spend is summed across ai_usage).
 
@@ -853,16 +855,25 @@ export async function InboxView({
     </div>
   );
 
-  // Nothing connected yet: one line into setup's Connect step (20 Nov).
+  // Inbox empty tabs (approved 30 Nov): nothing connected shows Connect on every tab; an empty
+  // Answered or Hidden gets the bee where a conversation would be, like For you's caught-up bee.
 
-  if (!accounts) {
-    return (
-      <>
-        <h1 className="page-title">Inbox</h1>
-        <NotConnectedYet brandName={tenant.name} canConnect={can(tenant.role, "accounts.manage")} />
-      </>
-    );
-  }
+  const emptyState = inboxEmptyState({
+    accounts,
+    tab,
+    searching: !!found,
+    filterCount,
+    updatesView,
+    by,
+    rows: entries.length,
+    open: !!selected,
+  });
+
+  const beeEmpty = emptyState === "caught-up" ? null : emptyState;
+
+  const connectHref = connectTarget(!!settings?.setup_done_at);
+
+  const canConnect = can(tenant.role, "accounts.manage");
 
   const empty = found ? (
     <EmptySpot className="px-2 py-6" action={<ActionLink href="/inbox">Clear search</ActionLink>}>
@@ -899,8 +910,7 @@ export async function InboxView({
 
   // Nothing for the owner: the space a conversation would take shows what Waggle did today.
 
-  const caughtUp =
-    !found && !updatesView && tab === "for_you" && filterCount === 0 && entries.length === 0;
+  const caughtUp = emptyState === "caught-up";
 
   const activity = caughtUp ? await loadTodayActivity(supabase, tenant.id, now, 5, timeZone) : [];
 
@@ -1064,7 +1074,18 @@ export async function InboxView({
         <div className="grid gap-4 lg:min-h-[460px] lg:flex-1 lg:grid-cols-[minmax(280px,340px)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] xl:grid-cols-[minmax(300px,400px)_minmax(0,1fr)]">
           {listCard(
             <>
-              {entries.length === 0 ? (
+              {beeEmpty ? (
+                <>
+                  <p className="meta hidden px-2 py-6 lg:block">{EMPTY_LIST_LINE[beeEmpty]}</p>
+
+                  <InboxEmptyCard
+                    state={beeEmpty}
+                    connectHref={connectHref}
+                    canConnect={canConnect}
+                    phone
+                  />
+                </>
+              ) : entries.length === 0 ? (
                 empty
               ) : (
                 <ul
@@ -1122,7 +1143,7 @@ export async function InboxView({
                 </ul>
               )}
 
-              {!found && !updatesView && updatesCount > 0 && (
+              {!found && !updatesView && emptyState !== "connect" && updatesCount > 0 && (
                 <ul className="flex flex-col">
                   <UpdatesRow
                     count={updatesCount}
@@ -1134,10 +1155,14 @@ export async function InboxView({
               {nextPost && !found && !updatesView && <NextPostNote post={nextPost} />}
             </>,
 
-            !!itemParam,
+            !!itemParam && !beeEmpty,
           )}
 
-          {selected && (
+          {beeEmpty && (
+            <InboxEmptyCard state={beeEmpty} connectHref={connectHref} canConnect={canConnect} />
+          )}
+
+          {selected && !beeEmpty && (
             <div
               className={cn(
                 "card grid min-h-0 min-w-0 overflow-hidden lg:grid-cols-[minmax(0,1fr)_230px] xl:grid-cols-[minmax(0,1fr)_260px]",
