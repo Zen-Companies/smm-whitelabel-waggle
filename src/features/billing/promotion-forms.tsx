@@ -60,20 +60,16 @@ export function PromotionToggle({
     setPromotionEnabled,
     {},
   );
-  const [on, setOn] = useState(enabled);
+  // What it turns to comes from the saved state (the prop), never from local state flipped in the
+  // click: that re-rendered before the form read the button's value, so it sent the old position
+  // and the server saw no change (30 Nov). While saving, it shows the new position.
+  const next = enabled ? "off" : "on";
+  const on = pending ? !enabled : enabled;
   return (
     <form action={action} className="flex items-center gap-2">
       <input type="hidden" name="id" value={id} />
-      {/* The switch submits what it turns to ("on" or "off"). */}
-      <Switch
-        type="submit"
-        name="enabled"
-        value={on ? "off" : "on"}
-        on={on}
-        disabled={pending}
-        label={`${name}: on`}
-        onClick={() => setOn(!on)}
-      />
+      <input type="hidden" name="enabled" value={next} />
+      <Switch type="submit" on={on} disabled={pending} label={`${name}: on`} />
       {state.error && (
         <span role="alert" className="text-danger text-xs">
           {state.error}
