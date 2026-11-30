@@ -8,6 +8,9 @@ import {
   parsePlanKey,
   isPayingBill,
   planIsLive,
+  topUpRefusal,
+  topUpsOpen,
+  FREE_MONTH_NO_TOP_UPS,
   type SubscriptionLike,
 } from "./subscription";
 
@@ -127,6 +130,23 @@ describe("rules", () => {
     expect(carriedReplies({ planReplies: 200, topUpReplies: 200, used: 150 })).toBe(200);
     expect(carriedReplies({ planReplies: 200, topUpReplies: 200, used: 350 })).toBe(50);
     expect(carriedReplies({ planReplies: 200, topUpReplies: 200, used: 500 })).toBe(0);
+  });
+  it("extra replies are bought only once the plan is paid, never in the free month (30 Nov)", () => {
+    expect(topUpsOpen("active")).toBe(true);
+    expect(topUpsOpen("past_due")).toBe(true);
+    expect(topUpsOpen("trialing")).toBe(false);
+    expect(topUpsOpen("canceled")).toBe(false);
+    expect(topUpsOpen(null)).toBe(false);
+  });
+  it("says why a top-up is refused, in place", () => {
+    expect(topUpRefusal({ status: "active" })).toBeNull();
+    expect(topUpRefusal({ status: "trialing" })).toBe(FREE_MONTH_NO_TOP_UPS);
+    expect(FREE_MONTH_NO_TOP_UPS).toBe(
+      "Extra replies can’t be bought during your free month. Start your plan now, then you can add 200 for $15.",
+    );
+    // Free, or no plan: the upgrade line, as before.
+    expect(topUpRefusal(null)).toMatch(/upgrade to Solo/);
+    expect(topUpRefusal({ status: "canceled" })).toMatch(/upgrade to Solo/);
   });
   it("automatic top-up: opt-in, at most twice a month", () => {
     expect(autoTopUpAllowed(false, 0)).toBe(false);

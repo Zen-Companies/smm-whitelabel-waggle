@@ -4,6 +4,7 @@ import {
   FREE_MONTH_ACCOUNTS,
   freeMonthAccountsCopy,
   freeMonthCapped,
+  freeMonthRepliesCopy,
   GRACE_DAYS,
   isSignupMode,
   lockedCopy,
@@ -253,6 +254,39 @@ describe("the 2nd account during the free month (board C)", () => {
     expect(c.body[0]!.text).toBe("Start Team now to connect up to 6 accounts. ");
     expect(c.cta).toBe("Start Team now · $99");
     expect(c.note).toBe("Uses the card you added. After paying, it connects right away.");
+  });
+});
+
+describe("out of replies during the free month (30 Nov): start the plan, no top-ups", () => {
+  it("Solo: $49 today, the free days end now, then 200 for $15", () => {
+    const c = freeMonthRepliesCopy(PLANS.solo, { out: true, resetsOn: "December 1" });
+    expect(c.top).toBe("Free month · replies used up");
+    expect(c.title).toBe("You’re out of AI replies");
+    expect(c.body.map((s) => s.text).join("")).toBe(
+      "Waggle has stopped writing replies until December 1. New messages still arrive in your Inbox, and you can answer them yourself. " +
+        "Extra replies can’t be bought during your free month. Start Solo now: $49 today, then monthly from today. Your free days end now. " +
+        "After that you can add 200 replies for $15 whenever you need them.",
+    );
+    expect(c.body.find((s) => s.bold)?.text).toBe("$49 today");
+    expect(c.cta).toBe("Start Solo now · $49");
+    expect(c.keep).toBe("Keep my free month");
+    expect(c.note).toBe("Uses the card you added.");
+    expect(c.success).toBe("You’re on Solo");
+    expect(c.paid).toBe("Paid today. It renews from today. You can add 200 replies for $15 now.");
+  });
+
+  it("running low, Team: $99 today", () => {
+    const c = freeMonthRepliesCopy(PLANS.business, { out: false });
+    expect(c.top).toBe("Free month");
+    expect(c.title).toBe("Need more AI replies?");
+    expect(c.body[0]!.text).toBe("Extra replies can’t be bought during your free month. ");
+    expect(c.cta).toBe("Start Team now · $99");
+  });
+
+  it("the 2nd account's pop-up keeps its own paid line", () => {
+    expect(freeMonthAccountsCopy(PLANS.solo, { connected: 1, platform: null }).paid).toBe(
+      "Paid today. It renews from today, and you can connect more accounts now.",
+    );
   });
 });
 

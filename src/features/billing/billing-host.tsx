@@ -89,6 +89,12 @@ async function loadHostProps(input: {
           yearly: bill.billing_interval === "year",
         }
       : null;
+  // Any free month on a paid plan (Stripe trialing): extra replies can't be bought, so running
+  // out or low offers starting the plan now (30 Nov), a Free organization's trial too.
+  const trialPlan =
+    limitsOn && bill && isPaidPlanId(bill.plan) && bill.status === "trialing"
+      ? { plan: bill.plan, yearly: bill.billing_interval === "year" }
+      : null;
   // The first paid plan starts with its first month free (24 Nov), as checkout decides it.
   const trial = checkoutTrialDays(bill) !== null;
   const stripe = getStripe();
@@ -142,6 +148,7 @@ async function loadHostProps(input: {
       interval: bill?.billing_interval === "year" ? "year" : "month",
       promoTag: cyberTag(now, promotions),
       freeMonth,
+      trialPlan,
     },
   };
 }

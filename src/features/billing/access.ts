@@ -1,6 +1,7 @@
 import { platformLabel } from "@/lib/social/platforms";
-import { isPaidPlanId, TRIAL, type PaidPlanId, type Plan, type PlanId } from "./plans";
+import { EXTRAS, isPaidPlanId, TRIAL, type PaidPlanId, type Plan, type PlanId } from "./plans";
 import { planIsLive } from "./subscription";
+import { outLine } from "./upgrade-offer";
 
 // No Free plan for new sign-ups (board "No Free plan", Option A, approved 30 Nov by Febron, from
 // Walter). Pure: who may use Waggle, what the locked screen says, the free month's 1 account and
@@ -190,6 +191,8 @@ export interface FreeMonthAccountsCopy {
   note: string;
   /** After paying: "You’re on Solo". */
   success: string;
+  /** After paying: the line under it, what's open now. */
+  paid: string;
 }
 
 /**
@@ -216,5 +219,37 @@ export function freeMonthAccountsCopy(
     keep: "Keep my free month",
     note: `Uses the card you added. After paying, ${opts.platform ? platformLabel(opts.platform) : "it"} connects right away.`,
     success: `You’re on ${plan.name}`,
+    paid: "Paid today. It renews from today, and you can connect more accounts now.",
+  };
+}
+
+/**
+ * Pure: out of (`out`) or running low on AI replies during the free month (decided by Febron,
+ * 30 Nov). Extra replies can't be bought in the free month: the same "Start Solo now · $49" as a
+ * 2nd account (Team: $99), then top-ups (200 for $15) work as on any paid plan.
+ */
+export function freeMonthRepliesCopy(
+  plan: Plan,
+  opts: { out: boolean; resetsOn?: string; yearly?: boolean },
+): FreeMonthAccountsCopy {
+  const price = opts.yearly && plan.yearlyUsd !== null ? plan.yearlyUsd : plan.monthlyUsd;
+  const more = `${EXTRAS.topUp.replies} replies for $${EXTRAS.topUp.usd}`;
+  return {
+    top: opts.out ? "Free month · replies used up" : "Free month",
+    title: opts.out ? "You’re out of AI replies" : "Need more AI replies?",
+    body: [
+      ...(opts.out ? [{ text: `${outLine(opts.resetsOn)} ` }] : []),
+      { text: "Extra replies can’t be bought during your free month. " },
+      { text: `Start ${plan.name} now: ` },
+      { text: `${usd(price)} today`, bold: true },
+      {
+        text: `, then ${opts.yearly ? "yearly" : "monthly"} from today. Your free days end now. After that you can add ${more} whenever you need them.`,
+      },
+    ],
+    cta: `Start ${plan.name} now · ${usd(price)}`,
+    keep: "Keep my free month",
+    note: "Uses the card you added.",
+    success: `You’re on ${plan.name}`,
+    paid: `Paid today. It renews from today. You can add ${more} now.`,
   };
 }

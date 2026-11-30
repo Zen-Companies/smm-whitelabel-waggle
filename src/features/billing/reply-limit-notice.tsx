@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { CombMeter } from "@/components/app/bee-plan";
 import { getServiceClient } from "@/lib/supabase/service";
+import { loadBilling } from "./billing-store";
 import { replyLimitNote } from "./reply-limit";
 import { upgradeHref } from "./upgrade";
 import { loadPlans, loadReplyLimit, planLimitsOn } from "./usage";
@@ -28,6 +29,8 @@ export async function ReplyLimitNotice({
   const note = replyLimitNote(limit, plan.plan);
   if (!note) return null;
   const free = plan.plan === "free";
+  // The free month buys no replies (30 Nov): the link starts the plan now instead (its pop-up).
+  const trialing = !free && (await loadBilling(db, orgId))?.status === "trialing";
   // Walter's playbook (25 Nov): the link names what it gets, from Solo's number (Staff → Plans).
   const soloReplies = free ? (await loadPlans(db)).solo.replies : null;
   return (
@@ -42,12 +45,14 @@ export async function ReplyLimitNotice({
         </span>
       </span>
       <Link
-        href={free ? upgradeHref("replies", "/today") : upgradeHref("top_up", "/today")}
+        href={free || trialing ? upgradeHref("replies", "/today") : upgradeHref("top_up", "/today")}
         className="action-link text-sm"
       >
         {soloReplies !== null
           ? `Get ${soloReplies.toLocaleString("en-US")} replies`
-          : "Get more replies"}
+          : trialing
+            ? `Start ${plan.details.name} now`
+            : "Get more replies"}
       </Link>
     </section>
   );
