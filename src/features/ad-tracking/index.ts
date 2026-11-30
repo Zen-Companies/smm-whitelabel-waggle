@@ -13,3 +13,6 @@ export {
   REGISTRATION_WINDOW_MS,
 } from "./tags";
 export type { ConversionEvent } from "./tags";
+export { SiteAnalytics, trackSiteEvent } from "./site-analytics-tag";
+export { analyticsPageUrl, authErrorType, GA_MEASUREMENT_ID } from "./site-analytics";
+export type { SiteEvent, SiteEventParams } from "./site-analytics";

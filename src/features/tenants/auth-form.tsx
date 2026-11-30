@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { Brand } from "@/components/app/brand";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { signIn, signUp, type AuthFormState } from "./actions";
 import { GoogleButton, InAppGoogleGate, InAppGuard, OrDivider } from "@/features/auth";
+import { authErrorType, SiteAnalytics, trackSiteEvent } from "@/features/ad-tracking/client";
 import { recordInAppSwitch } from "./in-app-actions";
 import { signupStartPath, type StartPlan } from "@/lib/checkout-link";
 import { PASSWORD_MIN } from "./password";
@@ -67,13 +68,29 @@ export function AuthForm({
   const withPlan = isSignup ? plan : undefined;
   const googleNext = withPlan ? signupStartPath(withPlan) : next;
   const formError = mismatch ? MISMATCH : edited ? undefined : state.error;
+  // Analytics (30 Nov): where people stop on this form. Words only, never what was typed.
+  const form = isSignup ? "signup" : "login";
+  const started = useRef(false);
+  const markStarted = () => {
+    if (!isSignup || started.current) return;
+    started.current = true;
+    trackSiteEvent("signup_form_start");
+  };
+  useEffect(() => {
+    if (state.error) {
+      trackSiteEvent(isSignup ? "signup_error" : "login_error", {
+        error_type: authErrorType(state.error),
+      });
+    }
+  }, [state, isSignup]);
 
   return (
     <div className="card w-full max-w-[420px] rounded-3xl px-6 pt-8 pb-6 shadow-[0_24px_60px_rgba(60,40,0,0.12)] md:px-[34px] md:pt-9">
       <Brand />
-      {/* In an app's browser (27 Nov): the switch to Safari or Chrome is tried once; then TikTok's,
-          Instagram's, Facebook's and Messenger's get the card instead of the form, any other app's
-          a note above it. */}
+      <SiteAnalytics />
+      {/* In an app's browser (27 Nov): the switch to Safari or Chrome is tried once; then the form
+          stays (30 Nov: TikTok's, Instagram's, Facebook's and Messenger's lose only Google's button;
+          their card waits for Connect), any other app's gets a note above it. */}
       <div className="mt-6 flex flex-col gap-4">
         <InAppGuard where={isSignup ? "signup" : "signin"} record={recordInAppSwitch}>
           <div>
@@ -97,10 +114,12 @@ export function AuthForm({
             <div className="mb-4 flex flex-col gap-4">
               {/* Inside TikTok's or Instagram's own browser Google blocks sign-in: say so instead (20 Nov). */}
               <InAppGoogleGate>
-                <GoogleButton
-                  label={isSignup ? "Sign up with Google" : "Continue with Google"}
-                  next={googleNext}
-                />
+                <div onClickCapture={() => trackSiteEvent("google_click", { form })}>
+                  <GoogleButton
+                    label={isSignup ? "Sign up with Google" : "Continue with Google"}
+                    next={googleNext}
+                  />
+                </div>
                 <OrDivider />
               </InAppGoogleGate>
             </div>
@@ -108,14 +127,39 @@ export function AuthForm({
               action={formAction}
               onSubmit={(e) => {
                 setEdited(false);
-                if (!isSignup) return;
+                if (!isSignup) {
+                  trackSiteEvent("login_submit");
+                  return;
+                }
                 const fd = new FormData(e.currentTarget);
                 if (fd.get("password") !== fd.get("confirmPassword")) {
                   e.preventDefault();
                   setMismatch(true);
+                  trackSiteEvent("signup_blocked", {
+                    field: "confirmPassword",
+                    reason: "mismatch",
+                  });
+                  return;
                 }
+                trackSiteEvent("signup_submit");
+              }}
+              onFocusCapture={markStarted}
+              // The browser's own checks (empty, too short, not an email) stop a submit silently.
+              onInvalidCapture={(e) => {
+                if (!isSignup) return;
+                const field = e.target as HTMLInputElement;
+                const v = field.validity;
+                const reason = v.valueMissing
+                  ? "empty"
+                  : v.tooShort
+                    ? "too_short"
+                    : v.typeMismatch
+                      ? "not_an_email"
+                      : "other";
+                trackSiteEvent("signup_blocked", { field: field.name || "unknown", reason });
               }}
               onChange={() => {
+                markStarted();
                 if (mismatch) setMismatch(false);
                 if (state.error) setEdited(true);
               }}
