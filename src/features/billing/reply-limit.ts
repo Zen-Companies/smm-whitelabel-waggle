@@ -2,6 +2,7 @@ import { AI_CAP_WARN_RATIO, nextMonthStart } from "@/lib/llm/spend";
 import { EXTRAS, PLANS, type PlanId } from "./plans";
 import { upgradeLabel, upgradeLine } from "./upgrade";
 import { outLine } from "./upgrade-offer";
+import { FREE_MONTH_NO_TOP_UPS } from "./subscription";
 
 // The AI reply limit (Pricing Bible, "When the AI reply limit runs out"). Pure. Only AI drafting
 // pauses at the limit: posting, the inbox, replying by hand and lead and review alerts go on.
@@ -44,6 +45,8 @@ export const NEVER_DARK = "You never go dark. Waggle just stops writing for you 
 export function replyLimitNote(
   limit: ReplyLimit,
   plan: PlanId,
+  /** `freeMonth`: the plan is trialing; extra replies can't be bought until it starts (30 Nov). */
+  opts: { freeMonth?: boolean } = {},
 ): { title: string; body: string; offers: string[] } | null {
   if (limit.level === "ok") return null;
   const resets = `Resets on ${day(limit.resetsAt)}.`;
@@ -62,6 +65,13 @@ export function replyLimitNote(
       title: "You’re out of AI replies.",
       body: `${out} ${upgradeLine("replies")}`,
       offers: [upgradeLabel("replies")],
+    };
+  }
+  if (opts.freeMonth) {
+    return {
+      title: "You’re out of AI replies.",
+      body: `${out} ${FREE_MONTH_NO_TOP_UPS}`,
+      offers: [`Start ${PLANS[plan].name} now`],
     };
   }
   return {

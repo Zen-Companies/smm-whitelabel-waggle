@@ -187,6 +187,18 @@ describe("the AI reply limit", () => {
     expect(reached.body).not.toContain("$15");
   });
 
+  it("in the free month, starts the plan now instead of a top-up (30 Nov)", () => {
+    const reached = replyLimitNote(replyLimit(300, 300, now), "solo", { freeMonth: true })!;
+    expect(reached.body).toBe(
+      "Waggle has stopped writing replies until December 1. New messages still arrive in your Inbox, and you can answer them yourself. Extra replies can’t be bought during your free month. Start your plan now, then you can add 200 for $15.",
+    );
+    expect(reached.offers).toEqual(["Start Solo now"]);
+    // Running low says only when replies reset, as on a paid plan.
+    expect(replyLimitNote(replyLimit(250, 300, now), "solo", { freeMonth: true })!.body).toBe(
+      "Resets on December 1.",
+    );
+  });
+
   it("sends each email once a month", () => {
     const warn = replyLimit(160, 200, now);
     expect(limitEmailDue(warn, { warn: false, reached: false })).toBe("warn");

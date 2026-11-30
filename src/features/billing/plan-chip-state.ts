@@ -12,7 +12,11 @@ export type PlanChipState =
   | { kind: "plan"; planName: string; used: number; allowance: number }
   /** Free (19 Nov): no paid plan. Its offer is always Upgrade to Solo, never an add-on. */
   | { kind: "free"; used: number; allowance: number }
-  | { kind: "reached"; free?: boolean }
+  /**
+   * Replies used up. `free`: Free (Upgrade to Solo). `startPlan`: the free month (30 Nov), whose
+   * plan starts now instead of a top-up ("Start Solo now").
+   */
+  | { kind: "reached"; free?: boolean; startPlan?: string }
   | { kind: "past_due" };
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -37,7 +41,11 @@ export function planChipState(input: {
     return { kind: "free", used: input.replies.used, allowance: input.replies.allowance };
   }
   if (input.status === "past_due") return { kind: "past_due" };
-  if (input.replies && input.replies.used >= input.replies.allowance) return { kind: "reached" };
+  if (input.replies && input.replies.used >= input.replies.allowance) {
+    return input.status === "trialing"
+      ? { kind: "reached", startPlan: input.planName }
+      : { kind: "reached" };
+  }
   if (input.status === "trialing" && input.trialEndsAt) {
     const left = Math.ceil((new Date(input.trialEndsAt).getTime() - input.now.getTime()) / DAY_MS);
     return {
@@ -73,6 +81,11 @@ export function planChipText(state: PlanChipState, short = false): string {
       return short ? replyCount(state) : "Free · Upgrade";
     case "reached":
       if (state.free) return short ? "Upgrade" : "Replies used up · Upgrade to Solo";
+      if (state.startPlan) {
+        return short
+          ? `Start ${state.startPlan}`
+          : `Replies used up · Start ${state.startPlan} now`;
+      }
       return short ? "Add 200 replies" : "Replies used up · Add 200 for $15";
     case "past_due":
       return short ? "Update card" : "Card declined · Update card";

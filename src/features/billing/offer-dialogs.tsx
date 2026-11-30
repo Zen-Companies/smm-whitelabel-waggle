@@ -58,6 +58,11 @@ export interface OfferOrg {
    * accounts connected now, for the "Start Solo now" pop-up (board C). Null otherwise.
    */
   freeMonth?: { plan: PaidPlanId; connected: number; yearly: boolean } | null;
+  /**
+   * Any free month on a paid plan (Stripe trialing; 30 Nov): no extra replies until it starts, so
+   * out of or low on replies opens "Start Solo now" instead of a top-up. Null otherwise.
+   */
+  trialPlan?: { plan: PaidPlanId; yearly: boolean } | null;
 }
 
 const TEAM_HREF = "/settings/team";

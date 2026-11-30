@@ -3,6 +3,7 @@
 
 import type { Interval } from "./catalog";
 import { EXTRAS, isPaidPlanId, type PaidPlanId } from "./plans";
+import { upgradeLine } from "./upgrade";
 
 /** Pure: a Waggle lookup key's plan and interval, or null for anything else (extras, top-ups). */
 export function parsePlanKey(
@@ -89,6 +90,24 @@ export const LIVE_STATUSES = ["trialing", "active", "past_due"] as const;
 /** Pure: whether a stored status gives the organization its plan. */
 export function planIsLive(status: string | null | undefined): boolean {
   return (LIVE_STATUSES as readonly string[]).includes(status ?? "");
+}
+
+/**
+ * Pure: whether extra replies (a top-up, one click or automatic) can be bought (decided by
+ * Febron, 30 Nov): only on a plan that's been paid for. During the free month (Stripe trialing)
+ * running out of replies starts the plan now instead ("Start Solo now · $49", end-trial.ts).
+ */
+export function topUpsOpen(status: string | null | undefined): boolean {
+  return planIsLive(status) && status !== "trialing";
+}
+
+/** The in-place line when a top-up is tried during the free month. */
+export const FREE_MONTH_NO_TOP_UPS = `Extra replies can’t be bought during your free month. Start your plan now, then you can add ${EXTRAS.topUp.replies} for $${EXTRAS.topUp.usd}.`;
+
+/** Pure: why buying replies (or turning automatic top-up on) is refused, or null when it isn't. */
+export function topUpRefusal(bill: { status: string | null } | null): string | null {
+  if (bill?.status === "trialing") return FREE_MONTH_NO_TOP_UPS;
+  return bill && topUpsOpen(bill.status) ? null : upgradeLine("top_up");
 }
 
 /**

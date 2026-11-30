@@ -1,11 +1,19 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useActionState, useRef, useState } from "react";
 import { BeeBody } from "@/components/app/bee";
 import { type FreeMonthAccountsCopy } from "./access";
 import type { CarryOnActions, CarryOnPlan } from "./carry-on";
 import { CarryOnLine } from "./checkout-success";
-import { endFreeMonthNow, openBillingPortal, type PlanActionState } from "./plan-actions";
+import {
+  buyTopUpNow,
+  endFreeMonthNow,
+  openBillingPortal,
+  type PlanActionState,
+} from "./plan-actions";
+import { TopUpButton } from "./plan-forms";
+import { EXTRAS } from "./plans";
 import { Sheet } from "./upgrade-popup";
 
 // A 2nd account during a new organization's free month (board C, "No Free plan", approved 30
@@ -13,6 +21,10 @@ import { Sheet } from "./upgrade-popup";
 // the card the free month started with, right here (no checkout page). Once paid, the tapped
 // connect carries on by itself (Playbook round 2), with "Stay here instead". A decline says so in
 // place with a way to update the card. No toasts (design.md §4).
+//
+// Out of (or low on) AI replies during the free month (decided by Febron, 30 Nov): extra replies
+// can't be bought in the free month, so the same pop-up and the same "Start Solo now · $49"
+// (freeMonthRepliesCopy); once paid, "+200 replies for $15" is right there (`topUp`).
 
 export function FreeMonthPopup({
   orgId,
@@ -24,7 +36,10 @@ export function FreeMonthPopup({
   actions,
   onClose,
   onDone,
+  topUp = false,
 }: {
+  /** After paying, offer the top-up in place (the replies version). */
+  topUp?: boolean;
   orgId: string;
   isOwner: boolean;
   stripeReady: boolean;
@@ -71,9 +86,22 @@ export function FreeMonthPopup({
               {copy.success}
             </h2>
             <span className="text-ink-2 text-[13px]" role="status">
-              Paid today. It renews from today, and you can connect more accounts now.
+              {copy.paid}
             </span>
           </div>
+          {topUp && (
+            <div className="flex justify-center">
+              <TopUpButton
+                action={buyTopUpNow}
+                orgId={orgId}
+                card={null}
+                label={`+${EXTRAS.topUp.replies} replies for $${EXTRAS.topUp.usd}`}
+                usd={EXTRAS.topUp.usd}
+                replies={EXTRAS.topUp.replies}
+                honey
+              />
+            </div>
+          )}
           {carryOn && !stayed ? (
             <CarryOnLine
               plan={carryOn}
@@ -86,7 +114,11 @@ export function FreeMonthPopup({
             <button
               type="button"
               onClick={onDone}
-              className="bg-honey hover:bg-honey-hover text-ink min-h-11 rounded-xl px-4 text-sm font-bold transition"
+              className={
+                topUp
+                  ? "text-ink-2 hover:text-ink min-h-10 self-center text-[13.5px] font-semibold underline"
+                  : "bg-honey hover:bg-honey-hover text-ink min-h-11 rounded-xl px-4 text-sm font-bold transition"
+              }
             >
               Done
             </button>
@@ -172,5 +204,58 @@ export function FreeMonthPopup({
         {isOwner && <p className="text-ink-3 m-0 text-center text-xs">{copy.note}</p>}
       </div>
     </Sheet>
+  );
+}
+
+/**
+ * Your plan during the free month (30 Nov): where a top-up would be, "Start Solo now" opens the
+ * same pop-up in place (pop-ups from the address don't open on Your plan).
+ */
+export function StartPlanNow({
+  orgId,
+  stripeReady,
+  copy,
+  label,
+  honey = false,
+}: {
+  orgId: string;
+  stripeReady: boolean;
+  copy: FreeMonthAccountsCopy;
+  label: string;
+  honey?: boolean;
+}) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className={
+          honey
+            ? "bg-honey hover:bg-honey-hover text-ink min-h-11 rounded-xl px-4 text-sm font-bold transition"
+            : "action-link min-h-10 text-sm"
+        }
+      >
+        {label}
+      </button>
+      {open && (
+        <FreeMonthPopup
+          orgId={orgId}
+          isOwner
+          stripeReady={stripeReady}
+          copy={copy}
+          back="/plan"
+          carryOn={null}
+          actions={{}}
+          topUp
+          onClose={() => setOpen(false)}
+          onDone={() => {
+            setOpen(false);
+            router.refresh();
+          }}
+        />
+      )}
+    </>
   );
 }

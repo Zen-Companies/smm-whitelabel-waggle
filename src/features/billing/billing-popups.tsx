@@ -27,7 +27,7 @@ import { upgradeOffer } from "./upgrade-offer";
 import { carryOnPlan, type CarryOnActions } from "./carry-on";
 import { bannerCountdown, countdownOf, endOfLocalDay, type OpenDm } from "./dm-countdown";
 import { UpgradePopup } from "./upgrade-popup";
-import { freeMonthAccountsCopy } from "./access";
+import { freeMonthAccountsCopy, freeMonthRepliesCopy } from "./access";
 import { FreeMonthPopup } from "./free-month-popup";
 import { useMinute } from "./use-minute";
 import { welcomeFor } from "./welcome";
@@ -354,6 +354,33 @@ export function BillingPopups({
     );
   })();
 
+  // Any free month (decided 30 Nov): extra replies can't be bought, so out of or low on replies
+  // opens "Start Solo now · $49" (the same pop-up and action as a 2nd account), never a top-up.
+  const trialRepliesPopup = (() => {
+    const tp = org.trialPlan;
+    if (!tp || paidReturn || freeMonthPopup) return null;
+    const reason = popup?.kind === "out" ? "out" : popup?.kind === "upgrade" ? popup.reason : null;
+    if (reason !== "out" && reason !== "replies" && reason !== "top_up") return null;
+    return (
+      <FreeMonthPopup
+        orgId={org.orgId}
+        isOwner={org.isOwner}
+        stripeReady={org.stripeReady}
+        copy={freeMonthRepliesCopy(org.plans[tp.plan], {
+          out: reason === "out" || !!usage?.reached,
+          resetsOn: out?.resetsOn,
+          yearly: tp.yearly,
+        })}
+        back={back}
+        carryOn={null}
+        actions={{ connect, workerBee, writeReplies }}
+        topUp
+        onClose={close}
+        onDone={done}
+      />
+    );
+  })();
+
   const hideNudge = () => {
     write(() => localStorage, STORAGE.nudgeHiddenAt, String(Date.now()));
     setStored((s) => ({ ...s, nudge: false }));
@@ -378,16 +405,21 @@ export function BillingPopups({
       )}
       {freePopup}
       {freeMonthPopup}
-      {!free && !returning && !freeMonthPopup && popup?.kind === "upgrade" && (
-        <UpgradeDialog
-          reason={popup.reason}
-          org={org}
-          onClose={close}
-          resetsOn={out?.resetsOn}
-          pain={popup.reason === "out" ? out?.pain : undefined}
-        />
-      )}
-      {!free && popup?.kind === "out" && out && (
+      {trialRepliesPopup}
+      {!free &&
+        !returning &&
+        !freeMonthPopup &&
+        !trialRepliesPopup &&
+        popup?.kind === "upgrade" && (
+          <UpgradeDialog
+            reason={popup.reason}
+            org={org}
+            onClose={close}
+            resetsOn={out?.resetsOn}
+            pain={popup.reason === "out" ? out?.pain : undefined}
+          />
+        )}
+      {!free && !trialRepliesPopup && popup?.kind === "out" && out && (
         <UpgradeDialog
           reason="out"
           org={org}
@@ -420,9 +452,11 @@ function OutBanner({ org, out, onOpen }: { org: OfferOrg; out: OutOfReplies; onO
   const label =
     org.current === "free"
       ? (offer.cta ?? "See your plan")
-      : offer.extra === "topUp"
-        ? "Get more replies"
-        : "See your plan";
+      : org.trialPlan
+        ? `Start ${org.plans[org.trialPlan.plan].name} now`
+        : offer.extra === "topUp"
+          ? "Get more replies"
+          : "See your plan";
   return (
     <section
       role="status"

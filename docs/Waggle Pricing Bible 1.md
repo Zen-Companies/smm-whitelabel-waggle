@@ -47,8 +47,8 @@ Every extra is self-serve, so no one has to talk to sales.
 |---|---|---|
 |Extra|Price|How it works|
 |Extra connected account|$10 a month each|Added to any plan|
-|Reply top-up|$15 for 200 more replies, one time|One click: charged to the card on file right away (also during the free trial). Unused top-up replies carry over one month|
-|Automatic top-up|$15 each time, at most 2 a month|Opt-in only, off by default, charged to the card on file when replies run out, email receipt every time|
+|Reply top-up|$15 for 200 more replies, one time|One click: charged to the card on file right away. Not during the free month: running out there starts the plan now (Solo $49, Team $99), then top-ups work. Unused top-up replies carry over one month|
+|Automatic top-up|$15 each time, at most 2 a month|Opt-in only, off by default, charged to the card on file when replies run out, email receipt every time. Never during the free month|
 |Solo, paid yearly|$490 a year (about $40.83 a month)|2 months free|
 |Team, paid yearly|$990 a year (about $82.50 a month)|2 months free|
 
@@ -77,8 +77,9 @@ Only AI drafting pauses. Posting, the inbox, replying by hand, and lead and revi
 
 1. **At 80%:** an email and an in-app note, for example "You've used 160 of 200 replies. Resets on [date]."
 2. **At 100%:** drafts pause. A banner on the inbox offers "+200 replies for $15" (one click, charged to the card on file) or "Upgrade to Team", with the reset date.
-3. **Automatic top-up, if the customer opted in:** 200 replies for $15 are added on their own, up to 2 times a month, with an email receipt each time.
-4. **Upgrade mid-month:** the new limit applies right away.
+3. **During the free month:** extra replies can't be bought. Running out (or low) offers "Start Solo now · $49 today, your free days end now" (Team: $99), the same as connecting a 2nd account; once the plan is paid, "+200 replies for $15" is offered right there and any time after.
+4. **Automatic top-up, if the customer opted in:** 200 replies for $15 are added on their own, up to 2 times a month, with an email receipt each time.
+5. **Upgrade mid-month:** the new limit applies right away.
 
 ## How to say it
 
@@ -158,7 +159,7 @@ Updated 18 November 2026. Billing is built but not switched on: no one is charge
 |Per-plan limits: accounts, AI replies, brands, team members, reply on its own|Built behind `billing.plans`; brands per plan set on Staff → Plans|Off until switched on|
 |Plan settings changeable without a release: accounts included, AI replies, businesses, what each plan includes|Built (18 Nov), on Staff → Plans|Prices stay in Stripe|
 |Solo: 1 brand, just you; Team: unlimited brands and people|Built (18 Nov): Solo's business limit is 1 on Staff → Plans|—|
-|One-click top-up, charged right away (also in the trial)|Built (18 Nov); the Stripe page opens only without a saved card or when the bank asks to confirm|"Easy to top up" (Jason)|
+|One-click top-up, charged right away (not in the free month since 30 Nov)|Built (18 Nov); the Stripe page opens only without a saved card or when the bank asks to confirm|"Easy to top up" (Jason)|
 |80% and 100% reply-limit notes in the app|Built (17 Nov)|The "you never go dark" promise depends on it|
 |80% and 100% reply-limit emails|To build|Same|
 |Follow-ups for quiet leads (Team and Business)|Built (18 Nov) on Zernio Sequences: Teach Waggle → Automations; the Leads board shows "Follow-up sent". Needs the people's Zernio contact (recorded from new messages)|Listed as included on Team|
@@ -174,6 +175,7 @@ Updated 18 November 2026. Billing is built but not switched on: no one is charge
 |   |   |   |
 |---|---|---|
 |Date|Change|Decided by|
+|30 November 2026 (no top-ups in the free month)|During the free month (Stripe trialing) extra replies can't be bought, by hand or automatically. Running out of replies starts the plan right away, the same "Start Solo now · $49 today, your free days end now" (Team $99) as connecting a 2nd account. Once the plan is paid, 200 more replies for $15 work as before. Replaces "also during the free trial" of 18 November. Businesses on Free unchanged. Built on branch `free-month-no-topups` (docs/tdd.md)|Febron|
 |30 November 2026 (no Free for new sign-ups)|New sign-ups no longer get Free: every new business starts on Solo (Team if picked) with the first month free and a card at sign-up; the free month connects 1 account, and a 2nd starts the plan right away (Solo $49 today, 3 accounts; Team $99, 6), renewing from that day. A free month that ends unpaid ends access; its accounts disconnect after 3 days, answers and history kept. Businesses already on Free keep Free exactly as it is. Staff → Switches can bring Free back for new sign-ups. Prices, plans, the 30-day free month, referrals and promotions unchanged. Built on branch `no-free-plan` (docs/tdd.md)|Febron (from Walter)|
 |24 November 2026 (FINAL)|Free $0 (1 account, 100 replies, approve-first, no add-ons, no card); Solo $49 (3 accounts, ~300 replies) and Team $99 (6 accounts, ~750 replies) with the first month free, card required, billed after, every day; Business a custom price by call (10+ accounts, ~1,500 replies), no checkout. Reminder before the first charge and the billing date in the app. Give a month, get a month (friend on Solo or Team). Runs as Black Friday, then every day until about 1,000 subscribers; never say it ends on a date. Retired: 7-day trial, founding $79 (0 redemptions), $199 Business checkout. Extras unchanged. Not public until Febron confirms live|Jason|
 |20 November 2026 (Walter's flow)|The trial is back: 7 days free with a card when a Free organization picks its first paid plan (Solo or Team); never again after a paid plan or a trial. Prices also shown per day on Your plan and the upgrade pop-ups ("about $1.61 a day": monthly × 12 ÷ 365, yearly ÷ 365; none for Business, priced on a call)|Febron (from Walter's demo; per-day is marketing framing of the same prices, no Jason check needed)|

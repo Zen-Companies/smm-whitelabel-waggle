@@ -70,6 +70,10 @@ describe("planPeek", () => {
     expect(free.note).toMatch(/still come in/);
     const paid = planPeek({ ...solo, state: { kind: "reached" } });
     expect(paid.action).toEqual({ kind: "top_up" });
+    // The free month (30 Nov): no top-ups, start the plan now.
+    const trial = planPeek({ ...solo, state: { kind: "reached", startPlan: "Solo" } });
+    expect(trial.action).toEqual({ kind: "start_plan", planName: "Solo" });
+    expect(trial.note).toMatch(/can’t be bought during your free month/);
     expect(paid.rows[2]).toMatchObject({ value: "Paused", quiet: true });
   });
 

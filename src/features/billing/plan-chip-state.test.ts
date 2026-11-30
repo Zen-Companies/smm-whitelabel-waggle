@@ -45,6 +45,25 @@ describe("planChipState", () => {
     ).toBe("reached");
   });
 
+  it("replies used up in the free month: start the plan now, no top-up (30 Nov)", () => {
+    const out = planChipState({
+      ...base,
+      status: "trialing",
+      trialEndsAt: "2026-11-24T09:00:00Z",
+      replies: { used: 300, allowance: 300 },
+    })!;
+    expect(out).toEqual({ kind: "reached", startPlan: "Team" });
+    expect(planChipText(out)).toBe("Replies used up · Start Team now");
+    expect(planChipText(out, true)).toBe("Start Team");
+    // Once paid, the top-up as before.
+    const paid = planChipState({
+      ...base,
+      status: "active",
+      replies: { used: 300, allowance: 300 },
+    });
+    expect(paid).toEqual({ kind: "reached" });
+  });
+
   it("no paid plan is Free (19 Nov): its replies, and Upgrade to Solo when they run out", () => {
     const free = planChipState({
       ...base,

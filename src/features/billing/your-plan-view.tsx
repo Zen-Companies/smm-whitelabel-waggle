@@ -4,7 +4,8 @@ import { CombMeter, PlanBees, RestingBee, TrialCells } from "@/components/app/be
 import { getServiceClient, type ServiceClient } from "@/lib/supabase/service";
 import { viewerTimeZone } from "@/lib/time/viewer-zone";
 import Link from "next/link";
-import { FREE_MONTH_ACCOUNTS, freeMonthCapped } from "./access";
+import { FREE_MONTH_ACCOUNTS, freeMonthCapped, freeMonthRepliesCopy } from "./access";
+import { StartPlanNow } from "./free-month-popup";
 import { loadBilling, loadFreePlan, loadTopUps, type BillingRecord } from "./billing-store";
 import {
   buyTopUpNow,
@@ -336,7 +337,20 @@ export async function YourPlanSection({
   const plan = plans[planId];
   const status = await loadReplyLimit(db, org.id, now);
   const limit = status?.limit ?? replyLimit(0, plan.replies, now);
-  const note = replyLimitNote(limit, planId);
+  // Any free month (decided 30 Nov): no extra replies until the plan starts; "Start Solo now"
+  // (the same pop-up as a 2nd account) where a top-up would be.
+  const trialing = bill.status === "trialing";
+  const note = replyLimitNote(limit, planId, { freeMonth: trialing });
+  const startNow = trialing
+    ? {
+        copy: freeMonthRepliesCopy(plan, {
+          out: limit.level === "reached",
+          resetsOn: day(limit.resetsAt),
+          yearly: bill.billing_interval === "year",
+        }),
+        stripeReady: !!getStripe(),
+      }
+    : null;
   const [topUps, card] = await Promise.all([
     loadTopUps(db, org.id, plan.replies, now),
     org.isOwner ? loadCardLabel(bill) : Promise.resolve(null),
@@ -490,7 +504,18 @@ export async function YourPlanSection({
             <span className="text-ink-2 text-sm">
               {limit.level === "reached" ? note.body : `${note.body}`}
             </span>
-            {limit.level === "reached" && org.isOwner && (
+            {limit.level === "reached" && org.isOwner && startNow && (
+              <div className="flex flex-wrap gap-2">
+                <StartPlanNow
+                  orgId={org.id}
+                  stripeReady={startNow.stripeReady}
+                  copy={startNow.copy}
+                  label={startNow.copy.cta}
+                  honey
+                />
+              </div>
+            )}
+            {limit.level === "reached" && org.isOwner && !startNow && (
               <div className="flex flex-wrap gap-2">
                 <TopUpButton
                   action={buyTopUpNow}
@@ -565,13 +590,22 @@ export async function YourPlanSection({
             value={
               <span>
                 +{EXTRAS.topUp.replies} for ${EXTRAS.topUp.usd}, one time
+                {trialing && <span className="text-ink-3"> · once your plan starts</span>}
                 {topUps.thisMonth > 0 && (
                   <span className="text-ink-3"> · {topUps.thisMonth} bought this month</span>
                 )}
               </span>
             }
           >
-            {org.isOwner && limit.level !== "reached" && (
+            {org.isOwner && limit.level !== "reached" && startNow && (
+              <StartPlanNow
+                orgId={org.id}
+                stripeReady={startNow.stripeReady}
+                copy={startNow.copy}
+                label={`Start ${plan.name} now`}
+              />
+            )}
+            {org.isOwner && limit.level !== "reached" && !startNow && (
               <TopUpButton
                 action={buyTopUpNow}
                 orgId={org.id}
@@ -587,11 +621,12 @@ export async function YourPlanSection({
             value={
               <span className="text-ink-3 text-sm">
                 {bill.auto_top_up ? "On" : "Off"} · at most {EXTRAS.autoTopUp.maxPerMonth} a month,
-                email receipt each time
+                email receipt each time{trialing && " · once your plan starts"}
               </span>
             }
           >
-            {org.isOwner && (
+            {/* The free month can't turn it on (30 Nov); turning it off always works. */}
+            {org.isOwner && (!trialing || bill.auto_top_up) && (
               <PlanButton
                 action={setAutoTopUp}
                 fields={{ ...fields, on: bill.auto_top_up ? "0" : "1" }}

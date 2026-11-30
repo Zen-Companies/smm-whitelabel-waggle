@@ -165,8 +165,8 @@ export async function PlanChip({ orgId, isOwner }: PlanViewer) {
       )}
     </>
   );
-  // Free and out of replies (Walter's playbook, tap 5): the out-of-replies pop-up opens in place
-  // over this page, at once; everything else goes to Your plan.
+  // Free and out of replies (Walter's playbook, tap 5), or a free month out of replies (30 Nov):
+  // the out-of-replies pop-up opens in place over this page, at once; else Your plan.
   const pill = outOnFree(state) ? (
     <UpgradeLink reason="out" instant aria-label={pillLabel} className={pillClass}>
       {inner}
@@ -233,6 +233,13 @@ function PeekAction({ peek, soloReplies }: { peek: PlanPeek; soloReplies: number
       return (
         <UpgradeLink reason="replies" className={PEEK_BUTTON}>
           Get {soloReplies.toLocaleString("en-US")} replies
+        </UpgradeLink>
+      );
+    case "start_plan":
+      // The free month (30 Nov): no top-ups; "Start Solo now" opens over this page.
+      return (
+        <UpgradeLink reason="out" className={PEEK_BUTTON}>
+          Start {peek.action.planName} now
         </UpgradeLink>
       );
     case "top_up":
@@ -311,7 +318,9 @@ function PeekCard({ peek, soloReplies }: { peek: PlanPeek; soloReplies: number }
 }
 
 /** Free out of replies opens the out-of-replies pop-up in place; everything else Your plan. */
-const outOnFree = (state: PlanChipState) => state.kind === "reached" && !!state.free;
+/** Out of replies on Free, or in a free month (30 Nov: its plan starts now, no top-up). */
+const outOnFree = (state: PlanChipState) =>
+  state.kind === "reached" && (!!state.free || !!state.startPlan);
 
 function summary(state: PlanChipState, renews: string | null): { title: string; line: string } {
   switch (state.kind) {

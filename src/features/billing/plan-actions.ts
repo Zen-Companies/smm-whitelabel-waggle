@@ -42,6 +42,8 @@ import {
   isExtraAccountKey,
   parsePlanKey,
   planIsLive,
+  topUpRefusal,
+  FREE_MONTH_NO_TOP_UPS,
 } from "./subscription";
 
 // Settings → Your plan (T86). Only the organization's Owner manages the bill (billing.view,
@@ -366,6 +368,22 @@ async function topUpCheckoutUrl(
   return session.url;
 }
 
+/**
+ * Why buying replies is refused, or null (topUpRefusal). A refusal during the free month is
+ * audited: the owner tried, and is offered starting the plan instead (30 Nov).
+ */
+async function refuseTopUp(
+  who: { db: ServiceClient; orgId: string; user: { id: string } },
+  bill: BillingRecord | null,
+  what: "top_up" | "auto_top_up",
+): Promise<string | null> {
+  const refused = topUpRefusal(bill);
+  if (refused && bill?.status === "trialing") {
+    await auditOrg(who.db, who.orgId, "billing.top_up_refused_free_month", who.user.id, { what });
+  }
+  return refused;
+}
+
 /** 200 more AI replies, one time, through Stripe's checkout page (no saved card). */
 export async function buyTopUp(
   _prev: PlanActionState,
@@ -376,7 +394,8 @@ export async function buyTopUp(
   const stripe = getStripe();
   if (!stripe) return { error: NO_STRIPE };
   const bill = await loadBilling(who.db, who.orgId);
-  if (!bill || !planIsLive(bill.status)) return { error: upgradeLine("top_up") };
+  const refused = await refuseTopUp(who, bill, "top_up");
+  if (!bill || refused) return { error: refused ?? upgradeLine("top_up") };
   let url: string | null;
   try {
     url = await topUpCheckoutUrl(stripe, who.db, who.orgId, who.user.id, bill);
@@ -393,7 +412,8 @@ export async function buyTopUp(
 
 /**
  * One-click top-up (Pricing Bible, 18 Nov; design "Billing round 2"): after the owner confirms
- * in place, 200 more replies charged to the card on the plan right away, also during the trial.
+ * in place, 200 more replies charged to the card on the plan right away. Not during the free
+ * month (decided 30 Nov): running out there starts the plan now instead (endFreeMonthNow).
  * No saved card, or the bank wants the owner to confirm: Stripe's checkout page instead.
  * `nonce` (one per confirm) makes a double tap charge once.
  */
@@ -408,7 +428,8 @@ export async function buyTopUpNow(
   const stripe = getStripe();
   if (!stripe) return { error: NO_STRIPE };
   const bill = await loadBilling(who.db, who.orgId);
-  if (!bill || !planIsLive(bill.status)) return { error: upgradeLine("top_up") };
+  const refused = await refuseTopUp(who, bill, "top_up");
+  if (!bill || refused) return { error: refused ?? upgradeLine("top_up") };
   let r: TopUpCharge;
   try {
     r = await chargeTopUp(who.db, stripe, bill, {
@@ -435,6 +456,7 @@ export async function buyTopUpNow(
     return { error: "Your bank declined it. Update your card, then try again.", fresh: true };
   }
   if (r.reason === "unavailable") return { error: STRIPE_DOWN };
+  if (r.reason === "free_month") return { error: FREE_MONTH_NO_TOP_UPS };
   let url: string | null;
   try {
     url = await topUpCheckoutUrl(stripe, who.db, who.orgId, who.user.id, bill);
@@ -511,9 +533,10 @@ export async function setAutoTopUp(
   const who = await ownerOf(formData.get("orgId"));
   if (!who) return { error: NOT_OWNER };
   const on = formData.get("on") === "1";
-  // Free has no add-ons (19 Nov).
+  // Free has no add-ons (19 Nov); the free month buys no replies (30 Nov). Off always works.
   const bill = await loadBilling(who.db, who.orgId);
-  if (on && (!bill || !planIsLive(bill.status))) return { error: upgradeLine("top_up") };
+  const refused = on ? await refuseTopUp(who, bill, "auto_top_up") : null;
+  if (refused) return { error: refused };
   const { error } = await who.db
     .from("org_billing")
     .update({ auto_top_up: on, updated_at: new Date().toISOString() })
@@ -526,9 +549,11 @@ export async function setAutoTopUp(
 
 /**
  * "Start Solo now · $49" (board C, approved 30 Nov): a new organization's free month connects 1
- * account; this ends the free days now and charges the plan on the card the free month started
- * with (end-trial.ts says exactly how). Then the tapped connect carries on by itself. A decline
- * changes nothing and says so in place. `nonce` (one per confirm) makes a double tap charge once.
+ * account, and no free month buys extra replies (30 Nov); this ends the free days now and charges
+ * the plan on the card the free month started with (end-trial.ts says exactly how). Then the
+ * tapped connect carries on by itself, or top-ups open. Any free month on a paid plan can end
+ * early (a Free organization's trial too). A decline changes nothing and says so in place.
+ * `nonce` (one per confirm) makes a double tap charge once.
  */
 export async function endFreeMonthNow(
   _prev: PlanActionState,
@@ -541,8 +566,8 @@ export async function endFreeMonthNow(
   const stripe = getStripe();
   if (!stripe) return { error: NO_STRIPE };
   const { db, orgId, user } = who;
-  const [bill, freePlan] = await Promise.all([loadBilling(db, orgId), loadFreePlan(db, orgId)]);
-  if (!bill?.stripe_subscription_id || !freeMonthCapped({ freePlan, status: bill.status })) {
+  const bill = await loadBilling(db, orgId);
+  if (!bill?.stripe_subscription_id || bill.status !== "trialing" || !isPaidPlanId(bill.plan)) {
     return { error: "Your free month has already ended. Reload the page to see your plan." };
   }
   const r = await endTrialNow(
