@@ -17,6 +17,7 @@ import { LAST_VISIT_COOKIE } from "./missed-visit";
 import { PRIMARY, QUIET } from "./setup-frame";
 import { WaggleHandles } from "./waggle-handles";
 import { BeeDivider } from "./bee-divider";
+import { TrustBadge } from "./trust-badge";
 
 // Free is back (board "The whole Free flow", approved 1 Dec, section G): a Free Owner opens on
 // "What's waiting" each visit, with live numbers from the Inbox and what Waggle answered since
@@ -153,28 +154,31 @@ export async function MissedReturnView() {
           {isOwner && onFree && <MoreAccounts platform={platform} more={places.more} />}
           <WaggleHandles />
         </div>
-        <div className="flex flex-col gap-2 self-start sm:flex-row sm:flex-wrap md:col-start-1 md:row-start-2">
-          {waiting > 0 && (
-            <Link href="/catch-up/reply" className={cn(PRIMARY, "no-underline")}>
-              Answer {waiting === 1 ? "this one" : `these ${waiting}`} now
+        <div className="flex flex-col gap-3 self-start md:col-start-1 md:row-start-2">
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+            {waiting > 0 && (
+              <Link href="/catch-up/reply" className={cn(PRIMARY, "no-underline")}>
+                Answer {waiting === 1 ? "this one" : `these ${waiting}`} now
+              </Link>
+            )}
+            {isOwner && onFree && (
+              <Link
+                href="/connect-more"
+                className={cn(
+                  waiting > 0
+                    ? "border-line bg-surface hover:border-honey inline-flex min-h-11 items-center justify-center rounded-xl border px-4 text-sm font-semibold"
+                    : PRIMARY,
+                  "no-underline",
+                )}
+              >
+                {waiting > 0 ? "Skip, add another platform" : "Add another platform"}
+              </Link>
+            )}
+            <Link href="/today" className={cn(QUIET, "justify-center no-underline")}>
+              Go to dashboard
             </Link>
-          )}
-          {isOwner && onFree && (
-            <Link
-              href="/connect-more"
-              className={cn(
-                waiting > 0
-                  ? "border-line bg-surface hover:border-honey inline-flex min-h-11 items-center justify-center rounded-xl border px-4 text-sm font-semibold"
-                  : PRIMARY,
-                "no-underline",
-              )}
-            >
-              {waiting > 0 ? "Skip, add another account" : "Add another account"}
-            </Link>
-          )}
-          <Link href="/today" className={cn(QUIET, "justify-center no-underline")}>
-            Go to dashboard
-          </Link>
+          </div>
+          <TrustBadge />
         </div>
       </div>
     </Shell>
@@ -210,7 +214,7 @@ export async function MissedAnswerView() {
     orgOnFree(db, tenant.organizationId),
   ]);
   return (
-    <Shell>
+    <Shell wide>
       <AnswerFlow
         queue={queue}
         platform={places.connected ?? "instagram"}

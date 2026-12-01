@@ -27,6 +27,7 @@ import { ReadingPart, useReading } from "./reading-part";
 import { finishFromAnswers, skipSetupAnswers } from "./actions";
 import { MarkMissedSeen } from "./missed-seen";
 import { MoreAccounts } from "./more-accounts";
+import { TrustBadge } from "./trust-badge";
 import { WaggleHandles } from "./waggle-handles";
 import { messagesSoFar } from "./card-first";
 import { Combs } from "./combs";
@@ -357,13 +358,13 @@ function FreeAsk({ waiting }: { waiting: number }) {
               Answer {waiting === 1 ? "this one" : `these ${waiting}`} now
             </Link>
             <Link href="/connect-more" className={ADD}>
-              Skip, add another account
+              Skip, add another platform
             </Link>
           </>
         ) : (
           <>
             <Link href="/connect-more" className={`${PRIMARY} no-underline`}>
-              Add another account
+              Add another platform
             </Link>
             <form action={finishFromAnswers} className="contents">
               <button type="submit" className={QUIET}>
@@ -373,6 +374,7 @@ function FreeAsk({ waiting }: { waiting: number }) {
           </>
         )}
       </div>
+      <TrustBadge />
     </div>
   );
 }
