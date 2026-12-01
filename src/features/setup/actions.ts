@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { connectAccount } from "@/features/accounts";
 import { sendAllReadyAction, updateAutonomyMode } from "@/features/approvals";
-import { planAllowsAutoReply, WELCOME_HREF } from "@/features/billing";
+import { orgOnFree, planAllowsAutoReply, WELCOME_HREF } from "@/features/billing";
 import { redraftPulledItem } from "@/features/catch-up";
 import { addAnswerNow } from "@/features/knowledge-base";
 import { can } from "@/features/orgs";
@@ -72,7 +72,7 @@ export async function saveSetupScreen(screen: unknown): Promise<void> {
  */
 export async function connectFirstAccount(formData: FormData): Promise<void> {
   const [user, org] = await Promise.all([getCurrentUser(), getOpenOrg()]);
-  if (!org || !can(org.role, "brands.add")) redirect("/welcome");
+  if (!org || !can(org.role, "brands.add")) redirect("/connect");
   const supabase = await createServerSupabase();
   const { data: brands } = await supabase
     .from("tenants")
@@ -89,7 +89,7 @@ export async function connectFirstAccount(formData: FormData): Promise<void> {
     const tenantId = data?.[0]?.tenant_id;
     if (error || !tenantId) {
       Sentry.captureException(error ?? new Error("create_brand returned nothing"));
-      redirect("/welcome?connect_error=unavailable");
+      redirect("/connect?connect_error=unavailable");
     }
     await db.from("tenants").update({ name_pending: true }).eq("id", tenantId);
     await writeAudit(db, {
@@ -106,7 +106,7 @@ export async function connectFirstAccount(formData: FormData): Promise<void> {
     }
     await openBrand(tenantId);
   }
-  formData.set("back", "/welcome");
+  formData.set("back", "/connect");
   await connectAccount(formData);
 }
 
@@ -286,6 +286,65 @@ export async function skipSetupAnswers(): Promise<void> {
     details: { from: "step2" },
   });
   redirect(WELCOME_HREF);
+}
+
+/**
+ * Free flow: setup is done once the first "What you missed" shows (board "The Free flow, screen
+ * by screen", approved 2 Dec: no dashboard, so no "Go to dashboard" to finish it). Same safe
+ * defaults as Skip for now: every reply waits for the owner's OK. Once per brand; quiet.
+ */
+export async function finishFreeSetup(): Promise<void> {
+  const tenant = await getTenantFor("brand.settings");
+  if (!tenant) return;
+  const db = getServiceClient();
+  const [{ data }, onFree] = await Promise.all([
+    db.from("tenants").select("setup_done_at").eq("id", tenant.id).single(),
+    orgOnFree(db, tenant.organizationId).catch(() => false),
+  ]);
+  if (!onFree || data?.setup_done_at) return;
+  await finishWith(tenant, {
+    mode: "approve",
+    topicsFor: (kind) => skipAnswersDefaults(kind).topics,
+    skipped: true,
+  });
+  await writeAudit(db, {
+    tenantId: tenant.id,
+    action: "setup_skipped_answers",
+    actor: tenant.userId,
+    details: { from: "free_results" },
+  });
+  // Stay on the results being looked at (finishWith points setup at its chat, which Free skips).
+  await db.from("tenants").update({ setup_screen: "missed" }).eq("id", tenant.id);
+}
+
+/**
+ * Free flow (board "The whole Free flow", 1 Dec): "Go to Today" after answering what was waiting.
+ * On the first visit it finishes setup with the same safe defaults as Skip for now (every reply
+ * waits for the owner's OK); after that it just opens Today.
+ */
+export async function finishFromAnswers(): Promise<void> {
+  const tenant = await getTenantFor("brand.settings");
+  if (tenant) {
+    const { data } = await getServiceClient()
+      .from("tenants")
+      .select("setup_done_at")
+      .eq("id", tenant.id)
+      .single();
+    if (!data?.setup_done_at) {
+      await finishWith(tenant, {
+        mode: "approve",
+        topicsFor: (kind) => skipAnswersDefaults(kind).topics,
+        skipped: true,
+      });
+      await writeAudit(getServiceClient(), {
+        tenantId: tenant.id,
+        action: "setup_skipped_answers",
+        actor: tenant.userId,
+        details: { from: "answered_missed" },
+      });
+    }
+  }
+  redirect("/today");
 }
 
 /** Saves the topics and how replies go out, marks setup done (audited), once per brand. */

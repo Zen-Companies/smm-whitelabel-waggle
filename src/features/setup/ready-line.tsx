@@ -32,7 +32,7 @@ export async function ReadyLine() {
   if (!step) return null;
   return (
     <Link
-      href={step === 1 ? "/welcome" : "/setup"}
+      href={step === 1 ? "/connect" : "/setup"}
       aria-label={`Set up Waggle: next, ${SETUP_STEPS[step - 1]}. Continue`}
       className="bg-honey-tint border-honey/40 hover:border-honey flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border px-4 py-3 no-underline transition-colors duration-150"
     >

@@ -329,18 +329,63 @@ describe("draft step", () => {
     expect(count).toBe(1);
   });
 
-  it.each([
-    ["spam", "ignored"],
-    ["complaint", "escalated"],
-    ["unclear", "escalated"],
-  ])("%s is %s without calling the LLM", async (category, status) => {
+  it("spam is ignored without calling the LLM", async () => {
     const before = chatBodies.length;
-    const id = await classifiedItem("whatever", category);
+    const id = await classifiedItem("whatever", "spam");
     await run();
-    expect(await statusOf(id)).toBe(status);
+    expect(await statusOf(id)).toBe("ignored");
     expect(chatBodies.length).toBe(before);
     expect(await draftsOf(id)).toEqual([]);
   });
+
+  const setMode = (category: string, mode: string) =>
+    db
+      .from("autonomy_settings")
+      .update({ mode })
+      .eq("tenant_id", tenantId)
+      .eq("category", category);
+
+  it.each(["complaint", "unclear"])(
+    "%s with replies off is escalated without calling the LLM",
+    async (category) => {
+      await setMode(category, "off");
+      try {
+        const before = chatBodies.length;
+        const id = await classifiedItem("whatever", category);
+        await run();
+        expect(await statusOf(id)).toBe("escalated");
+        expect(chatBodies.length).toBe(before);
+        expect(await draftsOf(id)).toEqual([]);
+      } finally {
+        await setMode(category, "approve");
+      }
+    },
+  );
+
+  it.each([
+    ["complaint", "So sorry about that! Could you send us a DM so we can sort it out?"],
+    ["unclear", "Happy to help! What would you like to know?"],
+  ])(
+    "%s in Ask me first (the default since 2 Dec) gets a suggested reply that waits, even if the KB has nothing",
+    async (category, reply) => {
+      // The model says "not covered": an apology or a question needs no business info.
+      nextDraft = { reply, needsHuman: true, reason: "not covered", lead: null };
+      const id = await classifiedItem("hmm", category);
+      await run();
+      expect(await statusOf(id)).toBe("awaiting_approval");
+      const [draft] = await draftsOf(id);
+      expect(draft).toMatchObject({ body: reply, needs_human: false, status: "pending" });
+      // Even a stray auto never sends it.
+      await setMode(category, "auto");
+      try {
+        const again = await classifiedItem("hmm again", category);
+        await run();
+        expect(await statusOf(again)).toBe("awaiting_approval");
+      } finally {
+        await setMode(category, "approve");
+      }
+    },
+  );
 
   it("low confidence skips drafting and escalates", async () => {
     const before = chatBodies.length;

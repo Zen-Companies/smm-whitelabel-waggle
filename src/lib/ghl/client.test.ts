@@ -14,6 +14,28 @@ describe("ghlConfig", () => {
 });
 
 describe("upsertBody", () => {
+  it("carries the phone and SMS Do Not Disturb, never SMS without a phone (2 Dec)", () => {
+    const withPhone = upsertBody("loc1", {
+      email: "a@b.c",
+      fields: {},
+      phone: "+15552018890",
+      smsDnd: { status: "active", message: "No SMS consent at sign-up" },
+    });
+    expect(withPhone).toMatchObject({
+      phone: "+15552018890",
+      dndSettings: { sms: { status: "active", message: "No SMS consent at sign-up" } },
+    });
+    const noDnd = upsertBody("loc1", { email: "a@b.c", fields: {}, phone: "+15552018890" });
+    expect(noDnd).not.toHaveProperty("dndSettings");
+    const noPhone = upsertBody("loc1", {
+      email: "a@b.c",
+      fields: {},
+      smsDnd: { status: "inactive" },
+    });
+    expect(noPhone).not.toHaveProperty("phone");
+    expect(noPhone).not.toHaveProperty("dndSettings");
+  });
+
   it("sends fields by their plain key (HighLevel ignores `contact.` keys) and never tags", () => {
     const body = upsertBody("loc1", {
       email: "ana@cafe.com",

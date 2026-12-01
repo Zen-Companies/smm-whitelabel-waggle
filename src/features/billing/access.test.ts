@@ -223,7 +223,11 @@ describe("the locked screen's words (board B)", () => {
   });
 
   it("a card refused for the free month: said in place, and another card can start it", () => {
-    const c = lockedCopy("start", PLANS, { isOwner: true, cardRefused: true, chargeOn: "January 8" });
+    const c = lockedCopy("start", PLANS, {
+      isOwner: true,
+      cardRefused: true,
+      chargeOn: "January 8",
+    });
     expect(c.title).toBe("This card can’t be used for the free month.");
     expect(c.body).toBe(
       "Please use a debit or credit card. Solo: $0 today, then $49 on January 8 and monthly after.",
@@ -263,10 +267,10 @@ describe("right after sign-up: the locked screen with the picked plan, no jump t
   });
 
   it("Stripe comes back to the same screen, Team still picked", () => {
-    expect(lockedBack("/welcome", "business")).toBe("/welcome?pick=team");
-    expect(lockedBack("/welcome?all=1", "business")).toBe("/welcome?all=1&pick=team");
-    expect(lockedBack("/welcome?pick=team", "solo")).toBe("/welcome");
-    expect(lockedBack("/welcome", "solo")).toBe("/welcome");
+    expect(lockedBack("/connect", "business")).toBe("/connect?pick=team");
+    expect(lockedBack("/connect?all=1", "business")).toBe("/connect?all=1&pick=team");
+    expect(lockedBack("/connect?pick=team", "solo")).toBe("/connect");
+    expect(lockedBack("/connect", "solo")).toBe("/connect");
   });
 
   it("Team picked: Start my free month starts Team, Choose Solo instead", () => {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  journeyEvent,
   signupBrowser,
   ago,
   attemptEvent,
@@ -191,6 +192,31 @@ describe("signupBrowser", () => {
     expect(signupBrowser(null)).toBeNull();
     expect(signupBrowser({ details: { browser: "netscape" } })).toBeNull();
     expect(signupBrowser({ details: null })).toBeNull();
+  });
+});
+
+describe("journeyEvent (P0 D2, 1 Dec)", () => {
+  const ev = (step: string, details: unknown) =>
+    journeyEvent({ id: "1", at: "2026-12-01T10:00:00Z", step, details });
+  it("says what the person did", () => {
+    expect(ev("signup_done", { browser: "in_app_facebook", campaign: "meta" })).toMatchObject({
+      kind: "steps",
+      title: "Signed up",
+      detail: "Facebook in-app · meta",
+    });
+    expect(ev("screen_viewed", { screen: "plan_before_card" }).title).toBe(
+      "Saw the free-month offer (/plan, before the card)",
+    );
+    expect(ev("screen_viewed", { screen: "setup", part: "connect" })).toMatchObject({
+      title: "Saw setup",
+      detail: "connect",
+    });
+    expect(ev("checkout_cancelled", {}).title).toBe("Came back from checkout without a card");
+    expect(ev("first_reply_approved", {}).title).toBe("Approved their first reply");
+  });
+  it("copes with odd details", () => {
+    expect(ev("signup_done", null)).toMatchObject({ title: "Signed up", detail: null });
+    expect(ev("something_new", {}).title).toBe("something new");
   });
 });
 

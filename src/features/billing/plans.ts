@@ -128,10 +128,10 @@ export function checkoutAllowed(plan: Plan): boolean {
   return plan.id !== "free" && plan.forSale && !isCustomPrice(plan.id);
 }
 
-/** Pure: Business as the plan card and pop-ups say it: "Custom price · 10+ accounts · about 1,500 replies". */
+/** Pure: Business as the plan card and pop-ups say it: "Custom price · 10+ platforms · about 1,500 replies". */
 export function customPriceLine(plan: Plan): string {
   const n = (v: number) => v.toLocaleString("en-US");
-  return `Custom price · ${n(plan.accounts)}+ accounts · about ${n(plan.replies)} replies`;
+  return `Custom price · ${n(plan.accounts)}+ platforms · about ${n(plan.replies)} replies`;
 }
 
 /**
@@ -366,13 +366,14 @@ export function planBullets(plan: Plan): string[] {
           ? "Unlimited businesses and team members"
           : "Unlimited businesses, just you"
         : `${plan.brands} businesses${plan.features.team ? " and team members" : ", just you"}`;
-  // Free has no add-ons (19 Nov); Business is 10 or more accounts, sized on a call.
+  // Free has no add-ons (19 Nov); Business is 10 or more, sized on a call. "Platforms" in the app's
+  // words (approved 2 Dec).
   const accounts =
     plan.id === "free"
-      ? `${n(plan.accounts)} account${plan.accounts === 1 ? "" : "s"}, no add-ons`
+      ? `${n(plan.accounts)} platform${plan.accounts === 1 ? "" : "s"}, no add-ons`
       : plan.id === "team" && !plan.forSale
-        ? `${n(plan.accounts)}+ accounts`
-        : `${n(plan.accounts)} accounts, then $${EXTRAS.accountUsd} each`;
+        ? `${n(plan.accounts)}+ platforms`
+        : `${n(plan.accounts)} platforms, then $${EXTRAS.accountUsd} each`;
   return [
     who,
     accounts,

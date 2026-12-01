@@ -44,7 +44,9 @@ select is(
        -- kept: costs and the audit trail
        'ai_usage', 'audit_log',
        -- kept: feedback stays with the person (its tenant_id is set null if the brand row goes)
-       'feedback')),
+       'feedback',
+       -- kept: a person's steps from sign-up to card (1 Dec; tenant_id set null if the brand goes)
+       'journey_steps')),
   null,
   'every tenant table is deleted by purge_tenant or kept on purpose'
 );

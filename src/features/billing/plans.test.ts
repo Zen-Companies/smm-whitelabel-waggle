@@ -128,7 +128,7 @@ describe("plans match the Pricing Bible (Free plan, 19 Nov 2026)", () => {
     expect(checkoutAllowed(PLANS.team)).toBe(false);
     expect(checkoutAllowed({ ...PLANS.team, forSale: true })).toBe(false);
     expect(checkoutAllowed({ ...PLANS.solo, forSale: false })).toBe(false);
-    expect(customPriceLine(PLANS.team)).toBe("Custom price · 10+ accounts · about 1,500 replies");
+    expect(customPriceLine(PLANS.team)).toBe("Custom price · 10+ platforms · about 1,500 replies");
   });
 
   it("monthly price: yearly as its monthly share", () => {
@@ -310,20 +310,20 @@ describe("plan card lines (Pricing Bible, 18 Nov)", () => {
   it("from the plan as staff set it", () => {
     expect(planBullets(PLANS.free)).toEqual([
       "1 business, just you",
-      "1 account, no add-ons",
+      "1 platform, no add-ons",
       "About 100 AI replies a month",
       "You approve every reply",
     ]);
     expect(planBullets(PLANS.solo)).toEqual([
       "1 business, just you",
-      "3 accounts, then $10 each",
+      "3 platforms, then $10 each",
       "About 300 AI replies a month",
       "Replies on its own, once you trust it",
     ]);
-    expect(planBullets(PLANS.team)[1]).toBe("10+ accounts");
+    expect(planBullets(PLANS.team)[1]).toBe("10+ platforms");
     expect(planBullets(PLANS.business)).toEqual([
       "Unlimited businesses and team members",
-      "6 accounts, then $10 each",
+      "6 platforms, then $10 each",
       "About 750 AI replies a month",
       "Replies on its own, once you trust it",
       "Leads and complaints flagged",
@@ -331,7 +331,7 @@ describe("plan card lines (Pricing Bible, 18 Nov)", () => {
     ]);
     expect(planBullets({ ...PLANS.solo, brands: 3, accounts: 4 }).slice(0, 2)).toEqual([
       "3 businesses, just you",
-      "4 accounts, then $10 each",
+      "4 platforms, then $10 each",
     ]);
   });
 });

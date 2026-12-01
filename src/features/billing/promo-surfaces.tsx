@@ -2,6 +2,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { connection } from "next/server";
 import Link from "next/link";
+import { cn } from "cn";
 import { cache } from "react";
 import { getServiceClient } from "@/lib/supabase/service";
 import { TZ_COOKIE, validTimeZone } from "@/lib/time/zone";
@@ -101,7 +102,17 @@ async function loadPass(orgId: string) {
   );
 }
 
-export async function PromoPass({ orgId }: { orgId: string }) {
+/**
+ * `trimOnPhone` (2 Dec): on the plan pages a phone shows only the pass's top (the tag, headline and
+ * small print); the price and Choose a plan are cut, so the plans come sooner.
+ */
+export async function PromoPass({
+  orgId,
+  trimOnPhone = false,
+}: {
+  orgId: string;
+  trimOnPhone?: boolean;
+}) {
   const pass = await loadPass(orgId).catch((e: unknown) => {
     console.error("billing: promo pass failed", {
       orgId,
@@ -137,7 +148,12 @@ export async function PromoPass({ orgId }: { orgId: string }) {
           </h2>
           <p className="text-ink-2 m-0 text-[13.5px]">{pass.small}</p>
         </div>
-        <div className="flex shrink-0 flex-col items-stretch gap-2 sm:items-end">
+        <div
+          className={cn(
+            "flex shrink-0 flex-col items-stretch gap-2 sm:items-end",
+            trimOnPhone && "max-md:hidden",
+          )}
+        >
           <b className="cm-holo-text w-fit text-[18px] font-bold">{freeLine(pass.trialDays)}</b>
           {choose}
         </div>
@@ -165,7 +181,12 @@ export async function PromoPass({ orgId }: { orgId: string }) {
           </h2>
           <p className="m-0 text-[12.5px] text-[#d9ccb0]">{pass.small}</p>
         </div>
-        <div className="flex shrink-0 flex-col items-stretch gap-2 sm:items-end">
+        <div
+          className={cn(
+            "flex shrink-0 flex-col items-stretch gap-2 sm:items-end",
+            trimOnPhone && "max-md:hidden",
+          )}
+        >
           <span
             aria-hidden
             className="font-display text-honey hidden text-[40px] leading-none font-bold tracking-[-2px] sm:block"

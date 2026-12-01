@@ -26,4 +26,9 @@ export { ClosedBrandView } from "./closed-view";
 export { ReadOnlyNote, RoleGate } from "./role-gate";
 export { ForgotPasswordForm, NewPasswordForm } from "./password-forms";
 export { ConfirmEmailLine } from "./confirm-email-line";
-export { confirmEmailToken, emailConfirmState, sendEmailConfirmation } from "./email-confirm";
+export {
+  confirmEmailToken,
+  emailConfirmState,
+  sendConfirmReminder,
+  sendEmailConfirmation,
+} from "./email-confirm";

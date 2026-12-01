@@ -8,8 +8,8 @@ const { okPath, safeReturnPath } = await import("./card-check-return");
 
 describe("the card check's way back", () => {
   it("only goes to a path on this site", () => {
-    expect(safeReturnPath("/welcome?upgrade=nudge&checkout=cancelled")).toBe(
-      "/welcome?upgrade=nudge&checkout=cancelled",
+    expect(safeReturnPath("/connect?upgrade=nudge&checkout=cancelled")).toBe(
+      "/connect?upgrade=nudge&checkout=cancelled",
     );
     expect(safeReturnPath("//evil.example/x")).toBeNull();
     expect(safeReturnPath("/\\evil.example")).toBeNull();
@@ -19,9 +19,9 @@ describe("the card check's way back", () => {
   });
 
   it("fills the Checkout Session id into the success page", () => {
-    expect(okPath("/welcome?upgrade=nudge&checkout=done&session_id=SESSION_ID", "cs_test_abc")).toBe(
-      "/welcome?upgrade=nudge&checkout=done&session_id=cs_test_abc",
-    );
+    expect(
+      okPath("/connect?upgrade=nudge&checkout=done&session_id=SESSION_ID", "cs_test_abc"),
+    ).toBe("/connect?upgrade=nudge&checkout=done&session_id=cs_test_abc");
     expect(okPath("https://evil.example/?session_id=SESSION_ID", "cs_test_abc")).toBeNull();
   });
 });

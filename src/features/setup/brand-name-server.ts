@@ -132,9 +132,8 @@ export async function nameFromAiProfile(
     })
     .eq("id", input.tenantId)
     .eq("name", t.name);
-  const { data } = await (t.name_pending
-    ? base.eq("name_pending", true)
-    : base.not("name_guessed_from", "is", null)
+  const { data } = await (
+    t.name_pending ? base.eq("name_pending", true) : base.not("name_guessed_from", "is", null)
   ).select("id");
   if (!data?.length) return false;
   await writeAudit(db, {

@@ -134,7 +134,9 @@ select is_empty(
                                 -- Reminder before the first charge (24 Nov): per organization, server-only.
                                 'trial_reminders',
                                 -- No Free plan for new sign-ups (30 Nov): the global switch, server-only.
-                                'signup_settings', 'signup_settings_changes')
+                                'signup_settings', 'signup_settings_changes',
+                                -- Mobile number at sign-up (2 Dec): per login, server-written.
+                                'user_contact', 'user_contact_changes')
        and not exists (select 1 from information_schema.columns c
                        where c.table_schema = 'public' and c.table_name = t.table_name
                          and c.column_name = 'tenant_id') $$,
@@ -146,8 +148,8 @@ select is_empty(
 select results_eq(
   $$ select category, mode from public.autonomy_settings
      where tenant_id = 'a1000000-0000-4000-8000-000000000001' order by category $$,
-  $$ values ('complaint', 'off'), ('faq', 'approve'), ('lead', 'approve'), ('spam', 'off'), ('unclear', 'off') $$,
-  'a new tenant gets the PRD F9 default autonomy settings'
+  $$ values ('complaint', 'approve'), ('faq', 'approve'), ('lead', 'approve'), ('spam', 'off'), ('unclear', 'approve') $$,
+  'a new tenant gets the default autonomy settings (complaint and unclear drafted, 2 Dec)'
 );
 
 -- Cross-tenant references are impossible even for the service role -----------------------------

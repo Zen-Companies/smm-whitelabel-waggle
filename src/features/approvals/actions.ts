@@ -8,7 +8,7 @@ import { getTenantFor, NOT_ALLOWED } from "@/features/tenants";
 import { writeAudit } from "@/lib/audit";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/service";
-import { AUTONOMY_MODES, CONFIGURABLE_CATEGORIES } from "./autonomy";
+import { AUTONOMY_MODES, modeAllowed, SETTABLE_CATEGORIES } from "./autonomy";
 import { getSocialProvider } from "@/lib/social";
 import {
   approveDraft,
@@ -36,10 +36,13 @@ export interface AutonomyFormState {
   saved?: boolean;
 }
 
-const schema = z.object({
-  category: z.enum(CONFIGURABLE_CATEGORIES),
-  mode: z.enum(AUTONOMY_MODES),
-});
+// Unclear messages and complaints (2 Dec): Off or Ask me first, never Auto-reply.
+const schema = z
+  .object({
+    category: z.enum(SETTABLE_CATEGORIES),
+    mode: z.enum(AUTONOMY_MODES),
+  })
+  .refine((v) => modeAllowed(v.category, v.mode));
 
 /** Owner changes a category's mode (PRD F9). Applies to the next item in that category. */
 export async function updateAutonomyMode(

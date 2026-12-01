@@ -18,7 +18,7 @@ describe("carryOnPlan (the 14-row table)", () => {
   it("A, platform known: that platform's sign-in starts", () => {
     expect(plan("accounts", { platform: "tiktok" })).toEqual({
       step: { kind: "connect", platform: "tiktok" },
-      doing: "Opening TikTok…",
+      doing: "Connecting TikTok…",
       why: "So you can finish connecting it.",
     });
     expect(plan("extra_account", { platform: "facebook" }).step).toEqual({
@@ -75,7 +75,7 @@ describe("carryOnPlan (the 14-row table)", () => {
   it("D, reconnect: that platform's sign-in, or the connect list", () => {
     expect(plan("idle", { platform: "instagram" })).toEqual({
       step: { kind: "connect", platform: "instagram" },
-      doing: "Opening Instagram…",
+      doing: "Connecting Instagram…",
       why: "So you can reconnect it.",
     });
     expect(plan("idle").step).toEqual({ kind: "go", href: "/settings/accounts" });

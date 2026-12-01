@@ -9,6 +9,7 @@ import {
   chatAnswered,
   type AttemptLite,
   crmEvent,
+  journeyEvent,
   failedTries,
   type Flag,
   flagsFor,
@@ -752,6 +753,7 @@ export async function loadCustomerDetail(
   }
 
   const timeline = mergeTimeline(
+    ownerId ? await loadJourney(db, ownerId) : [],
     (audit.data ?? []).map((a) => auditEvent(a, actorName)),
     attemptRows.map(attemptEvent),
     (crm.data ?? []).map(crmEvent),
@@ -928,6 +930,17 @@ export async function signupTarget(
   return orgId ? { kind: "signup", orgId } : null;
 }
 
+/** A person's steps from sign-up to card (P0 D2, 1 Dec), as timeline lines. Never fails the page. */
+async function loadJourney(db: ServiceClient, userId: string): Promise<TimelineEvent[]> {
+  const { data } = await db
+    .from("journey_steps")
+    .select("id, at, step, details")
+    .eq("user_id", userId)
+    .order("at", { ascending: false })
+    .limit(200);
+  return (data ?? []).map(journeyEvent);
+}
+
 export interface SignupDetail {
   row: CustomerRow;
   source: Source;
@@ -1069,6 +1082,7 @@ export async function loadSignupDetail(
       others: Math.max(0, orgIds.length - 1),
     },
     timeline: mergeTimeline(
+      await loadJourney(db, userId),
       (audit ?? []).map((a) => auditEvent(a, actorName)),
       crmRows.map(crmEvent),
       emailEvents,

@@ -48,7 +48,7 @@ describe("inboxEmptyState", () => {
 
 describe("connectTarget", () => {
   it("goes to setup's Connect step until setup is finished, then Settings → Accounts", () => {
-    expect(connectTarget(false)).toBe("/welcome");
+    expect(connectTarget(false)).toBe("/connect");
     expect(connectTarget(true)).toBe("/settings/accounts");
   });
 });

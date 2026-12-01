@@ -55,8 +55,8 @@ describe("safeReturnPath", () => {
 
 describe("connectOrigin", () => {
   it("reads the older setup value", () => {
-    expect(connectOrigin("setup")).toBe("/welcome");
-    expect(safeReturnPath("/welcome?all=1")).toBe("/welcome?all=1");
+    expect(connectOrigin("setup")).toBe("/connect");
+    expect(safeReturnPath("/connect?all=1")).toBe("/connect?all=1");
   });
   it("falls back to Connected accounts", () => {
     expect(connectOrigin(null)).toBe(DEFAULT_RETURN);

@@ -26,12 +26,7 @@ import type { FlowFacts } from "./flow";
 import { chatSavedOf, type ChatSaved } from "./chat";
 import { chatLogOf, type ChatLog } from "./chat-log";
 import { knownFacts, type FactField, type KbRow, type KnownFact } from "./chat-fields";
-import {
-  effectiveProfile,
-  storedProfile,
-  wantedCounts,
-  type WantedCount,
-} from "./profile";
+import { effectiveProfile, storedProfile, wantedCounts, type WantedCount } from "./profile";
 import { customKindFromProfile, kindFromProfile } from "./starter";
 import {
   batchReplies,

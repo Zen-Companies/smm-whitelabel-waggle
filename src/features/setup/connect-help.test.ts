@@ -116,9 +116,9 @@ describe("chromeIntentUrl", () => {
     );
   });
   it("keeps the port and the plain http scheme (local)", () => {
-    expect(chromeIntentUrl("http://localhost:3000/welcome")).toBe(
-      "intent://localhost:3000/welcome#Intent;scheme=http;package=com.android.chrome;" +
-        "S.browser_fallback_url=http%3A%2F%2Flocalhost%3A3000%2Fwelcome;end",
+    expect(chromeIntentUrl("http://localhost:3000/connect")).toBe(
+      "intent://localhost:3000/connect#Intent;scheme=http;package=com.android.chrome;" +
+        "S.browser_fallback_url=http%3A%2F%2Flocalhost%3A3000%2Fconnect;end",
     );
   });
   it("refuses anything that is not a web page", () => {

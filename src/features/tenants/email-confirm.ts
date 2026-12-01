@@ -59,6 +59,77 @@ export async function sendEmailConfirmation(
   });
 }
 
+/** A held-alert reminder goes out at most once a day per person (1 Dec). */
+export const CONFIRM_REMINDER_EVERY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Pure: the reminder when messages wait for someone whose email isn't confirmed yet (P0 "owner
+ * alerts", 1 Dec). Only the business name and a count, never a customer's words: the address
+ * isn't proven to be theirs yet. The same address already got the sign-up confirm email.
+ */
+export function confirmReminderEmail(input: {
+  name: string | null;
+  businessName: string;
+  waiting: number;
+  link: string;
+}): { subject: string; text: string; html: string } {
+  const hi = input.name ? `Hi ${input.name.split(" ")[0]},` : "Hi,";
+  const what =
+    input.waiting === 1
+      ? `A message for ${input.businessName} needs you.`
+      : `${input.waiting} messages for ${input.businessName} need you.`;
+  const lead = `${what} Confirm your email and Waggle will tell you about them here.`;
+  const fine = "Didn't sign up for Waggle? Ignore this email.";
+  return {
+    subject: `Confirm your email to see what needs you at ${input.businessName}`,
+    text: [hi, "", lead, "", `Confirm my email: ${input.link}`, "", fine].join("\n"),
+    html: brandedEmail({
+      eyebrow: { text: "Messages are waiting", tone: "honey" },
+      title: "Confirm your email",
+      bodyHtml:
+        paragraph(`${hi} ${lead}`) +
+        `<div style="margin:0 0 16px">${honeyButton(input.link, "Confirm my email")}</div>` +
+        paragraph(fine, { muted: true }),
+      because: "signed up for Waggle",
+      preheader: what,
+    }),
+  };
+}
+
+/**
+ * Messages wait for someone who hasn't confirmed: a fresh confirm link with the count, at most
+ * once a day (the last link sent counts). Returns whether it went out. The old link stops working.
+ */
+export async function sendConfirmReminder(
+  db: ServiceClient,
+  user: { id: string; name: string | null },
+  info: { businessName: string; waiting: number },
+  now: Date,
+): Promise<boolean> {
+  const { data: row } = await db
+    .from("email_confirmations")
+    .select("email, sent_at, confirmed_at")
+    .eq("user_id", user.id)
+    .maybeSingle();
+  if (!row || row.confirmed_at || !row.email) return false;
+  if (row.sent_at && now.getTime() - new Date(row.sent_at).getTime() < CONFIRM_REMINDER_EVERY_MS)
+    return false;
+  const { token, hash } = newConfirmToken();
+  const { error } = await db
+    .from("email_confirmations")
+    .update({ token_hash: hash, sent_at: now.toISOString() })
+    .eq("user_id", user.id)
+    .is("confirmed_at", null);
+  if (error) throw new Error(`email confirmation save failed: ${error.message}`);
+  const link = `${process.env.APP_URL ?? ""}/auth/email-confirmed?token=${encodeURIComponent(token)}`;
+  await getMailer().send({
+    ...confirmReminderEmail({ name: user.name, ...info, link }),
+    to: [row.email],
+    idempotencyKey: `email-confirm-reminder-${hash.slice(0, 24)}`,
+  });
+  return true;
+}
+
 /** Whether this person still has to confirm, and the address the link went to. */
 export async function emailConfirmState(
   db: ServiceClient,

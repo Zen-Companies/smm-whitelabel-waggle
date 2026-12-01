@@ -18,6 +18,11 @@ export function isInAppBrowser(ua: string | null | undefined): BreakerApp | null
 export type ConnectProblem =
   /** Any failed Instagram connect: worded as the likely cause, a personal account (board). */
   | { kind: "instagram-personal" }
+  /**
+   * Facebook came back with no Page (Zernio `no_facebook_pages` / `no_pages_granted`, seen in
+   * production 28 Nov): tick the Page in Meta's window, then try again (1 Dec).
+   */
+  | { kind: "facebook-no-page" }
   /** The owner closed or declined the platform's sign-in (23 Nov): Try again. */
   | { kind: "cancelled"; platform: string }
   /** Free's accounts are all in use (23 Nov): the Solo card in place, not the plan page. */
@@ -44,6 +49,9 @@ export function connectProblem(params: Params, bannerText: string | null): Conne
   // Not a failure: an earlier request already finished the connection.
   if (error === "code_already_redeemed") return null;
   if (ours === "free_full") return { kind: "free-full" };
+  if (error === "no_facebook_pages" || first(params.error_reason) === "no_pages_granted") {
+    return { kind: "facebook-no-page" };
+  }
   const platform = first(params.platform) ?? first(params.connecting);
   if (error === "oauth_denied" && platform) {
     const theirs = first(params.platform_error);

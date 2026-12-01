@@ -69,7 +69,7 @@ export async function SetupView({
   const cardFirst = !onFree;
   let d = firstLoad;
   if (setupEntry({ connected: d.connected, connecting: !!connecting }) === "welcome") {
-    redirect("/welcome");
+    redirect("/connect");
   }
   // Right after connect the brand is named from the best source (the exact page name, else the AI
   // profile's suggestion or the display name as a guess step 3 confirms). No name screen (24 Nov).
@@ -92,7 +92,7 @@ export async function SetupView({
   if (!d.connected) {
     const platform = connecting ?? "";
     return (
-      <SetupFrame step={1} done={done}>
+      <SetupFrame step={1} done={done} wayOut={!onFree}>
         {/* Free's "accounts used" only comes back to /welcome, never here. */}
         {problem && problem.kind !== "free-full" ? (
           <ConnectProblemBox problem={problem} hasBrand />
@@ -145,13 +145,24 @@ export async function SetupView({
     // Connected moments ago, its read on its way: show reading and look again until it starts.
     if (!p && d.startingRead) {
       return (
-        <SetupFrame step={2} done={done} combs={cardFirst ? combsFilled("reading") : null}>
+        <SetupFrame
+          step={2}
+          done={done}
+          wayOut={!onFree}
+          combs={cardFirst ? combsFilled("reading") : null}
+        >
           <StartingRead handle={d.platform} days={d.strip} now={now.toISOString()} />
         </SetupFrame>
       );
     }
     return (
-      <SetupFrame step={2} done={done} combs={cardFirst ? combsFilled("reading") : null}>
+      <SetupFrame
+        step={2}
+        done={done}
+        wayOut={!onFree}
+        wide={onFree && can(tenant.role, "replies.approve")}
+        combs={cardFirst ? combsFilled("reading") : null}
+      >
         {/* Around the story: the reading goes on whichever scene shows. */}
         <ReadingProvider initial={p} days={d.strip}>
           <Step2Story
@@ -184,6 +195,16 @@ export async function SetupView({
             into3={after ?? "chat"}
             firstReply={!!first}
             bubbles={cardFirst ? bubbleWords(d.wanted.topics) : null}
+            // Free is back (1 Dec): the merged screen, answered one at a time on /missed/answer.
+            freeAsk={
+              onFree && can(tenant.role, "replies.approve")
+                ? {
+                    waiting:
+                      (pullsPastDms(p?.platform ?? "") ? d.missed.closeToday : d.missed.dmsOpen) +
+                      d.missed.commentsOpen,
+                  }
+                : null
+            }
             atResults={requested === "wanted" || requested === "replies"}
           />
         </ReadingProvider>
@@ -201,7 +222,7 @@ export async function SetupView({
       <SetupFrame
         step={3}
         done={done}
-        wayOut={!d.finished}
+        wayOut={!d.finished && !onFree}
         combs={cardFirst ? combsFilled(d.finished ? "done" : "answers") : null}
         note={savedLine}
       >

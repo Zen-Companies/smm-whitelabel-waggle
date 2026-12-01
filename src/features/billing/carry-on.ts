@@ -21,7 +21,7 @@ export type CarryOnStep =
 
 export interface CarryOnPlan {
   step: CarryOnStep;
-  /** "Opening TikTok…" */
+  /** "Connecting TikTok…" (approved 2 Dec) */
   doing: string;
   /** "So you can finish connecting it." */
   why: string;
@@ -53,7 +53,11 @@ export function carryOnPlan(
   };
   const connect = (platform: string, why: string): CarryOnPlan =>
     opts.canConnect
-      ? { step: { kind: "connect", platform }, doing: `Opening ${platformLabel(platform)}…`, why }
+      ? {
+          step: { kind: "connect", platform },
+          doing: `Connecting ${platformLabel(platform)}…`,
+          why,
+        }
       : connectList;
   switch (version.v) {
     case "accounts":

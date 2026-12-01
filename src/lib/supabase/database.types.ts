@@ -1321,6 +1321,54 @@ export type Database = {
           },
         ]
       }
+      journey_steps: {
+        Row: {
+          at: string
+          details: Json
+          id: string
+          once_key: string | null
+          organization_id: string | null
+          step: string
+          tenant_id: string | null
+          user_id: string
+        }
+        Insert: {
+          at?: string
+          details?: Json
+          id?: string
+          once_key?: string | null
+          organization_id?: string | null
+          step: string
+          tenant_id?: string | null
+          user_id: string
+        }
+        Update: {
+          at?: string
+          details?: Json
+          id?: string
+          once_key?: string | null
+          organization_id?: string | null
+          step?: string
+          tenant_id?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "journey_steps_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "journey_steps_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       kb_entries: {
         Row: {
           checked_at: string | null
@@ -3320,6 +3368,72 @@ export type Database = {
         Update: {
           inactive_sent_at?: string | null
           last_seen_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      user_contact: {
+        Row: {
+          country: string | null
+          phone: string
+          sms_consent: boolean
+          sms_consent_at: string | null
+          sms_consent_source: string | null
+          sms_consent_version: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          country?: string | null
+          phone: string
+          sms_consent?: boolean
+          sms_consent_at?: string | null
+          sms_consent_source?: string | null
+          sms_consent_version?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          country?: string | null
+          phone?: string
+          sms_consent?: boolean
+          sms_consent_at?: string | null
+          sms_consent_source?: string | null
+          sms_consent_version?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      user_contact_changes: {
+        Row: {
+          at: string
+          consent_text: string
+          consent_version: string
+          id: string
+          phone: string
+          sms_consent: boolean
+          source: string
+          user_id: string
+        }
+        Insert: {
+          at?: string
+          consent_text: string
+          consent_version: string
+          id?: string
+          phone: string
+          sms_consent: boolean
+          source: string
+          user_id: string
+        }
+        Update: {
+          at?: string
+          consent_text?: string
+          consent_version?: string
+          id?: string
+          phone?: string
+          sms_consent?: boolean
+          source?: string
           user_id?: string
         }
         Relationships: []

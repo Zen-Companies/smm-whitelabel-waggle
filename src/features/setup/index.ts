@@ -16,3 +16,7 @@ export type { SetupTopic } from "./topics";
 export { FreeMonthStarted } from "./free-month-started";
 export { BusinessNameFirst } from "./business-name-first";
 export { asksBusinessName } from "./card-first";
+// Free is back (board "The whole Free flow", approved 1 Dec): What's waiting + answering.
+export { MissedAnswerView, MissedReturnView } from "./missed-view";
+export { PlatformsHook } from "./platforms-hook";
+export { freeGate } from "./missed-visit";

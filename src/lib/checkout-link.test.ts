@@ -42,20 +42,20 @@ describe("checkout deep link (HighLevel, 25 Nov)", () => {
 
 describe("the site's plan cards (/signup?plan=, 25 Nov)", () => {
   it("sign-up with a plan lands on setup's first page, starting Checkout", () => {
-    expect(afterSignupPath("solo")).toBe("/welcome?start=solo");
-    expect(afterSignupPath("team")).toBe("/welcome?start=team");
-    expect(afterSignupPath(null)).toBe("/welcome");
-    expect(signupStartPath("team")).toBe("/welcome?start=team");
+    expect(afterSignupPath("solo")).toBe("/connect?start=solo");
+    expect(afterSignupPath("team")).toBe("/connect?start=team");
+    expect(afterSignupPath(null)).toBe("/connect");
+    expect(signupStartPath("team")).toBe("/connect?start=team");
   });
 
   it("only the exact path counts as Google's sign-up next", () => {
-    expect(isSignupStartPath("/welcome?start=solo")).toBe(true);
-    expect(isSignupStartPath("/welcome?start=team")).toBe(true);
-    expect(isSignupStartPath("/welcome?start=business")).toBe(false);
-    expect(isSignupStartPath("/welcome?start=solo&x=1")).toBe(false);
+    expect(isSignupStartPath("/connect?start=solo")).toBe(true);
+    expect(isSignupStartPath("/connect?start=team")).toBe(true);
+    expect(isSignupStartPath("/connect?start=business")).toBe(false);
+    expect(isSignupStartPath("/connect?start=solo&x=1")).toBe(false);
     expect(isSignupStartPath("//evil.com/welcome?start=solo")).toBe(false);
-    expect(signupStartOf("/welcome?start=team")).toBe("team");
-    expect(signupStartOf("/welcome?start=solo")).toBe("solo");
+    expect(signupStartOf("/connect?start=team")).toBe("team");
+    expect(signupStartOf("/connect?start=solo")).toBe("solo");
     expect(signupStartOf("/plan?start=solo")).toBeNull();
     expect(signupStartOf("/settings")).toBeNull();
   });

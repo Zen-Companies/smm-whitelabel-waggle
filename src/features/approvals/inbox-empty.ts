@@ -42,5 +42,5 @@ export function inboxEmptyState(f: InboxEmptyFacts): InboxEmptyState | null {
 
 /** Where "Connect an account" goes: setup's Connect step until setup is finished, then Settings. */
 export function connectTarget(setupDone: boolean): string {
-  return setupDone ? settingsHref("accounts") : "/welcome";
+  return setupDone ? settingsHref("accounts") : "/connect";
 }

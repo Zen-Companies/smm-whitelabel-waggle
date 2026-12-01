@@ -50,6 +50,32 @@ export function garbledToOwner(result: DraftResult): DraftResult {
 }
 
 /**
+ * Pure: whether a draft goes to the owner as "needs you" (needs_human) instead of waiting for
+ * their OK. 2 Dec: an unclear message's question or a complaint's apology needs no business info,
+ * and the owner approves every one of them, so the model's "not covered" doesn't hand it over. A
+ * garbled reply still does, and so do an amount or contact not in the facts and a reply too long.
+ */
+export function handOver(input: {
+  category: string;
+  result: DraftResult;
+  garbled: boolean;
+  issues: GroundingIssue[];
+  tooLong: string | null;
+}): { needsHuman: boolean; needsHumanReason: string | null } {
+  const { result, issues, tooLong } = input;
+  const ownerCall = input.category === "unclear" || input.category === "complaint";
+  const modelSays = ownerCall ? input.garbled : result.needsHuman;
+  const needsHuman = modelSays || issues.length > 0 || !!tooLong;
+  const needsHumanReason = needsHuman
+    ? [ownerCall && !modelSays ? null : result.reason, ...issues, tooLong]
+        .filter(Boolean)
+        .join("; ")
+        .slice(0, 300) || "not covered"
+    : null;
+  return { needsHuman, needsHumanReason };
+}
+
+/**
  * Retrieval + LLM draft + grounding check, without storing anything. Shared by the job step and
  * scripts/draft-preview so the preview shows exactly what production would draft.
  */
@@ -97,7 +123,8 @@ export async function generateDraft(
     }),
     signal: input.signal?.(),
   });
-  const result = garbledToOwner(toDraftResult(object));
+  const raw = toDraftResult(object);
+  const result = garbledToOwner(raw);
 
   // Rule 8: an amount or contact the facts don't contain goes to the owner, not out.
   const issues = groundingIssues(result.reply, facts);
@@ -107,9 +134,12 @@ export async function generateDraft(
     max && result.reply.length > max
       ? `too long for ${platformLabel(input.platform!)} (${max} characters max)`
       : null;
-  const needsHuman = result.needsHuman || issues.length > 0 || !!tooLong;
-  const needsHumanReason = needsHuman
-    ? [result.reason, ...issues, tooLong].filter(Boolean).join("; ").slice(0, 300) || "not covered"
-    : null;
+  const { needsHuman, needsHumanReason } = handOver({
+    category: input.category,
+    result,
+    garbled: result !== raw,
+    issues,
+    tooLong,
+  });
   return { result, facts, model, issues, needsHuman, needsHumanReason };
 }

@@ -29,7 +29,7 @@ function Card({
 }
 
 const home = (
-  <Link href="/welcome" className={buttonVariants({ variant: "quiet" })}>
+  <Link href="/connect" className={buttonVariants({ variant: "quiet" })}>
     Go to Waggle
   </Link>
 );

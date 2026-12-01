@@ -12,6 +12,7 @@ import {
   FirstConnectTag,
 } from "@/features/accounts";
 
+import { requirePhone } from "@/features/account";
 import { Bell } from "@/features/alerts";
 
 import {
@@ -26,9 +27,11 @@ import {
   BillingHost,
   PlanChip,
   PlanMenuRow,
+  orgOnFree,
   preCardFor,
   PromoBar,
 } from "@/features/billing";
+import { freeGate } from "@/features/setup";
 
 import { touchActivity } from "@/features/crm";
 
@@ -47,6 +50,7 @@ import {
 
 import { PATH_HEADER } from "@/lib/routes";
 import { getServiceClient } from "@/lib/supabase/service";
+import { getCurrentUser } from "@/lib/supabase/server";
 import { PreCardShell } from "./pre-card-shell";
 
 /** The top bar with Your plan beside the account button (approved 18 Nov). */
@@ -164,6 +168,14 @@ async function PreCardSwitch({ children }: { children: React.ReactNode }) {
     listMyOrgs(),
     headers(),
   ]);
+  // New sign-ups give a mobile number first (approved 2 Dec; Google sign-ups on /phone).
+  const me = await getCurrentUser();
+  const phoneFirst = await requirePhone({
+    userId: me.id,
+    createdAt: me.created_at,
+    path: h.get(PATH_HEADER) ?? "/",
+  });
+  if (phoneFirst) redirect(phoneFirst);
   const orgId = brandOrg ?? openOrg?.id ?? null;
   const role = orgs.find((o) => o.id === orgId)?.role;
   if (!orgId || !role) return children;
@@ -172,9 +184,30 @@ async function PreCardSwitch({ children }: { children: React.ReactNode }) {
     isOwner: can(role, "billing.view"),
     path: h.get(PATH_HEADER) ?? "/",
   });
-  if (!pre || pre === "open") return children;
+  if (!pre || pre === "open") {
+    await missedFirst({
+      orgId,
+      isOwner: can(role, "billing.view"),
+      path: h.get(PATH_HEADER) ?? "/",
+    });
+    return children;
+  }
   if (pre.route.kind === "redirect") redirect(pre.route.to);
   return <PreCardShell pre={pre} />;
+}
+
+/**
+ * No dashboard for Free (board "The Free flow, screen by screen", 12, approved 2 Dec): a Free
+ * Owner's app pages open "What's waiting" instead, every time (Your plan opens the plan picker;
+ * Settings → Account stays). "What's waiting" itself sends them on to Connect or setup's results
+ * when those aren't done yet.
+ */
+async function missedFirst(input: { orgId: string; isOwner: boolean; path: string }) {
+  if (!input.isOwner) return;
+  const to = freeGate(input.path);
+  if (!to) return;
+  const onFree = await orgOnFree(getServiceClient(), input.orgId).catch(() => false);
+  if (onFree) redirect(to);
 }
 
 export default function DashboardLayout({ children }: LayoutProps<"/">) {

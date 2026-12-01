@@ -18,8 +18,9 @@ describe("draft prompt 2026-11-26.1 (one reply per conversation)", () => {
     platform: "instagram",
   };
 
-  it("is the current version", () => {
-    expect(DRAFT_PROMPT_VERSION).toBe("2026-11-26.1");
+  it("is kept for the Lab, under the current version", () => {
+    expect(DRAFT_PROMPTS).toHaveProperty("2026-11-26.1");
+    expect(DRAFT_PROMPT_VERSION).toBe("2026-12-02.1");
   });
 
   it("answers the waiting earlier messages in the same reply, facts still only from BUSINESS INFO", () => {

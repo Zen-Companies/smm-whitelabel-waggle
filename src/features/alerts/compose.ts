@@ -134,6 +134,10 @@ export function composeAlert(
         [
           `${who} sent a ${where(content.platform, content.itemKind)} that Waggle handed to you.`,
           escalationReason(content.reason, content.status),
+          // 2 Dec: a complaint or unclear message with a suggested reply, never sent on its own.
+          ...(content.status === "awaiting_approval"
+            ? ["A suggested reply is waiting for your OK. It won't go out on its own."]
+            : []),
         ],
         { href: itemUrl(appUrl, content.itemId), label: "Open the message" },
         { text: content.status === "failed" ? "Couldn't be answered" : "Needs you", tone: "needs" },

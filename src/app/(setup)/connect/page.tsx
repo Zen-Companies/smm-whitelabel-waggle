@@ -328,7 +328,7 @@ async function Content({
 
 // T54 (design v3 "Organizations", OrgSignup): the first screen after sign-up, and the page for
 // an organization with no brands yet.
-async function WithParams({ searchParams }: PageProps<"/welcome">) {
+async function WithParams({ searchParams }: PageProps<"/connect">) {
   const params = await searchParams;
   const { beta, trial, session_id, upgrade } = params;
   return (
@@ -350,7 +350,7 @@ async function TrialTag({ sessionId }: { sessionId: string }) {
   return org ? <TrialConversionTag sessionId={sessionId} orgId={org.id} /> : null;
 }
 
-export default function WelcomePage(props: PageProps<"/welcome">) {
+export default function WelcomePage(props: PageProps<"/connect">) {
   return (
     <main className="mx-auto flex w-full max-w-[760px] flex-col gap-6 px-4 py-10 md:px-8 md:py-12">
       <Suspense fallback={<SetupLoading />}>

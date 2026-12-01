@@ -41,7 +41,7 @@ import type { ConnectProblem } from "./first-connect";
 import { InAppGate } from "./in-app-gate";
 import { combsFilled } from "./card-first";
 import { SetupCombs } from "./combs";
-import { PRIMARY, SetupStepper } from "./setup-frame";
+import { PRIMARY } from "./setup-frame";
 import { SwitchHelp } from "./switch-steps";
 
 // Setup step 1, Connect (/welcome; Walter's flow, approved 20 Nov): the 4 main places first,
@@ -56,6 +56,14 @@ import { SwitchHelp } from "./switch-steps";
 
 const MAIN: PlatformId[] = ["facebook", "instagram", "tiktok", "linkedin"];
 const BEST = new Set<string>(["facebook", "instagram"]);
+/**
+ * The two connects that fail most for owners (production, 28 Nov to 1 Dec; launch plan P1): said
+ * on the tile before they tap.
+ */
+const TILE_HINT: Partial<Record<string, string>> = {
+  facebook: "Tick your business Page in the window that opens.",
+  tiktok: "Needs a TikTok business account.",
+};
 
 /** Platforms that connect through a sign-in and come back here, with their switch. */
 function oauthPlatforms(statuses: PlatformStatuses, status: "available" | "soon"): PlatformId[] {
@@ -117,9 +125,14 @@ function ConnectTile({
           )}
         </span>
         {available ? (
-          <span className={cn("text-[13px]", connected ? "text-success" : "text-ink-2")}>
-            {line}
-          </span>
+          <>
+            <span className={cn("text-[13px]", connected ? "text-success" : "text-ink-2")}>
+              {line}
+            </span>
+            {!connected && TILE_HINT[id] && (
+              <span className="text-honey-text text-[12.5px] font-medium">{TILE_HINT[id]}</span>
+            )}
+          </>
         ) : (
           <span className="text-ink-3 inline-flex items-center gap-1.5 text-[13px]">
             <StateMark state="soon" />
@@ -147,7 +160,7 @@ function ConnectTile({
   if (BEFORE_CONNECT.has(id)) {
     return (
       <Link
-        href={`/welcome?before=${id}`}
+        href={`/connect?before=${id}`}
         scroll={false}
         aria-label={`Connect ${label}`}
         className={cn(tap, "text-ink no-underline")}
@@ -159,7 +172,7 @@ function ConnectTile({
   return (
     <form action={hasBrand ? connectAccount : connectFirstAccount} className="h-full">
       <input type="hidden" name="platform" value={id} />
-      <input type="hidden" name="back" value="/welcome" />
+      <input type="hidden" name="back" value="/connect" />
       <ConnectTileSubmit platform={label} className={tap}>
         {inner}
       </ConnectTileSubmit>
@@ -263,7 +276,7 @@ export function WelcomeConnect({
           tryAgain={
             <form action={connectAccount}>
               <input type="hidden" name="platform" value={retry.platform} />
-              <input type="hidden" name="back" value="/welcome" />
+              <input type="hidden" name="back" value="/connect" />
               <ConnectSubmit platform={labelOf(retry.platform)} className={PRIMARY}>
                 Try again
               </ConnectSubmit>
@@ -296,7 +309,7 @@ export function WelcomeConnect({
       </ul>
       {total > main.length && (
         <Link
-          href={all ? "/welcome" : "/welcome?all=1"}
+          href={all ? "/connect" : "/connect?all=1"}
           scroll={false}
           className="action-link self-start text-sm"
         >
@@ -323,16 +336,13 @@ export function WelcomeConnect({
   return (
     <>
       {invites}
-      <div className="flex flex-col gap-1.5">
-        {cardFirst && <SetupCombs on={combsFilled("connect")} />}
-        <SetupStepper current={1} done={[false, false, false]} />
-        <span className="text-ink-3 text-[12.5px]">Before you start</span>
-      </div>
+      {/* Plain pages (approved 2 Dec): no stepper, no "Before you start". */}
+      {cardFirst && <SetupCombs on={combsFilled("connect")} />}
       <section aria-labelledby="connect-title" className="flex flex-col gap-5">
         <div className="flex flex-col gap-1.5">
           <h1 id="connect-title" className="page-title">
             {free
-              ? `Welcome, ${firstName}. Connect one account for free`
+              ? `Welcome, ${firstName}. Connect one platform for free`
               : `Welcome, ${firstName}. Connect your accounts`}
           </h1>
           <p className="text-ink-2 text-[15px]">
@@ -369,7 +379,7 @@ export function WelcomeConnect({
 
         <p className="text-ink-2 text-sm">
           {free
-            ? `Free connects ${free.accounts === 1 ? "1 account" : `${free.accounts} accounts`}. `
+            ? `Free connects ${free.accounts === 1 ? "1 platform" : `${free.accounts} platforms`}. `
             : ""}
           Waggle reads the last 30 days to show you what you missed. Nothing is sent without your
           OK.
