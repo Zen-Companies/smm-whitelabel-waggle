@@ -63,7 +63,7 @@ export async function proxy(request: NextRequest) {
   const connectAfter = request.nextUrl.searchParams.get("connect");
   if (
     data.user &&
-    request.nextUrl.pathname === "/plan" &&
+    (request.nextUrl.pathname === "/plan" || request.nextUrl.pathname === "/add-accounts") &&
     connectAfter &&
     /^[a-z]{2,24}$/.test(connectAfter)
   ) {

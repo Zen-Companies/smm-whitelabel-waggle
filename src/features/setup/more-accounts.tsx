@@ -18,9 +18,9 @@ const SHOWN = 3;
 const CHIP =
   "border-honey bg-honey-tint text-ink hover:bg-honey/30 inline-flex min-h-10 items-center gap-2 rounded-full border-[1.5px] py-1.5 pr-3 pl-1.5 text-sm font-semibold no-underline";
 
-/** Pure: /plan for a chip (connect=tiktok), or plain /plan for "+N more". */
+/** Pure: the plans page for a chip (connect=tiktok), or plain for "+N more" (2 Dec: /add-accounts). */
 export function planHrefFor(platform: string | null): string {
-  return platform ? `/plan?connect=${encodeURIComponent(platform)}` : "/plan";
+  return platform ? `/add-accounts?connect=${encodeURIComponent(platform)}` : "/add-accounts";
 }
 
 export function MoreAccounts({

@@ -140,7 +140,7 @@ export async function MissedReturnView() {
         )}
         {isOwner && onFree && (
           <Link
-            href="/plan"
+            href="/add-accounts"
             className={cn(
               waiting > 0
                 ? "border-line bg-surface hover:border-honey inline-flex min-h-11 items-center justify-center rounded-xl border px-4 text-sm font-semibold"

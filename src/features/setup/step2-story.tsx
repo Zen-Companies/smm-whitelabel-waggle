@@ -353,13 +353,13 @@ function FreeAsk({ waiting }: { waiting: number }) {
           <Link href="/missed/answer" className={`${PRIMARY} no-underline`}>
             Answer {waiting === 1 ? "this one" : `these ${waiting}`} now
           </Link>
-          <Link href="/plan" className={ADD}>
+          <Link href="/add-accounts" className={ADD}>
             Skip, add another account
           </Link>
         </>
       ) : (
         <>
-          <Link href="/plan" className={`${PRIMARY} no-underline`}>
+          <Link href="/add-accounts" className={`${PRIMARY} no-underline`}>
             Add another account
           </Link>
           <form action={finishFromAnswers} className="contents">

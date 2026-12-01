@@ -62,6 +62,7 @@ export function screenOfPath(path: string): { screen: JourneyScreen; part: strin
     case "/setup":
       return { screen: "setup", part: part && /^[a-z_-]{1,30}$/.test(part) ? part : null };
     case "/plan":
+    case "/add-accounts":
       return { screen: "plan", part: null };
     case "/today":
       return { screen: "today", part: null };
