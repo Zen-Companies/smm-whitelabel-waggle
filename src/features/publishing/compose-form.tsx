@@ -944,7 +944,9 @@ function ComposeFields({
         )}
 
         <div className="min-h-0 flex-1 overflow-y-auto lg:grid lg:grid-cols-[44fr_56fr] lg:overflow-hidden">
-          <div className="flex min-w-0 flex-col gap-4 p-5 lg:overflow-y-auto">
+          {/* relative: the account tiles' hidden checkboxes (sr-only, absolute) stay inside this
+              scrolling panel; without it, ticking one scrolled the whole window (1 Dec). */}
+          <div className="relative flex min-w-0 flex-col gap-4 p-5 lg:overflow-y-auto">
             <div className="flex flex-col gap-2">
               <label htmlFor="post-content" className="text-sm font-medium">
                 What do you want to share?

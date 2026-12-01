@@ -138,7 +138,10 @@ export function FitRow({
                 <button
                   type="button"
                   onClick={() => onChoose(p)}
-                  className="action-link self-start text-[13px] tabular-nums"
+                  className={cn(
+                    "border-line bg-surface hover:bg-subtle inline-flex min-h-9 items-center self-start rounded-lg border px-3 text-[13px] font-semibold transition-colors",
+                    "tabular-nums",
+                  )}
                 >
                   {choose[p]}
                 </button>
@@ -165,7 +168,7 @@ export function FitRow({
                       <button
                         type="button"
                         onClick={() => onCrop(p)}
-                        className="action-link text-[13px]"
+                        className="border-line bg-surface hover:bg-subtle inline-flex min-h-9 items-center self-start rounded-lg border px-3 text-[13px] font-semibold transition-colors"
                       >
                         Crop for {platformLabel(p)}
                       </button>
@@ -174,7 +177,7 @@ export function FitRow({
                       <button
                         type="button"
                         onClick={() => onStory(p)}
-                        className="action-link text-[13px]"
+                        className="border-line bg-surface hover:bg-subtle inline-flex min-h-9 items-center self-start rounded-lg border px-3 text-[13px] font-semibold transition-colors"
                       >
                         Post as a Story
                       </button>
@@ -183,7 +186,7 @@ export function FitRow({
                       <button
                         type="button"
                         onClick={() => onLeaveOut(p)}
-                        className="action-link text-[13px]"
+                        className="border-line bg-surface hover:bg-subtle inline-flex min-h-9 items-center self-start rounded-lg border px-3 text-[13px] font-semibold transition-colors"
                       >
                         Leave {platformLabel(p)} out
                       </button>

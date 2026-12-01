@@ -94,7 +94,7 @@ export function ComposeModal({
             first.focus();
           }
         }}
-        className="compose-modal bg-page fixed inset-0 z-[70] flex flex-col overflow-hidden shadow-[0_12px_32px_rgba(23,20,15,0.14)] outline-none sm:inset-4 sm:rounded-[18px] lg:inset-x-[max(24px,calc((100vw-1240px)/2))] lg:inset-y-6"
+        className="compose-modal bg-page fixed inset-0 z-[70] flex flex-col overflow-clip shadow-[0_12px_32px_rgba(23,20,15,0.14)] outline-none sm:inset-4 sm:rounded-[18px] lg:inset-x-[max(24px,calc((100vw-1240px)/2))] lg:inset-y-6"
       >
         <header className="border-line bg-surface flex min-h-16 shrink-0 items-center gap-3 border-b px-5">
           <div className="flex min-w-0 flex-1 flex-col">
