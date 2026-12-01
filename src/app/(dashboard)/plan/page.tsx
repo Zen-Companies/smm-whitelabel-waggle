@@ -41,12 +41,8 @@ async function Body({ searchParams }: { searchParams: SearchParams }) {
       {/* Promotions (approved 24 Nov): Walter's pass, Black Friday or a friend's month. */}
       {/* HighLevel's upgrade buttons (25 Nov): /plan?start=solo or start=team. */}
       <StartCheckout orgId={org.id} isOwner={isOwner} start={params.start} />
-      {/* On a phone the plans come first (1 Dec): the promotion's pass shows from md up. */}
-      {isOwner && (
-        <div className="hidden md:block">
-          <PromoPass orgId={org.id} />
-        </div>
-      )}
+      {/* On a phone only the pass's top shows (2 Dec): the price and its button are cut. */}
+      {isOwner && <PromoPass orgId={org.id} trimOnPhone />}
       {/* A + chip from What's waiting (Free, 1 Dec): its platform connects right after paying. */}
       {isOwner && <ConnectAfterPlan connect={params.connect} done={notice === "done"} />}
       <YourPlanSection

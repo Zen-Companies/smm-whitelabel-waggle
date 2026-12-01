@@ -43,10 +43,8 @@ async function Body({ searchParams }: { searchParams: SearchParams }) {
   return (
     <>
       <ConnectAfterPlan connect={params.connect} done={false} />
-      {/* On a phone the plans come first (1 Dec): the promotion's pass from md up. */}
-      <div className="hidden md:block">
-        <PromoPass orgId={org.id} />
-      </div>
+      {/* On a phone only the pass's top shows (2 Dec): the price and its button are cut. */}
+      <PromoPass orgId={org.id} trimOnPhone />
       <YourPlanSection
         org={{ id: org.id, name: org.name, isOwner }}
         preCard
