@@ -340,7 +340,7 @@ export function PickerShell({
   wide = false,
 }: {
   placement: "inline" | "popover";
-  /** Pairs with DateTimePicker's wide: a two-column pop-over on a computer. */
+  /** Pairs with DateTimePicker's wide: centred over a dimmed screen on a computer. */
   wide?: boolean;
   onDismiss: () => void;
   children: React.ReactNode;
@@ -354,6 +354,8 @@ export function PickerShell({
         className={cn(
           "bg-ink/30 fixed inset-0 z-[84] sm:hidden",
           placement === "popover" && "sm:block sm:bg-transparent",
+          // Centred over the composer: the rest dims a little, so the picker is the one thing.
+          wide && "sm:bg-ink/25",
         )}
       />
       <div
@@ -362,14 +364,16 @@ export function PickerShell({
         className={cn(
           "bg-surface border-line z-[85] border p-4 shadow-[0_12px_32px_rgba(23,20,15,0.14)]",
           "max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:max-h-[92dvh] max-sm:overflow-y-auto max-sm:rounded-t-[24px] max-sm:pb-[max(16px,env(safe-area-inset-bottom))]",
-          placement === "popover"
-            ? cn(
-                "sm:absolute sm:right-0 sm:bottom-full sm:mb-2 sm:w-[360px] sm:rounded-[18px]",
-                // Never taller than the space above the footer: it scrolls inside if it must.
-                "sm:max-h-[calc(100dvh-160px)] sm:overflow-y-auto",
-                wide && "md:right-5 md:w-[min(760px,calc(100vw-96px))] md:p-6",
-              )
-            : "sm:relative sm:rounded-[18px]",
+          placement === "popover" && wide
+            ? // The composer's picker (1 Dec): centred on the screen, not squeezed above the footer.
+              "sm:fixed sm:top-1/2 sm:left-1/2 sm:max-h-[calc(100dvh-48px)] sm:w-[min(760px,calc(100vw-48px))] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:overflow-y-auto sm:rounded-[18px] sm:p-6"
+            : placement === "popover"
+              ? cn(
+                  "sm:absolute sm:right-0 sm:bottom-full sm:mb-2 sm:w-[360px] sm:rounded-[18px]",
+                  // Never taller than the space above the footer: it scrolls inside if it must.
+                  "sm:max-h-[calc(100dvh-160px)] sm:overflow-y-auto",
+                )
+              : "sm:relative sm:rounded-[18px]",
         )}
       >
         {children}
