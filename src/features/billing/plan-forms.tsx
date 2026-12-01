@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { cn } from "cn";
+import { BeeBody } from "@/components/app/bee";
 import { PlanBees } from "@/components/app/bee-plan";
 import { BeeDance } from "@/components/app/bee-setup";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -133,7 +134,7 @@ export function PlanCards({
         >
           {current === "free" && (
             <span className="bg-honey text-ink absolute -top-3 left-5 rounded-full px-2.5 py-0.5 text-xs font-semibold">
-              Your plan
+              Current plan
             </span>
           )}
           <span className="flex flex-col">
@@ -206,7 +207,7 @@ export function PlanCards({
             >
               {isCurrent ? (
                 <span className="bg-honey text-ink absolute -top-3 left-5 rounded-full px-2.5 py-0.5 text-xs font-semibold">
-                  Your plan
+                  Current plan
                 </span>
               ) : (
                 promoted && (
@@ -225,13 +226,33 @@ export function PlanCards({
                   </span>
                 </span>
               ) : freeFirst ? (
-                // Free is back (1 Dec): the price crossed out, "Free" for the first month.
-                <span className="flex flex-col">
-                  <span className="flex items-baseline gap-2">
-                    <s className="text-ink-3 text-base font-semibold">{price}</s>
-                    <b className="font-display text-success text-[26px] leading-none font-bold">
-                      Free
-                    </b>
+                // Free is back (1 Dec; Waggle look 2 Dec): the price crossed out in honey, then
+                // "Free" in a honey hexagon tag with the bee.
+                <span className="flex flex-col gap-1">
+                  <span className="flex flex-wrap items-center gap-2.5">
+                    <s className="text-ink-3 decoration-honey text-base font-semibold decoration-2">
+                      {price}
+                    </s>
+                    <span className="inline-flex items-center gap-1">
+                      <svg
+                        width="24"
+                        height="16"
+                        viewBox="0 0 24 16"
+                        aria-hidden
+                        className="bee-rest"
+                      >
+                        <BeeBody />
+                      </svg>
+                      <b
+                        className="bg-honey text-ink font-display inline-flex items-center px-4 py-1.5 text-[20px] leading-none font-bold"
+                        style={{
+                          clipPath:
+                            "polygon(10px 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 10px 100%, 0 50%)",
+                        }}
+                      >
+                        Free
+                      </b>
+                    </span>
                   </span>
                   <span className="meta">
                     {trialDays === TRIAL.days ? "for your first month" : `for ${trialDays} days`},
