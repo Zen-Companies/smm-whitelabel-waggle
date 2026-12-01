@@ -3,6 +3,7 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "cn";
+import { MenuSelect } from "@/components/ui/menu-select";
 import { Button } from "@/components/ui/button";
 import type { BestChip } from "./best-chips";
 import {
@@ -21,6 +22,8 @@ import { fromWallClock, zoneLine } from "./post-time";
 
 const WEEKDAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
 const MINUTES = [0, 15, 30, 45];
+const HOURS = Array.from({ length: 12 }, (_, i) => ({ value: i + 1, label: String(i + 1) }));
+const MINUTE_OPTIONS = MINUTES.map((m) => ({ value: m, label: String(m).padStart(2, "0") }));
 const MIN_AHEAD_MS = 5 * 60_000;
 
 /** Days as "YYYY-MM-DD" moved by whole days (keyboard on the month). */
@@ -253,45 +256,31 @@ export function DateTimePicker({
           <p className="meta">Waggle learns your best times after a few posts.</p>
         )}
 
-        {/* Waggle's own time buttons, no browser dropdowns (1 Dec): the 12 hours as a grid, then
-            the minutes and AM/PM as segmented choices. */}
-        <fieldset className={cn("flex flex-col gap-3", dateOnly && "hidden")}>
+        {/* Waggle's own dropdowns for the hour and minutes, not the browser's (1 Dec). */}
+        <fieldset className={cn("flex flex-col gap-2", dateOnly && "hidden")}>
           <legend className="text-ink-2 mb-2 text-[13px] font-semibold">Time</legend>
-          <div role="radiogroup" aria-label="Hour" className="grid grid-cols-6 gap-1.5">
-            {Array.from({ length: 12 }, (_, i) => i + 1).map((h) => (
-              <button
-                key={h}
-                type="button"
-                role="radio"
-                aria-checked={h === hour}
-                onClick={() => setTime(from12h(h, minute, pm))}
-                className={cn(
-                  "flex min-h-9 items-center justify-center rounded-lg border text-sm font-semibold tabular-nums transition-colors",
-                  h === hour
-                    ? "border-ink bg-ink text-surface"
-                    : "border-line-strong bg-surface hover:bg-subtle",
-                )}
-              >
-                {h}
-              </button>
-            ))}
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="segmented" role="radiogroup" aria-label="Minutes">
-              {MINUTES.map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  role="radio"
-                  aria-checked={m === minute}
-                  data-active={m === minute || undefined}
-                  onClick={() => setTime(from12h(hour, m, pm))}
-                  className="tabular-nums"
-                >
-                  :{String(m).padStart(2, "0")}
-                </button>
-              ))}
-            </div>
+          <div
+            className={cn(
+              "flex flex-wrap items-center gap-2",
+              // Hour and minutes share the row's width, AM/PM at the end.
+              wide && "md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto]",
+            )}
+          >
+            <MenuSelect
+              label="Hour"
+              value={hour}
+              options={HOURS}
+              onChange={(h) => setTime(from12h(h, minute, pm))}
+              className={cn("w-[4.75rem]", wide && "md:w-full")}
+            />
+            <span aria-hidden>:</span>
+            <MenuSelect
+              label="Minutes"
+              value={minute}
+              options={MINUTE_OPTIONS}
+              onChange={(m) => setTime(from12h(hour, m, pm))}
+              className={cn("w-[4.75rem]", wide && "md:w-full")}
+            />
             <div className="segmented" role="radiogroup" aria-label="Morning or afternoon">
               {(["AM", "PM"] as const).map((half) => (
                 <button
@@ -307,7 +296,7 @@ export function DateTimePicker({
               ))}
             </div>
           </div>
-          <span className="meta">{zoneLine(timeZone)}</span>
+          <span className="meta">15-minute steps · {zoneLine(timeZone)}</span>
         </fieldset>
         {(error || tooSoon) && (
           <p role="alert" className="text-danger text-sm">
