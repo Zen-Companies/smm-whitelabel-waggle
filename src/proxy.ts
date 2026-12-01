@@ -2,6 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { legacyPath, PATH_HEADER } from "@/lib/routes";
 import { loginForStart } from "@/lib/checkout-link";
+import { signedInAway } from "@/features/auth/sign-in-next";
 import { signedOutHome } from "@/lib/seo";
 import { UTM_COOKIE, UTM_COOKIE_MAX_AGE, utmFromParams } from "@/lib/crm/utm";
 
@@ -51,6 +52,11 @@ export async function proxy(request: NextRequest) {
   if (!data.user) {
     const login = loginForStart(request.nextUrl.pathname, request.nextUrl.searchParams);
     if (login) return NextResponse.redirect(new URL(login, request.url));
+  }
+  // Signed in already: /signup and /login open the app, not an empty form (1 Dec).
+  if (data.user && request.method === "GET") {
+    const away = signedInAway(request.nextUrl.pathname, request.nextUrl.searchParams);
+    if (away) return NextResponse.redirect(new URL(away, request.url));
   }
   // First-touch campaign (CRM, 18 Nov): the first link with UTMs wins, for 90 days.
   const utm = utmFromParams(request.nextUrl.searchParams);

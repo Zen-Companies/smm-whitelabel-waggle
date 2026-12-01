@@ -19,3 +19,17 @@ export function signInNext(next: FormDataEntryValue | null): string {
   if (isSignupStartPath(next)) return next;
   return "/settings";
 }
+
+/**
+ * P0 "sign-up dead end" (1 Dec): someone already signed in who opens /signup or /login goes into
+ * the app instead of seeing the empty form again. Production logs showed people from the Facebook
+ * app finish Google sign-in in Safari, reach Welcome, then open /signup and /login again and
+ * leave. A plan picked on the site (/signup?plan=…) stays with the page, which starts checkout.
+ * Null: show the page.
+ */
+export function signedInAway(pathname: string, params: URLSearchParams): string | null {
+  const page = pathname.replace(/\/$/, "");
+  if (page === "/signup" && !params.has("plan")) return signInNext(params.get("next"));
+  if (page === "/login") return signInNext(params.get("next"));
+  return null;
+}

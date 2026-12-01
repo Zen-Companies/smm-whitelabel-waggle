@@ -1,5 +1,5 @@
-import { expect, it } from "vitest";
-import { signInNext } from "./sign-in-next";
+import { describe, expect, it } from "vitest";
+import { signedInAway, signInNext } from "./sign-in-next";
 
 it("sign-in goes back to a consent page only, else Settings", () => {
   expect(signInNext("/oauth/consent?authorization_id=abc_123")).toBe(
@@ -39,4 +39,24 @@ it("Google sign-up from the site's plan card goes to setup's first page with the
   expect(signInNext("/welcome?start=team")).toBe("/welcome?start=team");
   expect(signInNext("/welcome?start=business")).toBe("/settings");
   expect(signInNext("/welcome?start=solo&next=//evil.com")).toBe("/settings");
+});
+
+describe("signedInAway (sign-up dead end, 1 Dec)", () => {
+  const q = (s: string) => new URLSearchParams(s);
+  it("sends a signed-in person from /signup and /login into the app", () => {
+    expect(signedInAway("/signup", q(""))).toBe("/settings");
+    expect(signedInAway("/login", q(""))).toBe("/settings");
+    expect(signedInAway("/login/", q(""))).toBe("/settings");
+  });
+  it("keeps an allowed next, and never an outside one", () => {
+    expect(signedInAway("/login", q("next=/invite/abcdefghijklmnopqrstuvwxyz"))).toBe(
+      "/invite/abcdefghijklmnopqrstuvwxyz",
+    );
+    expect(signedInAway("/login", q("next=https://evil.example"))).toBe("/settings");
+  });
+  it("leaves a plan picked on the site to the page, and other pages alone", () => {
+    expect(signedInAway("/signup", q("plan=team"))).toBeNull();
+    expect(signedInAway("/forgot", q(""))).toBeNull();
+    expect(signedInAway("/today", q(""))).toBeNull();
+  });
 });
