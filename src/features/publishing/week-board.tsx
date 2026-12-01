@@ -1,5 +1,6 @@
 "use client";
 
+import { Hourglass } from "lucide-react";
 import Link from "next/link";
 import { useState, useSyncExternalStore, useTransition } from "react";
 import { cn } from "cn";
@@ -215,7 +216,10 @@ export function WeekBoard({
                       )}
                       {p.firstLine}
                     </span>
-                    <span className="text-ink-3">
+                    <span className="text-ink-3 flex items-center gap-1">
+                      {p.word === "Waiting for approval" && (
+                        <Hourglass className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden />
+                      )}
                       {p.word}
                       {at && p.word !== "Needs you" ? ` · ${clockIn(at, timeZone)}` : ""}
                     </span>

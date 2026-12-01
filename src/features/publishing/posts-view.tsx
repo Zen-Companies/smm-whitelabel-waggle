@@ -7,6 +7,7 @@ import {
   Hourglass,
 } from "lucide-react";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { buttonVariants } from "@/components/ui/button";
 import { SidePanel } from "@/components/app/side-panel";
 import { NotConnectedYet } from "@/features/accounts";
@@ -295,6 +296,15 @@ export async function PostsView({
       : null;
   const copying = duplicateId && startRow ? startRow : null;
   const drafting = draftId && startRow?.status === "draft" && mayPost ? startRow : null;
+  // A draft that just became a post (Schedule, Post now): the page refreshes before the composer
+  // can say so, so land on the post itself, with "Sent for approval" when it waits (1 Dec).
+  if (draftId && startRow && startRow.status !== "draft") {
+    const at = startRow.scheduled_for
+      ? dayKeyIn(new Date(startRow.scheduled_for), timeZone)
+      : today;
+    const done = startRow.status === "waiting_approval" ? "&done=sent" : "";
+    redirect(`${u({ view, month, week: weekStart(at), post: startRow.id })}${done}`);
+  }
   // Someone else's draft (another Editor's) opens as a copy: theirs stays as it is.
   const draftIsMine = drafting ? canChangeHeld(viewer, drafting) : false;
   const needsPicker = !!(selectedPost || composing || day || editable || copying || drafting);

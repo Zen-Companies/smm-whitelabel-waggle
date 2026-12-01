@@ -154,7 +154,13 @@ export function ApprovalControls({
         </form>
       )}
       {picking && (
-        <PickerShell placement="inline" onDismiss={() => setPicking(false)} label="Pick a new time">
+        // Centred like the composer's picker (1 Dec): in place it stretched across Today's card.
+        <PickerShell
+          placement="popover"
+          wide
+          onDismiss={() => setPicking(false)}
+          label="Pick a new time"
+        >
           <DateTimePicker
             start={{ day: tomorrow, time: "09:00" }}
             today={today}
@@ -163,6 +169,7 @@ export function ApprovalControls({
             busyDays={picker.busyDays}
             verb="Approve for"
             title="Pick a new time"
+            wide
             pending={pending}
             onCancel={() => setPicking(false)}
             onPick={(day, time) => {
