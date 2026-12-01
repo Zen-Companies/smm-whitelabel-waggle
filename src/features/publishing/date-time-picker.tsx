@@ -110,8 +110,7 @@ export function DateTimePicker({
     <div
       className={cn(
         "flex flex-col gap-3",
-        wide &&
-          "md:grid md:grid-cols-[320px_minmax(0,1fr)] md:items-stretch md:gap-x-10 md:gap-y-4",
+        wide && "md:grid md:grid-cols-[320px_minmax(0,1fr)] md:items-start md:gap-x-8 md:gap-y-5",
       )}
       onKeyDown={(e) => {
         if (e.key === "Escape") {
@@ -212,10 +211,17 @@ export function DateTimePicker({
         </div>
       </div>
       {/* Each part its own labelled block, so the right column breathes (1 Dec). */}
-      <div className={cn("flex flex-col gap-4", wide && "md:h-full md:gap-5")}>
+      <div
+        className={cn(
+          "flex flex-col gap-4",
+          // The right column (1 Dec): a hairline from the month, the same gap between parts,
+          // starting level with the month's name.
+          wide && "md:border-line md:gap-6 md:self-stretch md:border-l md:pl-8",
+        )}
+      >
         {dateOnly ? null : chips ? (
           <div className="flex flex-col gap-2">
-            <span className="text-sm font-medium">Your posts do best at</span>
+            <span className="text-ink-2 text-[13px] font-semibold">Your posts do best at</span>
             <div className="flex flex-wrap gap-2">
               {chips.map((c) => {
                 const on = c.day === day && c.time === time;
@@ -247,43 +253,45 @@ export function DateTimePicker({
           <p className="meta">Waggle learns your best times after a few posts.</p>
         )}
 
-        <fieldset className={cn("flex flex-col gap-2", dateOnly && "hidden")}>
-          <legend className="sr-only">Time</legend>
-          <span className="text-sm font-medium" aria-hidden>
-            Time
-          </span>
+        {/* Waggle's own time buttons, no browser dropdowns (1 Dec): the 12 hours as a grid, then
+            the minutes and AM/PM as segmented choices. */}
+        <fieldset className={cn("flex flex-col gap-3", dateOnly && "hidden")}>
+          <legend className="text-ink-2 mb-2 text-[13px] font-semibold">Time</legend>
+          <div role="radiogroup" aria-label="Hour" className="grid grid-cols-6 gap-1.5">
+            {Array.from({ length: 12 }, (_, i) => i + 1).map((h) => (
+              <button
+                key={h}
+                type="button"
+                role="radio"
+                aria-checked={h === hour}
+                onClick={() => setTime(from12h(h, minute, pm))}
+                className={cn(
+                  "flex min-h-9 items-center justify-center rounded-lg border text-sm font-semibold tabular-nums transition-colors",
+                  h === hour
+                    ? "border-ink bg-ink text-surface"
+                    : "border-line-strong bg-surface hover:bg-subtle",
+                )}
+              >
+                {h}
+              </button>
+            ))}
+          </div>
           <div className="flex flex-wrap items-center gap-2">
-            <label className="sr-only" htmlFor="picker-hour">
-              Hour
-            </label>
-            <select
-              id="picker-hour"
-              value={hour}
-              onChange={(e) => setTime(from12h(Number(e.target.value), minute, pm))}
-              className="field w-[4.5rem] tabular-nums"
-            >
-              {Array.from({ length: 12 }, (_, i) => i + 1).map((h) => (
-                <option key={h} value={h}>
-                  {h}
-                </option>
-              ))}
-            </select>
-            <span aria-hidden>:</span>
-            <label className="sr-only" htmlFor="picker-minute">
-              Minutes
-            </label>
-            <select
-              id="picker-minute"
-              value={minute}
-              onChange={(e) => setTime(from12h(hour, Number(e.target.value), pm))}
-              className="field w-[4.5rem] tabular-nums"
-            >
+            <div className="segmented" role="radiogroup" aria-label="Minutes">
               {MINUTES.map((m) => (
-                <option key={m} value={m}>
-                  {String(m).padStart(2, "0")}
-                </option>
+                <button
+                  key={m}
+                  type="button"
+                  role="radio"
+                  aria-checked={m === minute}
+                  data-active={m === minute || undefined}
+                  onClick={() => setTime(from12h(hour, m, pm))}
+                  className="tabular-nums"
+                >
+                  :{String(m).padStart(2, "0")}
+                </button>
               ))}
-            </select>
+            </div>
             <div className="segmented" role="radiogroup" aria-label="Morning or afternoon">
               {(["AM", "PM"] as const).map((half) => (
                 <button
@@ -299,30 +307,32 @@ export function DateTimePicker({
               ))}
             </div>
           </div>
-          <span className="meta">15-minute steps · {zoneLine(timeZone)}</span>
+          <span className="meta">{zoneLine(timeZone)}</span>
         </fieldset>
         {(error || tooSoon) && (
           <p role="alert" className="text-danger text-sm">
             {error ?? "That time has already passed. Pick a later one."}
           </p>
         )}
-        <div className={cn("flex flex-wrap items-center justify-end gap-2", wide && "md:mt-auto")}>
-          <Button type="button" variant="quiet" onClick={onCancel}>
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            variant="primary"
-            disabled={pending || tooSoon}
-            onClick={() => onPick(day, time)}
-          >
-            {pending
-              ? "Saving…"
-              : dateOnly
-                ? `${verb} ${dayName(day)}`
-                : pickLabel(verb, day, time)}
-          </Button>
-        </div>
+      </div>
+      {/* Cancel and Use in their own row under both columns. */}
+      <div
+        className={cn(
+          "flex flex-wrap items-center justify-end gap-2",
+          wide && "md:border-line md:col-span-2 md:border-t md:pt-4",
+        )}
+      >
+        <Button type="button" variant="quiet" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button
+          type="button"
+          variant="primary"
+          disabled={pending || tooSoon}
+          onClick={() => onPick(day, time)}
+        >
+          {pending ? "Saving…" : dateOnly ? `${verb} ${dayName(day)}` : pickLabel(verb, day, time)}
+        </Button>
       </div>
     </div>
   );
