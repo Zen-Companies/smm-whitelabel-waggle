@@ -27,6 +27,7 @@ import { ReadingPart, useReading } from "./reading-part";
 import { finishFromAnswers, skipSetupAnswers } from "./actions";
 import { MarkMissedSeen } from "./missed-seen";
 import { MoreAccounts } from "./more-accounts";
+import { WaggleHandles } from "./waggle-handles";
 import { messagesSoFar } from "./card-first";
 import { Combs } from "./combs";
 import { PRIMARY, QUIET, ScreenButton, ScreenTitle } from "./setup-frame";
@@ -346,29 +347,32 @@ function FreeAsk({ waiting }: { waiting: number }) {
   const ADD =
     "border-line bg-surface hover:border-honey inline-flex min-h-11 items-center justify-center rounded-xl border px-4 text-sm font-semibold no-underline";
   return (
-    <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-      <MarkMissedSeen waiting={waiting} visit="first" />
-      {waiting > 0 ? (
-        <>
-          <Link href="/missed/answer" className={`${PRIMARY} no-underline`}>
-            Answer {waiting === 1 ? "this one" : `these ${waiting}`} now
-          </Link>
-          <Link href="/add-accounts" className={ADD}>
-            Skip, add another account
-          </Link>
-        </>
-      ) : (
-        <>
-          <Link href="/add-accounts" className={`${PRIMARY} no-underline`}>
-            Add another account
-          </Link>
-          <form action={finishFromAnswers} className="contents">
-            <button type="submit" className={QUIET}>
-              Go to Today
-            </button>
-          </form>
-        </>
-      )}
+    <div className="flex flex-col gap-4">
+      <WaggleHandles />
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+        <MarkMissedSeen waiting={waiting} visit="first" />
+        {waiting > 0 ? (
+          <>
+            <Link href="/missed/answer" className={`${PRIMARY} no-underline`}>
+              Answer {waiting === 1 ? "this one" : `these ${waiting}`} now
+            </Link>
+            <Link href="/add-accounts" className={ADD}>
+              Skip, add another account
+            </Link>
+          </>
+        ) : (
+          <>
+            <Link href="/add-accounts" className={`${PRIMARY} no-underline`}>
+              Add another account
+            </Link>
+            <form action={finishFromAnswers} className="contents">
+              <button type="submit" className={QUIET}>
+                Go to Today
+              </button>
+            </form>
+          </>
+        )}
+      </div>
     </div>
   );
 }

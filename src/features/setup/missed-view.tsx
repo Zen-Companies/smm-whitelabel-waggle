@@ -15,6 +15,7 @@ import { MarkMissedSeen } from "./missed-seen";
 import { MoreAccounts, type MoreChip } from "./more-accounts";
 import { LAST_VISIT_COOKIE } from "./missed-visit";
 import { PRIMARY, QUIET } from "./setup-frame";
+import { WaggleHandles } from "./waggle-handles";
 
 // Free is back (board "The whole Free flow", approved 1 Dec, section G): a Free Owner opens on
 // "What's waiting" each visit, with live numbers from the Inbox and what Waggle answered since
@@ -131,6 +132,8 @@ export async function MissedReturnView() {
       )}
 
       {isOwner && onFree && <MoreAccounts platform={platform} more={places.more} />}
+
+      <WaggleHandles />
 
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
         {waiting > 0 && (
