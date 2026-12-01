@@ -24,6 +24,25 @@ describe("composeAlert", () => {
     expect(email.html).toContain('href="https://app.test/inbox/items/item-1"');
   });
 
+  it("a complaint with a suggested reply waiting still emails, and says the reply waits (2 Dec)", () => {
+    const email = composeAlert(
+      {
+        kind: "escalation",
+        itemId: "item-1",
+        itemKind: "comment",
+        platform: "instagram",
+        authorName: "jen",
+        category: "complaint",
+        status: "awaiting_approval",
+        reason: "complaint",
+      },
+      ctx,
+    );
+    expect(email.subject).toBe("Harbour Bean: a Instagram comment from jen needs you");
+    expect(email.text).toContain("It looks like a complaint.");
+    expect(email.text).toContain("A suggested reply is waiting for your OK.");
+  });
+
   it("a failed send says so", () => {
     const email = composeAlert(
       {

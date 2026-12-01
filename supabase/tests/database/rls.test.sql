@@ -148,8 +148,8 @@ select is_empty(
 select results_eq(
   $$ select category, mode from public.autonomy_settings
      where tenant_id = 'a1000000-0000-4000-8000-000000000001' order by category $$,
-  $$ values ('complaint', 'off'), ('faq', 'approve'), ('lead', 'approve'), ('spam', 'off'), ('unclear', 'off') $$,
-  'a new tenant gets the PRD F9 default autonomy settings'
+  $$ values ('complaint', 'approve'), ('faq', 'approve'), ('lead', 'approve'), ('spam', 'off'), ('unclear', 'approve') $$,
+  'a new tenant gets the default autonomy settings (complaint and unclear drafted, 2 Dec)'
 );
 
 -- Cross-tenant references are impossible even for the service role -----------------------------

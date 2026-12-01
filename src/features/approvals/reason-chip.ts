@@ -71,7 +71,11 @@ export function draftReason(entry: {
             : "Reply ready";
   return {
     tag,
-    why: "You asked to check these first.",
+    // 2 Dec: complaints and unclear messages never go out on their own, whatever the mode.
+    why:
+      entry.category === "complaint" || entry.category === "unclear"
+        ? "Waggle never sends these on its own."
+        : "You asked to check these first.",
     urgent: entry.category === "complaint",
   };
 }

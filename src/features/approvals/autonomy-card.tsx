@@ -5,12 +5,7 @@ import { getCurrentTenant, RoleGate } from "@/features/tenants";
 import { planAllowsAutoReply, UpgradeLink, upgradeLabel, upgradeLine } from "@/features/billing";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/service";
-import {
-  CATEGORY_HINTS,
-  CATEGORY_LABELS,
-  CONFIGURABLE_CATEGORIES,
-  FIXED_BEHAVIOUR,
-} from "./autonomy";
+import { CATEGORY_HINTS, CATEGORY_LABELS, FIXED_BEHAVIOUR, SETTABLE_CATEGORIES } from "./autonomy";
 import { AutoHideForm } from "./auto-hide-form";
 import { AutonomyForm } from "./autonomy-form";
 import { PauseForm } from "./pause-form";
@@ -67,7 +62,8 @@ export async function AutonomyCard({
           </p>
         )}
         <div className="card flex flex-col divide-y">
-          {CONFIGURABLE_CATEGORIES.map((category) => (
+          {/* Unclear messages and complaints (2 Dec): Off or Ask me first, never Auto-reply. */}
+          {SETTABLE_CATEGORIES.map((category) => (
             <AutonomyForm
               key={category}
               category={category}

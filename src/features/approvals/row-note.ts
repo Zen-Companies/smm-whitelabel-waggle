@@ -58,6 +58,10 @@ export function rowNote(entry: InboxEntry & { status: string }): RowNote {
   }
   switch (entry.status) {
     case "awaiting_approval":
+      // 2 Dec: a complaint's suggested reply still reads as a complaint, waiting on the owner.
+      if (entry.category === "complaint") {
+        return { tone: "complaint", label: "Complaint", text: "reply ready for your OK" };
+      }
       return lead
         ? { tone: "lead", label: "Lead", text: viaDm ? "reply ready, in DM" : "reply ready" }
         : { tone: "none", text: viaDm ? "Reply ready to send in DM" : "Reply ready to send" };

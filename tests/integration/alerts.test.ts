@@ -31,7 +31,12 @@ const deliver = (m: Mailer = mailer) =>
   deliverPendingAlerts({ db, mailer: m, appUrl: APP, tenantId });
 
 async function item(
-  opts: { kind?: "comment" | "dm"; status?: string; lastCustomerAgoMs?: number } = {},
+  opts: {
+    kind?: "comment" | "dm";
+    status?: string;
+    lastCustomerAgoMs?: number;
+    category?: string;
+  } = {},
 ) {
   const id = randomUUID();
   let conversationId: string | null = null;
@@ -63,7 +68,7 @@ async function item(
     text: "Is your kitchen halal certified?",
     received_at: new Date().toISOString(),
     status: opts.status ?? "classified",
-    category: "faq",
+    category: opts.category ?? "faq",
     confidence: 0.9,
   });
   if (error) throw error;
@@ -175,6 +180,28 @@ describe("alerts", () => {
       .eq("item_id", id)
       .eq("action", "alert_sent");
     expect(count).toBe(1);
+  });
+
+  it("a complaint with a suggested reply waiting still emails the owner right away (2 Dec)", async () => {
+    const id = await item({ status: "drafted", category: "complaint" });
+    await transitionItem(db, {
+      itemId: id,
+      from: "drafted",
+      event: "await_approval",
+      details: { policyReason: "complaint" },
+    });
+    // A question's reply waiting for approval doesn't email (only the 30-minute nudge does).
+    const faq = await item({ status: "drafted" });
+    await transitionItem(db, { itemId: faq, from: "drafted", event: "await_approval" });
+
+    const before = sent.length;
+    await deliver();
+    const mine = sent.slice(before);
+    expect(mine).toHaveLength(1);
+    expect(mine[0].text).toContain(id);
+    expect(mine[0].text).toContain("It looks like a complaint.");
+    expect(mine[0].text).toContain("A suggested reply is waiting for your OK.");
+    expect((await alertsFor("escalation")).filter((a) => a.item_id === faq)).toEqual([]);
   });
 
   it("a failed item (retries exhausted) is an escalation email too", async () => {

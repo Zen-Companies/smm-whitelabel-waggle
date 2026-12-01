@@ -34,4 +34,17 @@ describe("reason chips (T71, T72)", () => {
     });
     expect(draftReason({ kind: "comment", category: "complaint" }).urgent).toBe(true);
   });
+
+  it("a complaint's or unclear message's reply waited because it never goes out alone (2 Dec)", () => {
+    expect(draftReason({ kind: "comment", category: "complaint" })).toEqual({
+      tag: "Upset customer",
+      why: "Waggle never sends these on its own.",
+      urgent: true,
+    });
+    expect(draftReason({ kind: "dm", category: "unclear" })).toEqual({
+      tag: "Not sure",
+      why: "Waggle never sends these on its own.",
+      urgent: false,
+    });
+  });
 });
