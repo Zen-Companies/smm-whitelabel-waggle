@@ -48,7 +48,7 @@ async function SetupGate({ children }: { children: React.ReactNode }) {
     <AccessGate
       orgId={open.id}
       isOwner={can(open.role, "billing.view")}
-      path={h.get(PATH_HEADER) ?? "/welcome"}
+      path={h.get(PATH_HEADER) ?? "/connect"}
       signOut={signOut}
       aside={<PendingInvites invites={invites} />}
     >
@@ -70,7 +70,7 @@ export default function SetupLayout({ children }: LayoutProps<"/">) {
       {/* No promotion bar on /welcome and setup (approved 1 Dec); it shows in the app. */}
       <header className="border-line bg-surface border-b">
         <div className="mx-auto flex min-h-14 max-w-[1240px] items-center gap-4 px-4 md:px-8">
-          <Link href="/welcome" className="flex min-h-14 items-center" aria-label="Waggle">
+          <Link href="/connect" className="flex min-h-14 items-center" aria-label="Waggle">
             <Brand />
           </Link>
           <Suspense fallback={<div className="skeleton h-10 w-48 rounded-md" />}>

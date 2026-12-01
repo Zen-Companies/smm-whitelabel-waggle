@@ -126,6 +126,16 @@ function rest(search: URLSearchParams, drop: string[]): Query {
 export function legacyPath(pathname: string, search: URLSearchParams): string | null {
   const path = pathname.replace(/\/+$/, "") || "/";
 
+  // Onboarding's pages renamed (2 Dec): connect → catch up → reply → connect more. Old links
+  // (emails, a connect already on its way back) keep their query.
+  const RENAMED: Record<string, string> = {
+    "/welcome": "/connect",
+    "/missed": "/catch-up",
+    "/missed/answer": "/catch-up/reply",
+    "/add-accounts": "/connect-more",
+  };
+  if (RENAMED[path]) return withQuery(RENAMED[path], rest(search, []));
+
   if (path === "/leads") return withQuery(CONTACTS_LEADS, rest(search, []));
   if (path === "/leads/export") return withQuery(`${CONTACTS_LEADS}/export`, rest(search, []));
 

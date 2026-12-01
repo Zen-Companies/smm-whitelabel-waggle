@@ -35,10 +35,10 @@ it("sign-in goes back to HighLevel's checkout link (25 Nov), exactly", () => {
 });
 
 it("Google sign-up from the site's plan card goes to setup's first page with the plan", () => {
-  expect(signInNext("/welcome?start=solo")).toBe("/welcome?start=solo");
-  expect(signInNext("/welcome?start=team")).toBe("/welcome?start=team");
-  expect(signInNext("/welcome?start=business")).toBe("/settings");
-  expect(signInNext("/welcome?start=solo&next=//evil.com")).toBe("/settings");
+  expect(signInNext("/connect?start=solo")).toBe("/connect?start=solo");
+  expect(signInNext("/connect?start=team")).toBe("/connect?start=team");
+  expect(signInNext("/connect?start=business")).toBe("/settings");
+  expect(signInNext("/connect?start=solo&next=//evil.com")).toBe("/settings");
 });
 
 describe("signedInAway (sign-up dead end, 1 Dec)", () => {

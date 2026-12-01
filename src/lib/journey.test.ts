@@ -5,7 +5,7 @@ const { journeyRow, screenOfPath } = await import("./journey");
 
 describe("screenOfPath (P0 D2, 1 Dec)", () => {
   it("names the onboarding screens", () => {
-    expect(screenOfPath("/welcome")).toEqual({ screen: "welcome", part: null });
+    expect(screenOfPath("/connect")).toEqual({ screen: "welcome", part: null });
     expect(screenOfPath("/plan?start=team")).toEqual({ screen: "plan", part: null });
     expect(screenOfPath("/today")).toEqual({ screen: "today", part: null });
   });

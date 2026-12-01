@@ -353,16 +353,16 @@ function FreeAsk({ waiting }: { waiting: number }) {
         <MarkMissedSeen waiting={waiting} visit="first" />
         {waiting > 0 ? (
           <>
-            <Link href="/missed/answer" className={`${PRIMARY} no-underline`}>
+            <Link href="/catch-up/reply" className={`${PRIMARY} no-underline`}>
               Answer {waiting === 1 ? "this one" : `these ${waiting}`} now
             </Link>
-            <Link href="/add-accounts" className={ADD}>
+            <Link href="/connect-more" className={ADD}>
               Skip, add another account
             </Link>
           </>
         ) : (
           <>
-            <Link href="/add-accounts" className={`${PRIMARY} no-underline`}>
+            <Link href="/connect-more" className={`${PRIMARY} no-underline`}>
               Add another account
             </Link>
             <form action={finishFromAnswers} className="contents">
@@ -610,7 +610,7 @@ function Chips({ props, bare = false }: { props: Step2StoryProps; bare?: boolean
         )}
         {rest > 0 && (
           <Link
-            href="/welcome?all=1"
+            href="/connect?all=1"
             className="text-ink-2 hover:text-ink inline-flex min-h-10 items-center px-1.5 text-sm font-semibold"
           >
             +{rest} more

@@ -6,8 +6,8 @@ const { connectAfterPlatform } = await import("@/features/accounts/connect-after
 
 describe("the + chips (Free flow, 1 Dec)", () => {
   it("a chip opens /plan with its platform; +N more opens /plan", () => {
-    expect(planHrefFor("tiktok")).toBe("/add-accounts?connect=tiktok");
-    expect(planHrefFor(null)).toBe("/add-accounts");
+    expect(planHrefFor("tiktok")).toBe("/connect-more?connect=tiktok");
+    expect(planHrefFor(null)).toBe("/connect-more");
   });
   it("only a real platform is connected after paying", () => {
     expect(connectAfterPlatform("tiktok")).toBe("tiktok");

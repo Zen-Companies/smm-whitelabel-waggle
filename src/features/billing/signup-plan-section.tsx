@@ -162,7 +162,7 @@ export async function SignupCheckout({
       orgId={orgId}
       planId={planId}
       planName={plans[planId].name}
-      back="/welcome"
+      back="/connect"
       reason={successReason(planId)}
       quietCancel
     />

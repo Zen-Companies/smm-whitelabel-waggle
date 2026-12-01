@@ -21,7 +21,7 @@ export type OrgSettingsProps = { params?: Promise<{ section?: string }> };
 
 async function Body({ params }: OrgSettingsProps) {
   const [{ section: raw } = {}, org] = await Promise.all([params, getOpenOrg()]);
-  if (!org) redirect("/welcome");
+  if (!org) redirect("/connect");
   if (raw !== undefined && !isOrgSettingsSection(raw)) notFound();
   const section: Section = raw ?? DEFAULT_ORG_SETTINGS_SECTION;
   return (
@@ -44,7 +44,7 @@ async function Body({ params }: OrgSettingsProps) {
           </Link>
         ))}
         <Link
-          href="/welcome"
+          href="/connect"
           className="text-ink-2 hover:bg-subtle mt-4 flex min-h-11 items-center rounded-md px-3 text-sm"
         >
           ← Add a brand

@@ -160,7 +160,7 @@ function ConnectTile({
   if (BEFORE_CONNECT.has(id)) {
     return (
       <Link
-        href={`/welcome?before=${id}`}
+        href={`/connect?before=${id}`}
         scroll={false}
         aria-label={`Connect ${label}`}
         className={cn(tap, "text-ink no-underline")}
@@ -172,7 +172,7 @@ function ConnectTile({
   return (
     <form action={hasBrand ? connectAccount : connectFirstAccount} className="h-full">
       <input type="hidden" name="platform" value={id} />
-      <input type="hidden" name="back" value="/welcome" />
+      <input type="hidden" name="back" value="/connect" />
       <ConnectTileSubmit platform={label} className={tap}>
         {inner}
       </ConnectTileSubmit>
@@ -276,7 +276,7 @@ export function WelcomeConnect({
           tryAgain={
             <form action={connectAccount}>
               <input type="hidden" name="platform" value={retry.platform} />
-              <input type="hidden" name="back" value="/welcome" />
+              <input type="hidden" name="back" value="/connect" />
               <ConnectSubmit platform={labelOf(retry.platform)} className={PRIMARY}>
                 Try again
               </ConnectSubmit>
@@ -309,7 +309,7 @@ export function WelcomeConnect({
       </ul>
       {total > main.length && (
         <Link
-          href={all ? "/welcome" : "/welcome?all=1"}
+          href={all ? "/connect" : "/connect?all=1"}
           scroll={false}
           className="action-link self-start text-sm"
         >

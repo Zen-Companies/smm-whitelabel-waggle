@@ -20,7 +20,7 @@ const CHIP =
 
 /** Pure: the plans page for a chip (connect=tiktok), or plain for "+N more" (2 Dec: /add-accounts). */
 export function planHrefFor(platform: string | null): string {
-  return platform ? `/add-accounts?connect=${encodeURIComponent(platform)}` : "/add-accounts";
+  return platform ? `/connect-more?connect=${encodeURIComponent(platform)}` : "/connect-more";
 }
 
 export function MoreAccounts({

@@ -36,7 +36,7 @@ export async function createOrganization(
     return { error: "Couldn't create the organization. Try again in a moment.", name: raw };
   }
   await setOrgCookie(data);
-  redirect("/welcome");
+  redirect("/connect");
 }
 
 /**
@@ -46,9 +46,9 @@ export async function createOrganization(
 export async function switchOrg(formData: FormData): Promise<void> {
   const orgId = z.uuid().safeParse(formData.get("orgId"));
   const back = String(formData.get("returnTo") ?? "/inbox");
-  if (!orgId.success) redirect("/welcome");
+  if (!orgId.success) redirect("/connect");
   const orgs = await listMyOrgs();
-  if (!orgs.some((o) => o.id === orgId.data)) redirect("/welcome");
+  if (!orgs.some((o) => o.id === orgId.data)) redirect("/connect");
   await setOrgCookie(orgId.data);
   // The same section, never an item page: that item belongs to the other organization.
   const section = /^\/([a-z0-9-]+)/.exec(back)?.[1];

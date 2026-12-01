@@ -68,7 +68,7 @@ describe("answering what's waiting (Free flow, 1 Dec)", () => {
     expect(opensMissedFirst("/inbox/items/abc")).toBe(false);
     expect(opensMissedFirst("/today?from=email")).toBe(false);
     expect(opensMissedFirst("/plan")).toBe(false);
-    expect(opensMissedFirst("/missed")).toBe(false);
+    expect(opensMissedFirst("/catch-up")).toBe(false);
   });
 
   it("Facebook with no Page has its own fix (1 Dec)", () => {

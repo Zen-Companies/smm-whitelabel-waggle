@@ -72,7 +72,7 @@ export async function saveSetupScreen(screen: unknown): Promise<void> {
  */
 export async function connectFirstAccount(formData: FormData): Promise<void> {
   const [user, org] = await Promise.all([getCurrentUser(), getOpenOrg()]);
-  if (!org || !can(org.role, "brands.add")) redirect("/welcome");
+  if (!org || !can(org.role, "brands.add")) redirect("/connect");
   const supabase = await createServerSupabase();
   const { data: brands } = await supabase
     .from("tenants")
@@ -89,7 +89,7 @@ export async function connectFirstAccount(formData: FormData): Promise<void> {
     const tenantId = data?.[0]?.tenant_id;
     if (error || !tenantId) {
       Sentry.captureException(error ?? new Error("create_brand returned nothing"));
-      redirect("/welcome?connect_error=unavailable");
+      redirect("/connect?connect_error=unavailable");
     }
     await db.from("tenants").update({ name_pending: true }).eq("id", tenantId);
     await writeAudit(db, {
@@ -106,7 +106,7 @@ export async function connectFirstAccount(formData: FormData): Promise<void> {
     }
     await openBrand(tenantId);
   }
-  formData.set("back", "/welcome");
+  formData.set("back", "/connect");
   await connectAccount(formData);
 }
 

@@ -213,7 +213,7 @@ export async function AccessGate({
     unpaidPlan: unpaid && isPaidPlanId(bill.plan) && !isCustomPrice(bill.plan) ? bill.plan : null,
     pick,
   });
-  const here = quietCancelPath(`${url.pathname}${url.search}`) ?? "/welcome";
+  const here = quietCancelPath(`${url.pathname}${url.search}`) ?? "/connect";
   const back = lockedBack(here, pick);
 
   return (

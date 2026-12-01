@@ -57,12 +57,12 @@ export function screenOfPath(path: string): { screen: JourneyScreen; part: strin
   const url = new URL(path || "/", "http://waggle.local");
   const part = url.searchParams.get("screen");
   switch (url.pathname.replace(/\/$/, "") || "/") {
-    case "/welcome":
+    case "/connect":
       return { screen: "welcome", part: null };
     case "/setup":
       return { screen: "setup", part: part && /^[a-z_-]{1,30}$/.test(part) ? part : null };
     case "/plan":
-    case "/add-accounts":
+    case "/connect-more":
       return { screen: "plan", part: null };
     case "/today":
       return { screen: "today", part: null };

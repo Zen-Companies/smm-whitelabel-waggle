@@ -13,7 +13,7 @@ const RETURN_PAGES = [
   "/settings/accounts",
   "/settings",
   "/setup",
-  "/welcome",
+  "/connect",
   "/today",
   "/inbox",
   "/posts",
@@ -66,7 +66,7 @@ export function safeReturnPath(raw: unknown): string | null {
  * its Connect step. Anything not allowed falls back to Settings → Connected accounts.
  */
 export function connectOrigin(raw: unknown): string {
-  if (raw === "setup") return "/welcome";
+  if (raw === "setup") return "/connect";
   return safeReturnPath(raw) ?? DEFAULT_RETURN;
 }
 

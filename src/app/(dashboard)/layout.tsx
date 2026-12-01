@@ -202,7 +202,7 @@ async function missedFirst(input: { orgId: string; isOwner: boolean; path: strin
     orgOnFree(db, input.orgId).catch(() => false),
     db.from("tenants").select("setup_done_at").eq("id", tenant.id).maybeSingle(),
   ]);
-  if (onFree && brand?.setup_done_at) redirect("/missed");
+  if (onFree && brand?.setup_done_at) redirect("/catch-up");
 }
 
 export default function DashboardLayout({ children }: LayoutProps<"/">) {

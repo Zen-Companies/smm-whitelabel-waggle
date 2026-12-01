@@ -52,7 +52,7 @@ async function Body({ searchParams }: { searchParams: SearchParams }) {
         preCard
         highlight={picked === "team" ? "business" : undefined}
       />
-      <Link href="/missed" className="text-ink-2 hover:text-ink self-start text-sm font-medium">
+      <Link href="/catch-up" className="text-ink-2 hover:text-ink self-start text-sm font-medium">
         ← Back to what’s waiting
       </Link>
     </>

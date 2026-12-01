@@ -69,7 +69,7 @@ export async function SetupView({
   const cardFirst = !onFree;
   let d = firstLoad;
   if (setupEntry({ connected: d.connected, connecting: !!connecting }) === "welcome") {
-    redirect("/welcome");
+    redirect("/connect");
   }
   // Right after connect the brand is named from the best source (the exact page name, else the AI
   // profile's suggestion or the display name as a guess step 3 confirms). No name screen (24 Nov).

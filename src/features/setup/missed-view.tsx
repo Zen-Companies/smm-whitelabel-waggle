@@ -155,13 +155,13 @@ export async function MissedReturnView() {
         </div>
         <div className="flex flex-col gap-2 self-start sm:flex-row sm:flex-wrap md:col-start-1 md:row-start-2">
           {waiting > 0 && (
-            <Link href="/missed/answer" className={cn(PRIMARY, "no-underline")}>
+            <Link href="/catch-up/reply" className={cn(PRIMARY, "no-underline")}>
               Answer {waiting === 1 ? "this one" : `these ${waiting}`} now
             </Link>
           )}
           {isOwner && onFree && (
             <Link
-              href="/add-accounts"
+              href="/connect-more"
               className={cn(
                 waiting > 0
                   ? "border-line bg-surface hover:border-honey inline-flex min-h-11 items-center justify-center rounded-xl border px-4 text-sm font-semibold"
@@ -216,7 +216,7 @@ export async function MissedAnswerView() {
         platform={places.connected ?? "instagram"}
         platformName={places.connected ? platformLabel(places.connected) : "your account"}
         more={onFree && can(tenant.role, "billing.view") ? places.more : []}
-        backHref="/missed"
+        backHref="/catch-up"
         todayHref="/today"
       />
     </Shell>

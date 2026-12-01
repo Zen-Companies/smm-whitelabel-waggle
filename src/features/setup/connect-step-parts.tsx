@@ -41,7 +41,7 @@ function ConnectForm({
   return (
     <form action={hasBrand ? connectAccount : connectFirstAccount} className={className}>
       <input type="hidden" name="platform" value={platform} />
-      <input type="hidden" name="back" value="/welcome" />
+      <input type="hidden" name="back" value="/connect" />
       {children}
     </form>
   );
@@ -71,7 +71,7 @@ export function BeforeConnect({ platform, hasBrand }: { platform: string; hasBra
         </li>
       </ul>
       <div className="flex flex-wrap items-center justify-end gap-3">
-        <Link href="/welcome" scroll={false} className="action-link text-sm">
+        <Link href="/connect" scroll={false} className="action-link text-sm">
           Pick another
         </Link>
         <ConnectForm platform={platform} hasBrand={hasBrand}>
@@ -102,7 +102,7 @@ export function FreeFullCard({
         {n(soloAccounts)}.
       </p>
       <Link
-        href={upgradeHref("accounts", "/welcome")}
+        href={upgradeHref("accounts", "/connect")}
         scroll={false}
         className={buttonVariants({ variant: "secondary" })}
       >
@@ -147,7 +147,7 @@ export function ConnectProblemBox({
               Try Facebook again
             </ConnectSubmit>
           </ConnectForm>
-          <Link href="/welcome" className={QUIET}>
+          <Link href="/connect" className={QUIET}>
             Connect something else
           </Link>
         </span>
@@ -192,7 +192,7 @@ export function ConnectProblemBox({
         </div>
       </div>
       <div className="flex flex-wrap items-center justify-end gap-3">
-        <Link href="/welcome" className={QUIET}>
+        <Link href="/connect" className={QUIET}>
           Connect another account
         </Link>
         <ConnectForm platform="instagram" hasBrand={hasBrand}>

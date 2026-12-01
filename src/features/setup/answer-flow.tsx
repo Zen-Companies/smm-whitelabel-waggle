@@ -390,7 +390,7 @@ function AllHandled({
       <div className="flex flex-wrap gap-2">
         {more.length > 0 && (
           <Link
-            href="/add-accounts"
+            href="/connect-more"
             className={cn(PRIMARY, "no-underline")}
             onClick={() => void recordAnswerStep("chip_tapped", { platform: "any" })}
           >

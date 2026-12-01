@@ -46,19 +46,20 @@ export function loginForStart(pathname: string, params: URLSearchParams): string
 // (Staff → Switches) it starts Checkout by itself, as before.
 
 /** Setup's first page, where a new owner lands after sign-up. */
-export const SIGNUP_LANDING = "/welcome";
+export const SIGNUP_LANDING = "/connect";
 
-/** `/welcome?start=solo`: setup's first page, with the plan picked at sign-up. */
+/** `/connect?start=solo`: setup's first page, with the plan picked at sign-up. */
 export function signupStartPath(start: StartPlan): string {
   return `${SIGNUP_LANDING}?start=${start}`;
 }
 
 /** Whether a sign-in `next` (Google's sign-up) is that path, exactly. */
 export function isSignupStartPath(next: string): boolean {
-  return /^\/welcome\?start=(solo|team)$/.test(next);
+  // /welcome is the old name (renamed /connect, 2 Dec): a Google sign-up already on its way back.
+  return /^\/(connect|welcome)\?start=(solo|team)$/.test(next);
 }
 
-/** The plan in Google's sign-up `next` (`/welcome?start=team` → "team"), else null. */
+/** The plan in Google's sign-up `next` (`/connect?start=team` → "team"), else null. */
 export function signupStartOf(next: string): StartPlan | null {
   return isSignupStartPath(next) ? parseStartParam(next.slice(next.indexOf("=") + 1)) : null;
 }

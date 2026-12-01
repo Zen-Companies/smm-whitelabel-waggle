@@ -267,7 +267,7 @@ export async function TodayView() {
               </Link>
 
               {/* Into setup's Connect step, so the first connect reads the inbox (20 Nov). */}
-              <Link href="/welcome" className={buttonVariants({ variant: "secondary" })}>
+              <Link href="/connect" className={buttonVariants({ variant: "secondary" })}>
                 Just connect an account
               </Link>
             </div>

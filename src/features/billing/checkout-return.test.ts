@@ -2,9 +2,9 @@ import { expect, it } from "vitest";
 import { quietCancelPath } from "./checkout-return";
 
 it("backing out of Checkout after sign-up lands on the same page, no pop-up", () => {
-  expect(quietCancelPath("/welcome")).toBe("/welcome");
-  expect(quietCancelPath("/welcome?start=solo&upgrade=nudge&checkout=done")).toBe("/welcome");
-  expect(quietCancelPath("/welcome?all=1&start=team")).toBe("/welcome?all=1");
+  expect(quietCancelPath("/connect")).toBe("/connect");
+  expect(quietCancelPath("/connect?start=solo&upgrade=nudge&checkout=done")).toBe("/connect");
+  expect(quietCancelPath("/connect?all=1&start=team")).toBe("/connect?all=1");
 });
 
 it("only a path on this site", () => {
