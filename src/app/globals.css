@@ -609,6 +609,25 @@
 .bee-bob {
   animation: bee-bob 1.8s ease-in-out infinite alternate;
 }
+/* What's waiting (2 Dec): the bee flies up and down the dotted line between the columns. */
+@keyframes bee-patrol {
+  from {
+    top: 0;
+  }
+  to {
+    top: calc(100% - 16px);
+  }
+}
+.bee-patrol {
+  top: 0;
+  animation: bee-patrol 6s ease-in-out infinite alternate;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bee-patrol {
+    animation: none;
+    top: 45%;
+  }
+}
 .bee-rest {
   animation: bee-bob 3.2s ease-in-out infinite alternate;
 }

@@ -16,6 +16,7 @@ import { MoreAccounts, type MoreChip } from "./more-accounts";
 import { LAST_VISIT_COOKIE } from "./missed-visit";
 import { PRIMARY, QUIET } from "./setup-frame";
 import { WaggleHandles } from "./waggle-handles";
+import { BeeDivider } from "./bee-divider";
 
 // Free is back (board "The whole Free flow", approved 1 Dec, section G): a Free Owner opens on
 // "What's waiting" each visit, with live numbers from the Inbox and what Waggle answered since
@@ -51,9 +52,14 @@ export async function loadMorePlaces(
   };
 }
 
-function Shell({ children }: { children: React.ReactNode }) {
+function Shell({ children, wide = false }: { children: React.ReactNode; wide?: boolean }) {
   return (
-    <main className="mx-auto flex w-full max-w-[560px] flex-col gap-4 px-4 py-6 md:py-10">
+    <main
+      className={cn(
+        "mx-auto flex w-full flex-col gap-4 px-4 py-6 md:py-10",
+        wide ? "max-w-[1080px] md:px-8" : "max-w-[560px]",
+      )}
+    >
       {children}
     </main>
   );
@@ -84,79 +90,90 @@ export async function MissedReturnView() {
   const answered = answeredSinceLine(facts);
   const name = firstNameOf(user.user_metadata?.full_name, user.email);
   return (
-    <Shell>
+    <Shell wide>
       <MarkMissedSeen waiting={waiting} visit="return" />
-      <div className="flex flex-col gap-1">
-        <h1 className="font-display text-[22px] leading-tight font-semibold md:text-[26px]">
-          {waiting > 0 ? `Welcome back, ${name}. Here’s what’s waiting` : `Welcome back, ${name}`}
-        </h1>
-        <p className="text-ink-2 text-[14px]">On your {platform} · checked just now</p>
-      </div>
+      {/* Desktop (2 Dec): what's waiting and the buttons left, the pitch and what Waggle does
+          right, the bee's trail between. A phone keeps one column. */}
+      <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-8">
+        <div className="flex min-w-0 flex-col gap-4">
+          <div className="flex flex-col gap-1">
+            <h1 className="font-display text-[22px] leading-tight font-semibold md:text-[26px]">
+              {waiting > 0
+                ? `Welcome back, ${name}. Here’s what’s waiting`
+                : `Welcome back, ${name}`}
+            </h1>
+            <p className="text-ink-2 text-[14px]">On your {platform} · checked just now</p>
+          </div>
 
-      {answered && (
-        <p className="border-success/30 bg-success-soft text-success rounded-2xl border px-4 py-3 text-sm font-medium">
-          ✓ {answered}
-        </p>
-      )}
+          {answered && (
+            <p className="border-success/30 bg-success-soft text-success rounded-2xl border px-4 py-3 text-sm font-medium">
+              ✓ {answered}
+            </p>
+          )}
 
-      {waiting === 0 && facts.lockedSince === 0 ? (
-        <div className="border-success/30 bg-success-soft text-success rounded-2xl border p-4 text-center">
-          <b className="font-display text-lg font-semibold">✓ All caught up</b>
-          <p className="text-sm">Nothing waiting on your {platform}.</p>
-        </div>
-      ) : (
-        <div className="border-line bg-surface flex flex-col overflow-hidden rounded-2xl border">
-          {facts.lockedSince > 0 && (
-            <div className="bg-danger-soft border-danger-border text-danger flex items-baseline gap-3 border-b p-4">
-              <b className="font-display text-[32px] leading-none font-bold tabular-nums">
-                {facts.lockedSince}
-              </b>
-              <span className="text-sm font-semibold">
-                Locked since your last visit: they waited more than 24 hours.
-              </span>
+          {waiting === 0 && facts.lockedSince === 0 ? (
+            <div className="border-success/30 bg-success-soft text-success rounded-2xl border p-4 text-center">
+              <b className="font-display text-lg font-semibold">✓ All caught up</b>
+              <p className="text-sm">Nothing waiting on your {platform}.</p>
+            </div>
+          ) : (
+            <div className="border-line bg-surface flex flex-col overflow-hidden rounded-2xl border">
+              {facts.lockedSince > 0 && (
+                <div className="bg-danger-soft border-danger-border text-danger flex items-baseline gap-3 border-b p-4">
+                  <b className="font-display text-[32px] leading-none font-bold tabular-nums">
+                    {facts.lockedSince}
+                  </b>
+                  <span className="text-sm font-semibold">
+                    Locked since your last visit: they waited more than 24 hours.
+                  </span>
+                </div>
+              )}
+              {waiting > 0 && (
+                <div className="bg-success-soft grid grid-cols-2 gap-2.5 p-4">
+                  <Tile
+                    n={facts.closeToday}
+                    text={facts.closeToday === 1 ? "DM that closes today" : "DMs that close today"}
+                  />
+                  <Tile
+                    n={facts.commentsOpen}
+                    text={
+                      facts.commentsOpen === 1 ? "comment with no reply" : "comments with no reply"
+                    }
+                  />
+                </div>
+              )}
             </div>
           )}
-          {waiting > 0 && (
-            <div className="bg-success-soft grid grid-cols-2 gap-2.5 p-4">
-              <Tile
-                n={facts.closeToday}
-                text={facts.closeToday === 1 ? "DM that closes today" : "DMs that close today"}
-              />
-              <Tile
-                n={facts.commentsOpen}
-                text={facts.commentsOpen === 1 ? "comment with no reply" : "comments with no reply"}
-              />
-            </div>
-          )}
-        </div>
-      )}
 
-      {isOwner && onFree && <MoreAccounts platform={platform} more={places.more} />}
-
-      <WaggleHandles />
-
-      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-        {waiting > 0 && (
-          <Link href="/missed/answer" className={cn(PRIMARY, "no-underline")}>
-            Answer {waiting === 1 ? "this one" : `these ${waiting}`} now
-          </Link>
-        )}
-        {isOwner && onFree && (
-          <Link
-            href="/add-accounts"
-            className={cn(
-              waiting > 0
-                ? "border-line bg-surface hover:border-honey inline-flex min-h-11 items-center justify-center rounded-xl border px-4 text-sm font-semibold"
-                : PRIMARY,
-              "no-underline",
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+            {waiting > 0 && (
+              <Link href="/missed/answer" className={cn(PRIMARY, "no-underline")}>
+                Answer {waiting === 1 ? "this one" : `these ${waiting}`} now
+              </Link>
             )}
-          >
-            {waiting > 0 ? "Skip, add another account" : "Add another account"}
-          </Link>
-        )}
-        <Link href="/today" className={cn(QUIET, "justify-center no-underline")}>
-          Go to Today
-        </Link>
+            {isOwner && onFree && (
+              <Link
+                href="/add-accounts"
+                className={cn(
+                  waiting > 0
+                    ? "border-line bg-surface hover:border-honey inline-flex min-h-11 items-center justify-center rounded-xl border px-4 text-sm font-semibold"
+                    : PRIMARY,
+                  "no-underline",
+                )}
+              >
+                {waiting > 0 ? "Skip, add another account" : "Add another account"}
+              </Link>
+            )}
+            <Link href="/today" className={cn(QUIET, "justify-center no-underline")}>
+              Go to Today
+            </Link>
+          </div>
+        </div>
+        <BeeDivider />
+        <div className="flex min-w-0 flex-col gap-5 md:pt-1">
+          {isOwner && onFree && <MoreAccounts platform={platform} more={places.more} />}
+          <WaggleHandles />
+        </div>
       </div>
     </Shell>
   );
