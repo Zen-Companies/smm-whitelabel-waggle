@@ -1,5 +1,6 @@
 import { closeAnsweredTogether, transitionItem } from "@/features/inbox";
 import { writeAudit } from "@/lib/audit";
+import { recordJourney } from "@/lib/journey";
 import { hasLeakedFields } from "@/lib/draft-leak";
 import { queueForOwners, queueQuietly } from "@/lib/crm";
 import type { SocialProvider } from "@/lib/social/types";
@@ -107,6 +108,14 @@ export async function approveDraft(
         details: { draftId: draft.id },
       });
     }
+    // P0 D2 (1 Dec): the first reply this person approved for this business.
+    await recordJourney(db, {
+      userId: input.userId,
+      tenantId: input.tenantId,
+      step: "first_reply_approved",
+      details: { edited: isEdit },
+      once: `first_reply_approved:${input.tenantId}`,
+    });
     await writeAudit(db, {
       tenantId: input.tenantId,
       itemId: item.id,

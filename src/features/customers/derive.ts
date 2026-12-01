@@ -434,9 +434,18 @@ export function listHref(
 
 // ── Timeline ────────────────────────────────────────────────────────────────────────────────────
 
-export const TIMELINE_KINDS = ["audit", "connect", "crm", "email", "checkout", "staff"] as const;
+export const TIMELINE_KINDS = [
+  "steps",
+  "audit",
+  "connect",
+  "crm",
+  "email",
+  "checkout",
+  "staff",
+] as const;
 export type TimelineKind = (typeof TIMELINE_KINDS)[number];
 export const TIMELINE_LABEL: Record<TimelineKind, string> = {
+  steps: "Steps",
   audit: "Audit",
   connect: "Connect",
   crm: "CRM (GoHighLevel)",
@@ -560,6 +569,62 @@ export function attemptEvent(a: {
     title,
     detail: parts.length ? parts.join(" · ") : null,
   };
+}
+
+const SCREEN_TITLES: Record<string, string> = {
+  plan_before_card: "Saw the free-month offer (/plan, before the card)",
+  welcome: "Saw Welcome",
+  setup: "Saw setup",
+  plan: "Saw Your plan",
+  today: "Saw Today",
+};
+
+/**
+ * A step from sign-up to card (journey_steps, P0 D2 1 Dec), kept even before a business exists.
+ * Titles say what the person did; details only the plan, setup's part or the browser.
+ */
+export function journeyEvent(row: {
+  id: string;
+  at: string;
+  step: string;
+  details: unknown;
+}): TimelineEvent {
+  const d = (row.details && typeof row.details === "object" ? row.details : {}) as Record<
+    string,
+    unknown
+  >;
+  const str = (k: string) => (typeof d[k] === "string" ? (d[k] as string) : null);
+  const plan = str("plan") ? planName(str("plan") as string) : null;
+  let title: string;
+  let detail: string | null = null;
+  switch (row.step) {
+    case "signup_done":
+      title = "Signed up";
+      detail = [browserLabel(str("browser")), str("campaign")].filter(Boolean).join(" · ") || null;
+      break;
+    case "screen_viewed":
+      title = SCREEN_TITLES[str("screen") ?? ""] ?? `Saw ${str("screen") ?? "a page"}`;
+      detail = str("part");
+      break;
+    case "checkout_opened":
+      title = `Opened checkout${plan ? ` (${plan})` : ""}`;
+      break;
+    case "checkout_cancelled":
+      title = "Came back from checkout without a card";
+      break;
+    case "card_added":
+      title = `Card added, free month started${plan ? ` (${plan})` : ""}`;
+      break;
+    case "trial_canceled":
+      title = "Cancelled the free month";
+      break;
+    case "first_reply_approved":
+      title = "Approved their first reply";
+      break;
+    default:
+      title = row.step.replace(/_/g, " ");
+  }
+  return { id: `step:${row.id}`, at: row.at, kind: "steps", title, detail };
 }
 
 /** A CRM event: its name and whether it reached HighLevel (never its details). */

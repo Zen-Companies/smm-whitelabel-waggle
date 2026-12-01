@@ -8,6 +8,7 @@ import { cancelUndoneKey, queueForOwners, queueQuietly } from "@/lib/crm";
 import { getCurrentUser } from "@/lib/supabase/server";
 import { viewerTimeZone } from "@/lib/time/viewer-zone";
 import { getServiceClient, type ServiceClient } from "@/lib/supabase/service";
+import { recordJourney } from "@/lib/journey";
 import { auditOrg, loadBilling, type BillingRecord } from "./billing-store";
 import { businessZone, checkoutTrialEnd } from "./first-charge";
 import { changeFreeMonthExtras, freeMonthExtraDone } from "./free-month-extras";
@@ -294,11 +295,7 @@ export async function choosePlan(
           ...promoMeta,
           ...(trialDays ? { free_days: String(trialDays) } : {}),
         },
-        ...(trialEnd
-          ? { trial_end: trialEnd }
-          : trialDays
-            ? { trial_period_days: trialDays }
-            : {}),
+        ...(trialEnd ? { trial_end: trialEnd } : trialDays ? { trial_period_days: trialDays } : {}),
       },
       allow_promotion_codes: false,
       // Prices are in US dollars (Pricing Bible): no local-currency conversion at checkout.
@@ -333,6 +330,13 @@ export async function choosePlan(
               : `${PLAN_PATH}?checkout=done`,
       ),
       cancel_url: appUrl(cancelPath),
+    });
+    // P0 D2 (1 Dec): the audit log needs a business; this step is kept even before one.
+    await recordJourney(db, {
+      userId: user.id,
+      organizationId: orgId,
+      step: "checkout_opened",
+      details: { plan: choice.plan, interval: choice.interval, trialDays },
     });
     await auditOrg(db, orgId, "billing.checkout_started", user.id, {
       plan: choice.plan,

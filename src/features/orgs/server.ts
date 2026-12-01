@@ -3,6 +3,7 @@ import { parseUtmCookie, queueCrmEvent, queueQuietly, UTM_COOKIE, type Utm } fro
 import { cookies, headers } from "next/headers";
 import { classifyUserAgent } from "@/features/auth";
 import { cache } from "react";
+import { recordJourney } from "@/lib/journey";
 import { pictureUrl } from "@/lib/pictures";
 import { createServerSupabase, getCurrentUser } from "@/lib/supabase/server";
 import type { ServiceClient } from "@/lib/supabase/service";
@@ -103,6 +104,17 @@ async function queueSignUp(db: ServiceClient, userId: string, orgId: string): Pr
   } catch {
     userAgent = null;
   }
+  // P0 D2 (1 Dec): sign-up is the first step of the journey, before any business exists.
+  await recordJourney(db, {
+    userId,
+    organizationId: orgId,
+    step: "signup_done",
+    details: {
+      browser: userAgent ? classifyUserAgent(userAgent) : null,
+      campaign: utm?.utm_source ?? null,
+    },
+    once: "signup_done",
+  });
   await queueCrmEvent(db, {
     event: "signed_up",
     userId,

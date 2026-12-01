@@ -1321,6 +1321,54 @@ export type Database = {
           },
         ]
       }
+      journey_steps: {
+        Row: {
+          at: string
+          details: Json
+          id: string
+          once_key: string | null
+          organization_id: string | null
+          step: string
+          tenant_id: string | null
+          user_id: string
+        }
+        Insert: {
+          at?: string
+          details?: Json
+          id?: string
+          once_key?: string | null
+          organization_id?: string | null
+          step: string
+          tenant_id?: string | null
+          user_id: string
+        }
+        Update: {
+          at?: string
+          details?: Json
+          id?: string
+          once_key?: string | null
+          organization_id?: string | null
+          step?: string
+          tenant_id?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "journey_steps_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "journey_steps_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       kb_entries: {
         Row: {
           checked_at: string | null
