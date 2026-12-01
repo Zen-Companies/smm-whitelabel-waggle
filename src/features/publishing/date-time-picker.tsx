@@ -110,7 +110,8 @@ export function DateTimePicker({
     <div
       className={cn(
         "flex flex-col gap-3",
-        wide && "md:grid md:grid-cols-[300px_minmax(0,1fr)] md:items-start md:gap-x-6",
+        wide &&
+          "md:grid md:grid-cols-[320px_minmax(0,1fr)] md:items-stretch md:gap-x-10 md:gap-y-4",
       )}
       onKeyDown={(e) => {
         if (e.key === "Escape") {
@@ -210,92 +211,96 @@ export function DateTimePicker({
           ))}
         </div>
       </div>
-      <div className={cn("flex flex-col gap-3", wide && "md:h-full")}>
+      {/* Each part its own labelled block, so the right column breathes (1 Dec). */}
+      <div className={cn("flex flex-col gap-4", wide && "md:h-full md:gap-5")}>
         {dateOnly ? null : chips ? (
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-ink-2 text-sm">Your posts do best at:</span>
-            {chips.map((c) => {
-              const on = c.day === day && c.time === time;
-              return (
-                <button
-                  key={`${c.day}-${c.time}`}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => {
-                    setDay(c.day);
-                    setFocusDay(c.day);
-                    setMonth(monthOf(c.day));
-                    setTime(c.time);
-                  }}
-                  className={cn(
-                    "inline-flex min-h-8 items-center rounded-full border px-3 text-xs font-semibold",
-                    on
-                      ? "border-honey bg-honey-tint text-ink"
-                      : "border-line-strong bg-surface hover:bg-subtle",
-                  )}
-                >
-                  {c.label}
-                </button>
-              );
-            })}
+          <div className="flex flex-col gap-2">
+            <span className="text-sm font-medium">Your posts do best at</span>
+            <div className="flex flex-wrap gap-2">
+              {chips.map((c) => {
+                const on = c.day === day && c.time === time;
+                return (
+                  <button
+                    key={`${c.day}-${c.time}`}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => {
+                      setDay(c.day);
+                      setFocusDay(c.day);
+                      setMonth(monthOf(c.day));
+                      setTime(c.time);
+                    }}
+                    className={cn(
+                      "inline-flex min-h-8 items-center rounded-full border px-3 text-xs font-semibold",
+                      on
+                        ? "border-honey bg-honey-tint text-ink"
+                        : "border-line-strong bg-surface hover:bg-subtle",
+                    )}
+                  >
+                    {c.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         ) : (
           <p className="meta">Waggle learns your best times after a few posts.</p>
         )}
 
-        <fieldset className={cn("flex flex-wrap items-center gap-2", dateOnly && "hidden")}>
+        <fieldset className={cn("flex flex-col gap-2", dateOnly && "hidden")}>
           <legend className="sr-only">Time</legend>
           <span className="text-sm font-medium" aria-hidden>
             Time
           </span>
-          <label className="sr-only" htmlFor="picker-hour">
-            Hour
-          </label>
-          <select
-            id="picker-hour"
-            value={hour}
-            onChange={(e) => setTime(from12h(Number(e.target.value), minute, pm))}
-            className="field w-[4.5rem] tabular-nums"
-          >
-            {Array.from({ length: 12 }, (_, i) => i + 1).map((h) => (
-              <option key={h} value={h}>
-                {h}
-              </option>
-            ))}
-          </select>
-          <span aria-hidden>:</span>
-          <label className="sr-only" htmlFor="picker-minute">
-            Minutes
-          </label>
-          <select
-            id="picker-minute"
-            value={minute}
-            onChange={(e) => setTime(from12h(hour, Number(e.target.value), pm))}
-            className="field w-[4.5rem] tabular-nums"
-          >
-            {MINUTES.map((m) => (
-              <option key={m} value={m}>
-                {String(m).padStart(2, "0")}
-              </option>
-            ))}
-          </select>
-          <div className="segmented" role="radiogroup" aria-label="Morning or afternoon">
-            {(["AM", "PM"] as const).map((half) => (
-              <button
-                key={half}
-                type="button"
-                role="radio"
-                aria-checked={(half === "PM") === pm}
-                data-active={(half === "PM") === pm || undefined}
-                onClick={() => setTime(from12h(hour, minute, half === "PM"))}
-              >
-                {half}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="sr-only" htmlFor="picker-hour">
+              Hour
+            </label>
+            <select
+              id="picker-hour"
+              value={hour}
+              onChange={(e) => setTime(from12h(Number(e.target.value), minute, pm))}
+              className="field w-[4.5rem] tabular-nums"
+            >
+              {Array.from({ length: 12 }, (_, i) => i + 1).map((h) => (
+                <option key={h} value={h}>
+                  {h}
+                </option>
+              ))}
+            </select>
+            <span aria-hidden>:</span>
+            <label className="sr-only" htmlFor="picker-minute">
+              Minutes
+            </label>
+            <select
+              id="picker-minute"
+              value={minute}
+              onChange={(e) => setTime(from12h(hour, Number(e.target.value), pm))}
+              className="field w-[4.5rem] tabular-nums"
+            >
+              {MINUTES.map((m) => (
+                <option key={m} value={m}>
+                  {String(m).padStart(2, "0")}
+                </option>
+              ))}
+            </select>
+            <div className="segmented" role="radiogroup" aria-label="Morning or afternoon">
+              {(["AM", "PM"] as const).map((half) => (
+                <button
+                  key={half}
+                  type="button"
+                  role="radio"
+                  aria-checked={(half === "PM") === pm}
+                  data-active={(half === "PM") === pm || undefined}
+                  onClick={() => setTime(from12h(hour, minute, half === "PM"))}
+                >
+                  {half}
+                </button>
+              ))}
+            </div>
           </div>
-          <span className="meta">15-minute steps</span>
+          <span className="meta">15-minute steps · {zoneLine(timeZone)}</span>
         </fieldset>
-        {!dateOnly && <p className="meta">{zoneLine(timeZone)}</p>}
         {(error || tooSoon) && (
           <p role="alert" className="text-danger text-sm">
             {error ?? "That time has already passed. Pick a later one."}
@@ -362,7 +367,7 @@ export function PickerShell({
                 "sm:absolute sm:right-0 sm:bottom-full sm:mb-2 sm:w-[360px] sm:rounded-[18px]",
                 // Never taller than the space above the footer: it scrolls inside if it must.
                 "sm:max-h-[calc(100dvh-160px)] sm:overflow-y-auto",
-                wide && "md:w-[min(680px,calc(100vw-96px))]",
+                wide && "md:right-5 md:w-[min(760px,calc(100vw-96px))] md:p-6",
               )
             : "sm:relative sm:rounded-[18px]",
         )}
