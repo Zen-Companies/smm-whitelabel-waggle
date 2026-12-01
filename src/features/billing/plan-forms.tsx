@@ -80,6 +80,12 @@ export interface PlanCardData {
  * checkout. The current plan is in honey. Monthly or yearly is picked once above the cards.
  * `trial`: the first paid plan starts with its first month free, with a card.
  */
+/** Pure: a plan's lines that the plan before it doesn't have (up to 4), for "…, plus:". */
+export function plusBullets(plan: { bullets: string[] }, before: { bullets: string[] }): string[] {
+  const had = new Set(before.bullets);
+  return plan.bullets.filter((b) => !had.has(b)).slice(0, 4);
+}
+
 export function PlanCards({
   orgId,
   plans,
@@ -94,7 +100,10 @@ export function PlanCards({
   compact = false,
   highlight,
   action,
+  extraFields,
 }: {
+  /** More hidden fields on every plan button (the picker's from/connect). */
+  extraFields?: Record<string, string>;
   orgId: string;
   plans: PlanCardData[];
   /** The organization's plan id ("free" when it has no paid plan). */
@@ -120,9 +129,12 @@ export function PlanCards({
   const [interval, setInterval] = useState<"month" | "year">(currentInterval ?? "month");
   const free = plans.find((p) => p.id === "free");
   const paid = plans.filter((p) => p.id !== "free");
+  // On Free before the card: each card says what it adds ("Everything you have now, plus:").
+  const plusFrom = compact && current === "free" && free ? free : null;
   return (
     <div className="flex flex-col gap-4">
-      {free && (
+      {/* Before the card the page never names their plan (approved 2 Dec): no Free row. */}
+      {free && !compact && (
         <section
           aria-label={`${free.name} plan`}
           className={cn(
@@ -183,7 +195,7 @@ export function PlanCards({
         {note && <span className="meta">{note}</span>}
       </div>
       <div className={cn("grid md:grid-cols-3", compact ? "gap-3 pt-2" : "gap-4 pt-3")}>
-        {paid.map((p) => {
+        {paid.map((p, i) => {
           // Business: a custom price set on a call, never a checkout (24 Nov).
           const byCall = isCustomPrice(p.id);
           const isCurrent = live && current === p.id && (byCall || currentInterval === interval);
@@ -250,14 +262,11 @@ export function PlanCards({
                             "polygon(10px 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 10px 100%, 0 50%)",
                         }}
                       >
-                        Free
+                        {trialDays === TRIAL.days ? "1st month free" : `${trialDays} days free`}
                       </b>
                     </span>
                   </span>
-                  <span className="meta">
-                    {trialDays === TRIAL.days ? "for your first month" : `for ${trialDays} days`},
-                    then {price}
-                  </span>
+                  <span className="meta">Then {price}</span>
                 </span>
               ) : (
                 <b className="text-lg font-semibold">{price}</b>
@@ -265,8 +274,21 @@ export function PlanCards({
               {!byCall && !freeFirst && (
                 <DayPill amount={dailyAmount(shownUsd, yearly ? "year" : "month")} />
               )}
+              {/* Before the card (approved 2 Dec): what each plan adds to what they have. */}
+              {plusFrom && (
+                <span className="text-ink-2 text-[13px] font-semibold">
+                  {i === 0
+                    ? "Everything you have now, plus:"
+                    : `Everything in ${paid[i - 1]!.name}, plus:`}
+                </span>
+              )}
               <ul className={cn("flex flex-col text-sm", compact ? "gap-1" : "gap-2")}>
-                {(compact ? p.bullets.slice(0, 4) : p.bullets).map((b) => (
+                {(plusFrom
+                  ? plusBullets(p, i === 0 ? plusFrom : paid[i - 1]!)
+                  : compact
+                    ? p.bullets.slice(0, 4)
+                    : p.bullets
+                ).map((b) => (
                   <li key={b} className="flex items-start gap-2">
                     <span aria-hidden className="text-honey">
                       ⬢
@@ -294,7 +316,7 @@ export function PlanCards({
                 ) : mayChange ? (
                   <PlanButton
                     action={action}
-                    fields={{ orgId, plan: p.id, interval }}
+                    fields={{ ...extraFields, orgId, plan: p.id, interval }}
                     label={
                       live
                         ? `Move to ${p.name}`

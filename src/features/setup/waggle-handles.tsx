@@ -1,4 +1,4 @@
-import { Check, Pencil, Undo2 } from "lucide-react";
+import { Pencil } from "lucide-react";
 import { PlatformMark } from "@/components/app/platform-mark";
 
 // The launch plan's merged "What you missed" (Jason, 1 Dec): five short lines of what Waggle does,
@@ -21,12 +21,11 @@ function Marks({ ids, more }: { ids: readonly string[]; more?: number }) {
 const ICON = "text-ink-3 size-5 shrink-0";
 
 export function WaggleHandles({ postingMore = 9 }: { postingMore?: number }) {
+  // Three lines (the agreed Dec 1 flow, approved 2 Dec): no auto-reply line (paid only) and no Undo.
   const rows: { text: string; end: React.ReactNode }[] = [
     { text: "Every DM and comment, one inbox", end: <Marks ids={INBOX} /> },
     { text: "Replies drafted in your words", end: <Pencil className={ICON} aria-hidden /> },
-    { text: "You approve, or let it auto-reply", end: <Check className={ICON} aria-hidden /> },
-    { text: "Post once to every account", end: <Marks ids={POSTING} more={postingMore} /> },
-    { text: "Undo any reply for 8 seconds", end: <Undo2 className={ICON} aria-hidden /> },
+    { text: "Post once to every platform", end: <Marks ids={POSTING} more={postingMore} /> },
   ];
   return (
     <section aria-labelledby="waggle-handles" className="flex flex-col">

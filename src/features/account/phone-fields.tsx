@@ -15,6 +15,7 @@ export function PhoneFields({
   defaultConsent = false,
   consentLabel = SMS_CONSENT_TEXT,
   id = "phone",
+  why,
 }: {
   defaultCountry?: string;
   defaultPhone?: string;
@@ -22,6 +23,8 @@ export function PhoneFields({
   /** Settings shows a shorter line; sign-up the full wording. */
   consentLabel?: string;
   id?: string;
+  /** A line under the label saying what the number is for (sign-up). */
+  why?: string;
 }) {
   const [country, setCountry] = useState(defaultCountry);
   const [error, setError] = useState<string | null>(null);
@@ -35,6 +38,11 @@ export function PhoneFields({
         <label htmlFor={id} className="text-sm font-medium">
           Mobile number
         </label>
+        {why && (
+          <p id={`${id}-why`} className="text-ink-3 -mt-1 text-xs">
+            {why}
+          </p>
+        )}
         <div className="flex gap-2">
           <label htmlFor={`${id}-country`} className="sr-only">
             Country

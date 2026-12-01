@@ -41,7 +41,7 @@ import type { ConnectProblem } from "./first-connect";
 import { InAppGate } from "./in-app-gate";
 import { combsFilled } from "./card-first";
 import { SetupCombs } from "./combs";
-import { PRIMARY, SetupStepper } from "./setup-frame";
+import { PRIMARY } from "./setup-frame";
 import { SwitchHelp } from "./switch-steps";
 
 // Setup step 1, Connect (/welcome; Walter's flow, approved 20 Nov): the 4 main places first,
@@ -336,16 +336,13 @@ export function WelcomeConnect({
   return (
     <>
       {invites}
-      <div className="flex flex-col gap-1.5">
-        {cardFirst && <SetupCombs on={combsFilled("connect")} />}
-        <SetupStepper current={1} done={[false, false, false]} />
-        <span className="text-ink-3 text-[12.5px]">Before you start</span>
-      </div>
+      {/* Plain pages (approved 2 Dec): no stepper, no "Before you start". */}
+      {cardFirst && <SetupCombs on={combsFilled("connect")} />}
       <section aria-labelledby="connect-title" className="flex flex-col gap-5">
         <div className="flex flex-col gap-1.5">
           <h1 id="connect-title" className="page-title">
             {free
-              ? `Welcome, ${firstName}. Connect one account for free`
+              ? `Welcome, ${firstName}. Connect one platform for free`
               : `Welcome, ${firstName}. Connect your accounts`}
           </h1>
           <p className="text-ink-2 text-[15px]">
@@ -382,7 +379,7 @@ export function WelcomeConnect({
 
         <p className="text-ink-2 text-sm">
           {free
-            ? `Free connects ${free.accounts === 1 ? "1 account" : `${free.accounts} accounts`}. `
+            ? `Free connects ${free.accounts === 1 ? "1 platform" : `${free.accounts} platforms`}. `
             : ""}
           Waggle reads the last 30 days to show you what you missed. Nothing is sent without your
           OK.

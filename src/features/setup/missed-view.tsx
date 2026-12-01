@@ -31,7 +31,7 @@ const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 export async function loadMorePlaces(
   db: ServiceClient,
   tenantId: string,
-): Promise<{ connected: string | null; more: MoreChip[] }> {
+): Promise<{ connected: string | null; using: number; more: MoreChip[] }> {
   const [{ data: accounts }, statuses] = await Promise.all([
     db
       .from("social_accounts")
@@ -47,6 +47,7 @@ export async function loadMorePlaces(
   ];
   return {
     connected: accounts?.[0]?.platform ?? null,
+    using: have.size,
     more: places
       .filter((p) => !have.has(p) && statusOf(statuses, p) === "available")
       .map((p) => ({ platform: p, label: platformLabel(p) })),

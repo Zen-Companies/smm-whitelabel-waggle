@@ -105,6 +105,11 @@ export function formatPhone(e164: string): string {
 export const SMS_CONSENT_SOURCES = ["signup", "after_google", "settings"] as const;
 export type SmsConsentSource = (typeof SMS_CONSENT_SOURCES)[number];
 
+/** What the number is for (the agreed Dec 1 flow): under the field at sign-up, and on /phone. */
+export const PHONE_WHY = "We text you when a hot lead comes in or a platform disconnects.";
+export const PHONE_WHY_LONG =
+  "When a hot lead comes in or a platform disconnects, we text you right away.";
+
 /** The checkbox's wording, versioned: change the version whenever the words change. */
 export const SMS_CONSENT_VERSION = "2026-12-02";
 export const SMS_CONSENT_TEXT =

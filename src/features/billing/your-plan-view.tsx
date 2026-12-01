@@ -156,8 +156,11 @@ export async function YourPlanSection({
   upgrade,
   preCard = false,
   highlight,
+  connect = null,
 }: {
   org: YourPlanOrg;
+  /** Before the card: the platform to connect right after it (a + chip's ?connect=). */
+  connect?: string | null;
   /** Before the card (1 Dec): just the plans to start the free month, no Free block or intro. */
   preCard?: boolean;
   /** Before the card: the plan picked on the site, highlighted. */
@@ -319,6 +322,10 @@ export async function YourPlanSection({
               freeLine={`${limit.used} of ${limit.allowance} AI replies used this month`}
               compact={preCard}
               highlight={highlight}
+              // The picker (approved 2 Dec): Cancel comes back to it; paying connects the platform.
+              extraFields={
+                preCard ? { from: "picker", ...(connect ? { connect } : {}) } : undefined
+              }
               action={choosePlan}
             />
             <span className="meta">

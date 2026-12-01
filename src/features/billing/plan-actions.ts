@@ -28,7 +28,7 @@ import { upgradeLine } from "./upgrade";
 import { chargeTopUp, type TopUpCharge } from "./auto-top-up";
 import { appUrl, getStripe, priceId } from "./stripe-client";
 import { planPageReturn } from "./banners";
-import { quietCancelPath } from "./checkout-return";
+import { pickerReturns, quietCancelPath } from "./checkout-return";
 import { bankedDaysOf, firstCheckoutTrial } from "./promo";
 import { loadPromotions } from "./promotions-store";
 import { loadReferralForCheckout } from "./referrals";
@@ -172,12 +172,19 @@ export async function choosePlan(
   // From the pop-up: back to its page. From Your plan itself (its plan cards, HighLevel's
   // /plan?start=): back to Your plan with the success pop-up for that plan, which confirms the
   // checkout with Stripe and stores it, so the page shows the plan without a reload (QA, 25 Nov).
+  // The plan picker before the card (approved 2 Dec): Free never lands in the dashboard's Your
+  // plan; Cancel goes back to the picker, paying connects the platform they picked.
+  const picker =
+    formData.get("from") === "picker" ? pickerReturns(formData.get("connect")) : null;
   const returnTo =
-    popupReturn(formData.get("back"), formData.get("reason")) ?? planPageReturn(choice.plan);
+    picker?.returnTo ??
+    popupReturn(formData.get("back"), formData.get("reason")) ??
+    planPageReturn(choice.plan);
   // After sign-up with a plan from the site (25 Nov): backing out of Checkout lands in setup on
   // Free, with no pop-up and no error.
   const quietCancel =
-    formData.get("cancel") === "quiet" ? quietCancelPath(formData.get("back")) : null;
+    picker?.cancelPath ??
+    (formData.get("cancel") === "quiet" ? quietCancelPath(formData.get("back")) : null);
 
   let url: string | null = null;
   try {

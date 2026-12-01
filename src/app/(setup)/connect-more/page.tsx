@@ -1,21 +1,21 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { LOADING_WORDS, PageLoading } from "@/components/app/page-loading";
-import { ConnectAfterPlan } from "@/features/accounts";
 import { PromoPass, YourPlanSection } from "@/features/billing";
 import { can, listMyOrgs } from "@/features/orgs";
+import { PlatformsHook } from "@/features/setup";
 import { getCurrentTenant } from "@/features/tenants";
 import { parseStartParam } from "@/lib/checkout-link";
 
-export const metadata = { title: "Add more accounts" };
+export const metadata = { title: "Add more platforms" };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 /**
- * Free flow (board "The whole Free flow", approved 1 Dec; Febron 2 Dec): "Add another account" and
- * the + chips open the plans on their own page, in setup's plain frame (wordmark only: no app
- * tabs, no banners), like /plan after sign-up. Just the plans; the chip's platform (?connect=)
- * connects right after paying, back on Your plan.
+ * Pick a plan (board "The Free flow, screen by screen", screen 8, approved 2 Dec): "Add another
+ * platform" and the + chips open the plans on their own page, in setup's plain frame. It never
+ * names their plan; the chip's platform (?connect=) connects right after the card. Stripe's Cancel
+ * (or a refused card) comes back here with ?checkout=cancelled.
  */
 async function Body({ searchParams }: { searchParams: SearchParams }) {
   const [params, tenant, orgs] = await Promise.all([
@@ -42,13 +42,22 @@ async function Body({ searchParams }: { searchParams: SearchParams }) {
   );
   return (
     <>
-      <ConnectAfterPlan connect={params.connect} done={false} />
+      <PlatformsHook tenantId={tenant.id} connect={params.connect} />
+      {params.checkout === "cancelled" && (
+        <p
+          role="status"
+          className="border-honey-border bg-honey-tint rounded-xl border px-4 py-3 text-sm"
+        >
+          No card was added, so nothing changed. Try again, or use another card.
+        </p>
+      )}
       {/* On a phone only the pass's top shows (2 Dec): the price and its button are cut. */}
       <PromoPass orgId={org.id} trimOnPhone />
       <YourPlanSection
         org={{ id: org.id, name: org.name, isOwner }}
         preCard
         highlight={picked === "team" ? "business" : undefined}
+        connect={typeof params.connect === "string" ? params.connect : null}
       />
       <Link href="/catch-up" className="text-ink-2 hover:text-ink self-start text-sm font-medium">
         ← Back to what’s waiting

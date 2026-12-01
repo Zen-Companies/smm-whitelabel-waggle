@@ -24,14 +24,14 @@ import { DayStripView } from "./day-strip-view";
 import type { SetupScreen } from "./flow";
 import { ConnectSubmit } from "./connect-pending";
 import { ReadingPart, useReading } from "./reading-part";
-import { finishFromAnswers, skipSetupAnswers } from "./actions";
+import { skipSetupAnswers } from "./actions";
 import { MarkMissedSeen } from "./missed-seen";
-import { MoreAccounts } from "./more-accounts";
+import { AddPlatformButton, MoreAccounts } from "./more-accounts";
 import { TrustBadge } from "./trust-badge";
 import { WaggleHandles } from "./waggle-handles";
 import { messagesSoFar } from "./card-first";
 import { Combs } from "./combs";
-import { PRIMARY, QUIET, ScreenButton, ScreenTitle } from "./setup-frame";
+import { PRIMARY, ScreenButton, ScreenTitle } from "./setup-frame";
 import {
   answerableLine,
   bandDelays,
@@ -227,7 +227,7 @@ function Results({
         {props.freeAsk ? (
           <>
             <MoreAccounts platform={props.platform} more={props.more} />
-            <FreeAsk waiting={props.freeAsk.waiting} />
+            <FreeAsk waiting={props.freeAsk.waiting} more={props.more} />
           </>
         ) : (
           <>
@@ -323,7 +323,7 @@ function Results({
             )}
             style={{ animationDelay: `${delay.ask}ms` }}
           >
-            <FreeAsk waiting={props.freeAsk.waiting} />
+            <FreeAsk waiting={props.freeAsk.waiting} more={props.more} />
           </div>
         ) : (
           <AskRow
@@ -340,13 +340,11 @@ function Results({
 }
 
 /**
- * Free (board "The whole Free flow", approved 1 Dec): no price here. Answer them one at a time
- * (/missed/answer), or skip and add another account (/plan). Nothing waiting: add another account,
- * or finish setup and open Today.
+ * Free (board "The Free flow, screen by screen", approved 2 Dec): no price here. Answer them in the
+ * chat with Waggle (/catch-up/reply), or skip and add another platform (the plans). Nothing
+ * waiting: add another platform. No dashboard for Free.
  */
-function FreeAsk({ waiting }: { waiting: number }) {
-  const ADD =
-    "border-line bg-surface hover:border-honey inline-flex min-h-11 items-center justify-center rounded-xl border px-4 text-sm font-semibold no-underline";
+function FreeAsk({ waiting, more }: { waiting: number; more: MorePlace[] }) {
   return (
     <div className="flex flex-col gap-4">
       <WaggleHandles />
@@ -357,21 +355,10 @@ function FreeAsk({ waiting }: { waiting: number }) {
             <Link href="/catch-up/reply" className={`${PRIMARY} no-underline`}>
               Answer {waiting === 1 ? "this one" : `these ${waiting}`} now
             </Link>
-            <Link href="/connect-more" className={ADD}>
-              Skip, add another platform
-            </Link>
+            <AddPlatformButton more={more} skip />
           </>
         ) : (
-          <>
-            <Link href="/connect-more" className={`${PRIMARY} no-underline`}>
-              Add another platform
-            </Link>
-            <form action={finishFromAnswers} className="contents">
-              <button type="submit" className={QUIET}>
-                Go to dashboard
-              </button>
-            </form>
-          </>
+          <AddPlatformButton more={more} primary />
         )}
       </div>
       <TrustBadge />

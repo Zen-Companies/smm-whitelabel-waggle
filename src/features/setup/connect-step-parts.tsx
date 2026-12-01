@@ -3,7 +3,6 @@ import { BeeBody } from "@/components/app/bee";
 import { StateMark } from "@/components/app/state-mark";
 import { buttonVariants } from "@/components/ui/button";
 import { connectAccount, ConnectTrouble } from "@/features/accounts";
-import { upgradeHref } from "@/features/billing";
 import { platformLabel } from "@/lib/social/platforms";
 import { connectFirstAccount } from "./actions";
 import { ConnectSubmit } from "./connect-pending";
@@ -93,7 +92,7 @@ export function FreeFullCard({
   accounts: number;
   soloAccounts: number;
 }) {
-  const n = (k: number) => (k === 1 ? "1 account" : `${k} accounts`);
+  const n = (k: number) => (k === 1 ? "1 platform" : `${k} platforms`);
   return (
     <div role="status" className="card flex flex-wrap items-center gap-3 px-4 py-3">
       <Bee />
@@ -101,8 +100,9 @@ export function FreeFullCard({
         <b className="font-semibold">Free connects {n(accounts)}.</b> Solo connects{" "}
         {n(soloAccounts)}.
       </p>
+      {/* The plan picker (board "The Free flow", screen 8), not a pop-up over setup. */}
       <Link
-        href={upgradeHref("accounts", "/connect")}
+        href="/connect-more"
         scroll={false}
         className={buttonVariants({ variant: "secondary" })}
       >

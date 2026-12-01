@@ -3,9 +3,19 @@
 
 const HEX = "M7 1 13 4.5v7L7 15 1 11.5v-7Z";
 
-/** Honeycomb cells, `on` of them filled with honey (up to 10 drawn). */
-export function Combs({ on, of, size = 16 }: { on: number; of: number; size?: number }) {
-  const cells = Math.min(Math.max(of, 0), 10);
+/** Honeycomb cells, `on` of them filled with honey (up to `max` drawn, 10 by default). */
+export function Combs({
+  on,
+  of,
+  size = 16,
+  max = 10,
+}: {
+  on: number;
+  of: number;
+  size?: number;
+  max?: number;
+}) {
+  const cells = Math.min(Math.max(of, 0), max);
   const filled = Math.min(Math.max(on, 0), cells);
   return (
     <span aria-hidden className="inline-flex items-center gap-[3px]">

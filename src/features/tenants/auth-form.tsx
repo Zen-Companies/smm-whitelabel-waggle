@@ -14,6 +14,7 @@ import { PASSWORD_MIN } from "./password";
 import { PasswordInput } from "./password-input";
 // Straight to the client piece, not the account barrel (it re-exports server-only code).
 import { PhoneFields } from "@/features/account/phone-fields";
+import { PHONE_WHY } from "@/lib/phone";
 
 type FormState = AuthFormState & {
   values?: {
@@ -215,6 +216,7 @@ export function AuthForm({
                   defaultPhone={state.values?.phone}
                   defaultCountry={state.values?.phoneCountry}
                   defaultConsent={state.values?.smsConsent}
+                  why={PHONE_WHY}
                 />
               )}
               <div className="flex flex-col gap-1.5">
@@ -286,22 +288,6 @@ export function AuthForm({
                 <p className="text-ink-3 -mt-2 text-center text-[13px]">
                   Next you add a card. $0 today. We email you before the first charge.
                 </p>
-              )}
-              {isSignup && (
-                <ol className="bg-subtle text-ink-2 flex flex-col gap-2 rounded-2xl px-4 py-3.5 text-[13px]">
-                  {[
-                    "Connect where customers message you",
-                    "Write your top 3 answers",
-                    "Choose Ask me first or Reply on its own",
-                  ].map((s, i) => (
-                    <li key={s} className="flex items-center gap-2.5">
-                      <b className="bg-honey inline-flex size-[22px] flex-none items-center justify-center rounded-full text-xs text-[#17140f]">
-                        {i + 1}
-                      </b>
-                      {s}
-                    </li>
-                  ))}
-                </ol>
               )}
               <p className="text-ink-3 text-center text-xs">
                 By continuing you agree to the{" "}

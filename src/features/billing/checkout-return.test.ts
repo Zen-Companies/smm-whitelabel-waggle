@@ -1,5 +1,5 @@
-import { expect, it } from "vitest";
-import { quietCancelPath } from "./checkout-return";
+import { describe, expect, it } from "vitest";
+import { pickerReturns, quietCancelPath } from "./checkout-return";
 
 it("backing out of Checkout after sign-up lands on the same page, no pop-up", () => {
   expect(quietCancelPath("/connect")).toBe("/connect");
@@ -12,4 +12,18 @@ it("only a path on this site", () => {
   expect(quietCancelPath("//evil.com/welcome")).toBeNull();
   expect(quietCancelPath("/\\evil.com")).toBeNull();
   expect(quietCancelPath(null)).toBeNull();
+});
+
+describe("the plan picker's Checkout ends (approved 2 Dec)", () => {
+  it("cancel goes back to the picker; paying with a platform opens its connect over the Inbox", () => {
+    expect(pickerReturns("tiktok")).toEqual({
+      returnTo: "/inbox?upgrade=accounts&platform=tiktok&",
+      cancelPath: "/connect-more?connect=tiktok&checkout=cancelled",
+    });
+    expect(pickerReturns(null)).toEqual({
+      returnTo: null,
+      cancelPath: "/connect-more?checkout=cancelled",
+    });
+    expect(pickerReturns("../evil")).toEqual(pickerReturns(null));
+  });
 });

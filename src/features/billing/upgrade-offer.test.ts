@@ -72,7 +72,7 @@ describe("upgradeOffer", () => {
     expect(o.cta).toBe("Talk to us");
     expect(o.extra).toBe("topUp");
     expect(o.day).toBeNull();
-    expect(o.line).toBe("Custom price · 10+ accounts · about 1,500 replies");
+    expect(o.line).toBe("Custom price · 10+ platforms · about 1,500 replies");
     expect(JSON.stringify(o)).not.toMatch(/\$199/);
   });
   it("Business stays a call even if staff put it on sale (never a checkout)", () => {

@@ -23,6 +23,46 @@ export function planHrefFor(platform: string | null): string {
   return platform ? `/connect-more?connect=${encodeURIComponent(platform)}` : "/connect-more";
 }
 
+const ADD_BUTTON =
+  "border-line bg-surface hover:border-honey inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border px-4 text-sm font-semibold no-underline";
+const ADD_PRIMARY =
+  "bg-honey hover:bg-honey-hover inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold text-[#17140F] no-underline";
+
+/**
+ * "Skip, add another platform" / "Add another platform" with the first 2 platforms they could add
+ * as logos, then +N (board "The Free flow, screen by screen", approved 2 Dec). Opens the plans.
+ */
+export function AddPlatformButton({
+  more,
+  skip = false,
+  primary = false,
+  label,
+  href = "/connect-more",
+}: {
+  more: MoreChip[];
+  skip?: boolean;
+  primary?: boolean;
+  /** Instead of "(Skip,) add another platform", e.g. "Add TikTok next". */
+  label?: string;
+  href?: string;
+}) {
+  const marks = label ? [] : more.slice(0, 2);
+  const rest = more.length - marks.length;
+  return (
+    <Link href={href} className={primary ? ADD_PRIMARY : ADD_BUTTON}>
+      {label ?? (skip ? "Skip, add another platform" : "Add another platform")}
+      {marks.length > 0 && (
+        <span className="flex items-center gap-1" aria-hidden>
+          {marks.map((m) => (
+            <PlatformMark key={m.platform} platform={m.platform} size={20} />
+          ))}
+          {rest > 0 && <span className="text-ink-3 text-xs font-semibold">+{rest}</span>}
+        </span>
+      )}
+    </Link>
+  );
+}
+
 export function MoreAccounts({
   platform,
   more,
