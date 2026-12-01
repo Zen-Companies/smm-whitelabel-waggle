@@ -24,4 +24,7 @@ create index journey_steps_user_at on public.journey_steps (user_id, at);
 create index journey_steps_step_at on public.journey_steps (step, at);
 
 alter table public.journey_steps enable row level security;
+create policy "no oauth clients" on public.journey_steps as restrictive for all to authenticated, anon
+  using ((select auth.jwt() ->> 'client_id') is null)
+  with check ((select auth.jwt() ->> 'client_id') is null);
 revoke all on public.journey_steps from anon, authenticated;

@@ -36,4 +36,7 @@ create table public.user_contact_changes (
 create index user_contact_changes_user on public.user_contact_changes (user_id, at);
 
 alter table public.user_contact_changes enable row level security;
+create policy "no oauth clients" on public.user_contact_changes as restrictive for all to authenticated, anon
+  using ((select auth.jwt() ->> 'client_id') is null)
+  with check ((select auth.jwt() ->> 'client_id') is null);
 revoke all on public.user_contact_changes from anon, authenticated;

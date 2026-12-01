@@ -11,10 +11,11 @@ select ok((select relrowsecurity from pg_class where oid = 'public.signup_settin
 select ok((select relrowsecurity from pg_class where oid = 'public.signup_settings_changes'::regclass),
   'signup_settings_changes: RLS on');
 
-select is((select new_signups from public.signup_settings where id), 'trial',
-  'after the deploy new sign-ups start on the free month');
+select is((select new_signups from public.signup_settings where id), 'free',
+  'after the deploy new sign-ups start on Free again (Free is back, 1 Dec)');
 
--- A new organization while the switch says "trial": no Free plan, even if an insert asks for it.
+-- Staff set the switch to "trial": a new organization has no Free plan, even if an insert asks.
+update public.signup_settings set new_signups = 'trial' where id;
 insert into public.organizations (id, name, free_plan)
   values ('f1000000-0000-4000-8000-000000000001', 'New café', true);
 select is((select free_plan from public.organizations where id = 'f1000000-0000-4000-8000-000000000001'),
