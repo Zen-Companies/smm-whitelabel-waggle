@@ -134,6 +134,15 @@ export const browserLabel = (v: string | null): string | null =>
 
 export const isInApp = (v: string | null): boolean => v !== null && v.startsWith("in_app_");
 
+/**
+ * The browser someone signed up in (the `signed_up` event's details.browser, stored since 1 Dec),
+ * or null for older sign-ups and anything unrecognised.
+ */
+export function signupBrowser(signedUp: { details: unknown } | null): Browser | null {
+  const v = (signedUp?.details as { browser?: unknown } | null | undefined)?.browser;
+  return isBrowser(v) ? v : null;
+}
+
 // ── The line under "Where they are" ─────────────────────────────────────────────────────────────
 
 /** Setup step 3's questions an owner answers (tenants.setup_chat keys; choices only). */
