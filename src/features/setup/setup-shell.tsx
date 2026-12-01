@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { cn } from "cn";
 import { SetupCombs } from "./combs";
 import { FinishLater, WayOutProvider } from "./way-out";
 
@@ -10,7 +11,10 @@ export function SetupFrame({
   wayOut = true,
   combs = null,
   note = null,
+  wide = false,
 }: {
+  /** Free's results in catch-up's three columns on a computer (approved 2 Dec). */
+  wide?: boolean;
   /** Which step it is (kept for callers; no stepper is drawn since the agreed Dec 1 flow). */
   step: 1 | 2 | 3;
   done: readonly boolean[];
@@ -24,7 +28,12 @@ export function SetupFrame({
 }) {
   // Plain pages (board "The Free flow, screen by screen", approved 2 Dec): no stepper.
   return (
-    <main className="mx-auto flex min-h-[calc(100dvh-57px)] w-full max-w-[640px] flex-col px-4 pt-5 pb-16 md:pt-8 md:pb-20">
+    <main
+      className={cn(
+        "mx-auto flex min-h-[calc(100dvh-57px)] w-full flex-col px-4 pt-5 pb-16 md:pt-8 md:pb-20",
+        wide ? "max-w-[1080px] md:px-8" : "max-w-[640px]",
+      )}
+    >
       <WayOutProvider>
         {combs !== null && (
           <div className="mb-3">

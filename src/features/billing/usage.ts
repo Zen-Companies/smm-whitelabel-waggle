@@ -235,10 +235,7 @@ export async function orgOnFree(db: ServiceClient, orgId: string): Promise<boole
  * upgrade pop-up (as before). "plan": the "accounts all in use" line (add an extra), in the free
  * month too (Jason, 30 Nov: the 4th account is an extra, nothing charged until the first bill).
  */
-export async function accountLimitKind(
-  db: ServiceClient,
-  orgId: string,
-): Promise<"free" | "plan"> {
+export async function accountLimitKind(db: ServiceClient, orgId: string): Promise<"free" | "plan"> {
   return (await orgOnFree(db, orgId)) ? "free" : "plan";
 }
 

@@ -41,12 +41,12 @@ describe("the words", () => {
       "Nothing today. It goes on your first bill on February 5, for the free days you use it, then $10 a month.",
     );
     expect(freeMonthExtraDone(1, 723, "February 5")).toBe(
-      "Added: one more account. Nothing today: $7.23 for the free days left goes on your first bill on February 5, then $10 a month.",
+      "Added: one more platform. Nothing today: $7.23 for the free days left goes on your first bill on February 5, then $10 a month.",
     );
     expect(freeMonthExtraDone(-1, -723, "February 5")).toBe(
-      "Removed one extra account. $7.23 comes off your first bill on February 5.",
+      "Removed one extra platform. $7.23 comes off your first bill on February 5.",
     );
-    expect(freeMonthExtraDone(-1, 0, "February 5")).toBe("Removed one extra account.");
+    expect(freeMonthExtraDone(-1, 0, "February 5")).toBe("Removed one extra platform.");
   });
 });
 

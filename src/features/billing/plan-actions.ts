@@ -174,8 +174,7 @@ export async function choosePlan(
   // checkout with Stripe and stores it, so the page shows the plan without a reload (QA, 25 Nov).
   // The plan picker before the card (approved 2 Dec): Free never lands in the dashboard's Your
   // plan; Cancel goes back to the picker, paying connects the platform they picked.
-  const picker =
-    formData.get("from") === "picker" ? pickerReturns(formData.get("connect")) : null;
+  const picker = formData.get("from") === "picker" ? pickerReturns(formData.get("connect")) : null;
   const returnTo =
     picker?.returnTo ??
     popupReturn(formData.get("back"), formData.get("reason")) ??
@@ -571,8 +570,8 @@ export async function changeExtraAccounts(
   return {
     done:
       delta > 0
-        ? `Added: one more account, $${EXTRAS.accountUsd} a month.`
-        : "Removed one extra account.",
+        ? `Added: one more platform, $${EXTRAS.accountUsd} a month.`
+        : "Removed one extra platform.",
   };
 }
 

@@ -26,6 +26,7 @@ import { ConnectSubmit } from "./connect-pending";
 import { ReadingPart, useReading } from "./reading-part";
 import { skipSetupAnswers } from "./actions";
 import { MarkMissedSeen } from "./missed-seen";
+import { BeeDivider } from "./bee-divider";
 import { AddPlatformButton, MoreAccounts } from "./more-accounts";
 import { TrustBadge } from "./trust-badge";
 import { WaggleHandles } from "./waggle-handles";
@@ -152,7 +153,8 @@ export function Step2Story(props: Step2StoryProps) {
   return (
     <div className="flex flex-1 flex-col gap-3.5">
       {shown === "reading" ? (
-        <>
+        // The reading stays one narrow column, also in Free's wide frame.
+        <div className="mx-auto flex w-full max-w-[608px] flex-col gap-3.5">
           <div className="flex items-center gap-1.5">
             <span className="bg-line h-1 flex-1 overflow-hidden rounded-full" aria-hidden>
               <span
@@ -190,7 +192,7 @@ export function Step2Story(props: Step2StoryProps) {
             )}
             {strip}
           </div>
-        </>
+        </div>
       ) : (
         <div className="part-in flex flex-col gap-3.5">
           <Results props={props} strip={strip} reading={reading} />
@@ -251,6 +253,82 @@ function Results({
   const footer = resultsFooter(f);
   const chips = props.more.length > 0;
 
+  // Free (board "The Free flow, screen by screen", 5, approved 2 Dec): catch-up's look. On a
+  // computer, what was missed on the left with the buttons under it, the pitch and what Waggle does
+  // on the right, the bee's trail between; a phone reads it top to bottom, buttons last.
+  if (props.freeAsk) {
+    return (
+      <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:grid-rows-[auto_1fr] md:gap-x-8 md:gap-y-4">
+        <div className="flex min-w-0 flex-col gap-3.5 md:col-start-1 md:row-start-1">
+          <div className="flex flex-col gap-1">
+            <span className="font-display text-honey-text text-[13px] font-bold tracking-[0.12em] uppercase">
+              Results
+            </span>
+            <h1 className="font-display text-[22px] leading-tight font-semibold md:text-[26px]">
+              {props.firstName}, here’s what you missed in the last 30 days
+            </h1>
+            <p className="text-ink-2 text-[14px]">
+              On {props.brandName ? `${props.brandName}’s` : "your"} {props.platform}.
+            </p>
+          </div>
+          {props.dmAccessMissing && (
+            <p className="text-ink-3 text-sm">
+              Waggle couldn’t read your {props.platform} messages, only comments.
+            </p>
+          )}
+          {locked || tiles.length > 0 ? (
+            <div className="border-line bg-surface flex flex-col overflow-hidden rounded-2xl border">
+              {locked && (
+                <LockedBand n={props.locked} spam={props.lockedSpam} platform={props.platform} />
+              )}
+              {tiles.length > 0 && (
+                <div
+                  className="part-in bg-success-soft flex flex-col gap-3 p-4"
+                  style={{ animationDelay: `${delay.green}ms` }}
+                >
+                  <p className="text-success text-[15px] font-semibold">{answerableLine(f)}</p>
+                  <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    {tiles.map((t) => (
+                      <ResultTile
+                        key={t.kind}
+                        kind={t.kind}
+                        platform={props.progress?.platform ?? null}
+                        platformLabel={props.platform}
+                        n={t.n}
+                        text={t.text}
+                        note={t.note}
+                      />
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          ) : (
+            <p className="border-success/30 bg-success-soft text-success rounded-2xl border px-4 py-3 text-sm font-medium">
+              ✓ Nothing waiting on your {props.platform}.
+            </p>
+          )}
+        </div>
+        <div className="md:col-start-2 md:row-span-2 md:row-start-1 md:flex">
+          <BeeDivider />
+        </div>
+        <div
+          className="part-in flex min-w-0 flex-col gap-5 md:col-start-3 md:row-span-2 md:row-start-1 md:pt-1"
+          style={{ animationDelay: `${delay.chips}ms` }}
+        >
+          <MoreAccounts platform={props.platform} more={props.more} />
+          <WaggleHandles />
+        </div>
+        <div
+          className="part-in flex flex-col gap-3 self-start md:col-start-1 md:row-start-2"
+          style={{ animationDelay: `${delay.ask}ms` }}
+        >
+          <FreeAsk waiting={props.freeAsk.waiting} more={props.more} handles={false} />
+        </div>
+      </div>
+    );
+  }
+
   return (
     <>
       <div className="flex flex-col gap-1">
@@ -264,7 +342,7 @@ function Results({
           On {props.brandName ? `${props.brandName}’s` : "your"} {props.platform}.
         </p>
       </div>
-      {!props.freeAsk && strip}
+      {strip}
       {props.dmAccessMissing && (
         <p className="text-ink-3 text-sm">
           Waggle couldn’t read your {props.platform} messages, only comments.
@@ -303,37 +381,17 @@ function Results({
             className="part-in border-line border-t p-4 sm:p-5"
             style={{ animationDelay: `${delay.chips}ms` }}
           >
-            {props.freeAsk ? (
-              <MoreAccounts
-                platform={props.platform}
-                more={props.more}
-                className="flex flex-col gap-2.5"
-              />
-            ) : (
-              <Chips props={props} bare />
-            )}
+            <Chips props={props} bare />
           </div>
         )}
 
-        {props.freeAsk ? (
-          <div
-            className={cn(
-              "part-in p-4 sm:p-5",
-              (tiles.length > 0 || chips) && "border-line border-t",
-            )}
-            style={{ animationDelay: `${delay.ask}ms` }}
-          >
-            <FreeAsk waiting={props.freeAsk.waiting} more={props.more} />
-          </div>
-        ) : (
-          <AskRow
-            firstReply={props.firstReply ?? false}
-            into3={props.into3}
-            footer={footer}
-            className={cn("part-in", (tiles.length > 0 || chips) && "border-line border-t")}
-            delay={delay.ask}
-          />
-        )}
+        <AskRow
+          firstReply={props.firstReply ?? false}
+          into3={props.into3}
+          footer={footer}
+          className={cn("part-in", (tiles.length > 0 || chips) && "border-line border-t")}
+          delay={delay.ask}
+        />
       </div>
     </>
   );
@@ -344,10 +402,19 @@ function Results({
  * chat with Waggle (/catch-up/reply), or skip and add another platform (the plans). Nothing
  * waiting: add another platform. No dashboard for Free.
  */
-function FreeAsk({ waiting, more }: { waiting: number; more: MorePlace[] }) {
+function FreeAsk({
+  waiting,
+  more,
+  handles = true,
+}: {
+  waiting: number;
+  more: MorePlace[];
+  /** Waggle handles all of it above the buttons (off where it has its own column). */
+  handles?: boolean;
+}) {
   return (
     <div className="flex flex-col gap-4">
-      <WaggleHandles />
+      {handles && <WaggleHandles />}
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
         <MarkMissedSeen waiting={waiting} visit="first" />
         {waiting > 0 ? (

@@ -23,9 +23,9 @@ export function freeMonthExtraNote(chargeOn: string): string {
 /** Pure: the line in place after adding or removing one in the free month. */
 export function freeMonthExtraDone(delta: 1 | -1, cents: number, chargeOn: string): string {
   if (delta > 0) {
-    return `Added: one more account. Nothing today: ${dollars(cents)} for the free days left goes on your first bill on ${chargeOn}, then $${EXTRAS.accountUsd} a month.`;
+    return `Added: one more platform. Nothing today: ${dollars(cents)} for the free days left goes on your first bill on ${chargeOn}, then $${EXTRAS.accountUsd} a month.`;
   }
   return cents < 0
-    ? `Removed one extra account. ${dollars(-cents)} comes off your first bill on ${chargeOn}.`
-    : "Removed one extra account.";
+    ? `Removed one extra platform. ${dollars(-cents)} comes off your first bill on ${chargeOn}.`
+    : "Removed one extra platform.";
 }

@@ -157,11 +157,12 @@ export async function SetupView({
     }
     return (
       <SetupFrame
-          step={2}
-          done={done}
-          wayOut={!onFree}
-          combs={cardFirst ? combsFilled("reading") : null}
-        >
+        step={2}
+        done={done}
+        wayOut={!onFree}
+        wide={onFree && can(tenant.role, "replies.approve")}
+        combs={cardFirst ? combsFilled("reading") : null}
+      >
         {/* Around the story: the reading goes on whichever scene shows. */}
         <ReadingProvider initial={p} days={d.strip}>
           <Step2Story
