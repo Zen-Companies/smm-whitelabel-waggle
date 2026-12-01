@@ -133,6 +133,27 @@ export function ConnectProblemBox({
       </p>
     );
   }
+  if (problem.kind === "facebook-no-page") {
+    return (
+      <section role="alert" className="card flex flex-col gap-3 p-5">
+        <h2 className="font-display text-[20px] font-semibold">No Page came back from Facebook</h2>
+        <p className="text-ink-2 text-sm">
+          In the Facebook window, tap <b>Edit previous settings</b> and tick your business Page. No
+          Page yet? Create one at facebook.com/pages/create first.
+        </p>
+        <span className="flex flex-wrap items-center gap-3">
+          <ConnectForm platform="facebook" hasBrand={hasBrand} className="contents">
+            <ConnectSubmit platform="Facebook" className={PRIMARY}>
+              Try Facebook again
+            </ConnectSubmit>
+          </ConnectForm>
+          <Link href="/welcome" className={QUIET}>
+            Connect something else
+          </Link>
+        </span>
+      </section>
+    );
+  }
   if (problem.kind === "cancelled") {
     const label = platformLabel(problem.platform);
     return (

@@ -1,0 +1,114 @@
+"use server";
+
+import { z } from "zod";
+import { decideDraft } from "@/features/approvals";
+import { draftPulledItem } from "@/features/catch-up";
+import { getTenantFor, NOT_ALLOWED } from "@/features/tenants";
+import { recordJourney } from "@/lib/journey";
+import { getServiceClient } from "@/lib/supabase/service";
+import { answerWaitingMessage } from "./actions";
+
+// Answering what's waiting, one at a time (board "The whole Free flow", approved 1 Dec). Every
+// send goes through the normal approval (decideDraft: policy, undo window, idempotency key).
+
+export type AnswerResult =
+  | { ok: true }
+  | {
+      error: string;
+      /** The DM's 24 hours ran out, or it was answered elsewhere. */ gone?: boolean;
+    };
+
+const sendSchema = z.object({
+  itemId: z.uuid(),
+  draftId: z.uuid(),
+  body: z.string().trim().max(2000).optional(),
+});
+
+/** Send (or Edit then send) one reply. */
+export async function sendAnswer(input: {
+  itemId: string;
+  draftId: string;
+  body?: string;
+}): Promise<AnswerResult> {
+  const parsed = sendSchema.safeParse(input);
+  if (!parsed.success) return { error: "Something went wrong. Please reload." };
+  const fd = new FormData();
+  fd.set("intent", "approve");
+  fd.set("itemId", parsed.data.itemId);
+  fd.set("draftId", parsed.data.draftId);
+  if (parsed.data.body) fd.set("body", parsed.data.body);
+  const r = await decideDraft({}, fd);
+  if (r.error) return { error: r.error, gone: true };
+  return { ok: true };
+}
+
+export type ReplyResult =
+  | { reply: { draftId: string; body: string } }
+  | { error: string }
+  | { writing: true }
+  | { needsYou: true };
+
+/** A pulled message without a reply yet: Waggle writes it now (the plan's limits apply). */
+export async function writeAnswer(itemId: string): Promise<ReplyResult> {
+  const id = z.uuid().safeParse(itemId);
+  if (!id.success) return { error: "Something went wrong. Please reload." };
+  const tenant = await getTenantFor("replies.approve");
+  if (!tenant) return { error: NOT_ALLOWED };
+  const out = await draftPulledItem(id.data);
+  if (out.outcome === "queued") return { writing: true };
+  if (out.outcome !== "drafted") return { needsYou: true };
+  const { data: draft } = await getServiceClient()
+    .from("drafts")
+    .select("id, body, needs_human")
+    .eq("item_id", id.data)
+    .eq("tenant_id", tenant.id)
+    .eq("status", "pending")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!draft || draft.needs_human) return { needsYou: true };
+  return { reply: { draftId: draft.id, body: draft.body } };
+}
+
+/**
+ * Waggle didn't know: the owner's answer is saved to their business info (titled with the
+ * customer's question) and Waggle writes the reply from it.
+ */
+export async function teachAnswer(input: { itemId: string; facts: string }): Promise<ReplyResult> {
+  const r = await answerWaitingMessage(input);
+  if (r.error) return { error: r.error };
+  const tenant = await getTenantFor("replies.approve");
+  if (tenant) {
+    await recordJourney(getServiceClient(), {
+      userId: tenant.userId,
+      tenantId: tenant.id,
+      step: "answer_taught",
+    });
+  }
+  if (r.reply) return { reply: r.reply };
+  if (r.queued) return { writing: true };
+  return { needsYou: true };
+}
+
+const STEPS = ["missed_viewed", "answer_started", "answers_done", "chip_tapped"] as const;
+
+/** The answering screen's steps (journey_steps), never failing the screen. */
+export async function recordAnswerStep(
+  step: (typeof STEPS)[number],
+  details: Record<string, string | number | boolean | null> = {},
+): Promise<void> {
+  if (!(STEPS as readonly string[]).includes(step)) return;
+  const tenant = await getTenantFor("inbox.read");
+  if (!tenant) return;
+  await recordJourney(getServiceClient(), {
+    userId: tenant.userId,
+    organizationId: tenant.organizationId,
+    tenantId: tenant.id,
+    step,
+    details: Object.fromEntries(
+      Object.entries(details)
+        .slice(0, 8)
+        .map(([k, v]) => [k.slice(0, 30), typeof v === "string" ? v.slice(0, 60) : v]),
+    ),
+  });
+}

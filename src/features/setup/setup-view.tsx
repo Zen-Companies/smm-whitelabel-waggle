@@ -184,6 +184,16 @@ export async function SetupView({
             into3={after ?? "chat"}
             firstReply={!!first}
             bubbles={cardFirst ? bubbleWords(d.wanted.topics) : null}
+            // Free is back (1 Dec): the merged screen, answered one at a time on /missed/answer.
+            freeAsk={
+              onFree && can(tenant.role, "replies.approve")
+                ? {
+                    waiting:
+                      (pullsPastDms(p?.platform ?? "") ? d.missed.closeToday : d.missed.dmsOpen) +
+                      d.missed.commentsOpen,
+                  }
+                : null
+            }
             atResults={requested === "wanted" || requested === "replies"}
           />
         </ReadingProvider>

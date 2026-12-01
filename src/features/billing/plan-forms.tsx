@@ -192,6 +192,7 @@ export function PlanCards({
           // What the card says it costs, and the same as a price a day (decision 4).
           const shownUsd = yearly ? p.yearlyUsd! : p.monthlyUsd;
           const price = yearly ? `$${shownUsd} a year` : `$${shownUsd} a month`;
+          const freeFirst = !byCall && trial && !live && p.forSale && !noYearly;
           return (
             <div
               key={p.id}
@@ -223,15 +224,25 @@ export function PlanCards({
                     {p.customLine ?? "Custom price, set with you on a short call"}
                   </span>
                 </span>
+              ) : freeFirst ? (
+                // Free is back (1 Dec): the price crossed out, "Free" for the first month.
+                <span className="flex flex-col">
+                  <span className="flex items-baseline gap-2">
+                    <s className="text-ink-3 text-base font-semibold">{price}</s>
+                    <b className="font-display text-success text-[26px] leading-none font-bold">
+                      Free
+                    </b>
+                  </span>
+                  <span className="meta">
+                    {trialDays === TRIAL.days ? "for your first month" : `for ${trialDays} days`},
+                    then {price}
+                  </span>
+                </span>
               ) : (
                 <b className="text-lg font-semibold">{price}</b>
               )}
-              {!byCall && <DayPill amount={dailyAmount(shownUsd, yearly ? "year" : "month")} />}
-              {!byCall && trial && !live && p.forSale && !noYearly && (
-                <span className="meta">
-                  {trialDays === TRIAL.days ? "First month free" : `${trialDays} days free`}, then{" "}
-                  {price}
-                </span>
+              {!byCall && !freeFirst && (
+                <DayPill amount={dailyAmount(shownUsd, yearly ? "year" : "month")} />
               )}
               <ul className={cn("flex flex-col text-sm", compact ? "gap-1" : "gap-2")}>
                 {(compact ? p.bullets.slice(0, 4) : p.bullets).map((b) => (

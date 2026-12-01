@@ -24,10 +24,12 @@ import { DayStripView } from "./day-strip-view";
 import type { SetupScreen } from "./flow";
 import { ConnectSubmit } from "./connect-pending";
 import { ReadingPart, useReading } from "./reading-part";
-import { skipSetupAnswers } from "./actions";
+import { finishFromAnswers, skipSetupAnswers } from "./actions";
+import { MarkMissedSeen } from "./missed-seen";
+import { MoreAccounts } from "./more-accounts";
 import { messagesSoFar } from "./card-first";
 import { Combs } from "./combs";
-import { PRIMARY, ScreenButton, ScreenTitle } from "./setup-frame";
+import { PRIMARY, QUIET, ScreenButton, ScreenTitle } from "./setup-frame";
 import {
   answerableLine,
   bandDelays,
@@ -94,6 +96,12 @@ export interface Step2StoryProps {
   firstReply?: boolean;
   /** Card-first: the topics drifting into the honeycomb while Waggle reads; null: none. */
   bubbles?: string[] | null;
+  /**
+   * Free is back (board "The whole Free flow", approved 1 Dec): the merged screen. No 30-day
+   * strip, the + chips go to /plan, and the buttons are "Answer these N now" (one at a time) and
+   * "Skip, add another account". `waiting`: what can still be answered.
+   */
+  freeAsk?: { waiting: number } | null;
 }
 
 const REDUCE = "(prefers-reduced-motion: reduce)";
@@ -214,13 +222,22 @@ function Results({
               : `Waggle reads the last 30 days on Instagram and Facebook. New ${props.platform} messages land in your Inbox from now on.`
           }
         />
-        <Chips props={props} />
-        <AskRow
-          firstReply={props.firstReply ?? false}
-          into3={props.into3}
-          footer={resultsFooter(storyFactsOf(props, reading))}
-          className="card"
-        />
+        {props.freeAsk ? (
+          <>
+            <MoreAccounts platform={props.platform} more={props.more} />
+            <FreeAsk waiting={props.freeAsk.waiting} />
+          </>
+        ) : (
+          <>
+            <Chips props={props} />
+            <AskRow
+              firstReply={props.firstReply ?? false}
+              into3={props.into3}
+              footer={resultsFooter(storyFactsOf(props, reading))}
+              className="card"
+            />
+          </>
+        )}
       </>
     );
   }
@@ -245,7 +262,7 @@ function Results({
           On {props.brandName ? `${props.brandName}’s` : "your"} {props.platform}.
         </p>
       </div>
-      {strip}
+      {!props.freeAsk && strip}
       {props.dmAccessMissing && (
         <p className="text-ink-3 text-sm">
           Waggle couldn’t read your {props.platform} messages, only comments.
@@ -284,19 +301,75 @@ function Results({
             className="part-in border-line border-t p-4 sm:p-5"
             style={{ animationDelay: `${delay.chips}ms` }}
           >
-            <Chips props={props} bare />
+            {props.freeAsk ? (
+              <MoreAccounts
+                platform={props.platform}
+                more={props.more}
+                className="flex flex-col gap-2.5"
+              />
+            ) : (
+              <Chips props={props} bare />
+            )}
           </div>
         )}
 
-        <AskRow
-          firstReply={props.firstReply ?? false}
-          into3={props.into3}
-          footer={footer}
-          className={cn("part-in", (tiles.length > 0 || chips) && "border-line border-t")}
-          delay={delay.ask}
-        />
+        {props.freeAsk ? (
+          <div
+            className={cn(
+              "part-in p-4 sm:p-5",
+              (tiles.length > 0 || chips) && "border-line border-t",
+            )}
+            style={{ animationDelay: `${delay.ask}ms` }}
+          >
+            <FreeAsk waiting={props.freeAsk.waiting} />
+          </div>
+        ) : (
+          <AskRow
+            firstReply={props.firstReply ?? false}
+            into3={props.into3}
+            footer={footer}
+            className={cn("part-in", (tiles.length > 0 || chips) && "border-line border-t")}
+            delay={delay.ask}
+          />
+        )}
       </div>
     </>
+  );
+}
+
+/**
+ * Free (board "The whole Free flow", approved 1 Dec): no price here. Answer them one at a time
+ * (/missed/answer), or skip and add another account (/plan). Nothing waiting: add another account,
+ * or finish setup and open Today.
+ */
+function FreeAsk({ waiting }: { waiting: number }) {
+  const ADD =
+    "border-line bg-surface hover:border-honey inline-flex min-h-11 items-center justify-center rounded-xl border px-4 text-sm font-semibold no-underline";
+  return (
+    <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+      <MarkMissedSeen waiting={waiting} visit="first" />
+      {waiting > 0 ? (
+        <>
+          <Link href="/missed/answer" className={`${PRIMARY} no-underline`}>
+            Answer {waiting === 1 ? "this one" : `these ${waiting}`} now
+          </Link>
+          <Link href="/plan" className={ADD}>
+            Skip, add another account
+          </Link>
+        </>
+      ) : (
+        <>
+          <Link href="/plan" className={`${PRIMARY} no-underline`}>
+            Add another account
+          </Link>
+          <form action={finishFromAnswers} className="contents">
+            <button type="submit" className={QUIET}>
+              Go to Today
+            </button>
+          </form>
+        </>
+      )}
+    </div>
   );
 }
 

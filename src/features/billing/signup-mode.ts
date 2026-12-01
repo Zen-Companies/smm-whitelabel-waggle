@@ -7,14 +7,14 @@ import { isSignupMode, type SignupMode } from "./access";
 // plan, approved 30 Nov). One row in signup_settings; every flip kept in signup_settings_changes.
 // The database reads it too: each new organization takes its Free plan (or not) from it, once.
 
-/** What new sign-ups start on. Unreadable: the free month (the decided default). */
+/** What new sign-ups start on. Unreadable: Free (the default again since 1 Dec, Free is back). */
 export async function loadSignupMode(db: ServiceClient): Promise<SignupMode> {
   const { data } = await db
     .from("signup_settings")
     .select("new_signups")
     .eq("id", true)
     .maybeSingle();
-  return isSignupMode(data?.new_signups) ? data.new_signups : "trial";
+  return isSignupMode(data?.new_signups) ? data.new_signups : "free";
 }
 
 /** Once per request (sign-up's page reads it in a few places). */

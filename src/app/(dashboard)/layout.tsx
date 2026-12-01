@@ -1,6 +1,6 @@
 import { TimeZoneCookie } from "@/components/app/time-zone-cookie";
 
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
@@ -26,9 +26,11 @@ import {
   BillingHost,
   PlanChip,
   PlanMenuRow,
+  orgOnFree,
   preCardFor,
   PromoBar,
 } from "@/features/billing";
+import { MISSED_SESSION_COOKIE, opensMissedFirst } from "@/features/setup";
 
 import { touchActivity } from "@/features/crm";
 
@@ -172,9 +174,35 @@ async function PreCardSwitch({ children }: { children: React.ReactNode }) {
     isOwner: can(role, "billing.view"),
     path: h.get(PATH_HEADER) ?? "/",
   });
-  if (!pre || pre === "open") return children;
+  if (!pre || pre === "open") {
+    await missedFirst({
+      orgId,
+      isOwner: can(role, "billing.view"),
+      path: h.get(PATH_HEADER) ?? "/",
+    });
+    return children;
+  }
   if (pre.route.kind === "redirect") redirect(pre.route.to);
   return <PreCardShell pre={pre} />;
+}
+
+/**
+ * Free is back (board "The whole Free flow", approved 1 Dec): a Free Owner whose setup is done
+ * opens on "What's waiting" (/missed) once per browser session, from the app's front doors only
+ * (/, Today, Inbox, Settings; never a deep link). The pitch there is more accounts (Solo or Team).
+ */
+async function missedFirst(input: { orgId: string; isOwner: boolean; path: string }) {
+  if (!input.isOwner || !opensMissedFirst(input.path)) return;
+  const jar = await cookies();
+  if (jar.get(MISSED_SESSION_COOKIE)) return;
+  const db = getServiceClient();
+  const tenant = await getCurrentTenant().catch(() => null);
+  if (!tenant) return;
+  const [onFree, { data: brand }] = await Promise.all([
+    orgOnFree(db, input.orgId).catch(() => false),
+    db.from("tenants").select("setup_done_at").eq("id", tenant.id).maybeSingle(),
+  ]);
+  if (onFree && brand?.setup_done_at) redirect("/missed");
 }
 
 export default function DashboardLayout({ children }: LayoutProps<"/">) {

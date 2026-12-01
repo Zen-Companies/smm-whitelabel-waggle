@@ -58,6 +58,23 @@ export async function proxy(request: NextRequest) {
     const away = signedInAway(request.nextUrl.pathname, request.nextUrl.searchParams);
     if (away) return NextResponse.redirect(new URL(away, request.url));
   }
+  // Free flow (1 Dec): a + chip opens /plan?connect=tiktok; the platform waits in a cookie through
+  // Stripe so its connect opens right after paying (ConnectAfterPlan). Letters only; a day.
+  const connectAfter = request.nextUrl.searchParams.get("connect");
+  if (
+    data.user &&
+    request.nextUrl.pathname === "/plan" &&
+    connectAfter &&
+    /^[a-z]{2,24}$/.test(connectAfter)
+  ) {
+    response.cookies.set("waggle_connect_after", connectAfter, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      maxAge: 24 * 60 * 60,
+      path: "/",
+    });
+  }
   // First-touch campaign (CRM, 18 Nov): the first link with UTMs wins, for 90 days.
   const utm = utmFromParams(request.nextUrl.searchParams);
   if (utm && !request.cookies.get(UTM_COOKIE)) {

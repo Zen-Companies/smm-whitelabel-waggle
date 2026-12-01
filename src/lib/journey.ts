@@ -13,6 +13,12 @@ export const JOURNEY_STEPS = [
   "card_added",
   "trial_canceled",
   "first_reply_approved",
+  // The Free flow (board "The whole Free flow", 1 Dec).
+  "missed_viewed",
+  "answer_started",
+  "answer_taught",
+  "answers_done",
+  "chip_tapped",
 ] as const;
 export type JourneyStep = (typeof JOURNEY_STEPS)[number];
 

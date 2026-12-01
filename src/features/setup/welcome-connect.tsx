@@ -56,6 +56,14 @@ import { SwitchHelp } from "./switch-steps";
 
 const MAIN: PlatformId[] = ["facebook", "instagram", "tiktok", "linkedin"];
 const BEST = new Set<string>(["facebook", "instagram"]);
+/**
+ * The two connects that fail most for owners (production, 28 Nov to 1 Dec; launch plan P1): said
+ * on the tile before they tap.
+ */
+const TILE_HINT: Partial<Record<string, string>> = {
+  facebook: "Tick your business Page in the window that opens.",
+  tiktok: "Needs a TikTok business account.",
+};
 
 /** Platforms that connect through a sign-in and come back here, with their switch. */
 function oauthPlatforms(statuses: PlatformStatuses, status: "available" | "soon"): PlatformId[] {
@@ -117,9 +125,14 @@ function ConnectTile({
           )}
         </span>
         {available ? (
-          <span className={cn("text-[13px]", connected ? "text-success" : "text-ink-2")}>
-            {line}
-          </span>
+          <>
+            <span className={cn("text-[13px]", connected ? "text-success" : "text-ink-2")}>
+              {line}
+            </span>
+            {!connected && TILE_HINT[id] && (
+              <span className="text-honey-text text-[12.5px] font-medium">{TILE_HINT[id]}</span>
+            )}
+          </>
         ) : (
           <span className="text-ink-3 inline-flex items-center gap-1.5 text-[13px]">
             <StateMark state="soon" />

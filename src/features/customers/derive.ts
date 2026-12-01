@@ -621,6 +621,26 @@ export function journeyEvent(row: {
     case "first_reply_approved":
       title = "Approved their first reply";
       break;
+    case "missed_viewed":
+      title = d.visit === "return" ? "Saw What's waiting (return visit)" : "Saw What you missed";
+      detail = typeof d.waiting === "number" ? `${d.waiting} to answer` : null;
+      break;
+    case "answer_started":
+      title = "Started answering what was waiting";
+      break;
+    case "answer_taught":
+      title = "Told Waggle an answer it didn't know";
+      break;
+    case "answers_done":
+      title = "Finished answering";
+      detail =
+        typeof d.sent === "number"
+          ? `${d.sent} sent · ${Number(d.skipped ?? 0)} skipped · ${Number(d.failed ?? 0)} couldn't send`
+          : null;
+      break;
+    case "chip_tapped":
+      title = `Tapped to add ${str("platform") ?? "another account"}`;
+      break;
     default:
       title = row.step.replace(/_/g, " ");
   }

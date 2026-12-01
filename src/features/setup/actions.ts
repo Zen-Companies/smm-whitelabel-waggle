@@ -288,6 +288,36 @@ export async function skipSetupAnswers(): Promise<void> {
   redirect(WELCOME_HREF);
 }
 
+/**
+ * Free flow (board "The whole Free flow", 1 Dec): "Go to Today" after answering what was waiting.
+ * On the first visit it finishes setup with the same safe defaults as Skip for now (every reply
+ * waits for the owner's OK); after that it just opens Today.
+ */
+export async function finishFromAnswers(): Promise<void> {
+  const tenant = await getTenantFor("brand.settings");
+  if (tenant) {
+    const { data } = await getServiceClient()
+      .from("tenants")
+      .select("setup_done_at")
+      .eq("id", tenant.id)
+      .single();
+    if (!data?.setup_done_at) {
+      await finishWith(tenant, {
+        mode: "approve",
+        topicsFor: (kind) => skipAnswersDefaults(kind).topics,
+        skipped: true,
+      });
+      await writeAudit(getServiceClient(), {
+        tenantId: tenant.id,
+        action: "setup_skipped_answers",
+        actor: tenant.userId,
+        details: { from: "answered_missed" },
+      });
+    }
+  }
+  redirect("/today");
+}
+
 /** Saves the topics and how replies go out, marks setup done (audited), once per brand. */
 async function finishWith(
   tenant: CurrentTenant,

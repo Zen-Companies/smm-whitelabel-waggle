@@ -1,0 +1,191 @@
+import type { ServiceClient } from "@/lib/supabase/service";
+
+// Free is back (board "The whole Free flow", approved 1 Dec): the merged "What you missed" screen
+// and answering what's waiting one at a time. Live from the Inbox (webhooks keep it current), so a
+// return visit needs no new read from Zernio.
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** Pulled or live messages someone can still act on here. */
+const OPEN = ["awaiting_approval", "escalated", "awaiting_draft"] as const;
+const QUEUE_MAX = 50;
+
+export interface QueueItem {
+  itemId: string;
+  kind: "dm" | "comment";
+  author: string;
+  text: string;
+  receivedAt: string;
+  /** DMs: when Meta's 24-hour window closes (null for comments). */
+  closesAt: string | null;
+  /** Waggle's reply, ready to send; null while it isn't written or Waggle needs the owner. */
+  draft: { draftId: string; body: string } | null;
+  /** Waggle couldn't answer from what it knows: the owner is asked first. */
+  needsYou: boolean;
+  /** Not drafted yet (pulled past the first 20): written when it's shown. */
+  notDrafted: boolean;
+}
+
+interface RawItem {
+  id: string;
+  kind: string;
+  author_name: string | null;
+  text: string;
+  received_at: string;
+  status: string;
+  last_customer_at: string | null;
+}
+
+/** Pure: when a DM can no longer be answered (24 h after the customer's last message). */
+export function closesAt(item: Pick<RawItem, "kind" | "received_at" | "last_customer_at">) {
+  if (item.kind !== "dm") return null;
+  const last = item.last_customer_at ?? item.received_at;
+  return new Date(new Date(last).getTime() + DAY_MS).toISOString();
+}
+
+/**
+ * Pure: the order to answer them in. DMs that close soonest first (they're lost after 24 h), then
+ * comments, newest first. DMs already past their window are left out (they can't be sent).
+ */
+export function orderQueue<T extends { kind: string; receivedAt: string; closesAt: string | null }>(
+  items: readonly T[],
+  now: Date,
+): T[] {
+  const open = items.filter((i) => i.kind !== "dm" || (i.closesAt && new Date(i.closesAt) > now));
+  return [...open].sort((a, b) => {
+    if (a.kind === "dm" && b.kind !== "dm") return -1;
+    if (b.kind === "dm" && a.kind !== "dm") return 1;
+    if (a.kind === "dm" && b.kind === "dm") return (a.closesAt ?? "") < (b.closesAt ?? "") ? -1 : 1;
+    return a.receivedAt < b.receivedAt ? 1 : -1;
+  });
+}
+
+async function openItems(db: ServiceClient, tenantId: string): Promise<RawItem[]> {
+  const { data, error } = await db
+    .from("inbound_items")
+    .select(
+      "id, kind, author_name, text, received_at, status, conversations(last_customer_message_at)",
+    )
+    .eq("tenant_id", tenantId)
+    .in("status", [...OPEN])
+    .in("kind", ["dm", "comment"])
+    .order("received_at", { ascending: false })
+    .limit(200);
+  if (error) throw new Error(`answer queue lookup failed: ${error.message}`);
+  return (data ?? []).map((r) => {
+    const conv = r.conversations as { last_customer_message_at: string | null } | null;
+    return {
+      id: r.id,
+      kind: r.kind,
+      author_name: r.author_name,
+      text: r.text,
+      received_at: r.received_at,
+      status: r.status,
+      last_customer_at: conv?.last_customer_message_at ?? null,
+    };
+  });
+}
+
+/** Everything waiting to be answered now, in the order to answer it. */
+export async function loadAnswerQueue(
+  db: ServiceClient,
+  tenantId: string,
+  now: Date,
+): Promise<QueueItem[]> {
+  const raw = await openItems(db, tenantId);
+  const ids = raw.map((r) => r.id);
+  const { data: drafts } = ids.length
+    ? await db
+        .from("drafts")
+        .select("id, item_id, body, needs_human, created_at")
+        .in("item_id", ids)
+        .eq("status", "pending")
+        .order("created_at", { ascending: false })
+    : { data: [] as { id: string; item_id: string; body: string; needs_human: boolean }[] };
+  const draftOf = new Map<string, { id: string; body: string; needs_human: boolean }>();
+  for (const d of drafts ?? []) if (!draftOf.has(d.item_id)) draftOf.set(d.item_id, d);
+  const items: QueueItem[] = raw.map((r) => {
+    const d = draftOf.get(r.id);
+    const needsYou = r.status === "escalated" || !!d?.needs_human;
+    return {
+      itemId: r.id,
+      kind: r.kind === "dm" ? "dm" : "comment",
+      author: r.author_name?.trim() || "A customer",
+      text: r.text,
+      receivedAt: r.received_at,
+      closesAt: closesAt(r),
+      draft:
+        d && !d.needs_human && r.status === "awaiting_approval"
+          ? { draftId: d.id, body: d.body }
+          : null,
+      needsYou,
+      notDrafted: r.status === "awaiting_draft",
+    };
+  });
+  return orderQueue(items, now).slice(0, QUEUE_MAX);
+}
+
+export interface ReturnFacts {
+  closeToday: number;
+  commentsOpen: number;
+  /** DMs whose 24 hours ran out since the last visit, never answered. */
+  lockedSince: number;
+  /** What Waggle answered since the last visit (newest first). */
+  answered: { author: string; text: string; sentAt: string }[];
+  answeredCount: number;
+}
+
+/** Return visit (Free owners): what's waiting now and what Waggle answered since `since`. */
+export async function loadReturnFacts(
+  db: ServiceClient,
+  tenantId: string,
+  since: Date,
+  now: Date,
+): Promise<ReturnFacts> {
+  const raw = await openItems(db, tenantId);
+  let closeToday = 0;
+  let commentsOpen = 0;
+  let lockedSince = 0;
+  for (const r of raw) {
+    if (r.kind === "comment") {
+      commentsOpen += 1;
+      continue;
+    }
+    const closes = new Date(closesAt(r) as string);
+    if (closes > now) closeToday += 1;
+    else if (closes > since) lockedSince += 1;
+  }
+  const { data: sent, count } = await db
+    .from("drafts")
+    .select("sent_at, inbound_items(author_name, text)", { count: "exact" })
+    .eq("tenant_id", tenantId)
+    .eq("status", "sent")
+    .gt("sent_at", since.toISOString())
+    .order("sent_at", { ascending: false })
+    .limit(5);
+  const answered = (sent ?? []).map((s) => {
+    const it = s.inbound_items as { author_name: string | null; text: string } | null;
+    return {
+      author: it?.author_name?.trim() || "A customer",
+      text: it?.text ?? "",
+      sentAt: s.sent_at as string,
+    };
+  });
+  return {
+    closeToday,
+    commentsOpen,
+    lockedSince,
+    answered,
+    answeredCount: count ?? answered.length,
+  };
+}
+
+/** Pure: "Since your last visit Waggle answered 4 people: Tom, Bea, Carlo +1". */
+export function answeredSinceLine(
+  f: Pick<ReturnFacts, "answered" | "answeredCount">,
+): string | null {
+  if (f.answeredCount === 0) return null;
+  const names = [...new Set(f.answered.map((a) => a.author.split(" ")[0]))].slice(0, 3);
+  const more = f.answeredCount - names.length;
+  const people = f.answeredCount === 1 ? "1 person" : `${f.answeredCount} people`;
+  return `Since your last visit Waggle answered ${people}: ${names.join(", ")}${more > 0 ? ` +${more}` : ""}`;
+}
