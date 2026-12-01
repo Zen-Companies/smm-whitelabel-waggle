@@ -25,6 +25,7 @@ import {
   rangeStart,
   type Source,
   type SourceKind,
+  signupBrowser,
   sourceOf,
   type Stage,
   stageCounts,
@@ -291,7 +292,10 @@ function rowFor(
       planLabel: plan.label,
     }),
     lastActivityAt,
-    browser: lastTry?.userAgentClass ?? null,
+    // The last connect try's browser, else the one they signed up in (1 Dec).
+    browser:
+      lastTry?.userAgentClass ??
+      signupBrowser(ownerId ? (g.signedUpOf.get(ownerId) ?? null) : null),
     lastTry: lastTry ? { outcome: lastTry.outcome, startedAt: lastTry.startedAt } : null,
     plan: plan.kind,
     planLabel: plan.label,

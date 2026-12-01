@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  signupBrowser,
   ago,
   attemptEvent,
   auditEvent,
@@ -175,6 +176,21 @@ describe("sourceOf", () => {
   it("ignores broken details", () => {
     expect(sourceOf({ details: { utm: "{not json" } }).kind).toBe("organic");
     expect(sourceOf({ details: [] }).kind).toBe("organic");
+  });
+});
+
+describe("signupBrowser", () => {
+  it("reads the browser stored on the sign-up (1 Dec)", () => {
+    expect(signupBrowser({ details: { browser: "in_app_facebook", user_agent: "x" } })).toBe(
+      "in_app_facebook",
+    );
+    expect(signupBrowser({ details: { browser: "mobile_browser" } })).toBe("mobile_browser");
+  });
+  it("is null for older sign-ups, no event and unknown values", () => {
+    expect(signupBrowser({ details: { utm: "{}" } })).toBeNull();
+    expect(signupBrowser(null)).toBeNull();
+    expect(signupBrowser({ details: { browser: "netscape" } })).toBeNull();
+    expect(signupBrowser({ details: null })).toBeNull();
   });
 });
 

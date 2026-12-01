@@ -1,6 +1,7 @@
 import "server-only";
 import { parseUtmCookie, queueCrmEvent, queueQuietly, UTM_COOKIE, type Utm } from "@/lib/crm";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { classifyUserAgent } from "@/features/auth";
 import { cache } from "react";
 import { pictureUrl } from "@/lib/pictures";
 import { createServerSupabase, getCurrentUser } from "@/lib/supabase/server";
@@ -93,11 +94,23 @@ async function queueSignUp(db: ServiceClient, userId: string, orgId: string): Pr
   } catch {
     utm = null;
   }
+  // The browser they signed up in (1 Dec): most come from ads tapped inside Facebook, Instagram
+  // or TikTok, and their built-in browsers are where sign-in breaks. Staff → Customers shows it.
+  // Kept on the event only; HighLevel never gets it.
+  let userAgent: string | null = null;
+  try {
+    userAgent = (await headers()).get("user-agent")?.trim().slice(0, 400) || null;
+  } catch {
+    userAgent = null;
+  }
   await queueCrmEvent(db, {
     event: "signed_up",
     userId,
     orgId,
     dedupeKey: "signed_up",
-    details: utm ? { utm: JSON.stringify(utm) } : {},
+    details: {
+      ...(utm ? { utm: JSON.stringify(utm) } : {}),
+      ...(userAgent ? { browser: classifyUserAgent(userAgent), user_agent: userAgent } : {}),
+    },
   });
 }
