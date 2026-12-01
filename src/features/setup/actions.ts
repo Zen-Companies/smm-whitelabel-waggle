@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { connectAccount } from "@/features/accounts";
 import { sendAllReadyAction, updateAutonomyMode } from "@/features/approvals";
-import { planAllowsAutoReply, WELCOME_HREF } from "@/features/billing";
+import { orgOnFree, planAllowsAutoReply, WELCOME_HREF } from "@/features/billing";
 import { redraftPulledItem } from "@/features/catch-up";
 import { addAnswerNow } from "@/features/knowledge-base";
 import { can } from "@/features/orgs";
@@ -286,6 +286,35 @@ export async function skipSetupAnswers(): Promise<void> {
     details: { from: "step2" },
   });
   redirect(WELCOME_HREF);
+}
+
+/**
+ * Free flow: setup is done once the first "What you missed" shows (board "The Free flow, screen
+ * by screen", approved 2 Dec: no dashboard, so no "Go to dashboard" to finish it). Same safe
+ * defaults as Skip for now: every reply waits for the owner's OK. Once per brand; quiet.
+ */
+export async function finishFreeSetup(): Promise<void> {
+  const tenant = await getTenantFor("brand.settings");
+  if (!tenant) return;
+  const db = getServiceClient();
+  const [{ data }, onFree] = await Promise.all([
+    db.from("tenants").select("setup_done_at").eq("id", tenant.id).single(),
+    orgOnFree(db, tenant.organizationId).catch(() => false),
+  ]);
+  if (!onFree || data?.setup_done_at) return;
+  await finishWith(tenant, {
+    mode: "approve",
+    topicsFor: (kind) => skipAnswersDefaults(kind).topics,
+    skipped: true,
+  });
+  await writeAudit(db, {
+    tenantId: tenant.id,
+    action: "setup_skipped_answers",
+    actor: tenant.userId,
+    details: { from: "free_results" },
+  });
+  // Stay on the results being looked at (finishWith points setup at its chat, which Free skips).
+  await db.from("tenants").update({ setup_screen: "missed" }).eq("id", tenant.id);
 }
 
 /**

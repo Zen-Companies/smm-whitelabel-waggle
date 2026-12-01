@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { answeredSinceLine, closesAt, orderQueue } from "./answer-queue";
-import { opensMissedFirst } from "./missed-visit";
+import { answeredSinceLine, closesAt, namesLine, orderQueue, returnLook } from "./answer-queue";
+import { freeGate } from "./missed-visit";
 import { connectProblem } from "./first-connect";
 
 const NOW = new Date("2026-12-01T12:00:00Z");
@@ -60,15 +60,26 @@ describe("answering what's waiting (Free flow, 1 Dec)", () => {
     ).toBe("Since your last visit Waggle answered 4 people: Tom, Bea, Carlo +1");
   });
 
-  it("only the app's front doors open What's waiting first, never a deep link", () => {
-    expect(opensMissedFirst("/")).toBe(true);
-    expect(opensMissedFirst("/today")).toBe(true);
-    expect(opensMissedFirst("/inbox")).toBe(true);
-    expect(opensMissedFirst("/settings")).toBe(true);
-    expect(opensMissedFirst("/inbox/items/abc")).toBe(false);
-    expect(opensMissedFirst("/today?from=email")).toBe(false);
-    expect(opensMissedFirst("/plan")).toBe(false);
-    expect(opensMissedFirst("/catch-up")).toBe(false);
+  it("no dashboard for Free: every app page goes to What's waiting, every time (2 Dec)", () => {
+    expect(freeGate("/")).toBe("/catch-up");
+    expect(freeGate("/today")).toBe("/catch-up");
+    expect(freeGate("/inbox/items/abc")).toBe("/catch-up");
+    expect(freeGate("/today?from=email")).toBe("/catch-up");
+    expect(freeGate("/settings/team")).toBe("/catch-up");
+    expect(freeGate("/plan")).toBe("/connect-more");
+    expect(freeGate("/plan?start=solo")).toBe("/connect-more?start=solo");
+    expect(freeGate("/settings/account")).toBeNull();
+  });
+
+  it("coming back: all caught up, the same sitting, or While you were away", () => {
+    const now = new Date("2026-12-02T12:00:00Z");
+    const hoursAgo = (h: number) => new Date(now.getTime() - h * 3_600_000);
+    const none = { closeToday: 0, commentsOpen: 0, lockedSince: 0 };
+    expect(returnLook(none, hoursAgo(30), now)).toBe("caught_up");
+    expect(returnLook({ ...none, commentsOpen: 2 }, hoursAgo(1), now)).toBe("same_day");
+    expect(returnLook({ ...none, lockedSince: 1 }, hoursAgo(30), now)).toBe("away");
+    expect(namesLine(["Tom", "Bea", "Carlo"], 3)).toBe("Tom, Bea, +1");
+    expect(namesLine(["Tom"], 1)).toBe("Tom");
   });
 
   it("Facebook with no Page has its own fix (1 Dec)", () => {

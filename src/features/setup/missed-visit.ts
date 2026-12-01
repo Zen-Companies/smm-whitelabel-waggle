@@ -11,3 +11,17 @@ export function opensMissedFirst(path: string): boolean {
   if (url.search) return false;
   return ["/", "/today", "/inbox", "/settings"].includes(url.pathname.replace(/\/$/, "") || "/");
 }
+
+/**
+ * Pure: no dashboard for Free (board "The Free flow, screen by screen", 12, approved 2 Dec). Where
+ * a Free Owner's app page goes instead, every time: Your plan → the plan picker (its query kept,
+ * e.g. ?start=solo); Settings → Account stays (number, password, delete); everything else →
+ * "What's waiting". Null: the page opens.
+ */
+export function freeGate(path: string): string | null {
+  const url = new URL(path || "/", "http://waggle.local");
+  const p = url.pathname.replace(/\/$/, "") || "/";
+  if (p === "/settings/account" || p.startsWith("/settings/account/")) return null;
+  if (p === "/plan") return `/connect-more${url.search}`;
+  return "/catch-up";
+}

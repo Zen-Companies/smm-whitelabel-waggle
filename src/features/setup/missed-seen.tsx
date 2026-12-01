@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { finishFreeSetup } from "./actions";
 import { recordAnswerStep } from "./answer-actions";
 import { LAST_VISIT_COOKIE, MISSED_SESSION_COOKIE } from "./missed-visit";
 
@@ -17,6 +18,8 @@ export function MarkMissedSeen({ waiting, visit }: { waiting: number; visit: "fi
       // Cookies blocked: the screen just shows again next time.
     }
     void recordAnswerStep("missed_viewed", { visit, waiting });
+    // No dashboard for Free (approved 2 Dec): seeing the first results finishes setup.
+    if (visit === "first") void finishFreeSetup().catch(() => undefined);
   }, [visit, waiting]);
   return null;
 }

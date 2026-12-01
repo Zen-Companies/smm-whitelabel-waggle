@@ -1,6 +1,6 @@
 import { TimeZoneCookie } from "@/components/app/time-zone-cookie";
 
-import { cookies, headers } from "next/headers";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
@@ -31,7 +31,7 @@ import {
   preCardFor,
   PromoBar,
 } from "@/features/billing";
-import { MISSED_SESSION_COOKIE, opensMissedFirst } from "@/features/setup";
+import { freeGate } from "@/features/setup";
 
 import { touchActivity } from "@/features/crm";
 
@@ -197,22 +197,17 @@ async function PreCardSwitch({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * Free is back (board "The whole Free flow", approved 1 Dec): a Free Owner whose setup is done
- * opens on "What's waiting" (/missed) once per browser session, from the app's front doors only
- * (/, Today, Inbox, Settings; never a deep link). The pitch there is more accounts (Solo or Team).
+ * No dashboard for Free (board "The Free flow, screen by screen", 12, approved 2 Dec): a Free
+ * Owner's app pages open "What's waiting" instead, every time (Your plan opens the plan picker;
+ * Settings → Account stays). "What's waiting" itself sends them on to Connect or setup's results
+ * when those aren't done yet.
  */
 async function missedFirst(input: { orgId: string; isOwner: boolean; path: string }) {
-  if (!input.isOwner || !opensMissedFirst(input.path)) return;
-  const jar = await cookies();
-  if (jar.get(MISSED_SESSION_COOKIE)) return;
-  const db = getServiceClient();
-  const tenant = await getCurrentTenant().catch(() => null);
-  if (!tenant) return;
-  const [onFree, { data: brand }] = await Promise.all([
-    orgOnFree(db, input.orgId).catch(() => false),
-    db.from("tenants").select("setup_done_at").eq("id", tenant.id).maybeSingle(),
-  ]);
-  if (onFree && brand?.setup_done_at) redirect("/catch-up");
+  if (!input.isOwner) return;
+  const to = freeGate(input.path);
+  if (!to) return;
+  const onFree = await orgOnFree(getServiceClient(), input.orgId).catch(() => false);
+  if (onFree) redirect(to);
 }
 
 export default function DashboardLayout({ children }: LayoutProps<"/">) {

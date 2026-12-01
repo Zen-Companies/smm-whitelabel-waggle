@@ -132,6 +132,14 @@ export interface ReturnFacts {
   /** What Waggle answered since the last visit (newest first). */
   answered: { author: string; text: string; sentAt: string }[];
   answeredCount: number;
+  /** Messages that came in since the last visit and still wait (board "The Free flow", 12). */
+  newSince: number;
+  /** Of those, how many have Waggle's reply ready for an OK. */
+  newDrafted: number;
+  /** Who was lost since the last visit (first names, newest first, up to 3). */
+  lostNames: string[];
+  /** DMs that can still be answered, closing soonest first (up to 3). */
+  closeSoon: { author: string; hours: number }[];
 }
 
 /** Return visit (Free owners): what's waiting now and what Waggle answered since `since`. */
@@ -145,15 +153,41 @@ export async function loadReturnFacts(
   let closeToday = 0;
   let commentsOpen = 0;
   let lockedSince = 0;
+  let newSince = 0;
+  let newDrafted = 0;
+  const lostNames: string[] = [];
+  const open: { author: string; closes: number }[] = [];
+  const first = (r: RawItem) => (r.author_name?.trim() || "A customer").split(" ")[0]!;
   for (const r of raw) {
+    const fresh = new Date(r.received_at) > since;
     if (r.kind === "comment") {
       commentsOpen += 1;
+      if (fresh) {
+        newSince += 1;
+        if (r.status === "awaiting_approval") newDrafted += 1;
+      }
       continue;
     }
     const closes = new Date(closesAt(r) as string);
-    if (closes > now) closeToday += 1;
-    else if (closes > since) lockedSince += 1;
+    if (closes > now) {
+      closeToday += 1;
+      open.push({ author: first(r), closes: closes.getTime() });
+      if (fresh) {
+        newSince += 1;
+        if (r.status === "awaiting_approval") newDrafted += 1;
+      }
+    } else if (closes > since) {
+      lockedSince += 1;
+      if (lostNames.length < 3) lostNames.push(first(r));
+    }
   }
+  const closeSoon = open
+    .sort((a, b) => a.closes - b.closes)
+    .slice(0, 3)
+    .map((o) => ({
+      author: o.author,
+      hours: Math.max(1, Math.ceil((o.closes - now.getTime()) / 3_600_000)),
+    }));
   const { data: sent, count } = await db
     .from("drafts")
     .select("sent_at, inbound_items(author_name, text)", { count: "exact" })
@@ -176,7 +210,37 @@ export async function loadReturnFacts(
     lockedSince,
     answered,
     answeredCount: count ?? answered.length,
+    newSince,
+    newDrafted,
+    lostNames,
+    closeSoon,
   };
+}
+
+export type ReturnLook = "away" | "same_day" | "caught_up";
+
+/** Under 2 hours since the last visit it's the same sitting: no "since" line. */
+export const SAME_DAY_MS = 2 * 60 * 60 * 1000;
+
+/**
+ * Pure: which coming-back look (board "The Free flow, screen by screen", 12, approved 2 Dec).
+ * Nothing waiting and nothing lost: all caught up. Back within 2 hours: the same sitting. Else:
+ * "While you were away".
+ */
+export function returnLook(
+  f: Pick<ReturnFacts, "closeToday" | "commentsOpen" | "lockedSince">,
+  since: Date,
+  now: Date,
+): ReturnLook {
+  if (f.closeToday + f.commentsOpen === 0 && f.lockedSince === 0) return "caught_up";
+  return now.getTime() - since.getTime() < SAME_DAY_MS ? "same_day" : "away";
+}
+
+/** Pure: "Tom, Bea, +1" from up to 3 names and the full count. */
+export function namesLine(names: readonly string[], count: number): string {
+  const shown = names.slice(0, 2);
+  const more = count - shown.length;
+  return [...shown, ...(more > 0 ? [`+${more}`] : [])].join(", ");
 }
 
 /** Pure: "Since your last visit Waggle answered 4 people: Tom, Bea, Carlo +1". */

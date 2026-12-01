@@ -1,7 +1,7 @@
 "use server";
 
 import { z } from "zod";
-import { decideDraft } from "@/features/approvals";
+import { decideDraft, undoApprovalAction } from "@/features/approvals";
 import { draftPulledItem } from "@/features/catch-up";
 import { getTenantFor, NOT_ALLOWED } from "@/features/tenants";
 import { recordJourney } from "@/lib/journey";
@@ -42,6 +42,20 @@ export async function sendAnswer(input: {
   return { ok: true };
 }
 
+/** Undo within the 8 seconds (board "The Free flow", 6): the reply goes back to waiting. */
+export async function undoAnswer(input: {
+  itemId: string;
+  draftId: string;
+}): Promise<AnswerResult> {
+  const parsed = sendSchema.pick({ itemId: true, draftId: true }).safeParse(input);
+  if (!parsed.success) return { error: "Something went wrong. Please reload." };
+  const fd = new FormData();
+  fd.set("itemId", parsed.data.itemId);
+  fd.set("draftId", parsed.data.draftId);
+  const r = await undoApprovalAction({}, fd);
+  return r.error ? { error: r.error } : { ok: true };
+}
+
 export type ReplyResult =
   | { reply: { draftId: string; body: string } }
   | { error: string }
@@ -76,6 +90,9 @@ export async function writeAnswer(itemId: string): Promise<ReplyResult> {
  */
 export async function teachAnswer(input: { itemId: string; facts: string }): Promise<ReplyResult> {
   const r = await answerWaitingMessage(input);
+  // Saved, but no reply came of it: the chat asks for a bit more in place (Free has no Inbox to
+  // send them to, approved 2 Dec).
+  if (r.error?.startsWith("Saved to your business info")) return { needsYou: true };
   if (r.error) return { error: r.error };
   const tenant = await getTenantFor("replies.approve");
   if (tenant) {
