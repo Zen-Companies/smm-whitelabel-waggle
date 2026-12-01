@@ -17,6 +17,10 @@ import { MediaFrame, type PlatformMedia } from "./post-preview";
 import type { PostOptions } from "./post-options";
 import { previewFrame } from "./preview";
 
+/** The small bordered buttons in a fit tile: Crop for…, Change crop, Remove crop, choose (1 Dec). */
+const TILE_BUTTON =
+  "border-line bg-surface hover:bg-subtle inline-flex min-h-9 items-center self-start rounded-lg border px-3 text-[13px] font-semibold transition-colors";
+
 const TILE: Record<Fit["level"], string> = {
   fits: "border-line bg-surface",
   trims: "border-honey-border bg-honey-tint",
@@ -138,56 +142,44 @@ export function FitRow({
                 <button
                   type="button"
                   onClick={() => onChoose(p)}
-                  className={cn(
-                    "border-line bg-surface hover:bg-subtle inline-flex min-h-9 items-center self-start rounded-lg border px-3 text-[13px] font-semibold transition-colors",
-                    "tabular-nums",
-                  )}
+                  className={cn(TILE_BUTTON, "tabular-nums")}
                 >
                   {choose[p]}
                 </button>
               )}
               {crop && (
-                <span className="text-ink-2 flex flex-wrap items-center gap-x-2 text-xs">
-                  Cropped to {crop.label}
-                  <button type="button" onClick={() => onCrop(p)} className="action-link text-xs">
-                    Change
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onRemoveCrop(p)}
-                    className="action-link text-danger text-xs"
-                  >
-                    Remove crop
-                  </button>
+                <span className="flex flex-col items-start gap-2">
+                  <span className="text-ink-2 text-xs">Cropped to {crop.label}</span>
+                  {/* The same small bordered buttons as Crop for… (1 Dec). */}
+                  <span className="flex flex-wrap gap-2">
+                    <button type="button" onClick={() => onCrop(p)} className={TILE_BUTTON}>
+                      Change crop
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onRemoveCrop(p)}
+                      className={cn(TILE_BUTTON, "text-danger")}
+                    >
+                      Remove crop
+                    </button>
+                  </span>
                 </span>
               )}
               {!crop &&
                 (canCrop || fit.fixes.includes("story") || fit.fixes.includes("leaveOut")) && (
                   <span className="flex flex-col items-start gap-1">
                     {canCrop && (
-                      <button
-                        type="button"
-                        onClick={() => onCrop(p)}
-                        className="border-line bg-surface hover:bg-subtle inline-flex min-h-9 items-center self-start rounded-lg border px-3 text-[13px] font-semibold transition-colors"
-                      >
+                      <button type="button" onClick={() => onCrop(p)} className={TILE_BUTTON}>
                         Crop for {platformLabel(p)}
                       </button>
                     )}
                     {fit.fixes.includes("story") && (
-                      <button
-                        type="button"
-                        onClick={() => onStory(p)}
-                        className="border-line bg-surface hover:bg-subtle inline-flex min-h-9 items-center self-start rounded-lg border px-3 text-[13px] font-semibold transition-colors"
-                      >
+                      <button type="button" onClick={() => onStory(p)} className={TILE_BUTTON}>
                         Post as a Story
                       </button>
                     )}
                     {fit.fixes.includes("leaveOut") && (
-                      <button
-                        type="button"
-                        onClick={() => onLeaveOut(p)}
-                        className="border-line bg-surface hover:bg-subtle inline-flex min-h-9 items-center self-start rounded-lg border px-3 text-[13px] font-semibold transition-colors"
-                      >
+                      <button type="button" onClick={() => onLeaveOut(p)} className={TILE_BUTTON}>
                         Leave {platformLabel(p)} out
                       </button>
                     )}

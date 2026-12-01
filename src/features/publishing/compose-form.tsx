@@ -1638,6 +1638,7 @@ function ComposeFields({
           {picking && (
             <PickerShell
               placement="popover"
+              wide
               onDismiss={() => setPicking(false)}
               label="Pick a time"
             >
@@ -1649,6 +1650,7 @@ function ComposeFields({
                 busyDays={busyDays}
                 verb="Use"
                 title="Pick a time"
+                wide
                 onCancel={() => setPicking(false)}
                 onPick={(d, t) => {
                   setDate(d);

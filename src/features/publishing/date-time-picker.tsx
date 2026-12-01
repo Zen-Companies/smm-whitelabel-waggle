@@ -50,6 +50,9 @@ export interface PickerProps {
   title?: string;
   /** Posts Round 4: a day only (a Google offer's dates): no time, no best-time chips. */
   dateOnly?: boolean;
+  /** The composer footer (1 Dec): the month on the left, best times, time and buttons on the
+   * right, so it fits a laptop screen without scrolling. One column on a phone. */
+  wide?: boolean;
 }
 
 /**
@@ -71,6 +74,7 @@ export function DateTimePicker({
   error = null,
   title,
   dateOnly = false,
+  wide = false,
 }: PickerProps) {
   const [day, setDay] = useState(start.day < today ? today : start.day);
   const [time, setTime] = useState(stepTime(start.time, 0));
@@ -104,7 +108,10 @@ export function DateTimePicker({
 
   return (
     <div
-      className="flex flex-col gap-3"
+      className={cn(
+        "flex flex-col gap-3",
+        wide && "md:grid md:grid-cols-[300px_minmax(0,1fr)] md:items-start md:gap-x-6",
+      )}
       onKeyDown={(e) => {
         if (e.key === "Escape") {
           // Closes the picker only, not the window under it.
@@ -113,197 +120,204 @@ export function DateTimePicker({
         }
       }}
     >
-      {title && <h3 className="section-title">{title}</h3>}
-      <div className="flex items-center justify-between gap-2">
-        <button
-          type="button"
-          aria-label="Previous month"
-          disabled={month <= monthOf(today)}
-          onClick={() => setMonth(shiftMonthKey(month, -1))}
-          className="border-line-strong bg-surface flex size-9 items-center justify-center rounded-md border disabled:opacity-40"
-        >
-          <ChevronLeft className="size-4" strokeWidth={1.75} aria-hidden />
-        </button>
-        <span className="font-heading text-lg font-semibold" aria-live="polite">
-          {monthTitle(month)}
-        </span>
-        <button
-          type="button"
-          aria-label="Next month"
-          onClick={() => setMonth(shiftMonthKey(month, 1))}
-          className="border-line-strong bg-surface flex size-9 items-center justify-center rounded-md border"
-        >
-          <ChevronRight className="size-4" strokeWidth={1.75} aria-hidden />
-        </button>
-      </div>
-      <div
-        ref={grid}
-        role="grid"
-        aria-label={monthTitle(month)}
-        className="flex flex-col gap-1"
-        onKeyDown={(e) => {
-          const by = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
-          if (by === undefined) return;
-          e.preventDefault();
-          go(addDays(focusDay, by));
-        }}
-      >
-        <div role="row" className="text-ink-3 grid grid-cols-7 text-center text-xs font-medium">
-          {WEEKDAYS.map((w) => (
-            <span key={w} role="columnheader">
-              {w}
-            </span>
-          ))}
+      {title && <h3 className={cn("section-title", wide && "md:col-span-2")}>{title}</h3>}
+      <div className="flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            aria-label="Previous month"
+            disabled={month <= monthOf(today)}
+            onClick={() => setMonth(shiftMonthKey(month, -1))}
+            className="border-line-strong bg-surface flex size-9 items-center justify-center rounded-md border disabled:opacity-40"
+          >
+            <ChevronLeft className="size-4" strokeWidth={1.75} aria-hidden />
+          </button>
+          <span className="font-heading text-lg font-semibold" aria-live="polite">
+            {monthTitle(month)}
+          </span>
+          <button
+            type="button"
+            aria-label="Next month"
+            onClick={() => setMonth(shiftMonthKey(month, 1))}
+            className="border-line-strong bg-surface flex size-9 items-center justify-center rounded-md border"
+          >
+            <ChevronRight className="size-4" strokeWidth={1.75} aria-hidden />
+          </button>
         </div>
-        {monthGrid(month).map((week, i) => (
-          <div role="row" key={i} className="grid grid-cols-7 gap-1">
-            {week.map((d, j) =>
-              d ? (
-                <span role="gridcell" key={d} className="flex justify-center">
-                  <button
-                    type="button"
-                    data-day={d}
-                    tabIndex={d === focusDay ? 0 : -1}
-                    disabled={isPastDay(d, today)}
-                    aria-pressed={d === day}
-                    aria-current={d === today ? "date" : undefined}
-                    aria-label={`${dayName(d)}${busy.has(d) ? ", has a post" : ""}`}
-                    onClick={() => {
-                      setDay(d);
-                      setFocusDay(d);
-                    }}
-                    className={cn(
-                      "relative flex size-9 items-center justify-center rounded-full text-sm tabular-nums transition-colors",
-                      d === day
-                        ? "bg-ink text-surface font-semibold"
-                        : d === today
-                          ? "ring-honey font-semibold ring-2 ring-inset"
-                          : "hover:bg-subtle",
-                      "disabled:text-ink-4 disabled:hover:bg-transparent",
-                    )}
-                  >
-                    {Number(d.slice(8))}
-                    {busy.has(d) && (
-                      <span
-                        aria-hidden
-                        className={cn(
-                          "absolute bottom-1 size-1 rounded-full",
-                          d === day ? "bg-honey" : "bg-honey-text",
-                        )}
-                      />
-                    )}
-                  </button>
-                </span>
-              ) : (
-                <span role="gridcell" key={`blank-${j}`} />
-              ),
-            )}
+        <div
+          ref={grid}
+          role="grid"
+          aria-label={monthTitle(month)}
+          className="flex flex-col gap-1"
+          onKeyDown={(e) => {
+            const by = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
+            if (by === undefined) return;
+            e.preventDefault();
+            go(addDays(focusDay, by));
+          }}
+        >
+          <div role="row" className="text-ink-3 grid grid-cols-7 text-center text-xs font-medium">
+            {WEEKDAYS.map((w) => (
+              <span key={w} role="columnheader">
+                {w}
+              </span>
+            ))}
           </div>
-        ))}
+          {monthGrid(month).map((week, i) => (
+            <div role="row" key={i} className="grid grid-cols-7 gap-1">
+              {week.map((d, j) =>
+                d ? (
+                  <span role="gridcell" key={d} className="flex justify-center">
+                    <button
+                      type="button"
+                      data-day={d}
+                      tabIndex={d === focusDay ? 0 : -1}
+                      disabled={isPastDay(d, today)}
+                      aria-pressed={d === day}
+                      aria-current={d === today ? "date" : undefined}
+                      aria-label={`${dayName(d)}${busy.has(d) ? ", has a post" : ""}`}
+                      onClick={() => {
+                        setDay(d);
+                        setFocusDay(d);
+                      }}
+                      className={cn(
+                        "relative flex size-9 items-center justify-center rounded-full text-sm tabular-nums transition-colors",
+                        d === day
+                          ? "bg-ink text-surface font-semibold"
+                          : d === today
+                            ? "ring-honey font-semibold ring-2 ring-inset"
+                            : "hover:bg-subtle",
+                        "disabled:text-ink-4 disabled:hover:bg-transparent",
+                      )}
+                    >
+                      {Number(d.slice(8))}
+                      {busy.has(d) && (
+                        <span
+                          aria-hidden
+                          className={cn(
+                            "absolute bottom-1 size-1 rounded-full",
+                            d === day ? "bg-honey" : "bg-honey-text",
+                          )}
+                        />
+                      )}
+                    </button>
+                  </span>
+                ) : (
+                  <span role="gridcell" key={`blank-${j}`} />
+                ),
+              )}
+            </div>
+          ))}
+        </div>
       </div>
+      <div className={cn("flex flex-col gap-3", wide && "md:h-full")}>
+        {dateOnly ? null : chips ? (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-ink-2 text-sm">Your posts do best at:</span>
+            {chips.map((c) => {
+              const on = c.day === day && c.time === time;
+              return (
+                <button
+                  key={`${c.day}-${c.time}`}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => {
+                    setDay(c.day);
+                    setFocusDay(c.day);
+                    setMonth(monthOf(c.day));
+                    setTime(c.time);
+                  }}
+                  className={cn(
+                    "inline-flex min-h-8 items-center rounded-full border px-3 text-xs font-semibold",
+                    on
+                      ? "border-honey bg-honey-tint text-ink"
+                      : "border-line-strong bg-surface hover:bg-subtle",
+                  )}
+                >
+                  {c.label}
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="meta">Waggle learns your best times after a few posts.</p>
+        )}
 
-      {dateOnly ? null : chips ? (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-ink-2 text-sm">Your posts do best at:</span>
-          {chips.map((c) => {
-            const on = c.day === day && c.time === time;
-            return (
+        <fieldset className={cn("flex flex-wrap items-center gap-2", dateOnly && "hidden")}>
+          <legend className="sr-only">Time</legend>
+          <span className="text-sm font-medium" aria-hidden>
+            Time
+          </span>
+          <label className="sr-only" htmlFor="picker-hour">
+            Hour
+          </label>
+          <select
+            id="picker-hour"
+            value={hour}
+            onChange={(e) => setTime(from12h(Number(e.target.value), minute, pm))}
+            className="field w-[4.5rem] tabular-nums"
+          >
+            {Array.from({ length: 12 }, (_, i) => i + 1).map((h) => (
+              <option key={h} value={h}>
+                {h}
+              </option>
+            ))}
+          </select>
+          <span aria-hidden>:</span>
+          <label className="sr-only" htmlFor="picker-minute">
+            Minutes
+          </label>
+          <select
+            id="picker-minute"
+            value={minute}
+            onChange={(e) => setTime(from12h(hour, Number(e.target.value), pm))}
+            className="field w-[4.5rem] tabular-nums"
+          >
+            {MINUTES.map((m) => (
+              <option key={m} value={m}>
+                {String(m).padStart(2, "0")}
+              </option>
+            ))}
+          </select>
+          <div className="segmented" role="radiogroup" aria-label="Morning or afternoon">
+            {(["AM", "PM"] as const).map((half) => (
               <button
-                key={`${c.day}-${c.time}`}
+                key={half}
                 type="button"
-                aria-pressed={on}
-                onClick={() => {
-                  setDay(c.day);
-                  setFocusDay(c.day);
-                  setMonth(monthOf(c.day));
-                  setTime(c.time);
-                }}
-                className={cn(
-                  "inline-flex min-h-8 items-center rounded-full border px-3 text-xs font-semibold",
-                  on
-                    ? "border-honey bg-honey-tint text-ink"
-                    : "border-line-strong bg-surface hover:bg-subtle",
-                )}
+                role="radio"
+                aria-checked={(half === "PM") === pm}
+                data-active={(half === "PM") === pm || undefined}
+                onClick={() => setTime(from12h(hour, minute, half === "PM"))}
               >
-                {c.label}
+                {half}
               </button>
-            );
-          })}
+            ))}
+          </div>
+          <span className="meta">15-minute steps</span>
+        </fieldset>
+        {!dateOnly && <p className="meta">{zoneLine(timeZone)}</p>}
+        {(error || tooSoon) && (
+          <p role="alert" className="text-danger text-sm">
+            {error ?? "That time has already passed. Pick a later one."}
+          </p>
+        )}
+        <div className={cn("flex flex-wrap items-center justify-end gap-2", wide && "md:mt-auto")}>
+          <Button type="button" variant="quiet" onClick={onCancel}>
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            variant="primary"
+            disabled={pending || tooSoon}
+            onClick={() => onPick(day, time)}
+          >
+            {pending
+              ? "Saving…"
+              : dateOnly
+                ? `${verb} ${dayName(day)}`
+                : pickLabel(verb, day, time)}
+          </Button>
         </div>
-      ) : (
-        <p className="meta">Waggle learns your best times after a few posts.</p>
-      )}
-
-      <fieldset className={cn("flex flex-wrap items-center gap-2", dateOnly && "hidden")}>
-        <legend className="sr-only">Time</legend>
-        <span className="text-sm font-medium" aria-hidden>
-          Time
-        </span>
-        <label className="sr-only" htmlFor="picker-hour">
-          Hour
-        </label>
-        <select
-          id="picker-hour"
-          value={hour}
-          onChange={(e) => setTime(from12h(Number(e.target.value), minute, pm))}
-          className="field w-[4.5rem] tabular-nums"
-        >
-          {Array.from({ length: 12 }, (_, i) => i + 1).map((h) => (
-            <option key={h} value={h}>
-              {h}
-            </option>
-          ))}
-        </select>
-        <span aria-hidden>:</span>
-        <label className="sr-only" htmlFor="picker-minute">
-          Minutes
-        </label>
-        <select
-          id="picker-minute"
-          value={minute}
-          onChange={(e) => setTime(from12h(hour, Number(e.target.value), pm))}
-          className="field w-[4.5rem] tabular-nums"
-        >
-          {MINUTES.map((m) => (
-            <option key={m} value={m}>
-              {String(m).padStart(2, "0")}
-            </option>
-          ))}
-        </select>
-        <div className="segmented" role="radiogroup" aria-label="Morning or afternoon">
-          {(["AM", "PM"] as const).map((half) => (
-            <button
-              key={half}
-              type="button"
-              role="radio"
-              aria-checked={(half === "PM") === pm}
-              data-active={(half === "PM") === pm || undefined}
-              onClick={() => setTime(from12h(hour, minute, half === "PM"))}
-            >
-              {half}
-            </button>
-          ))}
-        </div>
-        <span className="meta">15-minute steps</span>
-      </fieldset>
-      {!dateOnly && <p className="meta">{zoneLine(timeZone)}</p>}
-      {(error || tooSoon) && (
-        <p role="alert" className="text-danger text-sm">
-          {error ?? "That time has already passed. Pick a later one."}
-        </p>
-      )}
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <Button type="button" variant="quiet" onClick={onCancel}>
-          Cancel
-        </Button>
-        <Button
-          type="button"
-          variant="primary"
-          disabled={pending || tooSoon}
-          onClick={() => onPick(day, time)}
-        >
-          {pending ? "Saving…" : dateOnly ? `${verb} ${dayName(day)}` : pickLabel(verb, day, time)}
-        </Button>
       </div>
     </div>
   );
@@ -318,8 +332,11 @@ export function PickerShell({
   onDismiss,
   children,
   label,
+  wide = false,
 }: {
   placement: "inline" | "popover";
+  /** Pairs with DateTimePicker's wide: a two-column pop-over on a computer. */
+  wide?: boolean;
   onDismiss: () => void;
   children: React.ReactNode;
   label: string;
@@ -341,7 +358,12 @@ export function PickerShell({
           "bg-surface border-line z-[85] border p-4 shadow-[0_12px_32px_rgba(23,20,15,0.14)]",
           "max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:max-h-[92dvh] max-sm:overflow-y-auto max-sm:rounded-t-[24px] max-sm:pb-[max(16px,env(safe-area-inset-bottom))]",
           placement === "popover"
-            ? "sm:absolute sm:right-0 sm:bottom-full sm:mb-2 sm:w-[360px] sm:rounded-[18px]"
+            ? cn(
+                "sm:absolute sm:right-0 sm:bottom-full sm:mb-2 sm:w-[360px] sm:rounded-[18px]",
+                // Never taller than the space above the footer: it scrolls inside if it must.
+                "sm:max-h-[calc(100dvh-160px)] sm:overflow-y-auto",
+                wide && "md:w-[min(680px,calc(100vw-96px))]",
+              )
             : "sm:relative sm:rounded-[18px]",
         )}
       >
