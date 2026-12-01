@@ -44,7 +44,10 @@ export { UpgradeLink } from "./upgrade-link";
 export { NEVER_DARK, limitEmailDue, replyLimit, replyLimitNote } from "./reply-limit";
 export type { ReplyLimit, ReplyLimitLevel } from "./reply-limit";
 export {
+  accountLimitKind,
+  activeAccountsInOrg,
   countAiReplies,
+  loadOrgAccess,
   freeAccountsFull,
   loadOrgPlan,
   loadReplyLimit,
@@ -65,6 +68,7 @@ export type { OrgPlan } from "./usage";
 export { getStripe } from "./stripe-client";
 export { InvalidStripeWebhookError, receiveStripeEvent, verifyStripeEvent } from "./stripe-webhook";
 export { loadBilling } from "./billing-store";
+export { appUrl } from "./stripe-client";
 export type { BillingRecord } from "./billing-store";
 export { YourPlanSection } from "./your-plan-view";
 export type { YourPlanOrg } from "./your-plan-view";
@@ -72,6 +76,9 @@ export { ReplyLimitNotice } from "./reply-limit-notice";
 export { chargeUsageAtCost } from "./usage-charges";
 export { TrialConversionTag } from "./trial-tag";
 export { sendTrialReminders } from "./trial-reminder-send";
+export { checkPendingFreeMonthCards } from "./card-check";
+export { releaseCancelledFreeMonthExtras } from "./free-month-extras";
+export { cardCheckReturnPath } from "./card-check-return";
 export { PLAN_HREF, PlanChip, PlanMenuRow, PlanMoreRow } from "./plan-chip";
 export type { PlanViewer } from "./plan-chip";
 export { blackFridayOn } from "./promo";
@@ -95,3 +102,16 @@ export {
 } from "./signup-plan-section";
 export type { SignupPlanLinks } from "./signup-plan-section";
 export type { SignupPlanCard } from "./signup-plan";
+export {
+  GRACE_DAYS,
+  isSignupMode,
+  releaseDue,
+  type AccessBill,
+  type LockReason,
+  type OrgAccess,
+  type SignupMode,
+} from "./access";
+export { AccessGate, gateSkips, orgAccessNow, PreCardPage, preCardFor } from "./locked-screen";
+export type { PreCard } from "./locked-screen";
+export { SignupModeSwitch } from "./signup-mode-switch";
+export { loadSignupMode, signupModeNow } from "./signup-mode";

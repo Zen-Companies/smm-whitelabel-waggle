@@ -119,21 +119,31 @@ export function weekLabel(start: string): string {
     : `${month(first)} ${first.getDate()} to ${month(last)} ${last.getDate()}`;
 }
 
-/** A post's state in owner words: Posted, Planned, Needs you, Posting. */
+/**
+ * A post's state in owner words: Posted, Planned, Needs you, Posting; Round 5, part 2: Waiting for
+ * approval, Sent back, Draft.
+ */
 export function postStatusWord(post: { status: string; failure_reason: string | null }): string {
+  if (post.status === "waiting_approval") return "Waiting for approval";
+  if (post.status === "sent_back") return "Sent back";
+  if (post.status === "draft") return "Draft";
   if (needsNewTime(post)) return "Needs you";
   if (post.status === "published") return "Posted";
   if (post.status === "publishing") return "Posting";
   return "Planned";
 }
 
-/** "3 posted · 1 planned · 1 needs you" (only the parts that aren't zero). */
+/**
+ * "3 posted · 1 planned · 1 waiting for approval · 1 needs you" (only the parts that aren't zero;
+ * a sent-back post needs its Editor, so it counts as needs you).
+ */
 export function weekSummary(posts: { status: string; failure_reason: string | null }[]): string {
   const count = (w: string) => posts.filter((p) => postStatusWord(p) === w).length;
   const parts = [
     [count("Posted"), "posted"],
     [count("Planned") + count("Posting"), "planned"],
-    [count("Needs you"), "needs you"],
+    [count("Waiting for approval"), "waiting for approval"],
+    [count("Needs you") + count("Sent back"), "needs you"],
   ] as const;
   const shown = parts.filter(([n]) => n > 0).map(([n, w]) => `${n} ${w}`);
   return shown.length ? shown.join(" · ") : "Nothing planned yet";

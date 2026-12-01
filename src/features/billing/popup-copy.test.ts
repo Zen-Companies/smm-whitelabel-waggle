@@ -329,3 +329,20 @@ describe("the strip's account box (QA, 25 Nov)", () => {
     ).toMatchObject({ text: "Connected", tone: "done", platform: "instagram" });
   });
 });
+
+describe("the pay words with the business's zone (Jason, 30 Nov): the real first-charge day", () => {
+  it("$0 today, then $49 on the day Stripe charges (2 days before the free month ends)", () => {
+    const c = popupContent({
+      version: { v: "accounts", platform: "tiktok" },
+      plans: PLANS,
+      trial: true,
+      facts: NO_FACTS,
+      now: NOW,
+      timeZone: "America/New_York",
+    });
+    // Mon 23 Nov + 30 days = Wed 23 Dec; two days before: Mon 21 Dec.
+    expect(c.note).toBe(
+      "Add a card, pay $0 today. Then $49 on December 21, then monthly. Cancel before then and you pay nothing.",
+    );
+  });
+});

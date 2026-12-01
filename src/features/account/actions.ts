@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { queueAccountDeleted, queueQuietly, withdrawLoginDeleted } from "@/lib/crm";
 import { createServerSupabase, getCurrentUser } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/service";
 
@@ -125,12 +126,29 @@ export async function deleteLogin(_prev: AccountState, formData: FormData): Prom
     return { error: `Type ${user.email} to confirm.` };
   }
   const db = getServiceClient();
+  const { data: personal } = await db
+    .from("organizations")
+    .select("id")
+    .eq("personal_of", user.id)
+    .maybeSingle();
   const { data: ready } = await db.rpc("prepare_login_deletion", { p_user: user.id });
   if (!ready) return { error: "Make another member Owner of your organizations first." };
+  // CRM (30 Nov): account_deleted, queued with the email while the login still exists; the
+  // sender sends it after the login is gone.
+  await queueQuietly(() =>
+    queueAccountDeleted(db, {
+      orgId: personal?.id ?? null,
+      via: "login_deleted",
+      userIds: [user.id],
+    }),
+  );
   const supabase = await createServerSupabase();
   await supabase.auth.signOut({ scope: "global" });
   const { error } = await db.auth.admin.deleteUser(user.id);
-  if (error) return { error: "Couldn't delete the login. Try again, or ask us for help." };
+  if (error) {
+    await queueQuietly(() => withdrawLoginDeleted(db, user.id));
+    return { error: "Couldn't delete the login. Try again, or ask us for help." };
+  }
   const store = await cookies();
   for (const c of store.getAll()) if (c.name.startsWith("waggle_")) store.delete(c.name);
   redirect("/");

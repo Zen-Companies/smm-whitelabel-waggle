@@ -1,5 +1,5 @@
 import "server-only";
-import { upgradeHref } from "@/features/billing";
+import { accountLimitKind, upgradeHref } from "@/features/billing";
 import type { ServiceClient } from "@/lib/supabase/service";
 import { connectErrorHref } from "./connect-return";
 
@@ -30,4 +30,20 @@ export async function freeFullHref(
     platforms: picked.length > 1 ? picked.join(",") : null,
     platform,
   });
+}
+
+/**
+ * A connect refused because the plan's accounts are all in use: the pop-up over the page, or null
+ * for a paid plan or a free month (the "accounts all in use" line in place, with the extra
+ * account). On Free, Free's upgrade pop-up (above).
+ */
+export async function limitPopupHref(
+  db: ServiceClient,
+  tenant: { id: string; organizationId: string },
+  origin: string,
+  platform: string,
+): Promise<string | null> {
+  const kind = await accountLimitKind(db, tenant.organizationId);
+  if (kind === "free") return freeFullHref(db, tenant.id, origin, platform);
+  return null;
 }

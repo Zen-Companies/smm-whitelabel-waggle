@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CRM_CONNECT_FIELDS, CRM_FIELDS } from "@/lib/crm";
+import { CRM_ACCOUNT_FIELDS, CRM_CONNECT_FIELDS, CRM_FIELDS } from "@/lib/crm";
 import { crmFields, crmPlan, type CrmSnapshot } from "./fields";
 
 const base: CrmSnapshot = {
@@ -140,5 +140,48 @@ describe("trial end in the Owner's time zone (QA, 25 Nov)", () => {
     expect(crmFields({ ...base, trialEndsAt: end, timeZone: null }).waggle_trial_ends).toBe(
       "December 24",
     );
+  });
+});
+
+describe("email_changed, cancel_undone, account_deleted (Walter, 30 Nov)", () => {
+  it("email_changed sends every field plus the old address", () => {
+    const f = crmFields({ ...base, event: "email_changed", details: { old_email: "ana@old.com" } });
+    expect(Object.keys(f).sort()).toEqual([...CRM_FIELDS, "waggle_old_email"].sort());
+    expect(f).toMatchObject({ waggle_event: "email_changed", waggle_old_email: "ana@old.com" });
+  });
+
+  it("cancel_undone: nothing ends, even with a cancel still stored", () => {
+    const f = crmFields({ ...base, event: "cancel_undone", cancelAtPeriodEnd: true });
+    expect(f.waggle_event).toBe("cancel_undone");
+    expect(f.waggle_ends_on).toBe("");
+    expect(Object.keys(f).sort()).toEqual([...CRM_FIELDS].sort());
+  });
+
+  it("account_deleted sends every field plus the day the data is removed", () => {
+    const f = crmFields({
+      ...base,
+      event: "account_deleted",
+      details: { deleted_on: "2027-02-28T10:00:00Z", via: "organization_closed" },
+    });
+    expect(Object.keys(f).sort()).toEqual([...CRM_FIELDS, "waggle_deleted_on"].sort());
+    expect(f.waggle_deleted_on).toBe("2027-02-28");
+  });
+
+  it("other events never send the new fields", () => {
+    for (const k of CRM_ACCOUNT_FIELDS) {
+      expect(crmFields(base)).not.toHaveProperty(k);
+      expect(crmFields({ ...base, event: "canceled" })).not.toHaveProperty(k);
+    }
+  });
+});
+
+describe("waggle_pay_link (30 Nov)", () => {
+  it("payment_failed sends the unpaid invoice's pay page; every other event sends it blank", () => {
+    const link = "https://invoice.stripe.com/i/acct_1/test_abc";
+    expect(crmFields({ ...base, event: "payment_failed", payLink: link }).waggle_pay_link).toBe(
+      link,
+    );
+    expect(crmFields({ ...base, payLink: link }).waggle_pay_link).toBe("");
+    expect(crmFields({ ...base, event: "canceled" }).waggle_pay_link).toBe("");
   });
 });

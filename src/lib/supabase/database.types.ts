@@ -2002,6 +2002,7 @@ export type Database = {
           closed_by: string | null
           created_at: string
           created_by: string | null
+          free_plan: boolean
           id: string
           name: string
           personal_of: string | null
@@ -2013,6 +2014,7 @@ export type Database = {
           closed_by?: string | null
           created_at?: string
           created_by?: string | null
+          free_plan?: boolean
           id?: string
           name: string
           personal_of?: string | null
@@ -2023,6 +2025,7 @@ export type Database = {
           closed_by?: string | null
           created_at?: string
           created_by?: string | null
+          free_plan?: boolean
           id?: string
           name?: string
           personal_of?: string | null
@@ -2032,13 +2035,22 @@ export type Database = {
       }
       org_billing: {
         Row: {
+          accounts_released_at: string | null
           auto_top_up: boolean
           billing_interval: string | null
           cancel_at_period_end: boolean
+          card_checked_at: string | null
+          card_refused_at: string | null
+          card_refused_reason: string | null
+          card_refused_subscriptions: string[]
           current_period_end: string | null
+          ended_at: string | null
           extra_accounts: number
+          first_paid_at: string | null
           founding: boolean
           organization_id: string
+          pay_link: string | null
+          pay_link_invoice: string | null
           plan: string | null
           status: string | null
           stripe_customer_id: string
@@ -2047,17 +2059,27 @@ export type Database = {
           time_zone: string | null
           trial_days: number | null
           trial_ends_at: string | null
+          trial_extra_cents: number
           updated_at: string
         }
         ComputedFields: never
         Insert: {
+          accounts_released_at?: string | null
           auto_top_up?: boolean
           billing_interval?: string | null
           cancel_at_period_end?: boolean
+          card_checked_at?: string | null
+          card_refused_at?: string | null
+          card_refused_reason?: string | null
+          card_refused_subscriptions?: string[]
           current_period_end?: string | null
+          ended_at?: string | null
           extra_accounts?: number
+          first_paid_at?: string | null
           founding?: boolean
           organization_id: string
+          pay_link?: string | null
+          pay_link_invoice?: string | null
           plan?: string | null
           status?: string | null
           stripe_customer_id: string
@@ -2066,16 +2088,26 @@ export type Database = {
           time_zone?: string | null
           trial_days?: number | null
           trial_ends_at?: string | null
+          trial_extra_cents?: number
           updated_at?: string
         }
         Update: {
+          accounts_released_at?: string | null
           auto_top_up?: boolean
           billing_interval?: string | null
           cancel_at_period_end?: boolean
+          card_checked_at?: string | null
+          card_refused_at?: string | null
+          card_refused_reason?: string | null
+          card_refused_subscriptions?: string[]
           current_period_end?: string | null
+          ended_at?: string | null
           extra_accounts?: number
+          first_paid_at?: string | null
           founding?: boolean
           organization_id?: string
+          pay_link?: string | null
+          pay_link_invoice?: string | null
           plan?: string | null
           status?: string | null
           stripe_customer_id?: string
@@ -2084,6 +2116,7 @@ export type Database = {
           time_zone?: string | null
           trial_days?: number | null
           trial_ends_at?: string | null
+          trial_extra_cents?: number
           updated_at?: string
         }
         Relationships: []
@@ -2429,11 +2462,108 @@ export type Database = {
         }
         Relationships: []
       }
+      post_repeats: {
+        Row: {
+          at_time: string
+          content: string
+          created_at: string
+          created_by: string | null
+          end_date: string | null
+          ends: string
+          every: string
+          finished_at: string | null
+          id: string
+          last_error: string | null
+          last_post_id: string | null
+          last_slot: string
+          made_count: number
+          max_count: number | null
+          media: Json
+          month_day: number | null
+          next_try_at: string | null
+          platform_options: Json
+          stopped_at: string | null
+          stopped_by: string | null
+          target_account_ids: string[]
+          tenant_id: string
+          tiktok_consent: boolean
+          time_zone: string
+          updated_at: string
+          weekday: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          at_time: string
+          content: string
+          created_at?: string
+          created_by?: string | null
+          end_date?: string | null
+          ends?: string
+          every: string
+          finished_at?: string | null
+          id?: string
+          last_error?: string | null
+          last_post_id?: string | null
+          last_slot: string
+          made_count?: number
+          max_count?: number | null
+          media?: Json
+          month_day?: number | null
+          next_try_at?: string | null
+          platform_options?: Json
+          stopped_at?: string | null
+          stopped_by?: string | null
+          target_account_ids: string[]
+          tenant_id: string
+          tiktok_consent?: boolean
+          time_zone: string
+          updated_at?: string
+          weekday?: number | null
+        }
+        Update: {
+          at_time?: string
+          content?: string
+          created_at?: string
+          created_by?: string | null
+          end_date?: string | null
+          ends?: string
+          every?: string
+          finished_at?: string | null
+          id?: string
+          last_error?: string | null
+          last_post_id?: string | null
+          last_slot?: string
+          made_count?: number
+          max_count?: number | null
+          media?: Json
+          month_day?: number | null
+          next_try_at?: string | null
+          platform_options?: Json
+          stopped_at?: string | null
+          stopped_by?: string | null
+          target_account_ids?: string[]
+          tenant_id?: string
+          tiktok_consent?: boolean
+          time_zone?: string
+          updated_at?: string
+          weekday?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "post_repeats_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       posts: {
         Row: {
           attempts: number
           content: string
           created_at: string
+          created_by: string | null
           failure_reason: string | null
           id: string
           idempotency_key: string
@@ -2444,12 +2574,20 @@ export type Database = {
           next_attempt_at: string | null
           platform_results: Json
           published_at: string | null
+          repeat_id: string | null
+          repeat_plan: Json | null
+          review_note: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
           scheduled_for: string | null
           status: string
+          submitted_at: string | null
+          submitted_by: string | null
           taken_down_at: string | null
           target_account_ids: string[]
           tenant_id: string
           tiktok_consent_at: string | null
+          updated_at: string
           zernio_post_id: string | null
         }
         ComputedFields: never
@@ -2457,6 +2595,7 @@ export type Database = {
           attempts?: number
           content: string
           created_at?: string
+          created_by?: string | null
           failure_reason?: string | null
           id?: string
           idempotency_key?: string
@@ -2467,18 +2606,27 @@ export type Database = {
           next_attempt_at?: string | null
           platform_results?: Json
           published_at?: string | null
+          repeat_id?: string | null
+          repeat_plan?: Json | null
+          review_note?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
           scheduled_for?: string | null
           status?: string
+          submitted_at?: string | null
+          submitted_by?: string | null
           taken_down_at?: string | null
           target_account_ids?: string[]
           tenant_id: string
           tiktok_consent_at?: string | null
+          updated_at?: string
           zernio_post_id?: string | null
         }
         Update: {
           attempts?: number
           content?: string
           created_at?: string
+          created_by?: string | null
           failure_reason?: string | null
           id?: string
           idempotency_key?: string
@@ -2489,12 +2637,20 @@ export type Database = {
           next_attempt_at?: string | null
           platform_results?: Json
           published_at?: string | null
+          repeat_id?: string | null
+          repeat_plan?: Json | null
+          review_note?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
           scheduled_for?: string | null
           status?: string
+          submitted_at?: string | null
+          submitted_by?: string | null
           taken_down_at?: string | null
           target_account_ids?: string[]
           tenant_id?: string
           tiktok_consent_at?: string | null
+          updated_at?: string
           zernio_post_id?: string | null
         }
         Relationships: [
@@ -2735,6 +2891,53 @@ export type Database = {
           organization_id?: string
           replies?: number
           stripe_ref?: string
+        }
+        Relationships: []
+      }
+      signup_settings: {
+        Row: {
+          id: boolean
+          new_signups: string
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          id?: boolean
+          new_signups?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          id?: boolean
+          new_signups?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      signup_settings_changes: {
+        Row: {
+          after: string
+          before: string | null
+          changed_by: string | null
+          created_at: string
+          id: string
+        }
+        ComputedFields: never
+        Insert: {
+          after: string
+          before?: string | null
+          changed_by?: string | null
+          created_at?: string
+          id?: string
+        }
+        Update: {
+          after?: string
+          before?: string | null
+          changed_by?: string | null
+          created_at?: string
+          id?: string
         }
         Relationships: []
       }
@@ -3467,6 +3670,7 @@ export type Database = {
           p_flags?: string[]
           p_limit?: number
           p_platforms?: string[]
+          p_post_ids?: string[]
           p_sort?: string
           p_statuses: string[]
           p_tenant_id: string

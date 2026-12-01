@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { cache, Suspense } from "react";
 import { AuthSplit, AuthWall } from "@/features/auth";
 import {
@@ -7,8 +8,7 @@ import {
   loadSignupPlan,
   parseRefCode,
   RefCatcher,
-  SignupPlanPanel,
-  SignupPlanStrip,
+  signupModeNow,
   type SignupPlanCard,
   type SignupPlanLinks,
 } from "@/features/billing";
@@ -21,24 +21,33 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 /**
  * The plan picked on gowaggle.ai (board "From the site's plan card to that plan in the app",
- * option A, 25 Nov): /signup?plan=solo or plan=team. Solo or Team on sale only; anything else is
- * today's page. Someone already signed in goes to Your plan's checkout link for it.
+ * option A, 25 Nov): /signup?plan=solo or plan=team. Solo or Team on sale only. Without one, Solo
+ * while new sign-ups start on the free month (30 Nov), else today's page. Someone already signed
+ * in with a picked plan goes to Your plan's checkout link for it.
  */
 const pickedPlan = cache(
   async (
     searchParams: SearchParams,
   ): Promise<{ card: SignupPlanCard; links: SignupPlanLinks } | null> => {
     const params = await searchParams;
-    const card = await loadSignupPlan(parseStartParam(params.plan));
+    const picked = parseStartParam(params.plan);
+    // No Free plan for new sign-ups (approved 30 Nov): with no plan from the site, Solo with its
+    // free month (Team? switches it), and no "Start on Free instead". Staff → Switches can bring
+    // Free back for new sign-ups; then this page is today's again.
+    await connection();
+    const noFree = (await signupModeNow()) === "trial";
+    const card = await loadSignupPlan(picked ?? (noFree ? "solo" : null));
     if (!card) return null;
-    const supabase = await createServerSupabase();
-    const { data } = await supabase.auth.getUser();
-    if (data.user) redirect(startCheckoutPath(card.start));
+    if (picked) {
+      const supabase = await createServerSupabase();
+      const { data } = await supabase.auth.getUser();
+      if (data.user) redirect(startCheckoutPath(card.start));
+    }
     return {
       card,
       links: {
         switchHref: card.other ? signupPlanHref(params, card.other.start) : null,
-        freeHref: signupPlanHref(params, null),
+        freeHref: noFree ? null : signupPlanHref(params, null),
       },
     };
   },
@@ -65,33 +74,23 @@ async function FriendPanel({ searchParams }: { searchParams: SearchParams }) {
   return ref ? <InvitePanel code={ref} /> : null;
 }
 
-/** The left side: the picked plan (a friend's invite above it), else the moving wall. */
-async function Wall({ searchParams }: { searchParams: SearchParams }) {
-  const picked = await pickedPlan(searchParams);
-  if (!picked) return <AuthWall kind="signup" />;
-  return (
-    <SignupPlanPanel {...picked}>
-      <FriendPanel searchParams={searchParams} />
-    </SignupPlanPanel>
-  );
+/**
+ * The left side: always the moving wall (1 Dec). The plan isn't shown here any more: /plan comes
+ * straight after sign-up and highlights the plan picked on the site.
+ */
+function Wall() {
+  return <AuthWall kind="signup" />;
 }
 
-/** Over the moving wall: a friend's invite (with a plan, the plan panel holds it instead). */
+/** Over the moving wall: a friend's invite. */
 async function WallAside({ searchParams }: { searchParams: SearchParams }) {
-  if (await pickedPlan(searchParams)) return null;
   return <FriendPanel searchParams={searchParams} />;
 }
 
-/** The form; with a plan, the phone's plan strip above it and the free-month button. */
+/** The form; a plan from the site rides along (recorded at sign-up, highlighted on /plan). */
 async function SignupForm({ searchParams }: { searchParams: SearchParams }) {
   const picked = await pickedPlan(searchParams);
-  if (!picked) return <AuthForm mode="signup" />;
-  return (
-    <>
-      <SignupPlanStrip {...picked} />
-      <AuthForm mode="signup" plan={picked.card.start} />
-    </>
-  );
+  return <AuthForm mode="signup" plan={picked?.card.start} />;
 }
 
 export default function SignupPage({ searchParams }: { searchParams: SearchParams }) {
@@ -99,9 +98,7 @@ export default function SignupPage({ searchParams }: { searchParams: SearchParam
     <AuthSplit
       kind="signup"
       wall={
-        <Suspense fallback={<AuthWall kind="signup" />}>
-          <Wall searchParams={searchParams} />
-        </Suspense>
+        <Wall />
       }
       aside={
         <Suspense fallback={null}>

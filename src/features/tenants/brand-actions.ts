@@ -91,6 +91,7 @@ export async function addBrand(_prev: AddBrandState, formData: FormData): Promis
     Sentry.captureException(e, { extra: { tenantId } });
   }
   await openBrand(tenantId);
-  // A new brand starts with Get Waggle ready (5 steps).
-  redirect("/setup");
+  // Card-first's Connect later (30 Nov): named, then Today (setup waits for a connect). Any other
+  // brand starts with setup.
+  redirect(formData.get("next") === "/today" ? "/today" : "/setup");
 }

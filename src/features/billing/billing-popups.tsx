@@ -286,6 +286,7 @@ export function BillingPopups({
       trialDays: org.trialDays,
       facts: known,
       now: now ?? new Date(),
+      timeZone: org.zone,
     });
     const returned =
       !local && popup.kind === "upgrade" && (checkout === "done" || checkout === "cancelled");

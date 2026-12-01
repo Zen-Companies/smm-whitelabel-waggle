@@ -1,7 +1,7 @@
 import { createServerSupabase, getCurrentUser } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import { isFrequency, type Frequency } from "./digest";
-import { saveCheckInEmails, saveWeeklyEmails } from "./check-in-actions";
+import { saveApprovalEmails, saveCheckInEmails, saveWeeklyEmails } from "./check-in-actions";
 import { CheckInForm } from "./check-in-form";
 import { saveMyEmailFrequency, saveSiteEmailFrequency } from "./email-frequency-actions";
 import { EmailFrequencyForm } from "./email-frequency-form";
@@ -23,7 +23,13 @@ export async function NotificationSettings() {
   const user = await getCurrentUser();
   const emailOn = !!process.env.RESEND_API_KEY && !!process.env.ALERT_FROM_EMAIL;
   const supabase = await createServerSupabase();
-  const [{ data: mine }, fallback, { data: checkInOff }, { data: weeklyOff }] = await Promise.all([
+  const [
+    { data: mine },
+    fallback,
+    { data: checkInOff },
+    { data: weeklyOff },
+    { data: approvalOff },
+  ] = await Promise.all([
     supabase
       .from("notification_prefs")
       .select("email_frequency")
@@ -41,6 +47,12 @@ export async function NotificationSettings() {
       .select("kind")
       .eq("user_id", user.id)
       .eq("kind", "weekly")
+      .maybeSingle(),
+    supabase
+      .from("email_opt_outs")
+      .select("kind")
+      .eq("user_id", user.id)
+      .eq("kind", "post_approval")
       .maybeSingle(),
   ]);
   const current = isFrequency(mine?.email_frequency) ? mine.email_frequency : fallback;
@@ -90,6 +102,20 @@ export async function NotificationSettings() {
             initial={!weeklyOff}
             action={saveWeeklyEmails}
             label="Email me my week on Mondays"
+          />
+        </li>
+        <li className="flex flex-col gap-3 px-5 py-4">
+          <span className="flex flex-col">
+            <span className="font-medium">A teammate&apos;s post waits for your OK</span>
+            <span className="text-ink-2 text-sm">
+              A Member&apos;s post waits until an Owner or Admin approves it. To Owners and Admins
+              only; it&apos;s on Today either way.
+            </span>
+          </span>
+          <CheckInForm
+            initial={!approvalOff}
+            action={saveApprovalEmails}
+            label="Email me when a post waits for my OK"
           />
         </li>
         <li className="flex flex-col px-5 py-4">

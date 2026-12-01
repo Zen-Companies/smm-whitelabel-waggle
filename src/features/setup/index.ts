@@ -12,3 +12,7 @@ export { buildBusinessProfiles, buildProfileAfterConnect } from "./profile-run";
 // What customers wanted, in plain words (also the weekly check-up's "What people wanted", 26 Nov).
 export { setupTopic, TOPIC_LABEL } from "./topics";
 export type { SetupTopic } from "./topics";
+// Card-first onboarding, after the card (approved 30 Nov).
+export { FreeMonthStarted } from "./free-month-started";
+export { BusinessNameFirst } from "./business-name-first";
+export { asksBusinessName } from "./card-first";

@@ -78,6 +78,33 @@ describe("createGhlClient", () => {
     ).rejects.toMatchObject({ status: 401 });
   });
 
+  it("moves a contact to a new email with PUT /contacts/{id}, only the email (30 Nov)", async () => {
+    const fetch = vi.fn(async () => Response.json({ succeeded: true }));
+    await createGhlClient(config, fetch as unknown as typeof globalThis.fetch).updateContactEmail(
+      "c1",
+      "new@cafe.com",
+    );
+    const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://services.leadconnectorhq.com/contacts/c1");
+    expect(init.method).toBe("PUT");
+    expect(JSON.parse(init.body as string)).toEqual({ email: "new@cafe.com" });
+  });
+
+  it("finds a contact's id by email, or null", async () => {
+    const found = vi.fn(async () => Response.json({ contact: { id: "c9" } }));
+    await expect(
+      createGhlClient(config, found as unknown as typeof globalThis.fetch).findContactId(
+        "old@cafe.com",
+      ),
+    ).resolves.toBe("c9");
+    const [url] = found.mock.calls[0] as unknown as [string];
+    expect(url).toContain("/contacts/search/duplicate?locationId=loc1&email=old%40cafe.com");
+    const none = vi.fn(async () => Response.json({ contact: null }));
+    await expect(
+      createGhlClient(config, none as unknown as typeof globalThis.fetch).findContactId("x@y.co"),
+    ).resolves.toBeNull();
+  });
+
   it("waits for the daily window when the day's budget is spent", () => {
     const h = new Headers({
       "x-ratelimit-daily-remaining": "0",

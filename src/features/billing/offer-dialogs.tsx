@@ -19,6 +19,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { ROLE_HINT, ROLE_LABEL } from "@/features/orgs/client";
 import { DayBanner } from "./day-price";
 import { Sheet } from "./upgrade-popup";
+import { freeMonthExtraNote } from "./free-month-extras-copy";
 import { buyTopUpNow, changeExtraAccounts, choosePlan } from "./plan-actions";
 import { PlanButton, TopUpButton } from "./plan-forms";
 import { BUSINESS_CALL_URL, EXTRAS, type Plan, type PlanId } from "./plans";
@@ -53,6 +54,13 @@ export interface OfferOrg {
    * on top of the upgrade pop-up and the success modal. null: Classic, or nothing running.
    */
   promoTag?: string | null;
+  /**
+   * In the free month (Stripe trialing; the full plan, Jason 30 Nov): the day of the first charge,
+   * where an extra account added now is billed (prorated for the free days), then monthly.
+   */
+  freeMonth?: { chargeAt: string; chargeOn: string } | null;
+  /** The business's time zone (first-charge.ts), for the real first-charge day in offers. */
+  zone?: string | null;
 }
 
 const TEAM_HREF = "/settings/team";
@@ -124,14 +132,21 @@ function OfferActions({
   return (
     <div className="flex flex-wrap items-start gap-2">
       {payable && offer.extra === "account" && (
-        <PlanButton
-          action={changeExtraAccounts}
-          fields={{ orgId: org.orgId, delta: "1" }}
-          label={`Add an account · $${EXTRAS.accountUsd} a month`}
-          pendingLabel="Adding…"
-          honey
-          className="items-start"
-        />
+        <div className="flex flex-col gap-1">
+          <PlanButton
+            action={changeExtraAccounts}
+            fields={{ orgId: org.orgId, delta: "1" }}
+            label={`Add an account · $${EXTRAS.accountUsd} a month`}
+            pendingLabel="Adding…"
+            honey
+            className="items-start"
+          />
+          {org.freeMonth && (
+            <span className="text-ink-3 max-w-[280px] text-xs">
+              {freeMonthExtraNote(org.freeMonth.chargeOn)}
+            </span>
+          )}
+        </div>
       )}
       {payable && offer.extra === "topUp" && (
         <TopUpButton

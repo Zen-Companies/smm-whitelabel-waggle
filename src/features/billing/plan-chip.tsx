@@ -10,7 +10,7 @@ import { planPeek, type PlanPeek } from "./plan-peek";
 import { planChipState, planChipText, showOnPhone, type PlanChipState } from "./plan-chip-state";
 import { planIsLive } from "./subscription";
 import { UpgradeLink } from "./upgrade-link";
-import { loadPlans, loadReplyLimit } from "./usage";
+import { activeAccountsInOrg, loadPlans, loadReplyLimit } from "./usage";
 
 // Your plan next to your profile (design "Your plan next to your profile, and connecting in a
 // new tab", approved 18 Nov): a chip left of the account button, Your plan on top of the account
@@ -39,7 +39,16 @@ const loadChip = cache(
     const live = !!bill && planIsLive(bill.status) && isPlanId(bill.plan);
     // Free counts replies too (19 Nov).
     const replies = await loadReplyLimit(db, orgId, now);
+    // The free month is the full plan (Jason, 30 Nov): "Solo · free month · 2/3 accounts",
+    // the plan's accounts with any extras.
+    const freeMonthAccounts = replies?.plan.freeMonth
+      ? {
+          used: await activeAccountsInOrg(db, orgId),
+          allowance: accountAllowance(replies.plan.details, replies.plan.extraAccounts),
+        }
+      : null;
     const state = planChipState({
+      freeMonthAccounts,
       status: bill?.status ?? null,
       planName: live && isPlanId(bill!.plan) ? plans[bill!.plan].name : null,
       trialEndsAt: bill?.trial_ends_at ?? null,
@@ -82,6 +91,7 @@ const loadChip = cache(
       accounts: {
         connected: accounts,
         allowance: accountAllowance(plan.details, plan.extraAccounts),
+        // Extras on any paid plan, in the free month too (Jason, 30 Nov).
         paid: plan.plan !== "free",
       },
       brands: { count: ids.length, limit: plan.details.brands },

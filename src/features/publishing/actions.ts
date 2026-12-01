@@ -13,18 +13,28 @@ import { POST_IMAGE_MAX_BYTES, POST_IMAGE_TYPES, POST_TEXT_MAX, YOUTUBE_TITLE_MA
 import { imageMaxBytesFor } from "./post-rules";
 import { retryPost as retryFailedPost } from "./retry";
 import { chooseBoardFor, listBoardsFor, type PinterestBoard } from "./pinterest";
-import { cancelScheduledPost, createPost, takeDownPost } from "./posts";
+import { cancelScheduledPost, createPost, takeDownPost, type CreatePostResult } from "./posts";
+import { canChangeHeld, needsApproval, sentForApprovalLine } from "./approval";
+import { emailApprovers, heldRow, loadApprovers, saveDraft } from "./post-approval";
+import { getMailer } from "@/lib/email/mailer";
+import type { Json } from "@/lib/supabase/database.types";
 import { fixLiveText, movePost, updateScheduledPost, type UpdatePostResult } from "./edit";
 import { liveEditOutcome } from "./live-edit";
 import type { StoredMedia } from "./publish";
 import { isUploadedVideoUrl, isVideoType, videoFilename, videoProblem } from "./video";
 import { driveKind, isUploadedImageUrl, ONEDRIVE_VIDEO_MAX_BYTES, postableItems } from "./onedrive";
-import { parsePostOptions, withoutMedia, type PostOptions } from "./post-options";
+import { parsePostOptions, postOptionsRow, withoutMedia, type PostOptions } from "./post-options";
 import { CAROUSEL_MAX, platformFiles, type PostFile } from "./carousel";
 import { readyGoogleOptions } from "./google-post";
 import { loadBusinessPhone } from "./google-phone";
 import { optionMedia } from "./posts";
 import { platformLabel } from "@/lib/social/platforms";
+import { getLlmClientOrNull } from "@/lib/llm";
+import { CAPTION_ABOUT_MAX, sourceLine } from "./caption";
+import { writeCaption, type CaptionRunResult } from "./caption-run";
+import { REPEAT_MAX_COUNT, repeatChoiceProblem, type RepeatChoice } from "./repeat-rule";
+import { applyEditToRepeat, createRepeat, stopRepeat } from "./repeats";
+import { validTimeZone } from "@/lib/time/zone";
 
 export interface ComposeState {
   error?: string;
@@ -34,7 +44,19 @@ export interface ComposeState {
   savedAt?: number;
   /** The saved post (Round 3: a duplicate opens on it). */
   postId?: string;
-  outcome?: "published" | "scheduled" | "waiting" | "failed" | "updated";
+  outcome?:
+    | "published"
+    | "scheduled"
+    | "waiting"
+    | "failed"
+    | "updated"
+    | "repeating"
+    /** Round 5, part 2: Save draft. */
+    | "draft"
+    /** Round 5, part 2: an Editor's post, waiting for an Owner's or Admin's OK. */
+    | "approval";
+  /** Round 5, part 2: "Sent for approval. Maya gets it on Today and by email. …" */
+  approvalLine?: string;
   /** Platforms that won't take the post as it is, with why (shown in "Before it goes out"). */
   problems?: { platform: string; message: string }[];
   /** Platforms' notes on the post: it can still go out (shown in "Before it goes out"). */
@@ -102,6 +124,12 @@ const composeSchema = z.object({
     .optional(),
 });
 
+/** Round 5, part 2: Save draft takes the composer as it is. */
+const draftSchema = composeSchema.extend({
+  content: z.string().trim().max(POST_TEXT_MAX),
+  accounts: z.array(z.uuid()).max(50),
+});
+
 type Prepared =
   | { ok: false; state: ComposeState }
   | {
@@ -125,8 +153,14 @@ const underMb = (bytes: number) => `${Math.round(bytes / 100_000) / 10} MB`;
  * photo's place; Google's post kind and button are checked here, and Call now takes the business
  * phone from Business info.
  */
-async function prepareCompose(formData: FormData, sourceId?: string): Promise<Prepared> {
-  const parsed = composeSchema.safeParse({
+async function prepareCompose(
+  formData: FormData,
+  sourceId?: string,
+  opts: { draft?: boolean } = {},
+): Promise<Prepared> {
+  // Round 5, part 2: a draft keeps whatever is there (no text or accounts yet is fine; no time).
+  const schema = opts.draft ? draftSchema : composeSchema;
+  const parsed = schema.safeParse({
     content: formData.get("content"),
     accounts: formData.getAll("accounts"),
     when: formData.get("when"),
@@ -149,7 +183,7 @@ async function prepareCompose(formData: FormData, sourceId?: string): Promise<Pr
   const cropsIn = jsonField(formData.get("crops"), cropsSchema, {});
   const { accounts, when } = parsed.data;
   let scheduledFor: Date | null = null;
-  if (when === "later") {
+  if (when === "later" && !opts.draft) {
     const at = parsed.data.scheduledFor ? new Date(parsed.data.scheduledFor) : null;
     if (!at || Number.isNaN(at.getTime())) {
       return { ok: false, state: { error: "Pick a date and time.", field: "when" } };
@@ -230,13 +264,19 @@ async function prepareCompose(formData: FormData, sourceId?: string): Promise<Pr
       crops[i] = crop;
     }
     if (!Object.keys(crops).length) continue;
-    const { files } = platformFiles(platform, media as PostFile[], crops, options[platform]?.as);
+    const { files } = platformFiles(
+      platform,
+      media as PostFile[],
+      crops,
+      options[platform]?.as,
+      options[platform]?.pick,
+    );
     if (files) options[platform] = { ...options[platform], media: optionMedia(files) };
   }
 
   // Round 4: Google's post kind and button. Call now dials the business phone from Business info.
   const google = options.googlebusiness?.google;
-  if (google && picked.has("googlebusiness")) {
+  if (google && picked.has("googlebusiness") && !opts.draft) {
     const phone = google.button === "CALL" ? await loadBusinessPhone(db, tenant.id) : null;
     const ready = readyGoogleOptions(google, phone);
     if (!ready.ok) {
@@ -282,12 +322,169 @@ export async function uploadPostPhoto(
   return "error" in uploaded ? { error: uploaded.error } : uploaded;
 }
 
+/** Round 5: the composer's Repeat choice (the first time is the post's own). */
+const repeatSchema = z.object({
+  every: z.enum(["day", "week", "month"]),
+  ends: z.enum(["never", "on", "after"]),
+  endDate: z.iso.date().nullish(),
+  count: z.number().int().min(2).max(REPEAT_MAX_COUNT).nullish(),
+});
+
+function readRepeat(formData: FormData): RepeatChoice | null | "bad" {
+  const raw = formData.get("repeat");
+  if (typeof raw !== "string" || !raw) return null;
+  try {
+    const parsed = repeatSchema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : "bad";
+  } catch {
+    return "bad";
+  }
+}
+
+/** The composer's media and per-platform choices, as `createPost` takes them. */
+function createMedia(media: StoredMedia[]) {
+  return media.flatMap((m) =>
+    m.url
+      ? [
+          {
+            url: m.url,
+            seconds: m.seconds ?? null,
+            type: m.type === "video" ? ("video" as const) : ("image" as const),
+            altText: m.altText ?? null,
+            width: m.width ?? null,
+            height: m.height ?? null,
+          },
+        ]
+      : [],
+  );
+}
+
+/** A createPost refusal in the composer's words. */
+function createErrorState(result: Extract<CreatePostResult, { ok: false }>): ComposeState {
+  if (result.error === "not_accepted") {
+    return {
+      problems: result.problems,
+      warnings: result.warnings,
+      error: "Some platforms won't take this post as it is.",
+      field: "accounts",
+    };
+  }
+  if (result.error === "consent_required") {
+    return { error: "Tick the TikTok confirmation to post there.", field: "accounts" };
+  }
+  if (result.error === "accounts_not_owned") {
+    return { error: "Pick your connected accounts only.", field: "accounts" };
+  }
+  if (result.error === "account_disconnected") {
+    return {
+      error: "One of these accounts is disconnected. Reconnect it in Settings first.",
+      field: "accounts",
+    };
+  }
+  if (result.error === "too_soon") {
+    return { error: "Pick a time at least 5 minutes from now.", field: "when" };
+  }
+  return { error: "Couldn't save the post. Try again." };
+}
+
+/**
+ * Round 5, part 2: the Editor's post is saved as waiting; the brand's Owners and Admins get it on
+ * Today and by email. Says in place who gets it and when it goes out.
+ */
+async function afterSubmitted(
+  db: ReturnType<typeof getServiceClient>,
+  input: { tenantId: string; postId: string; timeZone: string; when: "now" | "later" | "queue" },
+): Promise<string> {
+  const [approvers] = await Promise.all([
+    loadApprovers(db, input.tenantId).catch(() => []),
+    emailApprovers(
+      { db, mailer: getMailer(), appUrl: process.env.APP_URL ?? "" },
+      { tenantId: input.tenantId, postId: input.postId, timeZone: input.timeZone },
+    ),
+  ]);
+  return sentForApprovalLine(
+    approvers.map((a) => a.name),
+    input.when === "later" ? "at" : input.when,
+  );
+}
+
+/** Round 5, part 2: Save draft (no time; nothing goes anywhere). */
+async function saveDraftFrom(
+  formData: FormData,
+  draftId: string | undefined,
+  sourceId?: string,
+): Promise<ComposeState> {
+  const repeat = readRepeat(formData);
+  const zone = validTimeZone(String(formData.get("timeZone") ?? ""));
+  const prepared = await prepareCompose(formData, draftId ?? sourceId, { draft: true });
+  if (!prepared.ok) return prepared.state;
+  const { tenant, db, data, media, options } = prepared;
+  const result = await saveDraft(db, {
+    tenantId: tenant.id,
+    userId: tenant.userId,
+    role: tenant.role,
+    draftId,
+    content: data.content,
+    media: media as Json,
+    accountIds: data.accounts,
+    platformOptions: postOptionsRow(options, data.youtubeTitle || undefined, undefined) as Json,
+    repeatPlan: repeat && repeat !== "bad" ? { ...repeat, timeZone: zone } : null,
+    tiktokConsent: formData.get("tiktokConsent") === "yes",
+  });
+  if (!result.ok) {
+    return {
+      error:
+        result.error === "empty"
+          ? "Write something or add a photo first."
+          : result.error === "not_yours"
+            ? "Only the person who wrote this draft, or an Owner or Admin, can change it."
+            : result.error === "gone"
+              ? "This draft isn't here any more. Reload the page."
+              : "Couldn't save the draft. Try again.",
+    };
+  }
+  revalidatePath("/posts");
+  return { savedAt: Date.now(), postId: result.postId, outcome: "draft" };
+}
+
 export async function composePost(_prev: ComposeState, formData: FormData): Promise<ComposeState> {
   // Round 3: Duplicate starts from another post; its files are reused from our row.
   const from = z.uuid().safeParse(formData.get("fromPostId"));
-  const prepared = await prepareCompose(formData, from.success ? from.data : undefined);
+  // Round 5, part 2: a draft opened again (its files are reused; it becomes the post).
+  const draft = z.uuid().safeParse(formData.get("draftId"));
+  const draftId = draft.success ? draft.data : undefined;
+  if (formData.get("intent") === "draft") {
+    return saveDraftFrom(formData, draftId, from.success ? from.data : undefined);
+  }
+  // Round 5: a repeat starts from a post with a time.
+  const repeat = readRepeat(formData);
+  const zone = validTimeZone(String(formData.get("timeZone") ?? ""));
+  if (repeat === "bad") return { error: "Check how it repeats.", field: "when" };
+  if (repeat) {
+    if (formData.get("when") !== "later") {
+      return { error: "Pick when the first one goes out.", field: "when" };
+    }
+    const first = new Date(String(formData.get("scheduledFor") ?? ""));
+    const problem = Number.isNaN(first.getTime()) ? null : repeatChoiceProblem(repeat, first, zone);
+    if (problem) return { error: problem, field: "when" };
+  }
+  const prepared = await prepareCompose(
+    formData,
+    draftId ?? (from.success ? from.data : undefined),
+  );
   if (!prepared.ok) return prepared.state;
   const { tenant, db, data, scheduledFor, media, options } = prepared;
+  // Round 5, part 2: an Editor's post waits for an Owner or Admin (approved 27 Nov).
+  const hold = needsApproval(tenant.role);
+  if (draftId) {
+    const row = await heldRow(db, tenant.id, draftId);
+    if (!row || row.status !== "draft") {
+      return { error: "This draft isn't here any more. Reload the page." };
+    }
+    if (!canChangeHeld({ role: tenant.role, userId: tenant.userId }, row)) {
+      return { error: "Only the person who wrote this draft, or an Owner or Admin, can send it." };
+    }
+  }
   const result = await createPost(
     { db, social: getSocialProvider },
     {
@@ -296,55 +493,66 @@ export async function composePost(_prev: ComposeState, formData: FormData): Prom
       content: data.content,
       accountIds: data.accounts,
       scheduledFor,
-      media: media.flatMap((m) =>
-        m.url
-          ? [
-              {
-                url: m.url,
-                seconds: m.seconds ?? null,
-                type: m.type === "video" ? ("video" as const) : ("image" as const),
-                altText: m.altText ?? null,
-                width: m.width ?? null,
-                height: m.height ?? null,
-              },
-            ]
-          : [],
-      ),
+      media: createMedia(media),
       tiktokConsent: formData.get("tiktokConsent") === "yes",
       youtubeTitle: data.youtubeTitle || undefined,
       options,
       queued: data.when === "queue",
+      ...(hold
+        ? {
+            hold: "approval" as const,
+            repeatPlan: repeat ? ({ ...repeat, timeZone: zone } as Json) : null,
+          }
+        : {}),
+      ...(draftId ? { fromHeldId: draftId } : {}),
       ...(from.success ? { via: { duplicateOf: from.data } } : {}),
     },
   );
-  if (!result.ok) {
-    if (result.error === "not_accepted") {
-      return {
-        problems: result.problems,
-        warnings: result.warnings,
-        error: "Some platforms won't take this post as it is.",
-        field: "accounts",
-      };
+  if (!result.ok) return createErrorState(result);
+  const warnings = result.warnings.length ? { warnings: result.warnings } : {};
+  if (result.outcome === "approval") {
+    const approvalLine = await afterSubmitted(db, {
+      tenantId: tenant.id,
+      postId: result.postId,
+      timeZone: zone,
+      when: data.when,
+    });
+    revalidatePath("/posts");
+    revalidatePath("/today");
+    return {
+      savedAt: Date.now(),
+      postId: result.postId,
+      outcome: "approval",
+      approvalLine,
+      ...warnings,
+    };
+  }
+  // Round 5: the repeat starts once its first post is planned (a refused first post starts none).
+  let repeated = false;
+  if (repeat && result.outcome !== "failed") {
+    try {
+      repeated = !!(await createRepeat(db, {
+        tenantId: tenant.id,
+        userId: tenant.userId,
+        postId: result.postId,
+        choice: repeat,
+        timeZone: zone,
+      }));
+    } catch (error) {
+      Sentry.captureException(error, { extra: { postId: result.postId, step: "createRepeat" } });
     }
-    if (result.error === "consent_required") {
-      return { error: "Tick the TikTok confirmation to post there.", field: "accounts" };
-    }
-    if (result.error === "accounts_not_owned") {
-      return { error: "Pick your connected accounts only.", field: "accounts" };
-    }
-    if (result.error === "account_disconnected") {
-      return {
-        error: "One of these accounts is disconnected. Reconnect it in Settings first.",
-        field: "accounts",
-      };
-    }
-    if (result.error === "too_soon") {
-      return { error: "Pick a time at least 5 minutes from now.", field: "when" };
-    }
-    return { error: "Couldn't save the post. Try again." };
   }
   revalidatePath("/posts");
-  const warnings = result.warnings.length ? { warnings: result.warnings } : {};
+  if (repeat && !repeated && result.outcome !== "failed") {
+    return {
+      savedAt: Date.now(),
+      postId: result.postId,
+      outcome: result.outcome,
+      error:
+        "The first post is planned, but the repeat couldn't be saved. Open the post to try again.",
+      ...warnings,
+    };
+  }
   if (result.outcome === "failed") {
     return {
       error: result.error,
@@ -354,7 +562,12 @@ export async function composePost(_prev: ComposeState, formData: FormData): Prom
       ...warnings,
     };
   }
-  return { savedAt: Date.now(), postId: result.postId, outcome: result.outcome, ...warnings };
+  return {
+    savedAt: Date.now(),
+    postId: result.postId,
+    outcome: repeated ? "repeating" : result.outcome,
+    ...warnings,
+  };
 }
 
 /**
@@ -374,6 +587,44 @@ export async function saveEditedPost(
   if (!prepared.ok) return prepared.state;
   const { tenant, db, data, scheduledFor, media, options } = prepared;
   if (!scheduledFor) return { error: "Pick a date and time.", field: "when" };
+  // Round 5, part 2: a post waiting for approval (or sent back) is only ours: it changes here,
+  // and an Editor's change sends it for approval again.
+  const held = await heldRow(db, tenant.id, id.data);
+  if (held && (held.status === "waiting_approval" || held.status === "sent_back")) {
+    if (!canChangeHeld({ role: tenant.role, userId: tenant.userId }, held)) {
+      return { error: "Only the person who wrote this post, or an Owner or Admin, can change it." };
+    }
+    const resubmit = needsApproval(tenant.role);
+    const r = await createPost(
+      { db, social: getSocialProvider },
+      {
+        tenantId: tenant.id,
+        userId: tenant.userId,
+        content: data.content,
+        accountIds: data.accounts,
+        scheduledFor,
+        media: createMedia(media),
+        tiktokConsent: formData.get("tiktokConsent") === "yes",
+        youtubeTitle: data.youtubeTitle || undefined,
+        options,
+        hold: "approval",
+        resubmit,
+        repeatPlan: (held.repeat_plan as Json) ?? null,
+        fromHeldId: held.id,
+      },
+    );
+    if (!r.ok) return createErrorState(r);
+    revalidatePath("/posts");
+    revalidatePath("/today");
+    if (!resubmit) return { savedAt: Date.now(), outcome: "updated" };
+    const approvalLine = await afterSubmitted(db, {
+      tenantId: tenant.id,
+      postId: held.id,
+      timeZone: validTimeZone(String(formData.get("timeZone") ?? "")),
+      when: "later",
+    });
+    return { savedAt: Date.now(), outcome: "approval", approvalLine };
+  }
   const result = await updateScheduledPost(
     { db, social: getSocialProvider },
     {
@@ -390,6 +641,10 @@ export async function saveEditedPost(
     },
   );
   if (!result.ok) return { ...updateErrorState(result), field: updateErrorField(result) };
+  // Round 5: a repeating post asks "Just this one" or "This and the ones after".
+  if (formData.get("repeatScope") === "following") {
+    await applyEditToRepeat(db, { tenantId: tenant.id, userId: tenant.userId, postId: id.data });
+  }
   revalidatePath("/posts");
   return { savedAt: Date.now(), outcome: "updated" };
 }
@@ -799,4 +1054,85 @@ export async function pickOneDriveAction(input: {
     Sentry.captureException(error, { extra: { tenantId: tenant.id, step: "pickOneDrive" } });
     return { error: "The file couldn't be copied. Try again." };
   }
+}
+
+const captionSchema = z.object({
+  mode: z.enum(["write", "another", "shorter", "hashtags", "improve"]),
+  tone: z.enum(["friendly", "punchy", "excited", "calm"]),
+  about: z.string().max(CAPTION_ABOUT_MAX),
+  current: z.string().max(POST_TEXT_MAX),
+  maxLength: z.number().int().min(50).max(POST_TEXT_MAX),
+});
+
+export type CaptionState =
+  { ok: true; caption: string; source: string } | { ok: false; error: string; capped?: boolean };
+
+const CAPTION_ERRORS: Record<Exclude<CaptionRunResult, { ok: true }>["reason"], string> = {
+  ai_cap_reached:
+    "This month's AI allowance is used up, so Waggle can't write captions until next month. You can still write your own.",
+  hourly_limit: "That's a lot of captions this hour. Try again in a little while.",
+  not_set_up: "Writing with Waggle isn't available right now. Write your own for now.",
+  invented:
+    "Waggle's try mentioned a price or offer that isn't in your business info, so it was dropped. Try again, or add the offer to what the post is about.",
+  failed: "Waggle couldn't write one just now. Try again.",
+};
+
+/**
+ * Write with Waggle (Posts Round 5): a caption from what the post is about and the business info,
+ * or Shorter / Another one / + Hashtags / Improve on one already there. Under the AI cap.
+ */
+export async function writeCaptionAction(input: unknown): Promise<CaptionState> {
+  const parsed = captionSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Something went wrong. Reload the page." };
+  const d = parsed.data;
+  if (d.mode === "write" || d.mode === "another" ? !d.about.trim() : !d.current.trim()) {
+    return {
+      ok: false,
+      error: d.mode === "improve" ? "Write something first." : "Say what the post is about.",
+    };
+  }
+  const tenant = await getTenantFor("posts.write");
+  if (!tenant) return { ok: false, error: NOT_ALLOWED };
+  const result = await writeCaption(
+    { db: getServiceClient(), llm: getLlmClientOrNull() },
+    {
+      tenantId: tenant.id,
+      businessName: tenant.name,
+      actor: tenant.userId,
+      mode: d.mode,
+      tone: d.tone,
+      about: d.about,
+      current: d.current,
+      maxLength: d.maxLength,
+    },
+  );
+  if (!result.ok) {
+    return {
+      ok: false,
+      error: CAPTION_ERRORS[result.reason],
+      ...(result.reason === "ai_cap_reached" ? { capped: true } : {}),
+    };
+  }
+  return { ok: true, caption: result.caption, source: sourceLine(result.usedTitles) };
+}
+
+export type StopRepeatState = { error?: string; done?: boolean };
+
+/** Stop repeating (Posts Round 5): the planned post still goes out; no more after it. */
+export async function stopRepeating(
+  _prev: StopRepeatState,
+  formData: FormData,
+): Promise<StopRepeatState> {
+  const id = z.uuid().safeParse(formData.get("repeatId"));
+  if (!id.success) return { error: "Something went wrong. Reload the page." };
+  const tenant = await getTenantFor("posts.write");
+  if (!tenant) return { error: NOT_ALLOWED };
+  const result = await stopRepeat(getServiceClient(), {
+    tenantId: tenant.id,
+    userId: tenant.userId,
+    repeatId: id.data,
+  });
+  if (!result.ok) return { error: "This post doesn't repeat any more. Reload the page." };
+  revalidatePath("/posts");
+  return { done: true };
 }

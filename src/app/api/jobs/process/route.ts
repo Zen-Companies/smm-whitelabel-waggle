@@ -5,6 +5,7 @@ import {
   checkAccountsHealth,
   requestBackfillForAll,
   sweepAbandonedConnects,
+  sweepEndedFreeMonths,
 } from "@/features/accounts";
 import {
   deliverDueDigests,
@@ -19,6 +20,8 @@ import { finishCatchUps, runCatchUps } from "@/features/catch-up";
 import { crmClient, deliverCrmEvents, sweepInactive, sweepUsage } from "@/features/crm";
 import {
   chargeUsageAtCost,
+  checkPendingFreeMonthCards,
+  releaseCancelledFreeMonthExtras,
   getStripe,
   grantReferralRewards,
   sendTrialReminders,
@@ -30,7 +33,7 @@ import { sweepIdleOrgs } from "@/features/idle";
 import { escalateClosingDmWindows } from "@/features/approvals";
 import { runWeeklyChecks, scheduleMondayChecks, sendWeeklyEmails } from "@/features/weekly";
 import { getProductionSteps, pollFacebookReviews, processDueItems } from "@/features/inbox";
-import { publishQueuedPosts, settleMockPosts } from "@/features/publishing";
+import { publishQueuedPosts, scheduleRepeats, settleMockPosts } from "@/features/publishing";
 import { embedPendingEntries, findFactsAfterConnect } from "@/features/knowledge-base";
 import { buildBusinessProfiles, buildProfileAfterConnect } from "@/features/setup";
 import { getClassifier } from "@/lib/classifier";
@@ -83,6 +86,15 @@ export async function POST(request: Request): Promise<Response> {
       shouldContinue: () => deadline.remainingMs() > 15_000,
     });
     if (resolveSocialProviderMode(process.env) === "mock") await settleMockPosts(db);
+    // Posts Round 5: each repeat whose planned post has gone out gets its next one.
+    const repeats = await scheduleRepeats({
+      db,
+      social: getSocialProvider,
+      shouldContinue: () => deadline.remainingMs() > 15_000,
+    }).catch((e: unknown) => {
+      Sentry.captureException(e);
+      return { error: true };
+    });
 
     // T16: hourly account health check (catches a missed disconnect webhook) and the comment
     // backfill after a connect, a recovery or a Zernio pause.
@@ -197,6 +209,28 @@ export async function POST(request: Request): Promise<Response> {
       shouldContinue: () => deadline.remainingMs() > 15_000,
     });
 
+    // The free month's card check (30 Nov): no prepaid, a $1 hold released. Normally done on the
+    // return from Checkout; this catches an Owner who closed the page first.
+    const cardChecks = await checkPendingFreeMonthCards({
+      db,
+      stripe: getStripe(),
+      shouldContinue: () => deadline.remainingMs() > 15_000,
+    }).catch((e: unknown) => {
+      Sentry.captureException(e);
+      return { error: true };
+    });
+
+    // A free month cancelled with extras waiting on its first bill: those pending items are
+    // deleted, so they're never billed (30 Nov).
+    const freeMonthExtras = await releaseCancelledFreeMonthExtras({
+      db,
+      stripe: getStripe(),
+      shouldContinue: () => deadline.remainingMs() > 15_000,
+    }).catch((e: unknown) => {
+      Sentry.captureException(e);
+      return { error: true };
+    });
+
     // Pricing Bible (24 Nov): the reminder before the first charge, queued by Stripe's
     // trial_will_end (3 days before), emailed to the Owner(s) once per subscription.
     const trialReminders = await sendTrialReminders({
@@ -235,6 +269,20 @@ export async function POST(request: Request): Promise<Response> {
       Sentry.captureException(e);
       return { error: true };
     });
+
+    // No Free plan (30 Nov): a new organization's free month that ended unpaid keeps its accounts
+    // for 3 days, then they're removed from Zernio (answers and history stay). Every 10 minutes.
+    const freeMonths =
+      new Date().getUTCMinutes() % 10 === 0
+        ? await sweepEndedFreeMonths({
+            db,
+            social: getSocialProvider,
+            shouldContinue: () => deadline.remainingMs() > 15_000,
+          }).catch((e: unknown) => {
+            Sentry.captureException(e);
+            return { error: true };
+          })
+        : null;
 
     // MCP: the AI-assistant activity log keeps 90 days.
     const mcpCallsPruned = await pruneCalls(db, new Date());
@@ -321,12 +369,15 @@ export async function POST(request: Request): Promise<Response> {
       referralsCredited: referralRewards.credited,
       referralsBanked: referralRewards.banked,
       trialReminders,
+      cardChecks,
+      freeMonthExtras,
       kbEmbedFailed: kb.failed,
       dmWindowsEscalated,
       nudges,
       alerts,
       platform,
       posts,
+      repeats,
       health,
       backfill,
       catchUp,
@@ -339,6 +390,7 @@ export async function POST(request: Request): Promise<Response> {
       mcpCallsPruned,
       offboarding,
       idle,
+      freeMonths,
     });
   } catch (error) {
     // Visible in the Vercel logs even without Sentry. Our own error text only, never customer

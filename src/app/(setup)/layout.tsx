@@ -1,13 +1,16 @@
 import { LogOut } from "lucide-react";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Brand } from "@/components/app/brand";
 import { ConnectTrace, connectAccount } from "@/features/accounts";
 import { updateAutonomyMode, writeRepliesAfterUpgrade } from "@/features/approvals";
-import { BillingHost, PromoBar } from "@/features/billing";
+import { AccessGate, BillingHost } from "@/features/billing";
 import { Feedback } from "@/features/feedback";
-import { can, listMyOrgs, OrgMenu } from "@/features/orgs";
+import { can, listMyOrgs, loadPendingInvites, OrgMenu, PendingInvites } from "@/features/orgs";
 import { getOpenOrg, signOut } from "@/features/tenants";
+import { PATH_HEADER } from "@/lib/routes";
+import { getCurrentUser } from "@/lib/supabase/server";
 
 async function Switcher() {
   const [orgs, open] = await Promise.all([listMyOrgs(), getOpenOrg()]);
@@ -31,11 +34,27 @@ async function SetupOffers() {
   );
 }
 
-/** The moving promotion bar above the header (approved 24 Nov). */
-async function SetupPromo() {
-  const open = await getOpenOrg();
-  if (!open) return null;
-  return <PromoBar orgId={open.id} isOwner={can(open.role, "billing.view")} />;
+/**
+ * No Free plan for new sign-ups (approved 30 Nov): an organization without a free month or a plan
+ * can't use setup's pages (card before setup). Its Owner goes to /plan's free-month offer (1 Dec);
+ * teammates see the locked card, invites above it.
+ */
+async function SetupGate({ children }: { children: React.ReactNode }) {
+  const [open, h] = await Promise.all([getOpenOrg(), headers()]);
+  if (!open) return children;
+  const user = await getCurrentUser();
+  const invites = await loadPendingInvites(user.id);
+  return (
+    <AccessGate
+      orgId={open.id}
+      isOwner={can(open.role, "billing.view")}
+      path={h.get(PATH_HEADER) ?? "/welcome"}
+      signOut={signOut}
+      aside={<PendingInvites invites={invites} />}
+    >
+      {children}
+    </AccessGate>
+  );
 }
 
 async function SetupFeedback() {
@@ -48,9 +67,7 @@ async function SetupFeedback() {
 export default function SetupLayout({ children }: LayoutProps<"/">) {
   return (
     <div className="bg-page flex min-h-dvh flex-col">
-      <Suspense fallback={null}>
-        <SetupPromo />
-      </Suspense>
+      {/* No promotion bar on /welcome and setup (approved 1 Dec); it shows in the app. */}
       <header className="border-line bg-surface border-b">
         <div className="mx-auto flex min-h-14 max-w-[1240px] items-center gap-4 px-4 md:px-8">
           <Link href="/welcome" className="flex min-h-14 items-center" aria-label="Waggle">
@@ -73,7 +90,9 @@ export default function SetupLayout({ children }: LayoutProps<"/">) {
       </header>
       {/* Confirm later's line shows in the app only, once setup is done (21 Nov): during
           onboarding "Wrong email?" led to Settings, which sends you back to setup. */}
-      {children}
+      <Suspense fallback={null}>
+        <SetupGate>{children}</SetupGate>
+      </Suspense>
       {/* Fix 1 (24 Nov): a connect that came back here is recorded (renders nothing). */}
       <Suspense fallback={null}>
         <ConnectTrace />

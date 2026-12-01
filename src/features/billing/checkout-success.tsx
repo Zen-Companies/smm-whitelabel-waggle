@@ -97,7 +97,7 @@ function SmallBee() {
  * connecting it. Stay here instead", then the tap carries on by itself. Only ever shown once
  * Stripe has confirmed (the success moment). A switch that can't be saved says so in place.
  */
-function CarryOnLine({
+export function CarryOnLine({
   plan,
   actions,
   back,
@@ -205,6 +205,11 @@ function CarryOnLine({
   );
 }
 
+/** "December 23": the first charge (the trial's end) in the viewer's own zone. */
+function chargeOnDay(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric" });
+}
+
 /** The success moment, once Stripe confirmed the checkout. */
 export function CheckoutSuccess({
   promoTag = null,
@@ -228,8 +233,8 @@ export function CheckoutSuccess({
 }) {
   const [stayed, setStayed] = useState(false);
   const going = !!carryOn && !stayed;
-  // No date in the pop-up (Jason, 26 Nov: "never say it ends on a date"); the day of the first
-  // charge stays on Your plan. With a trial, the pop-up's own words: "Your free month has started."
+  // With a trial, the pop-up's own words: "Your free month has started.", then the real day of
+  // the first charge (Jason, 30 Nov, replacing "never a date" of 26 Nov).
   const started = confirmed.freeUntil
     ? content.reminder
       ? content.success
@@ -254,8 +259,9 @@ export function CheckoutSuccess({
               <span className="bg-honey-tint rounded-md px-1.5 py-px">{started}</span>
             </span>
             <span className="text-ink-2 text-[12.5px]">
-              Nothing to pay until it ends. Then {content.price}; cancel before it ends and you pay
-              nothing.
+              {/* The real first-charge day (Jason, 30 Nov): Stripe's trial ends on it. */}
+              $0 today. Then {content.price} from {chargeOnDay(confirmed.freeUntil!)}; cancel
+              before then and you pay nothing.
             </span>
           </>
         ) : (

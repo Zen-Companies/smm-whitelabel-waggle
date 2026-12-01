@@ -74,3 +74,28 @@ describe("planChipState", () => {
     expect(planChipText({ kind: "trial", planName: "Solo", daysLeft: 1 }, true)).toBe("1 day left");
   });
 });
+
+describe("the free month's chip (the full plan, Jason 30 Nov)", () => {
+  const chip = (accounts: { used: number; allowance: number }, planName = "Solo") =>
+    planChipState({
+      status: "trialing",
+      planName,
+      trialEndsAt: "2026-12-30T00:00:00Z",
+      replies: { used: 2, allowance: 300 },
+      now: new Date("2026-12-01T00:00:00Z"),
+      freeMonthAccounts: accounts,
+    });
+
+  it("says Solo · free month · N/3 accounts", () => {
+    const state = chip({ used: 2, allowance: 3 });
+    expect(state && planChipText(state)).toBe("Solo · free month · 2/3 accounts");
+    expect(state && planChipText(state, true)).toBe("29 days left");
+  });
+
+  it("counts extras in the free month, and Team's 6", () => {
+    const four = chip({ used: 4, allowance: 4 });
+    expect(four && planChipText(four)).toBe("Solo · free month · 4/4 accounts");
+    const team = chip({ used: 1, allowance: 6 }, "Team");
+    expect(team && planChipText(team)).toBe("Team · free month · 1/6 accounts");
+  });
+});

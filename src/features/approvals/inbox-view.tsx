@@ -19,8 +19,6 @@ import { StateLabel } from "@/components/app/state-mark";
 
 import { clockTime, shortTime } from "@/components/app/time";
 
-import { NotConnectedYet } from "@/features/accounts";
-
 import { MarkItemRead } from "@/features/alerts";
 
 import { can } from "@/features/orgs";
@@ -42,6 +40,10 @@ import { allowanceNotice } from "./allowance-notice";
 import { messageWords } from "./attachments";
 
 import { CaughtUpCard } from "./caught-up-card";
+
+import { EMPTY_LIST_LINE, InboxEmptyCard } from "./inbox-empty-card";
+
+import { connectTarget, inboxEmptyState } from "./inbox-empty";
 
 import { ApprovalCard, RecentSends } from "./approval-card";
 
@@ -71,6 +73,7 @@ import {
   INBOX_TABS,
   loadEntries,
   loadInboxConversations,
+  loadPostFilter,
   loadNextPost,
   loadTodayActivity,
   loadTodaySummary,
@@ -129,7 +132,6 @@ import { AddBooking, calendarAccount } from "@/features/calendar";
 // Each tab is a place (/inbox, /inbox/answered, /inbox/hidden); the open message and filters
 
 // stay as query (routes, 16 Nov).
-
 
 /** Inbox by sender (26 Nov): what a row knows beyond its latest message. */
 type RowMeta = Pick<
@@ -196,7 +198,8 @@ function Row({
   const left = needs ? windowLeft(entry.dmWindowClosesAt, now) : null;
 
   const closingSoon =
-    !!entry.dmWindowClosesAt && Date.parse(entry.dmWindowClosesAt) - now.getTime() <= CLOSING_SOON_MS;
+    !!entry.dmWindowClosesAt &&
+    Date.parse(entry.dmWindowClosesAt) - now.getTime() <= CLOSING_SOON_MS;
 
   const at = meta?.latestAt ?? entry.receivedAt;
 
@@ -551,6 +554,10 @@ export async function InboxView({
 
   const now = new Date();
 
+  // Posts Round 5: "See comments in Inbox" opens the list narrowed to that post.
+
+  const postFilter = filters.post ? await loadPostFilter(supabase, tenant.id, filters.post) : null;
+
   const [
     rows,
     counts,
@@ -566,6 +573,7 @@ export async function InboxView({
       filters,
       automated: updatesView,
       now,
+      postIds: filters.post ? (postFilter?.ids ?? []) : null,
     }),
 
     countInboxTabs(supabase, tenant.id, filters.customersOnly),
@@ -576,7 +584,7 @@ export async function InboxView({
 
     supabase.from("social_accounts").select("platform").eq("tenant_id", tenant.id),
 
-    supabase.from("tenants").select("replies_paused").eq("id", tenant.id).single(),
+    supabase.from("tenants").select("replies_paused, setup_done_at").eq("id", tenant.id).single(),
 
     // T32: this month's AI allowance (service role: spend is summed across ai_usage).
 
@@ -743,6 +751,15 @@ export async function InboxView({
       label: INBOX_FLAGS.find((x) => x.key === f)?.label ?? f,
       href: inboxHref(tab, filterParams(toggleFilter(filters, "flags", f))),
     })),
+    ...(filters.post
+      ? [
+          {
+            key: "post",
+            label: postFilter?.label ?? "Post: not found",
+            href: inboxHref(tab, filterParams({ ...filters, post: null })),
+          },
+        ]
+      : []),
     ...(filters.customersOnly
       ? []
       : [
@@ -838,16 +855,25 @@ export async function InboxView({
     </div>
   );
 
-  // Nothing connected yet: one line into setup's Connect step (20 Nov).
+  // Inbox empty tabs (approved 30 Nov): nothing connected shows Connect on every tab; an empty
+  // Answered or Hidden gets the bee where a conversation would be, like For you's caught-up bee.
 
-  if (!accounts) {
-    return (
-      <>
-        <h1 className="page-title">Inbox</h1>
-        <NotConnectedYet brandName={tenant.name} canConnect={can(tenant.role, "accounts.manage")} />
-      </>
-    );
-  }
+  const emptyState = inboxEmptyState({
+    accounts,
+    tab,
+    searching: !!found,
+    filterCount,
+    updatesView,
+    by,
+    rows: entries.length,
+    open: !!selected,
+  });
+
+  const beeEmpty = emptyState === "caught-up" ? null : emptyState;
+
+  const connectHref = connectTarget(!!settings?.setup_done_at);
+
+  const canConnect = can(tenant.role, "accounts.manage");
 
   const empty = found ? (
     <EmptySpot className="px-2 py-6" action={<ActionLink href="/inbox">Clear search</ActionLink>}>
@@ -859,7 +885,9 @@ export async function InboxView({
     <EmptySpot
       className="px-2 py-6"
       action={
-        <ActionLink href={inboxHref(tab, filters.sort === "newest" ? { sort: "newest" } : undefined)}>
+        <ActionLink
+          href={inboxHref(tab, filters.sort === "newest" ? { sort: "newest" } : undefined)}
+        >
           Clear filters
         </ActionLink>
       }
@@ -882,12 +910,9 @@ export async function InboxView({
 
   // Nothing for the owner: the space a conversation would take shows what Waggle did today.
 
-  const caughtUp =
-    !found && !updatesView && tab === "for_you" && filterCount === 0 && entries.length === 0;
+  const caughtUp = emptyState === "caught-up";
 
-  const activity = caughtUp
-    ? await loadTodayActivity(supabase, tenant.id, now, 5, timeZone)
-    : [];
+  const activity = caughtUp ? await loadTodayActivity(supabase, tenant.id, now, 5, timeZone) : [];
 
   const conversation = selected
     ? await loadConversation(supabase, tenant.id, selected.itemId)
@@ -902,8 +927,7 @@ export async function InboxView({
 
   // One reply per conversation (26 Nov): how many of the sender's messages this reply answers.
 
-  const answers =
-    selected?.kind === "dm" && selectedMeta ? Math.max(1, selectedMeta.waiting) : 1;
+  const answers = selected?.kind === "dm" && selectedMeta ? Math.max(1, selectedMeta.waiting) : 1;
 
   const actionFooter = !selected ? null : selected.kind === "call" ? (
     // T82b: a missed call or voicemail: listen, call back, mark handled. Never a reply.
@@ -987,8 +1011,7 @@ export async function InboxView({
 
   // Needs you now → Ready to approve → Also for you, each with its count (For you, by priority).
 
-  const grouped =
-    !found && !updatesView && tab === "for_you" && filters.sort === "priority";
+  const grouped = !found && !updatesView && tab === "for_you" && filters.sort === "priority";
 
   const groupCounts = new Map<string, number>();
 
@@ -1051,7 +1074,18 @@ export async function InboxView({
         <div className="grid gap-4 lg:min-h-[460px] lg:flex-1 lg:grid-cols-[minmax(280px,340px)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] xl:grid-cols-[minmax(300px,400px)_minmax(0,1fr)]">
           {listCard(
             <>
-              {entries.length === 0 ? (
+              {beeEmpty ? (
+                <>
+                  <p className="meta hidden px-2 py-6 lg:block">{EMPTY_LIST_LINE[beeEmpty]}</p>
+
+                  <InboxEmptyCard
+                    state={beeEmpty}
+                    connectHref={connectHref}
+                    canConnect={canConnect}
+                    phone
+                  />
+                </>
+              ) : entries.length === 0 ? (
                 empty
               ) : (
                 <ul
@@ -1063,7 +1097,9 @@ export async function InboxView({
                     const meta = metaOf.get(e.itemId);
 
                     const heading =
-                      grouped && meta && (i === 0 || metaOf.get(entries[i - 1].itemId)?.group !== meta.group)
+                      grouped &&
+                      meta &&
+                      (i === 0 || metaOf.get(entries[i - 1].itemId)?.group !== meta.group)
                         ? meta.group
                         : null;
 
@@ -1107,7 +1143,7 @@ export async function InboxView({
                 </ul>
               )}
 
-              {!found && !updatesView && updatesCount > 0 && (
+              {!found && !updatesView && emptyState !== "connect" && updatesCount > 0 && (
                 <ul className="flex flex-col">
                   <UpdatesRow
                     count={updatesCount}
@@ -1119,10 +1155,14 @@ export async function InboxView({
               {nextPost && !found && !updatesView && <NextPostNote post={nextPost} />}
             </>,
 
-            !!itemParam,
+            !!itemParam && !beeEmpty,
           )}
 
-          {selected && (
+          {beeEmpty && (
+            <InboxEmptyCard state={beeEmpty} connectHref={connectHref} canConnect={canConnect} />
+          )}
+
+          {selected && !beeEmpty && (
             <div
               className={cn(
                 "card grid min-h-0 min-w-0 overflow-hidden lg:grid-cols-[minmax(0,1fr)_230px] xl:grid-cols-[minmax(0,1fr)_260px]",

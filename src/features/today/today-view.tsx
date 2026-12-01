@@ -34,6 +34,8 @@ import { CatchUpCard, TopQuestionsNotice } from "@/features/catch-up";
 
 import { can } from "@/features/orgs";
 
+import { PostApprovals } from "@/features/publishing";
+
 import { ReadyLine } from "@/features/setup";
 
 import { getCurrentTenant } from "@/features/tenants";
@@ -230,6 +232,12 @@ export async function TodayView() {
       {!noAccounts && (
         <Suspense fallback={null}>
           <SendingProgress tenantId={tenant.id} />
+        </Suspense>
+      )}
+      {/* Posts Round 5, part 2: an Editor's post waiting for the Owner's OK (or sent back). */}
+      {!noAccounts && (
+        <Suspense fallback={null}>
+          <PostApprovals />
         </Suspense>
       )}
 

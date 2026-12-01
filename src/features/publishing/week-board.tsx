@@ -1,5 +1,6 @@
 "use client";
 
+import { Hourglass } from "lucide-react";
 import Link from "next/link";
 import { useState, useSyncExternalStore, useTransition } from "react";
 import { cn } from "cn";
@@ -33,6 +34,8 @@ export interface WeekPost {
   /** A planned post Zernio holds: it can be dragged to another day. */
   movable: boolean;
   scheduledFor: string | null;
+  /** Round 5: part of a repeat (↻). */
+  repeats?: boolean;
 }
 
 type Moved = {
@@ -193,18 +196,30 @@ export function WeekBoard({
                     aria-describedby={canDrag && p.movable ? "drag-hint" : undefined}
                     className={cn(
                       "text-ink flex flex-col gap-0.5 rounded-lg border px-2 py-1.5 text-xs no-underline",
-                      p.word === "Needs you"
+                      p.word === "Needs you" || p.word === "Sent back"
                         ? "border-honey-border bg-honey-tint"
-                        : p.word === "Posted"
-                          ? "bg-subtle border-transparent"
-                          : "border-line-strong bg-surface",
+                        : p.word === "Waiting for approval"
+                          ? "border-honey-border bg-surface border-dashed"
+                          : p.word === "Posted"
+                            ? "bg-subtle border-transparent"
+                            : "border-line-strong bg-surface",
                       canDrag && p.movable && "cursor-grab active:cursor-grabbing",
                       dragId === p.id && "border-dashed opacity-50",
                       p.selected && "outline-ink outline-2",
                     )}
                   >
-                    <span className="line-clamp-2 font-medium">{p.firstLine}</span>
-                    <span className="text-ink-3">
+                    <span className="line-clamp-2 font-medium">
+                      {p.repeats && (
+                        <span className="text-honey-text" aria-label="Repeats: ">
+                          ↻{" "}
+                        </span>
+                      )}
+                      {p.firstLine}
+                    </span>
+                    <span className="text-ink-3 flex items-center gap-1">
+                      {p.word === "Waiting for approval" && (
+                        <Hourglass className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden />
+                      )}
                       {p.word}
                       {at && p.word !== "Needs you" ? ` · ${clockIn(at, timeZone)}` : ""}
                     </span>

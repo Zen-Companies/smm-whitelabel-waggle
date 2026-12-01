@@ -8,13 +8,27 @@ import {
   conversionEventId,
   isNewRegistration,
   matchKeys,
+  SiteAnalytics,
 } from "@/features/ad-tracking";
 import { can, initialsOf, isOrgRole, respondToInvite, ROLE_LABEL } from "@/features/orgs";
 import { headers } from "next/headers";
 import { connectBanner, loadUnfinishedConnect, type UnfinishedConnect } from "@/features/accounts";
-import { freeAccountsFull, SignupCheckout, TrialConversionTag } from "@/features/billing";
-import { loadPlatformStatuses } from "@/features/platforms";
-import { connectProblem, deviceOf, isInAppBrowser, WelcomeConnect } from "@/features/setup";
+import {
+  freeAccountsFull,
+  orgOnFree,
+  SignupCheckout,
+  TrialConversionTag,
+} from "@/features/billing";
+import { loadPlatformStatuses, statusOf } from "@/features/platforms";
+import {
+  asksBusinessName,
+  BusinessNameFirst,
+  connectProblem,
+  deviceOf,
+  FreeMonthStarted,
+  isInAppBrowser,
+  WelcomeConnect,
+} from "@/features/setup";
 import { AddBrandForm, getCurrentTenant, getOpenOrg } from "@/features/tenants";
 import { parseStartParam, startCheckoutPath } from "@/lib/checkout-link";
 import { createServerSupabase, getCurrentUser } from "@/lib/supabase/server";
@@ -147,6 +161,10 @@ async function Content({
   }
 
   const mayAdd = can(org.role, "brands.add");
+  // Card-first (approved 30 Nov): a business that started its free month with a card. Free mode
+  // (Staff → Switches) organizations keep /welcome exactly as before.
+  const cardFirst = !(await orgOnFree(db, org.id));
+  const connectLater = params.later === "1";
   const invites = await loadInvites(user.id);
   const name = firstName(user.user_metadata, user.email);
   const betaBanner = beta && (
@@ -155,6 +173,16 @@ async function Content({
       button on every page.
     </p>
   );
+
+  // "Connect later" on Free month started: the business name (setup has no account to take it
+  // from), then Today. Card-first sign-ups are never asked otherwise (asksBusinessName).
+  if (
+    org.personal &&
+    mayAdd &&
+    asksBusinessName({ hasBrand, personal: org.personal, cardFirst, connectLater })
+  ) {
+    return <BusinessNameFirst orgId={org.id} orgName={org.name} />;
+  }
 
   if (hasBrand || (org.personal && mayAdd)) {
     // A new owner's own signup, for the ads (17 Nov). Not someone who came to join a team.
@@ -168,6 +196,11 @@ async function Content({
       loadPlatformStatuses(db),
       freeAccountsFull(db, org.id),
     ]);
+    const inApp = isInAppBrowser(h.get("user-agent"));
+    const device = deviceOf(h.get("user-agent"));
+    // Back from Stripe's success on Start my free month (card-first, 30 Nov): the celebration,
+    // then Connect. Nothing connected yet (a connected business went on to setup above).
+    const started = cardFirst && params.upgrade === "started" && params.checkout === "done";
     return (
       <>
         {keys && (
@@ -178,6 +211,17 @@ async function Content({
             externalId={keys.externalId}
           />
         )}
+        {/* Analytics' sign_up, the end of the sign-up funnel (30 Nov). */}
+        <SiteAnalytics
+          signUp={
+            keys
+              ? {
+                  userId: user.id,
+                  method: user.app_metadata?.provider === "google" ? "google" : "email",
+                }
+              : undefined
+          }
+        />
         {betaBanner}
         {/* A new Owner: Stripe Checkout first, then back here into setup (25 Nov). */}
         {start && !hasBrand && (
@@ -190,21 +234,31 @@ async function Content({
             />
           </Suspense>
         )}
-        <WelcomeConnect
-          firstName={name}
-          free={free}
-          hasBrand={hasBrand}
-          connected={connected}
-          statuses={statuses}
-          all={params.all === "1"}
-          before={typeof params.before === "string" ? params.before : null}
-          problem={connectProblem(params, banner?.tone === "error" ? banner.text : null)}
-          inApp={isInAppBrowser(h.get("user-agent"))}
-          device={deviceOf(h.get("user-agent"))}
-          unfinished={unfinished}
-          invites={<InviteList invites={invites} email={user.email} />}
-          email={user.email}
-        />
+        {started ? (
+          <FreeMonthStarted
+            instagram={statusOf(statuses, "instagram") === "available"}
+            facebook={statusOf(statuses, "facebook") === "available"}
+            inApp={inApp}
+            device={device}
+          />
+        ) : (
+          <WelcomeConnect
+            cardFirst={cardFirst}
+            firstName={name}
+            free={free}
+            hasBrand={hasBrand}
+            connected={connected}
+            statuses={statuses}
+            all={params.all === "1"}
+            before={typeof params.before === "string" ? params.before : null}
+            problem={connectProblem(params, banner?.tone === "error" ? banner.text : null)}
+            inApp={inApp}
+            device={device}
+            unfinished={unfinished}
+            invites={<InviteList invites={invites} email={user.email} />}
+            email={user.email}
+          />
+        )}
       </>
     );
   }
@@ -276,11 +330,12 @@ async function Content({
 // an organization with no brands yet.
 async function WithParams({ searchParams }: PageProps<"/welcome">) {
   const params = await searchParams;
-  const { beta, trial, session_id } = params;
+  const { beta, trial, session_id, upgrade } = params;
   return (
     <>
       <Content beta={beta === "1"} params={params} />
-      {trial === "started" && typeof session_id === "string" && (
+      {/* The ads' StartTrial: Start my free month's success (card-first) or the old plan step. */}
+      {(trial === "started" || upgrade === "started") && typeof session_id === "string" && (
         <Suspense fallback={null}>
           <TrialTag sessionId={session_id} />
         </Suspense>

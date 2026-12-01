@@ -39,6 +39,8 @@ import {
 } from "./connect-step-parts";
 import type { ConnectProblem } from "./first-connect";
 import { InAppGate } from "./in-app-gate";
+import { combsFilled } from "./card-first";
+import { SetupCombs } from "./combs";
 import { PRIMARY, SetupStepper } from "./setup-frame";
 import { SwitchHelp } from "./switch-steps";
 
@@ -166,6 +168,7 @@ function ConnectTile({
 }
 
 export function WelcomeConnect({
+  cardFirst = false,
   firstName,
   free,
   hasBrand,
@@ -180,6 +183,8 @@ export function WelcomeConnect({
   invites,
   email,
 }: {
+  /** Started the free month with a card: the honeycomb on top (card-first, 30 Nov). */
+  cardFirst?: boolean;
   firstName: string;
   /** On Free: how many accounts it connects (from plan settings); null when not on Free. */
   free: { accounts: number; soloAccounts: number; full: boolean } | null;
@@ -319,6 +324,7 @@ export function WelcomeConnect({
     <>
       {invites}
       <div className="flex flex-col gap-1.5">
+        {cardFirst && <SetupCombs on={combsFilled("connect")} />}
         <SetupStepper current={1} done={[false, false, false]} />
         <span className="text-ink-3 text-[12.5px]">Before you start</span>
       </div>

@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { orgOnFree, roomForAnotherAccount } from "@/features/billing";
+import { roomForAnotherAccount } from "@/features/billing";
 import { ensureZernioProfile, getTenantFor, NOT_ALLOWED } from "@/features/tenants";
 import { writeAudit } from "@/lib/audit";
 import { queueForOwners, queueQuietly } from "@/lib/crm";
@@ -23,7 +23,7 @@ import {
 import { recordConnectStart, traceQuietly } from "./connect-trace-store";
 import { isFirstAccount } from "./first-account";
 import { disconnectSocialAccount } from "./disconnect";
-import { freeFullHref } from "./free-full";
+import { limitPopupHref } from "./free-full";
 import { accountsFullHref } from "./account-room";
 import { SocialProviderError } from "@/lib/social/types";
 import { getServiceClient } from "@/lib/supabase/service";
@@ -74,9 +74,9 @@ export async function connectAccount(formData: FormData): Promise<void> {
     );
     // Free: the upgrade pop-up over the page, naming the platform (19 and 23 Nov). Setup's
     // Connect says so in place instead (23 Nov).
-    if (await orgOnFree(db, tenant.organizationId)) {
-      redirect(await freeFullHref(db, tenant.id, origin, platform));
-    }
+    // A new organization's free month: "Start Solo now" over the page (board C, 30 Nov).
+    const popup = await limitPopupHref(db, tenant, origin, platform);
+    if (popup) redirect(popup);
     redirect(connectErrorHref(origin, "accounts_full", platform));
   }
   const back = connectReturnHref({

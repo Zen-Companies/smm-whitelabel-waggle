@@ -30,6 +30,10 @@ const fake: GhlClient = {
   async contactFields() {
     return existingFields;
   },
+  async findContactId() {
+    return null;
+  },
+  async updateContactEmail() {},
 };
 /** What HighLevel already has on the contact (first-touch UTM tests). */
 let existingFields: Record<string, string> = {};
@@ -135,6 +139,10 @@ describe("crm queue", () => {
       async contactFields() {
         return {};
       },
+      async findContactId() {
+        return null;
+      },
+      async updateContactEmail() {},
     };
     const later = new Date(Date.now() + 120_000);
     const r = await deliverCrmEvents({ db, client: broken, now: () => later });

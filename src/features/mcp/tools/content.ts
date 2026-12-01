@@ -100,19 +100,32 @@ const POST_GROUPS = {
   published: ["published"],
   needs_attention: ["failed", "partial"],
   cancelled: ["cancelled"],
+  // Posts Round 5, part 2: an Editor's post waiting for an Owner's or Admin's OK, or sent back.
+  waiting_approval: ["waiting_approval", "sent_back"],
+  drafts: ["draft"],
 } as const;
 
 export const listPosts = defineTool({
   name: "list_posts",
   title: "List posts",
   description:
-    "Lists posts made in Waggle, newest first: upcoming (scheduled or going out), published, needs_attention (failed on a platform) or cancelled, with their photo and video links and what can be done (can.edit: preview_post_edit and preview_post_move; can.fix_text: preview_text_fix). For how posts performed, use get_post_performance.",
+    "Lists posts made in Waggle, newest first: upcoming (scheduled or going out), published, needs_attention (failed on a platform), cancelled, waiting_approval (a Member's post waiting for an Owner or Admin in Waggle, or sent back with a note) or drafts (saved, no time), with their photo and video links and what can be done (can.edit: preview_post_edit and preview_post_move; can.fix_text: preview_text_fix). For how posts performed, use get_post_performance.",
   access: "read",
   annotations: READ,
   wraps: "posts table (publishing)",
   input: z.object({
     brand_id: brandId,
-    show: z.enum(["all", "upcoming", "published", "needs_attention", "cancelled"]).default("all"),
+    show: z
+      .enum([
+        "all",
+        "upcoming",
+        "published",
+        "needs_attention",
+        "cancelled",
+        "waiting_approval",
+        "drafts",
+      ])
+      .default("all"),
     cursor,
   }),
   output: z.object({
@@ -125,6 +138,10 @@ export const listPosts = defineTool({
         scheduled_for: z.string().nullable(),
         published_at: z.string().nullable(),
         problem: z.string().nullable(),
+        review_note: z
+          .string()
+          .nullable()
+          .describe("Sent back: the Owner's or Admin's note to the person who wrote it."),
         media: z
           .array(z.object({ url: z.string(), type: z.string().nullable() }))
           .describe("The post's files in order (pass them to preview_post_edit to reorder)."),
@@ -142,10 +159,9 @@ export const listPosts = defineTool({
     let q = ctx.db
       .from("posts")
       .select(
-        "id, content, status, target_account_ids, scheduled_for, published_at, failure_reason, last_error, media, zernio_post_id",
+        "id, content, status, target_account_ids, scheduled_for, published_at, failure_reason, last_error, media, zernio_post_id, review_note",
       )
-      .eq("tenant_id", tenantId)
-      .neq("status", "draft");
+      .eq("tenant_id", tenantId);
     if (input.show !== "all") q = q.in("status", [...POST_GROUPS[input.show]]);
     const { data, error } = await q
       .order("created_at", { ascending: false })
@@ -161,6 +177,7 @@ export const listPosts = defineTool({
         scheduled_for: p.scheduled_for,
         published_at: p.published_at,
         problem: p.failure_reason ?? null,
+        review_note: p.status === "sent_back" ? (p.review_note ?? null) : null,
         media: ((p.media as StoredMedia[] | null) ?? []).flatMap((m) =>
           m.url ? [{ url: m.url, type: m.type ?? null }] : [],
         ),

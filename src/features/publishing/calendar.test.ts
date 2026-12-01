@@ -109,4 +109,14 @@ describe("week view (T74a)", () => {
     expect(weekSummary([])).toBe("Nothing planned yet");
     expect(postStatusWord(p("cancelled", "payment"))).toBe("Needs you");
   });
+
+  it("names drafts and posts waiting for approval (Posts Round 5, part 2)", () => {
+    const p = (status: string) => ({ status, failure_reason: null });
+    expect(postStatusWord(p("waiting_approval"))).toBe("Waiting for approval");
+    expect(postStatusWord(p("sent_back"))).toBe("Sent back");
+    expect(postStatusWord(p("draft"))).toBe("Draft");
+    expect(weekSummary([p("scheduled"), p("waiting_approval"), p("sent_back")])).toBe(
+      "1 planned · 1 waiting for approval · 1 needs you",
+    );
+  });
 });

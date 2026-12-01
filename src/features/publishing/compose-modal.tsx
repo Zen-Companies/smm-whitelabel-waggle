@@ -12,7 +12,8 @@ const FOCUSABLE =
  * New post and Edit post as one big window (Posts Round 3, approved 25 Nov): centred over the
  * dimmed calendar on a computer, the whole screen on a phone. × or Escape closes it, asking
  * "Discard changes?" in place first when something was typed. Focus stays inside while it's
- * open and goes back where it was after.
+ * open and goes back where it was after. A link inside that leaves the page (Set posting times,
+ * Reconnect, Business info…) asks the same "Discard changes?" first (1 Dec).
  */
 export function ComposeModal({
   title,
@@ -34,13 +35,35 @@ export function ComposeModal({
   const router = useRouter();
   const box = useRef<HTMLDivElement>(null);
   const [asking, setAsking] = useState(false);
+  /** Where Discard goes: closing, or the page a link inside was taking you to. */
+  const [leaveTo, setLeaveTo] = useState<string | null>(null);
   const keep = useRef<HTMLButtonElement>(null);
-  const close = () => router.push(closeHref, { scroll: false });
-  const tryClose = () => (dirty ? setAsking(true) : close());
+  const close = () => router.push(leaveTo ?? closeHref, { scroll: false });
+  const tryClose = () => {
+    setLeaveTo(null);
+    if (dirty) setAsking(true);
+    else close();
+  };
+  /** A link inside the window that opens another page: ask first when something was typed. */
+  const onLinkClick = (e: React.MouseEvent) => {
+    if (!dirty || e.defaultPrevented || e.button !== 0) return;
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; // new tab or window: nothing lost
+    const a = (e.target as HTMLElement).closest<HTMLAnchorElement>("a[href]");
+    if (!a || !box.current?.contains(a) || (a.target && a.target !== "_self")) return;
+    const url = new URL(a.href, window.location.href);
+    if (url.origin !== window.location.origin) return;
+    const here = new URL(window.location.href);
+    if (url.pathname === here.pathname && url.search === here.search && url.hash) return; // in-page jump
+    e.preventDefault(); // Next's Link skips a click already prevented
+    setLeaveTo(`${url.pathname}${url.search}${url.hash}`);
+    setAsking(true);
+  };
   const onEscape = useEffectEvent(() => {
     if (holdEscape) return;
-    if (asking) setAsking(false);
-    else tryClose();
+    if (asking) {
+      setAsking(false);
+      setLeaveTo(null);
+    } else tryClose();
   });
 
   useEffect(() => {
@@ -77,6 +100,7 @@ export function ComposeModal({
         aria-modal="true"
         aria-labelledby="compose-title"
         tabIndex={-1}
+        onClickCapture={onLinkClick}
         onKeyDown={(e) => {
           if (e.key !== "Tab" || !box.current) return;
           // Keep keyboard focus inside the window.
@@ -94,7 +118,7 @@ export function ComposeModal({
             first.focus();
           }
         }}
-        className="compose-modal bg-page fixed inset-0 z-[70] flex flex-col overflow-hidden shadow-[0_12px_32px_rgba(23,20,15,0.14)] outline-none sm:inset-4 sm:rounded-[18px] lg:inset-x-[max(24px,calc((100vw-1240px)/2))] lg:inset-y-6"
+        className="compose-modal bg-page fixed inset-0 z-[70] flex flex-col overflow-clip shadow-[0_12px_32px_rgba(23,20,15,0.14)] outline-none sm:inset-4 sm:rounded-[18px] lg:inset-x-[max(24px,calc((100vw-1240px)/2))] lg:inset-y-6"
       >
         <header className="border-line bg-surface flex min-h-16 shrink-0 items-center gap-3 border-b px-5">
           <div className="flex min-w-0 flex-1 flex-col">
@@ -127,7 +151,15 @@ export function ComposeModal({
             <Button type="button" variant="primary" onClick={close}>
               Discard
             </Button>
-            <Button ref={keep} type="button" variant="quiet" onClick={() => setAsking(false)}>
+            <Button
+              ref={keep}
+              type="button"
+              variant="quiet"
+              onClick={() => {
+                setAsking(false);
+                setLeaveTo(null);
+              }}
+            >
               Keep editing
             </Button>
           </div>

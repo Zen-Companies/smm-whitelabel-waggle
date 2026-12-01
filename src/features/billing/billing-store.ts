@@ -2,7 +2,13 @@ import { queueUsageCharge } from "./usage-charges";
 import "server-only";
 import type Stripe from "stripe";
 import { writeAudit } from "@/lib/audit";
-import { lifecycleEvents, organizationHasPaid, queueForOwners, queueQuietly } from "@/lib/crm";
+import {
+  cancelUndoneKey,
+  lifecycleEvents,
+  organizationHasPaid,
+  queueForOwners,
+  queueQuietly,
+} from "@/lib/crm";
 import { monthStart } from "@/lib/llm/spend";
 import type { Database } from "@/lib/supabase/database.types";
 import type { ServiceClient } from "@/lib/supabase/service";
@@ -111,6 +117,45 @@ export async function loadTopUps(
   };
 }
 
+/**
+ * Pure (no Free plan, 30 Nov): the first time a subscription is active it has been paid
+ * (first_paid_at, kept for good); a live plan again clears the unpaid free month's "accounts
+ * released" mark, so a later ending is swept again.
+ */
+export function paidFields(
+  before: { first_paid_at: string | null; accounts_released_at: string | null } | null,
+  status: string | null,
+  now: Date,
+): { first_paid_at?: string; accounts_released_at?: null } {
+  return {
+    ...(status === "active" && !before?.first_paid_at ? { first_paid_at: now.toISOString() } : {}),
+    ...(planIsLive(status) && before?.accounts_released_at ? { accounts_released_at: null } : {}),
+  };
+}
+
+/**
+ * Pure (Jason, 30 Nov): the free month's extras waiting on the first bill (trial_extra_cents) are
+ * on that bill once the subscription leaves its free month for a billed status (active, past due,
+ * unpaid), so the running total is cleared. A free month that ends without a bill (cancelled)
+ * keeps it until the jobs route deletes the pending items (free-month-extras.ts).
+ */
+export function trialExtrasAfter(
+  before: { status: string | null; trial_extra_cents: number } | null,
+  status: string | null,
+): { trial_extra_cents?: 0 } {
+  if (!before || before.status !== "trialing" || before.trial_extra_cents === 0) return {};
+  return status && ["active", "past_due", "unpaid"].includes(status)
+    ? { trial_extra_cents: 0 }
+    : {};
+}
+
+/**
+ * One trial_converted per subscription (its first payment happens once), whichever saw it
+ * first: Stripe's webhook, or "Start Solo now" ending the free month in the app (30 Nov), which
+ * stores the paid plan before the webhook lands.
+ */
+export const trialConvertedKey = (subscriptionId: string) => `trial_converted:${subscriptionId}`;
+
 /** The organization id a subscription belongs to: its metadata, else the stored customer. */
 async function orgForCustomer(
   db: ServiceClient,
@@ -145,6 +190,12 @@ export async function applyStripeEvent(db: ServiceClient, event: Stripe.Event): 
       const row = billingFromSubscription(sub);
       const orgId = await orgForCustomer(db, sub.metadata.organization_id, row.stripe_customer_id);
       if (!orgId) return "ignored: no organization";
+      // A free month whose card was refused (card-check.ts, 30 Nov) never started: none of its
+      // events (created, a late trial_will_end, the cancel itself) change the bill.
+      const stored = await loadBilling(db, orgId);
+      if (stored?.card_refused_subscriptions?.includes(sub.id)) {
+        return "ignored: card refused for the free month";
+      }
       // Reminder before the first charge (Pricing Bible, 24 Nov): Stripe sends this 3 days before
       // the trial ends. Stored only; the jobs route emails the Owner(s), once per subscription.
       // Queued before the out-of-order checks below: a trial_will_end that lands after a newer
@@ -158,7 +209,7 @@ export async function applyStripeEvent(db: ServiceClient, event: Stripe.Event): 
           });
         }
       }
-      const before = await loadBilling(db, orgId);
+      const before = stored;
       const eventAt = new Date(event.created * 1000).toISOString();
       // Out of order: an older event never overwrites what a newer one stored.
       if (
@@ -180,6 +231,8 @@ export async function applyStripeEvent(db: ServiceClient, event: Stripe.Event): 
         {
           organization_id: orgId,
           ...row,
+          ...paidFields(before, row.status, new Date()),
+          ...trialExtrasAfter(before, row.status),
           stripe_event_at: eventAt,
           updated_at: new Date().toISOString(),
         },
@@ -208,11 +261,24 @@ export async function applyStripeEvent(db: ServiceClient, event: Stripe.Event): 
           : false;
       const lifecycle = lifecycleEvents(before, row, hasPaid);
       for (const e of lifecycle) {
+        // A kept plan (30 Nov) is keyed by the undo itself, so the in-app plan choice that
+        // already queued it (plan-actions.ts) isn't sent twice.
+        const undo = e.event === "cancel_undone" && before;
+        // A failed payment names its unpaid invoice, so waggle_pay_link (30 Nov) is that one's.
+        const invoice =
+          e.event === "payment_failed" ? customerId(sub.latest_invoice ?? null) : null;
         await queueForOwners(db, orgId, {
           event: e.event,
-          details: e.details,
-          dedupeKey: `${event.id}:${e.event}`,
+          details: invoice ? { ...e.details, invoice } : e.details,
+          dedupeKey: undo
+            ? cancelUndoneKey(before)
+            : e.event === "trial_converted"
+              ? trialConvertedKey(sub.id)
+              : `${event.id}:${e.event}`,
         });
+        if (undo) {
+          await auditOrg(db, orgId, "billing.cancel_undone", "system", { subscription: sub.id });
+        }
       }
       // Give a month, get a month (GHL campaign, 24 Nov): the first plan's trial starts with the
       // friend's month or banked months, so those months are applied now (referral_rewarded).
@@ -275,6 +341,20 @@ export async function applyStripeEvent(db: ServiceClient, event: Stripe.Event): 
         end: inv.period_end,
       });
     }
+    case "invoice.payment_failed": {
+      // waggle_pay_link (30 Nov): the unpaid invoice's hosted page, where the owner pays with a
+      // new card without signing in. Stored only; the CRM sender reads it for payment_failed.
+      const inv = event.data.object;
+      if (!inv.id || !inv.hosted_invoice_url) return "ignored";
+      const orgId = await orgForCustomer(db, undefined, customerId(inv.customer) ?? "");
+      if (!orgId) return "ignored: no organization";
+      const { error } = await db
+        .from("org_billing")
+        .update({ pay_link: inv.hosted_invoice_url, pay_link_invoice: inv.id })
+        .eq("organization_id", orgId);
+      if (error) throw new Error(`billing: saving the pay link failed: ${error.message}`);
+      return "pay link stored";
+    }
     case "invoice.paid": {
       const inv = event.data.object;
       // Top-ups charged to the saved card (automatic, or one click); a checkout's own invoice
@@ -324,4 +404,19 @@ async function addTopUp(
     ref,
   });
   return `top-up +${EXTRAS.topUp.replies}${automatic ? " (automatic)" : ""}`;
+}
+
+/**
+ * Whether the organization has the Free plan (organizations.free_plan, no Free plan for new
+ * sign-ups, 30 Nov): every organization from before the cutover, and any made while Staff →
+ * Switches said Free. An organization that can't be read counts as Free: never locked by mistake.
+ */
+export async function loadFreePlan(db: ServiceClient, orgId: string): Promise<boolean> {
+  const { data, error } = await db
+    .from("organizations")
+    .select("free_plan")
+    .eq("id", orgId)
+    .maybeSingle();
+  if (error) throw new Error(`billing: reading the organization failed: ${error.message}`);
+  return data?.free_plan ?? true;
 }

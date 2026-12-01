@@ -12,8 +12,10 @@ import {
   type PlanId,
   UNCOUNTED_FILTER,
 } from "./plans";
+import { orgAccess, type OrgAccess } from "./access";
 import { tryAutoTopUp } from "./auto-top-up";
-import { loadBilling, loadTopUps } from "./billing-store";
+import { loadBilling, loadFreePlan, loadTopUps, type BillingRecord } from "./billing-store";
+import { getStripe } from "./stripe-client";
 import { replyLimit, type ReplyLimit } from "./reply-limit";
 import { planIsLive } from "./subscription";
 
@@ -55,6 +57,11 @@ export interface OrgPlan {
   extraAccounts: number;
   topUpsThisMonth: number;
   carriedReplies: number;
+  /**
+   * In its free month (Stripe trialing). The free month is the full plan (Jason, 30 Nov): the
+   * plan's accounts, extras and top-ups as on any plan; nothing is charged until the first bill.
+   */
+  freeMonth: boolean;
 }
 
 /** Pure: an organization's plan id: its live paid plan, else Free (19 Nov). */
@@ -63,7 +70,7 @@ export function orgPlanId(bill: { status: string | null; plan: string | null } |
 }
 
 /** Whether the organization holds a test brand (Staff → Brands): never limited. */
-async function hasTestBrand(db: ServiceClient, orgId: string): Promise<boolean> {
+export async function hasTestBrand(db: ServiceClient, orgId: string): Promise<boolean> {
   const { count } = await db
     .from("tenants")
     .select("id", { count: "exact", head: true })
@@ -92,6 +99,7 @@ export async function loadOrgPlan(
       extraAccounts: 0,
       topUpsThisMonth: 0,
       carriedReplies: 0,
+      freeMonth: false,
     };
   }
   if (!bill) return null;
@@ -103,7 +111,23 @@ export async function loadOrgPlan(
     extraAccounts: bill.extra_accounts,
     topUpsThisMonth: topUps.thisMonth,
     carriedReplies: topUps.carried,
+    freeMonth: bill.status === "trialing",
   };
+}
+
+/**
+ * Whether the organization may use Waggle (no Free plan, 30 Nov; access.ts says how it's
+ * decided). Never locked: organizations with the Free plan, a test brand, plan limits switched
+ * off, or no Stripe on this server (nothing to pay with).
+ */
+export async function loadOrgAccess(
+  db: ServiceClient,
+  orgId: string,
+): Promise<{ access: OrgAccess; bill: BillingRecord | null; freePlan: boolean }> {
+  const [bill, freePlan] = await Promise.all([loadBilling(db, orgId), loadFreePlan(db, orgId)]);
+  if (freePlan) return { access: { open: true }, bill, freePlan };
+  const exempt = !getStripe() || !(await planLimitsOn(db)) || (await hasTestBrand(db, orgId));
+  return { access: orgAccess({ freePlan, exempt, bill }), bill, freePlan };
 }
 
 /**
@@ -168,6 +192,9 @@ export async function replyLimitReached(
     .eq("id", tenantId)
     .maybeSingle();
   if (!tenant?.organization_id) return false;
+  // No plan and no Free plan (a new organization's free month ended unpaid): Waggle stops
+  // answering until a plan starts (board B, 30 Nov). Messages still arrive in the Inbox.
+  if (!(await loadOrgAccess(db, tenant.organization_id)).access.open) return true;
   const status = await loadReplyLimit(db, tenant.organization_id, now);
   if (status?.limit.level !== "reached") return false;
   // Automatic top-up, when the owner turned it on: 200 more, then check again.
@@ -198,7 +225,21 @@ async function planForBrand(
  */
 export async function orgOnFree(db: ServiceClient, orgId: string): Promise<boolean> {
   if (!(await planLimitsOn(db))) return false;
+  // Only organizations with the Free plan (30 Nov): a new one without a plan is locked instead.
+  if (!(await loadFreePlan(db, orgId))) return false;
   return (await loadOrgPlan(db, orgId))?.plan === "free";
+}
+
+/**
+ * For Connect, once the plan's accounts are all in use: which refusal shows. "free": Free's
+ * upgrade pop-up (as before). "plan": the "accounts all in use" line (add an extra), in the free
+ * month too (Jason, 30 Nov: the 4th account is an extra, nothing charged until the first bill).
+ */
+export async function accountLimitKind(
+  db: ServiceClient,
+  orgId: string,
+): Promise<"free" | "plan"> {
+  return (await orgOnFree(db, orgId)) ? "free" : "plan";
 }
 
 /**
@@ -215,8 +256,8 @@ export async function roomForAnotherAccount(db: ServiceClient, tenantId: string)
   );
 }
 
-/** Active social accounts across every brand of the organization. */
-async function activeAccountsInOrg(db: ServiceClient, orgId: string): Promise<number> {
+/** Active social accounts across every brand of the organization (phone and SMS don't count). */
+export async function activeAccountsInOrg(db: ServiceClient, orgId: string): Promise<number> {
   const { data: brands } = await db.from("tenants").select("id").eq("organization_id", orgId);
   const ids = (brands ?? []).map((b) => b.id);
   if (!ids.length) return 0;
