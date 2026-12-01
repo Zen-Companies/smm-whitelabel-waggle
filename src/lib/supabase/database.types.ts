@@ -3372,6 +3372,72 @@ export type Database = {
         }
         Relationships: []
       }
+      user_contact: {
+        Row: {
+          country: string | null
+          phone: string
+          sms_consent: boolean
+          sms_consent_at: string | null
+          sms_consent_source: string | null
+          sms_consent_version: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          country?: string | null
+          phone: string
+          sms_consent?: boolean
+          sms_consent_at?: string | null
+          sms_consent_source?: string | null
+          sms_consent_version?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          country?: string | null
+          phone?: string
+          sms_consent?: boolean
+          sms_consent_at?: string | null
+          sms_consent_source?: string | null
+          sms_consent_version?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      user_contact_changes: {
+        Row: {
+          at: string
+          consent_text: string
+          consent_version: string
+          id: string
+          phone: string
+          sms_consent: boolean
+          source: string
+          user_id: string
+        }
+        Insert: {
+          at?: string
+          consent_text: string
+          consent_version: string
+          id?: string
+          phone: string
+          sms_consent: boolean
+          source: string
+          user_id: string
+        }
+        Update: {
+          at?: string
+          consent_text?: string
+          consent_version?: string
+          id?: string
+          phone?: string
+          sms_consent?: boolean
+          source?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       webhook_events: {
         Row: {
           error: string | null

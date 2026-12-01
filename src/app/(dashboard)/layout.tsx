@@ -12,6 +12,7 @@ import {
   FirstConnectTag,
 } from "@/features/accounts";
 
+import { requirePhone } from "@/features/account";
 import { Bell } from "@/features/alerts";
 
 import {
@@ -49,6 +50,7 @@ import {
 
 import { PATH_HEADER } from "@/lib/routes";
 import { getServiceClient } from "@/lib/supabase/service";
+import { getCurrentUser } from "@/lib/supabase/server";
 import { PreCardShell } from "./pre-card-shell";
 
 /** The top bar with Your plan beside the account button (approved 18 Nov). */
@@ -166,6 +168,14 @@ async function PreCardSwitch({ children }: { children: React.ReactNode }) {
     listMyOrgs(),
     headers(),
   ]);
+  // New sign-ups give a mobile number first (approved 2 Dec; Google sign-ups on /phone).
+  const me = await getCurrentUser();
+  const phoneFirst = await requirePhone({
+    userId: me.id,
+    createdAt: me.created_at,
+    path: h.get(PATH_HEADER) ?? "/",
+  });
+  if (phoneFirst) redirect(phoneFirst);
   const orgId = brandOrg ?? openOrg?.id ?? null;
   const role = orgs.find((o) => o.id === orgId)?.role;
   if (!orgId || !role) return children;

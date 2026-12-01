@@ -401,7 +401,7 @@ function AllHandled({
         <form action={finishFromAnswers} className="contents">
           <input type="hidden" name="to" value={todayHref} />
           <button type="submit" className={QUIET}>
-            Go to Today
+            Go to dashboard
           </button>
         </form>
       </div>

@@ -173,7 +173,7 @@ export async function MissedReturnView() {
             </Link>
           )}
           <Link href="/today" className={cn(QUIET, "justify-center no-underline")}>
-            Go to Today
+            Go to dashboard
           </Link>
         </div>
       </div>
@@ -197,7 +197,7 @@ export async function MissedAnswerView() {
     return (
       <Shell>
         <p>
-          An owner or admin answers these. <Link href="/today">Go to Today</Link>
+          An owner or admin answers these. <Link href="/today">Go to dashboard</Link>
         </p>
       </Shell>
     );

@@ -12,8 +12,18 @@ import { recordInAppSwitch } from "./in-app-actions";
 import { signupStartPath, type StartPlan } from "@/lib/checkout-link";
 import { PASSWORD_MIN } from "./password";
 import { PasswordInput } from "./password-input";
+// Straight to the client piece, not the account barrel (it re-exports server-only code).
+import { PhoneFields } from "@/features/account/phone-fields";
 
-type FormState = AuthFormState & { values?: { fullName: string; email: string } };
+type FormState = AuthFormState & {
+  values?: {
+    fullName: string;
+    email: string;
+    phone?: string;
+    phoneCountry?: string;
+    smsConsent?: boolean;
+  };
+};
 
 const MISMATCH = "The passwords don't match";
 
@@ -53,6 +63,9 @@ export function AuthForm({
             ...result,
             values: {
               fullName: String(formData.get("fullName") ?? ""),
+              phone: String(formData.get("phone") ?? ""),
+              phoneCountry: String(formData.get("phoneCountry") ?? "") || undefined,
+              smsConsent: formData.get("smsConsent") === "on",
               email: String(formData.get("email") ?? ""),
             },
           }
@@ -195,6 +208,15 @@ export function AuthForm({
                   defaultValue={state.values?.email}
                 />
               </div>
+              {/* Mobile number, required; texting consent, optional (approved 2 Dec). */}
+              {isSignup && (
+                <PhoneFields
+                  id="signup-phone"
+                  defaultPhone={state.values?.phone}
+                  defaultCountry={state.values?.phoneCountry}
+                  defaultConsent={state.values?.smsConsent}
+                />
+              )}
               <div className="flex flex-col gap-1.5">
                 <span className="flex items-baseline justify-between">
                   <label htmlFor="password" className="text-sm font-medium">

@@ -13,6 +13,13 @@ const DAY_MS = 24 * 60 * 60_000;
 export interface CrmContact {
   email: string;
   name: string | null;
+  /** Mobile number and texting choice (user_contact, 2 Dec); null before one is given. */
+  phone?: {
+    e164: string;
+    smsConsent: boolean;
+    consentAt: string | null;
+    source: string | null;
+  } | null;
 }
 
 /** The person's email and name, or null when the login is gone. */
@@ -21,9 +28,22 @@ export async function loadContact(db: ServiceClient, userId: string): Promise<Cr
   const email = data.user?.email;
   if (!email) return null;
   const meta = data.user?.user_metadata as { full_name?: unknown } | undefined;
+  const { data: phone } = await db
+    .from("user_contact")
+    .select("phone, sms_consent, sms_consent_at, sms_consent_source")
+    .eq("user_id", userId)
+    .maybeSingle();
   return {
     email,
     name: typeof meta?.full_name === "string" ? meta.full_name.trim() || null : null,
+    phone: phone
+      ? {
+          e164: phone.phone,
+          smsConsent: phone.sms_consent,
+          consentAt: phone.sms_consent_at,
+          source: phone.sms_consent_source,
+        }
+      : null,
   };
 }
 

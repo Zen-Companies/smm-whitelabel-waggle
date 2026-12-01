@@ -367,7 +367,7 @@ function FreeAsk({ waiting }: { waiting: number }) {
             </Link>
             <form action={finishFromAnswers} className="contents">
               <button type="submit" className={QUIET}>
-                Go to Today
+                Go to dashboard
               </button>
             </form>
           </>

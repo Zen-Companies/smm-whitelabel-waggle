@@ -28,6 +28,14 @@ export interface GhlContactInput {
   companyName?: string | null;
   /** Custom fields by key without the `contact.` prefix, e.g. `waggle_plan`. */
   fields: Record<string, string>;
+  /** Mobile number, international form (+15552018890) (2 Dec). */
+  phone?: string | null;
+  /**
+   * HighLevel's SMS Do Not Disturb for the contact (2 Dec): "active" blocks texts (no consent),
+   * "inactive" allows them (consent just given). Left out: HighLevel's current setting stays,
+   * so a STOP the contact replied is never undone.
+   */
+  smsDnd?: { status: "active" | "inactive"; message?: string } | null;
 }
 
 export class GhlError extends Error {
@@ -77,6 +85,8 @@ export function upsertBody(locationId: string, input: GhlContactInput) {
     email: input.email,
     ...(input.name ? { name: input.name } : {}),
     ...(input.companyName ? { companyName: input.companyName } : {}),
+    ...(input.phone ? { phone: input.phone } : {}),
+    ...(input.phone && input.smsDnd ? { dndSettings: { sms: input.smsDnd } } : {}),
     customFields: Object.entries(input.fields).map(([key, value]) => ({
       key,
       fieldValue: value,

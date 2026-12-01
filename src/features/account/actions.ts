@@ -8,6 +8,8 @@ import { z } from "zod";
 import { queueAccountDeleted, queueQuietly, withdrawLoginDeleted } from "@/lib/crm";
 import { createServerSupabase, getCurrentUser } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/service";
+import { countryOf, normalizePhone } from "@/lib/phone";
+import { saveUserPhone } from "./phone-store";
 
 // Settings → Account (design v3 "Sign-in and account", AuthAccount): one login's own details.
 // Everything acts on the signed-in user only; nothing here takes a user id from the form.
@@ -19,6 +21,64 @@ const done = (): AccountState => {
   revalidatePath("/", "layout");
   return { saved: Date.now() };
 };
+
+/** The open organization's id for the CRM row (best effort: the person's first organization). */
+async function firstOrgId(userId: string): Promise<string | null> {
+  const { data } = await getServiceClient()
+    .from("organization_members")
+    .select("organization_id")
+    .eq("user_id", userId)
+    .order("created_at")
+    .limit(1)
+    .maybeSingle();
+  return data?.organization_id ?? null;
+}
+
+/** Reads and checks the phone fields (shared by the screen after Google and Settings). */
+function phoneFrom(formData: FormData) {
+  const country = countryOf(String(formData.get("phoneCountry") ?? "")).code;
+  const phone = normalizePhone(country, String(formData.get("phone") ?? ""));
+  return { country, phone, smsConsent: formData.get("smsConsent") === "on" };
+}
+
+/**
+ * The screen after Google sign-up (approved 2 Dec): the mobile number, and texting if they tick
+ * it. Then on to `next` (Connect by default; only our own paths).
+ */
+export async function savePhoneAfterSignup(
+  _prev: AccountState,
+  formData: FormData,
+): Promise<AccountState> {
+  const user = await getCurrentUser();
+  const { country, phone, smsConsent } = phoneFrom(formData);
+  if (!phone.ok) return { error: phone.error };
+  await saveUserPhone(getServiceClient(), {
+    userId: user.id,
+    orgId: await firstOrgId(user.id),
+    phone: phone.e164,
+    country,
+    smsConsent,
+    source: "after_google",
+  });
+  const next = String(formData.get("next") ?? "");
+  redirect(/^\/(?!\/)[\w\-/?=&.%]*$/.test(next) && !next.startsWith("/phone") ? next : "/connect");
+}
+
+/** Profile → Mobile number and texting (approved 2 Dec): each change goes to HighLevel. */
+export async function updatePhone(_prev: AccountState, formData: FormData): Promise<AccountState> {
+  const user = await getCurrentUser();
+  const { country, phone, smsConsent } = phoneFrom(formData);
+  if (!phone.ok) return { error: phone.error };
+  await saveUserPhone(getServiceClient(), {
+    userId: user.id,
+    orgId: await firstOrgId(user.id),
+    phone: phone.e164,
+    country,
+    smsConsent,
+    source: "settings",
+  });
+  return done();
+}
 
 /** Profile → Name. */
 export async function updateName(_prev: AccountState, formData: FormData): Promise<AccountState> {

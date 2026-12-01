@@ -52,3 +52,5 @@ export {
 export type { OtherSide, ReferralRole } from "./referral";
 export { firstTouchUtm, parseUtmCookie, UTM_COOKIE, UTM_FIELDS, utmFromParams } from "./utm";
 export type { Utm } from "./utm";
+export { phoneUpsert } from "./phone";
+export type { ContactPhone, PhoneUpsert } from "./phone";

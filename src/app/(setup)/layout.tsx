@@ -1,8 +1,10 @@
 import { LogOut } from "lucide-react";
 import { headers } from "next/headers";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { Brand } from "@/components/app/brand";
+import { requirePhone } from "@/features/account";
 import { ConnectTrace, connectAccount } from "@/features/accounts";
 import { updateAutonomyMode, writeRepliesAfterUpgrade } from "@/features/approvals";
 import { AccessGate, BillingHost } from "@/features/billing";
@@ -40,9 +42,15 @@ async function SetupOffers() {
  * teammates see the locked card, invites above it.
  */
 async function SetupGate({ children }: { children: React.ReactNode }) {
-  const [open, h] = await Promise.all([getOpenOrg(), headers()]);
+  const [open, h, user] = await Promise.all([getOpenOrg(), headers(), getCurrentUser()]);
+  // New sign-ups give a mobile number first (approved 2 Dec; Google sign-ups on /phone).
+  const phoneFirst = await requirePhone({
+    userId: user.id,
+    createdAt: user.created_at,
+    path: h.get(PATH_HEADER) ?? "/connect",
+  });
+  if (phoneFirst) redirect(phoneFirst);
   if (!open) return children;
-  const user = await getCurrentUser();
   const invites = await loadPendingInvites(user.id);
   return (
     <AccessGate
