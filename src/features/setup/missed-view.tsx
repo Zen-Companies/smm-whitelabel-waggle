@@ -92,10 +92,11 @@ export async function MissedReturnView() {
   return (
     <Shell wide>
       <MarkMissedSeen waiting={waiting} visit="return" />
-      {/* Desktop (2 Dec): what's waiting and the buttons left, the pitch and what Waggle does
-          right, the bee's trail between. A phone keeps one column. */}
-      <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-8">
-        <div className="flex min-w-0 flex-col gap-4">
+      {/* Desktop (2 Dec): what's waiting with the buttons under it on the left, the pitch and
+          what Waggle does on the right, the bee's trail between. A phone reads it top to bottom
+          and ends on the buttons, so everything is seen before them. */}
+      <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:grid-rows-[auto_1fr] md:gap-x-8 md:gap-y-4">
+        <div className="flex min-w-0 flex-col gap-4 md:col-start-1 md:row-start-1">
           <div className="flex flex-col gap-1">
             <h1 className="font-display text-[22px] leading-tight font-semibold md:text-[26px]">
               {waiting > 0
@@ -144,35 +145,36 @@ export async function MissedReturnView() {
               )}
             </div>
           )}
-
-          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-            {waiting > 0 && (
-              <Link href="/missed/answer" className={cn(PRIMARY, "no-underline")}>
-                Answer {waiting === 1 ? "this one" : `these ${waiting}`} now
-              </Link>
-            )}
-            {isOwner && onFree && (
-              <Link
-                href="/add-accounts"
-                className={cn(
-                  waiting > 0
-                    ? "border-line bg-surface hover:border-honey inline-flex min-h-11 items-center justify-center rounded-xl border px-4 text-sm font-semibold"
-                    : PRIMARY,
-                  "no-underline",
-                )}
-              >
-                {waiting > 0 ? "Skip, add another account" : "Add another account"}
-              </Link>
-            )}
-            <Link href="/today" className={cn(QUIET, "justify-center no-underline")}>
-              Go to Today
-            </Link>
-          </div>
         </div>
-        <BeeDivider />
-        <div className="flex min-w-0 flex-col gap-5 md:pt-1">
+        <div className="md:col-start-2 md:row-span-2 md:row-start-1 md:flex">
+          <BeeDivider />
+        </div>
+        <div className="flex min-w-0 flex-col gap-5 md:col-start-3 md:row-span-2 md:row-start-1 md:pt-1">
           {isOwner && onFree && <MoreAccounts platform={platform} more={places.more} />}
           <WaggleHandles />
+        </div>
+        <div className="flex flex-col gap-2 self-start sm:flex-row sm:flex-wrap md:col-start-1 md:row-start-2">
+          {waiting > 0 && (
+            <Link href="/missed/answer" className={cn(PRIMARY, "no-underline")}>
+              Answer {waiting === 1 ? "this one" : `these ${waiting}`} now
+            </Link>
+          )}
+          {isOwner && onFree && (
+            <Link
+              href="/add-accounts"
+              className={cn(
+                waiting > 0
+                  ? "border-line bg-surface hover:border-honey inline-flex min-h-11 items-center justify-center rounded-xl border px-4 text-sm font-semibold"
+                  : PRIMARY,
+                "no-underline",
+              )}
+            >
+              {waiting > 0 ? "Skip, add another account" : "Add another account"}
+            </Link>
+          )}
+          <Link href="/today" className={cn(QUIET, "justify-center no-underline")}>
+            Go to Today
+          </Link>
         </div>
       </div>
     </Shell>
