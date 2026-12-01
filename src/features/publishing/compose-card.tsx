@@ -7,6 +7,7 @@ import type { BestChip } from "./best-chips";
 import { ComposeForm, type ComposeInitial, type ComposeMode } from "./compose-form";
 import { loadQueue } from "./queue-data";
 import { businessPhone } from "./google-post";
+import { needsApproval } from "./approval";
 
 /**
  * New post, Edit post and Duplicate in the big window (Posts Round 3, approved 25 Nov). `day`
@@ -104,6 +105,7 @@ export async function ComposeCard({
       chips={chips}
       busyDays={busyDays}
       businessPhone={phone}
+      needsApproval={needsApproval(tenant.role)}
     />
   );
 }

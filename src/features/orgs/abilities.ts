@@ -10,6 +10,11 @@ export const ABILITIES = [
   "inbox.read",
   "replies.approve",
   "posts.write",
+  // Posts Round 5 (approved 27 Nov): a post goes out without anyone's OK. Editors (the `member`
+  // role) write posts, but theirs wait for an Owner or Admin.
+  "posts.publish",
+  // Approve or send back a teammate's post.
+  "posts.approve",
   "brand.settings",
   "accounts.manage",
   "brands.add",
@@ -28,6 +33,8 @@ const MATRIX: Record<OrgRole, readonly Ability[]> = {
     "inbox.read",
     "replies.approve",
     "posts.write",
+    "posts.publish",
+    "posts.approve",
     "brand.settings",
     "accounts.manage",
     "brands.add",
@@ -69,6 +76,6 @@ export const ROLE_LABEL: Record<OrgRole, string> = {
 
 export const ROLE_HINT: Record<Exclude<OrgRole, "owner">, string> = {
   admin: "Everything except billing and closing the organization.",
-  member: "Approves replies and posts. Can't change settings or connections.",
+  member: "Approves replies. Writes posts, which an Owner or Admin OKs before they go out.",
   viewer: "Sees the inbox, leads and analytics. Can't reply.",
 };

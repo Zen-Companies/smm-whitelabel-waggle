@@ -2,6 +2,7 @@ import type { ComposeInitial } from "./compose-form";
 import { parsePostOptions, type PostOptions } from "./post-options";
 import { wallClockIn } from "./post-time";
 import type { StoredMedia } from "./publish";
+import { parseRepeatPlan } from "./approval";
 
 // Edit and Duplicate (Posts Round 3) open the big window filled in from a saved post. Pure.
 
@@ -12,6 +13,8 @@ export interface StartRow {
   target_account_ids: string[];
   platform_options: unknown;
   scheduled_for: string | null;
+  /** Round 5, part 2: a draft's Repeat choice. */
+  repeat_plan?: unknown;
 }
 
 /**
@@ -22,7 +25,7 @@ export interface StartRow {
  */
 export function startFrom(
   row: StartRow,
-  mode: "edit" | "duplicate",
+  mode: "edit" | "duplicate" | "draft",
   timeZone: string,
 ): ComposeInitial {
   const all = parsePostOptions(row.platform_options);
@@ -77,5 +80,12 @@ export function startFrom(
     crops,
     youtubeTitle: all.youtube?.title ?? "",
     when: mode === "edit" && row.scheduled_for ? wallClockIn(row.scheduled_for, timeZone) : null,
+    ...(mode === "draft" ? { draftId: row.id, repeatPlan: draftRepeat(row.repeat_plan) } : {}),
   };
+}
+
+/** A draft's Repeat choice, as the composer holds it (Round 5, part 2). */
+function draftRepeat(value: unknown): ComposeInitial["repeatPlan"] {
+  const r = parseRepeatPlan(value);
+  return r ? { every: r.every, ends: r.ends, endDate: r.endDate ?? "", count: r.count ?? 4 } : null;
 }

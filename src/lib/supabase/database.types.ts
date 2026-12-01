@@ -2563,6 +2563,7 @@ export type Database = {
           attempts: number
           content: string
           created_at: string
+          created_by: string | null
           failure_reason: string | null
           id: string
           idempotency_key: string
@@ -2574,12 +2575,19 @@ export type Database = {
           platform_results: Json
           published_at: string | null
           repeat_id: string | null
+          repeat_plan: Json | null
+          review_note: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
           scheduled_for: string | null
           status: string
+          submitted_at: string | null
+          submitted_by: string | null
           taken_down_at: string | null
           target_account_ids: string[]
           tenant_id: string
           tiktok_consent_at: string | null
+          updated_at: string
           zernio_post_id: string | null
         }
         ComputedFields: never
@@ -2587,6 +2595,7 @@ export type Database = {
           attempts?: number
           content: string
           created_at?: string
+          created_by?: string | null
           failure_reason?: string | null
           id?: string
           idempotency_key?: string
@@ -2598,18 +2607,26 @@ export type Database = {
           platform_results?: Json
           published_at?: string | null
           repeat_id?: string | null
+          repeat_plan?: Json | null
+          review_note?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
           scheduled_for?: string | null
           status?: string
+          submitted_at?: string | null
+          submitted_by?: string | null
           taken_down_at?: string | null
           target_account_ids?: string[]
           tenant_id: string
           tiktok_consent_at?: string | null
+          updated_at?: string
           zernio_post_id?: string | null
         }
         Update: {
           attempts?: number
           content?: string
           created_at?: string
+          created_by?: string | null
           failure_reason?: string | null
           id?: string
           idempotency_key?: string
@@ -2621,12 +2638,19 @@ export type Database = {
           platform_results?: Json
           published_at?: string | null
           repeat_id?: string | null
+          repeat_plan?: Json | null
+          review_note?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
           scheduled_for?: string | null
           status?: string
+          submitted_at?: string | null
+          submitted_by?: string | null
           taken_down_at?: string | null
           target_account_ids?: string[]
           tenant_id?: string
           tiktok_consent_at?: string | null
+          updated_at?: string
           zernio_post_id?: string | null
         }
         Relationships: [

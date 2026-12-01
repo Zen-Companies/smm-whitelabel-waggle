@@ -195,11 +195,13 @@ export function WeekBoard({
                     aria-describedby={canDrag && p.movable ? "drag-hint" : undefined}
                     className={cn(
                       "text-ink flex flex-col gap-0.5 rounded-lg border px-2 py-1.5 text-xs no-underline",
-                      p.word === "Needs you"
+                      p.word === "Needs you" || p.word === "Sent back"
                         ? "border-honey-border bg-honey-tint"
-                        : p.word === "Posted"
-                          ? "bg-subtle border-transparent"
-                          : "border-line-strong bg-surface",
+                        : p.word === "Waiting for approval"
+                          ? "border-honey-border bg-surface border-dashed"
+                          : p.word === "Posted"
+                            ? "bg-subtle border-transparent"
+                            : "border-line-strong bg-surface",
                       canDrag && p.movable && "cursor-grab active:cursor-grabbing",
                       dragId === p.id && "border-dashed opacity-50",
                       p.selected && "outline-ink outline-2",

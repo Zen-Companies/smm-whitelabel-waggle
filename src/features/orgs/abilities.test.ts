@@ -22,6 +22,16 @@ describe("can", () => {
     expect(can("member", "team.manage")).toBe(false);
   });
 
+  it("lets members write posts that wait for an Owner or Admin (Posts Round 5)", () => {
+    expect(can("member", "posts.publish")).toBe(false);
+    expect(can("member", "posts.approve")).toBe(false);
+    for (const role of ["owner", "admin"] as const) {
+      expect(can(role, "posts.publish")).toBe(true);
+      expect(can(role, "posts.approve")).toBe(true);
+    }
+    expect(can("viewer", "posts.publish")).toBe(false);
+  });
+
   it("lets viewers only read", () => {
     expect(can("viewer", "inbox.read")).toBe(true);
     expect(can("viewer", "replies.approve")).toBe(false);
