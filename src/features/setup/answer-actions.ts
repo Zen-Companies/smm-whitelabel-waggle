@@ -123,6 +123,40 @@ export type ReplyResult =
   | { writing: true }
   | { needsYou: true };
 
+/**
+ * Where a message's reply is now (QA, 2 Dec): while the background job is still writing it (a slow
+ * model went past the chat's wait), the chat asks again every few seconds until it's there.
+ */
+export async function checkReply(itemId: string): Promise<ReplyResult> {
+  const id = z.uuid().safeParse(itemId);
+  if (!id.success) return { error: "Something went wrong. Please reload." };
+  const tenant = await getTenantFor("replies.approve");
+  if (!tenant) return { error: NOT_ALLOWED };
+  const db = getServiceClient();
+  const { data: item } = await db
+    .from("inbound_items")
+    .select("status")
+    .eq("id", id.data)
+    .eq("tenant_id", tenant.id)
+    .maybeSingle();
+  if (!item) return { error: "This message is no longer here." };
+  if (item.status === "classified" || item.status === "drafted") return { writing: true };
+  if (item.status === "awaiting_draft") return writeAnswer(id.data);
+  if (item.status === "escalated") return { needsYou: true };
+  if (item.status !== "awaiting_approval") return { error: "This message was already handled." };
+  const { data: draft } = await db
+    .from("drafts")
+    .select("id, body, needs_human")
+    .eq("item_id", id.data)
+    .eq("tenant_id", tenant.id)
+    .eq("status", "pending")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!draft || draft.needs_human) return { needsYou: true };
+  return { reply: { draftId: draft.id, body: draft.body } };
+}
+
 /** A pulled message without a reply yet: Waggle writes it now (the plan's limits apply). */
 export async function writeAnswer(itemId: string): Promise<ReplyResult> {
   const id = z.uuid().safeParse(itemId);

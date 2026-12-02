@@ -5,8 +5,12 @@ import type { ServiceClient } from "@/lib/supabase/service";
 // return visit needs no new read from Zernio.
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-/** Pulled or live messages someone can still act on here. */
-const OPEN = ["awaiting_approval", "escalated", "awaiting_draft"] as const;
+/**
+ * Pulled or live messages someone can still act on here, and those whose reply is being written
+ * right now (classified, drafted: QA 2 Dec, a slow model must never make one vanish).
+ */
+const OPEN = ["awaiting_approval", "escalated", "awaiting_draft", "classified", "drafted"] as const;
+const WRITING = new Set(["classified", "drafted"]);
 const QUEUE_MAX = 50;
 
 export interface QueueItem {
@@ -23,6 +27,8 @@ export interface QueueItem {
   needsYou: boolean;
   /** Not drafted yet (pulled past the first 20): written when it's shown. */
   notDrafted: boolean;
+  /** Its reply is being written now (the chat waits for it). */
+  writing: boolean;
 }
 
 interface RawItem {
@@ -119,6 +125,7 @@ export async function loadAnswerQueue(
           : null,
       needsYou,
       notDrafted: r.status === "awaiting_draft",
+      writing: WRITING.has(r.status),
     };
   });
   return orderQueue(items, now).slice(0, QUEUE_MAX);

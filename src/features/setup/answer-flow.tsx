@@ -23,6 +23,7 @@ import {
   teachAnswer,
   teachFactAnswer,
   undoAnswer,
+  checkReply,
   writeAnswer,
   type ReplyResult,
 } from "./answer-actions";
@@ -876,7 +877,9 @@ function OneTurn({
   const [stage, skip] = useBuildUp(instant);
   const [reply, setReply] = useState(item.draft);
   const [needsYou, setNeedsYou] = useState(item.needsYou);
-  const [writing, setWriting] = useState(item.notDrafted && !item.needsYou && !item.draft);
+  const [writing, setWriting] = useState(
+    item.writing || (item.notDrafted && !item.needsYou && !item.draft),
+  );
   const [editing, setEditing] = useState(false);
   const [body, setBody] = useState(item.draft?.body ?? "");
   const [editor, setEditor] = useState<AnswerEditor>(() => editorFor(item.text));
@@ -907,7 +910,8 @@ function OneTurn({
   const write = () => {
     setError(null);
     setWriting(true);
-    void writeAnswer(item.itemId).then(take);
+    // Asks where the reply is: writes it if it was never asked for, else waits for the job.
+    void checkReply(item.itemId).then(take);
   };
   useEffect(() => {
     if (!item.notDrafted || item.needsYou || item.draft) return;
@@ -921,6 +925,29 @@ function OneTurn({
     // Once per message.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item.itemId]);
+
+  // Still being written (a slow model went past the chat's wait, or the reply is with the
+  // background job): ask again every few seconds, for up to about 3 minutes (QA, 2 Dec).
+  useEffect(() => {
+    if (!writing || error) return;
+    let tries = 0;
+    let live = true;
+    const t = setInterval(() => {
+      tries += 1;
+      if (tries > 45) {
+        clearInterval(t);
+        setError("slow");
+        return;
+      }
+      void checkReply(item.itemId).then((r) => {
+        if (live && !("writing" in r)) take(r);
+      });
+    }, 4000);
+    return () => {
+      live = false;
+      clearInterval(t);
+    };
+  }, [writing, error, item.itemId]);
 
   const skipIt = () =>
     onDone({ item, outcome: "skipped", draftId: null, said: "Skip", at: Date.now() });
