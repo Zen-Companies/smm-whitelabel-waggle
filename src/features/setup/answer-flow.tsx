@@ -269,7 +269,6 @@ export function AnswerFlow({
   const [now] = useState(() => Date.now());
   const reduced = useReducedMotion();
   const started = useRef(false);
-  const bottom = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (started.current) return;
@@ -277,18 +276,19 @@ export function AnswerFlow({
     void recordAnswerStep("answer_started", { waiting: total });
   }, [total]);
 
-  // Follow the newest part (Febron, 2 Dec): whenever the chat grows (an editor opening, Worker
-  // Bee typing, a reply arriving), the page scrolls so its end is in view.
+  // Follow the newest part (Febron, 2 Dec): whenever the thread grows (an editor opening, Worker
+  // Bee typing, a reply arriving), the chat window scrolls to its end. Only the window scrolls,
+  // never the page.
   const chatBody = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = chatBody.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
+    const box = scroller.current;
+    if (!el || !box || typeof ResizeObserver === "undefined") return;
     let last = el.offsetHeight;
     const ro = new ResizeObserver(() => {
       const h = el.offsetHeight;
-      if (h > last) {
-        bottom.current?.scrollIntoView({ block: "end", behavior: reduced ? "auto" : "smooth" });
-      }
+      if (h > last) box.scrollTo({ top: box.scrollHeight, behavior: reduced ? "auto" : "smooth" });
       last = h;
     });
     ro.observe(el);
@@ -367,7 +367,9 @@ export function AnswerFlow({
           style={{ width: `${Math.round((handled / Math.max(total, 1)) * 100)}%` }}
         />
       </div>
-      <div className="card flex flex-col overflow-hidden">
+      {/* A chat window that fits the screen (Febron, 2 Dec): the page never grows; only the
+          thread scrolls inside it, its newest part kept in view. */}
+      <div className="card flex h-[calc(100dvh-190px)] min-h-[420px] flex-col overflow-hidden md:h-[calc(100dvh-240px)]">
         <ChatTop
           onKnow={
             knowing
@@ -378,40 +380,41 @@ export function AnswerFlow({
                 }
           }
         />
-        <div ref={chatBody} className="flex flex-col gap-3 p-3 sm:p-4">
-          {knowing ? (
-            <KnowTurn
-              waiting={total}
-              business={business}
-              facts={facts}
-              onSaved={(f) => setFacts((list) => list.map((x) => (x.field === f.field ? f : x)))}
-              onStart={start}
-              // Opened again from the header: no opening to play.
-              instant={reduced || reopened}
-            />
-          ) : (
-            <>
-              {history.map((d) => (
-                <PastTurn
-                  key={`${d.item.itemId}:${d.at}`}
-                  d={d}
-                  undoMs={undoMs}
-                  onUndo={() => undo(d)}
-                />
-              ))}
-              <OneTurn
-                key={item.itemId}
-                item={item}
-                platform={platform}
-                now={now}
+        <div ref={scroller} className="flex-1 overflow-y-auto overscroll-contain">
+          <div ref={chatBody} className="flex flex-col gap-3 p-3 sm:p-4">
+            {knowing ? (
+              <KnowTurn
+                waiting={total}
+                business={business}
                 facts={facts}
-                instant={reduced}
-                onFact={(f) => setFacts((list) => list.map((x) => (x.field === f.field ? f : x)))}
-                onDone={finish}
+                onSaved={(f) => setFacts((list) => list.map((x) => (x.field === f.field ? f : x)))}
+                onStart={start}
+                // Opened again from the header: no opening to play.
+                instant={reduced || reopened}
               />
-            </>
-          )}
-          <div ref={bottom} />
+            ) : (
+              <>
+                {history.map((d) => (
+                  <PastTurn
+                    key={`${d.item.itemId}:${d.at}`}
+                    d={d}
+                    undoMs={undoMs}
+                    onUndo={() => undo(d)}
+                  />
+                ))}
+                <OneTurn
+                  key={item.itemId}
+                  item={item}
+                  platform={platform}
+                  now={now}
+                  facts={facts}
+                  instant={reduced}
+                  onFact={(f) => setFacts((list) => list.map((x) => (x.field === f.field ? f : x)))}
+                  onDone={finish}
+                />
+              </>
+            )}
+          </div>
         </div>
       </div>
     </div>
@@ -1046,7 +1049,7 @@ export function ChatLoading() {
         <b className="text-ink-3 text-[15px] font-semibold">Getting your messages…</b>
       </div>
       <div className="bg-line h-2 rounded-full" aria-hidden />
-      <div className="card flex flex-col overflow-hidden">
+      <div className="card flex h-[calc(100dvh-190px)] min-h-[420px] flex-col overflow-hidden md:h-[calc(100dvh-240px)]">
         <ChatTop onKnow={null} />
         <div className="flex flex-col gap-3 p-3 sm:p-4">
           <BeeTyping />
