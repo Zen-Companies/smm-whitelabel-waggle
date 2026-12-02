@@ -65,8 +65,13 @@ export interface KnowFactView {
 
 /** "What I know" was seen in this browser: the chat starts at the messages next time. */
 const KNOW_SEEN_COOKIE = "waggle_know_seen";
-/** The rhythm of a message building up: the DM, Worker Bee typing, then the reply (ms). */
-const BUILD = [0, 450, 1150] as const;
+/**
+ * The rhythm of a message building up (Febron, 2 Dec: slower): the DM, Worker Bee typing, then
+ * the reply (ms after it starts).
+ */
+const BUILD = [0, 1000, 2400] as const;
+/** The opening: Worker Bee typing, its hello, typing again, then what it knows. */
+const OPENING = [0, 1100, 2300, 3700] as const;
 
 const REDUCE = "(prefers-reduced-motion: reduce)";
 const subscribeMotion = (cb: () => void) => {
@@ -82,15 +87,16 @@ function useReducedMotion(): boolean {
   );
 }
 
-/** Which step of the build-up shows (0 the DM, 1 typing, 2 the reply); a tap skips to the end. */
-function useBuildUp(skipAll: boolean): [number, () => void] {
-  const [stage, setStage] = useState(skipAll ? 2 : 0);
+/** Which step of a build-up shows (`times`: when each starts); a tap skips to the end. */
+function useBuildUp(skipAll: boolean, times: readonly number[] = BUILD): [number, () => void] {
+  const last = times.length - 1;
+  const [stage, setStage] = useState(skipAll ? last : 0);
   useEffect(() => {
     if (skipAll) return;
-    const timers = BUILD.slice(1).map((ms, i) => setTimeout(() => setStage(i + 1), ms));
+    const timers = times.slice(1).map((ms, i) => setTimeout(() => setStage(i + 1), ms));
     return () => timers.forEach(clearTimeout);
-  }, [skipAll]);
-  return [skipAll ? 2 : stage, () => setStage(2)];
+  }, [skipAll, times]);
+  return [skipAll ? last : stage, () => setStage(last)];
 }
 
 const PLATFORM_EDGE: Record<string, string> = {
@@ -258,6 +264,7 @@ export function AnswerFlow({
   const [done, setDone] = useState<Done[]>([]);
   const [finished, setFinished] = useState(false);
   const [knowing, setKnowing] = useState(!knowSeen && total > 0);
+  const [reopened, setReopened] = useState(false);
   const [facts, setFacts] = useState(startFacts);
   const [now] = useState(() => Date.now());
   const reduced = useReducedMotion();
@@ -347,7 +354,16 @@ export function AnswerFlow({
         />
       </div>
       <div className="card flex flex-col overflow-hidden">
-        <ChatTop onKnow={knowing ? null : () => setKnowing(true)} />
+        <ChatTop
+          onKnow={
+            knowing
+              ? null
+              : () => {
+                  setReopened(true);
+                  setKnowing(true);
+                }
+          }
+        />
         <div className="flex flex-col gap-3 p-3 sm:p-4">
           {knowing ? (
             <KnowTurn
@@ -356,6 +372,8 @@ export function AnswerFlow({
               facts={facts}
               onSaved={(f) => setFacts((list) => list.map((x) => (x.field === f.field ? f : x)))}
               onStart={start}
+              // Opened again from the header: no opening to play.
+              instant={reduced || reopened}
             />
           ) : (
             <>
@@ -419,13 +437,17 @@ function KnowTurn({
   facts,
   onSaved,
   onStart,
+  instant,
 }: {
   waiting: number;
   business: string;
   facts: KnowFactView[];
   onSaved: (f: KnowFactView) => void;
   onStart: () => void;
+  /** Reduced motion: everything at once. */
+  instant: boolean;
 }) {
+  const [stage, skip] = useBuildUp(instant, OPENING);
   const [open, setOpen] = useState<KnowField | null>(null);
   const [said, setSaid] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -448,13 +470,26 @@ function KnowTurn({
       setOpen(null);
     });
   const editing = facts.find((f) => f.field === open) ?? null;
-  return (
-    <>
+  // The opening plays (a tap skips it): typing, the hello, typing, then what it knows.
+  const hello =
+    stage >= 1 ? (
       <Bee>
         I’m Worker Bee. {waiting === 1 ? "1 person is" : `${waiting} people are`} waiting, and I
-        wrote a reply for each. I answer only from what I know about your business, so check this
-        first:
+        wrote a reply for each.
       </Bee>
+    ) : null;
+  if (stage < 3) {
+    return (
+      <div className="flex flex-col gap-3" onClick={skip}>
+        {hello}
+        {stage !== 1 && <BeeTyping />}
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-3">
+      {hello}
+      <Bee>I answer only from what I know about your business, so check this first:</Bee>
       <Bee
         below={
           <ul className="border-line bg-surface flex flex-col rounded-xl border px-3 py-1">
@@ -531,7 +566,7 @@ function KnowTurn({
           </span>
         </>
       )}
-    </>
+    </div>
   );
 }
 
