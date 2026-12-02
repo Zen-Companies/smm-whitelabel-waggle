@@ -211,6 +211,19 @@ describe("journeyEvent (P0 D2, 1 Dec)", () => {
       title: "Saw setup",
       detail: "connect",
     });
+    expect(ev("screen_viewed", { screen: "plan", part: "worker_bee" })).toMatchObject({
+      title: "Saw Your plan",
+      detail: "the Worker Bee wording (from See Solo)",
+    });
+    expect(ev("answer_started", { waiting: 11, platform: "tiktok" }).detail).toBe(
+      "11 waiting · on TikTok",
+    );
+    expect(
+      ev("new_platform_viewed", { platform: "tiktok", look: "missed", waiting: 11 }),
+    ).toMatchObject({ title: "Saw What you missed on TikTok", detail: "11 to answer" });
+    expect(ev("new_platform_viewed", { platform: "tiktok", look: "connecting" }).title).toBe(
+      "Paid, connecting TikTok",
+    );
     expect(ev("checkout_cancelled", {}).title).toBe("Came back from checkout without a card");
     expect(ev("first_reply_approved", {}).title).toBe("Approved their first reply");
   });

@@ -19,6 +19,8 @@ export const JOURNEY_STEPS = [
   "answer_taught",
   "answers_done",
   "chip_tapped",
+  // After the card, the platform they paid for (approved 2 Dec): its own screens.
+  "new_platform_viewed",
 ] as const;
 export type JourneyStep = (typeof JOURNEY_STEPS)[number];
 
@@ -62,8 +64,13 @@ export function screenOfPath(path: string): { screen: JourneyScreen; part: strin
     case "/setup":
       return { screen: "setup", part: part && /^[a-z_-]{1,30}$/.test(part) ? part : null };
     case "/plan":
-    case "/connect-more":
       return { screen: "plan", part: null };
+    // The plan picker: which wording they saw (approved 2 Dec), each counted once.
+    case "/connect-more":
+      return {
+        screen: "plan",
+        part: url.searchParams.get("why") === "ai" ? "worker_bee" : "platforms",
+      };
     case "/today":
       return { screen: "today", part: null };
     default:
