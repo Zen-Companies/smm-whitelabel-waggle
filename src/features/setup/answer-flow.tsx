@@ -277,8 +277,9 @@ export function AnswerFlow({
   }, [total]);
 
   // Follow the newest part (Febron, 2 Dec): whenever the thread grows (an editor opening, Worker
-  // Bee typing, a reply arriving), the chat window scrolls to its end. Only the window scrolls,
-  // never the page.
+  // Bee typing, a reply arriving), the chat window scrolls so the START of what just appeared
+  // is at its top (all of it in view when it fits), never past it to the very end. Only the
+  // window scrolls, never the page, and never back up.
   const chatBody = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -288,7 +289,13 @@ export function AnswerFlow({
     let last = el.offsetHeight;
     const ro = new ResizeObserver(() => {
       const h = el.offsetHeight;
-      if (h > last) box.scrollTo({ top: box.scrollHeight, behavior: reduced ? "auto" : "smooth" });
+      if (h > last) {
+        // The new part starts where the thread used to end (less the bottom padding and a gap).
+        const start = Math.max(0, last - 32);
+        const end = box.scrollHeight - box.clientHeight;
+        const top = Math.min(start, end);
+        if (top > box.scrollTop) box.scrollTo({ top, behavior: reduced ? "auto" : "smooth" });
+      }
       last = h;
     });
     ro.observe(el);
