@@ -24,6 +24,8 @@ import {
   isPaidPlanId,
   perDay,
   planBullets,
+  ordinal,
+  workerBeeFirst,
   PLAN_IDS,
   PLANS,
   storedTrialDays,
@@ -156,8 +158,14 @@ export async function YourPlanSection({
   upgrade,
   preCard = false,
   highlight,
+  connect = null,
+  lead = "platforms",
 }: {
+  /** Before the card: why they came. From a paid feature the plans lead with Worker Bee (2 Dec). */
+  lead?: "platforms" | "ai";
   org: YourPlanOrg;
+  /** Before the card: the platform to connect right after it (a + chip's ?connect=). */
+  connect?: string | null;
   /** Before the card (1 Dec): just the plans to start the free month, no Free block or intro. */
   preCard?: boolean;
   /** Before the card: the plan picked on the site, highlighted. */
@@ -190,7 +198,7 @@ export async function YourPlanSection({
     monthlyUsd: plans[id].monthlyUsd,
     yearlyUsd: plans[id].yearlyUsd,
     forSale: plans[id].forSale,
-    bullets: planBullets(plans[id]),
+    bullets: lead === "ai" ? workerBeeFirst(planBullets(plans[id])) : planBullets(plans[id]),
     ...(isCustomPrice(id) ? { customLine: customPriceLine(plans[id]) } : {}),
   }));
   // The first paid plan starts with its first month free, with a card (Pricing Bible, 24 Nov).
@@ -319,11 +327,25 @@ export async function YourPlanSection({
               freeLine={`${limit.used} of ${limit.allowance} AI replies used this month`}
               compact={preCard}
               highlight={highlight}
+              // The picker (approved 2 Dec): Cancel comes back to it; paying connects the platform.
+              extraFields={
+                preCard ? { from: "picker", ...(connect ? { connect } : {}) } : undefined
+              }
               action={choosePlan}
             />
+            {/* Walter's "one more for $10" (approved 2 Dec): information only; the charge happens
+                once they're on Solo and connect one past its platforms. */}
+            {preCard && plans.solo.forSale && (
+              <p className="border-honey-border bg-honey-tint text-ink m-0 rounded-xl border border-dashed px-4 py-2.5 text-sm">
+                <b>
+                  On {plans.solo.name}, need a {ordinal(plans.solo.accounts + 1)} platform?
+                </b>{" "}
+                Add one for ${EXTRAS.accountUsd} a month, any time, in one tap. No new card.
+              </p>
+            )}
             <span className="meta">
               {preCard
-                ? "Cancel any time before the first charge and you pay nothing."
+                ? "$0 today. Cancel before your first bill and you won’t pay a thing. We’ll email you 3 days before."
                 : firstTime
                   ? "Cancel any time and you go back to Free."
                   : "Paid plans are charged at checkout. Cancel any time and you go back to Free."}

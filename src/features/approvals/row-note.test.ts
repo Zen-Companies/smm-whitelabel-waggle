@@ -51,6 +51,14 @@ describe("rowNote (Paper rule 4: what happens next, in plain words)", () => {
     });
   });
 
+  it("a complaint's suggested reply still reads as a complaint (2 Dec)", () => {
+    expect(rowNote(entry({ category: "complaint", draft: draft() }))).toEqual({
+      tone: "complaint",
+      label: "Complaint",
+      text: "reply ready for your OK",
+    });
+  });
+
   it("messages handed to the owner say why", () => {
     expect(rowNote(entry({ status: "escalated", category: "complaint" }))).toMatchObject({
       tone: "complaint",

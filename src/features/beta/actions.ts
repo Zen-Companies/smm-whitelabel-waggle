@@ -23,7 +23,7 @@ export async function redeemBetaCode(_prev: RedeemState, formData: FormData): Pr
   const status = data as RedeemStatus;
   if (status !== "ok" && status !== "already") return { error: REDEEM_ERRORS[status], code: raw };
   await announceBetaJoin(db, user.id);
-  redirect("/welcome?beta=1");
+  redirect("/connect?beta=1");
 }
 
 // ── Staff → Beta codes (admins: beta.manage) ─────────────────────────────────────────────────

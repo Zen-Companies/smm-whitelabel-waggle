@@ -1,0 +1,27 @@
+// Free is back (board "The whole Free flow", 1 Dec): a Free Owner sees "What's waiting" once per
+// browser session (SESSION cookie, no expiry) before the app; LAST_VISIT keeps when they last saw
+// it, for "since your last visit". Plain cookies the page sets itself; nothing secret in them.
+
+export const MISSED_SESSION_COOKIE = "waggle_missed_session";
+export const LAST_VISIT_COOKIE = "waggle_missed_last";
+
+/** Pure: which page loads open "What's waiting" first (the app's front doors, no deep links). */
+export function opensMissedFirst(path: string): boolean {
+  const url = new URL(path || "/", "http://waggle.local");
+  if (url.search) return false;
+  return ["/", "/today", "/inbox", "/settings"].includes(url.pathname.replace(/\/$/, "") || "/");
+}
+
+/**
+ * Pure: no dashboard for Free (board "The Free flow, screen by screen", 12, approved 2 Dec). Where
+ * a Free Owner's app page goes instead, every time: Your plan → the plan picker (its query kept,
+ * e.g. ?start=solo); Settings → Account stays (number, password, delete); everything else →
+ * "What's waiting". Null: the page opens.
+ */
+export function freeGate(path: string): string | null {
+  const url = new URL(path || "/", "http://waggle.local");
+  const p = url.pathname.replace(/\/$/, "") || "/";
+  if (p === "/settings/account" || p.startsWith("/settings/account/")) return null;
+  if (p === "/plan") return `/connect-more${url.search}`;
+  return "/catch-up";
+}

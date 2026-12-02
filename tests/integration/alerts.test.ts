@@ -31,7 +31,12 @@ const deliver = (m: Mailer = mailer) =>
   deliverPendingAlerts({ db, mailer: m, appUrl: APP, tenantId });
 
 async function item(
-  opts: { kind?: "comment" | "dm"; status?: string; lastCustomerAgoMs?: number } = {},
+  opts: {
+    kind?: "comment" | "dm";
+    status?: string;
+    lastCustomerAgoMs?: number;
+    category?: string;
+  } = {},
 ) {
   const id = randomUUID();
   let conversationId: string | null = null;
@@ -63,7 +68,7 @@ async function item(
     text: "Is your kitchen halal certified?",
     received_at: new Date().toISOString(),
     status: opts.status ?? "classified",
-    category: "faq",
+    category: opts.category ?? "faq",
     confidence: 0.9,
   });
   if (error) throw error;
@@ -175,6 +180,28 @@ describe("alerts", () => {
       .eq("item_id", id)
       .eq("action", "alert_sent");
     expect(count).toBe(1);
+  });
+
+  it("a complaint with a suggested reply waiting still emails the owner right away (2 Dec)", async () => {
+    const id = await item({ status: "drafted", category: "complaint" });
+    await transitionItem(db, {
+      itemId: id,
+      from: "drafted",
+      event: "await_approval",
+      details: { policyReason: "complaint" },
+    });
+    // A question's reply waiting for approval doesn't email (only the 30-minute nudge does).
+    const faq = await item({ status: "drafted" });
+    await transitionItem(db, { itemId: faq, from: "drafted", event: "await_approval" });
+
+    const before = sent.length;
+    await deliver();
+    const mine = sent.slice(before);
+    expect(mine).toHaveLength(1);
+    expect(mine[0].text).toContain(id);
+    expect(mine[0].text).toContain("It looks like a complaint.");
+    expect(mine[0].text).toContain("A suggested reply is waiting for your OK.");
+    expect((await alertsFor("escalation")).filter((a) => a.item_id === faq)).toEqual([]);
   });
 
   it("a failed item (retries exhausted) is an escalation email too", async () => {
@@ -360,5 +387,63 @@ describe("alerts", () => {
     failNext = 0;
     [alert] = (await alertsFor("escalation")).filter((a) => a.item_id === id);
     expect(alert).toMatchObject({ status: "failed", attempts: 5 });
+  });
+  it("an owner who hasn't confirmed their email: the alert waits and they get one reminder, then it goes out once confirmed (1 Dec)", async () => {
+    await db.from("email_confirmations").upsert({
+      user_id: userId,
+      email: ownerEmail,
+      token_hash: "old",
+      sent_at: new Date(Date.now() - 2 * 24 * 60 * 60_000).toISOString(),
+      confirmed_at: null,
+    });
+    try {
+      const id = await item();
+      await transitionItem(db, { itemId: id, from: "classified", event: "escalate" });
+      const dueNow = () => db.from("alerts").update({ next_attempt_at: null }).eq("item_id", id);
+
+      const before = sent.length;
+      await deliver();
+      let [alert] = (await alertsFor("escalation")).filter((a) => a.item_id === id);
+      // Held, not failed, and the try isn't counted.
+      expect(alert).toMatchObject({
+        status: "pending",
+        attempts: 0,
+        last_error: "owner_email_unconfirmed",
+      });
+      expect(sent.length).toBe(before);
+      const { data: conf } = await db
+        .from("email_confirmations")
+        .select("token_hash, sent_at")
+        .eq("user_id", userId)
+        .single();
+      expect(conf!.token_hash).not.toBe("old");
+      const reminders = async () =>
+        (
+          await db
+            .from("audit_log")
+            .select("*", { count: "exact", head: true })
+            .eq("item_id", id)
+            .eq("action", "alert_confirm_reminder_sent")
+        ).count;
+      expect(await reminders()).toBe(1);
+
+      // Looked at again: still waiting, no second reminder the same day.
+      await dueNow();
+      await deliver();
+      expect(await reminders()).toBe(1);
+
+      // Confirmed: the held alert goes out.
+      await db
+        .from("email_confirmations")
+        .update({ confirmed_at: new Date().toISOString() })
+        .eq("user_id", userId);
+      await dueNow();
+      await deliver();
+      [alert] = (await alertsFor("escalation")).filter((a) => a.item_id === id);
+      expect(alert.status).toBe("sent");
+      expect(sent.slice(before).filter((e) => e.idempotencyKey === alert.id)).toHaveLength(1);
+    } finally {
+      await db.from("email_confirmations").delete().eq("user_id", userId);
+    }
   });
 });

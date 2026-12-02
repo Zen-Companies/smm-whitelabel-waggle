@@ -4,7 +4,7 @@ import { inboxRules, platformLabel } from "@/lib/social/platforms";
 
 // Drafting prompt (docs/tdd.md §10). Bump the version on any wording change; drafts record the
 // model, and ai_usage records cost, so versions can be compared.
-export const DRAFT_PROMPT_VERSION: DraftPromptVersion = "2026-11-26.1";
+export const DRAFT_PROMPT_VERSION: DraftPromptVersion = "2026-12-02.1";
 
 /** An earlier message in the same DM thread (T30): context for the latest one. */
 export interface ThreadMessage {
@@ -211,6 +211,44 @@ export function draftUserPromptOneReply(input: {
   );
 }
 
+/**
+ * 2026-12-02.1 (Drafts for unclear messages and complaints, approved 2 Dec): what a suggested reply
+ * does for these two. Neither needs a fact, so neither is sent to the owner for want of one (the
+ * owner approves every one of them anyway), and neither may promise anything.
+ */
+export const CATEGORY_RULES = {
+  // QA (2 Dec): "unclear" is the sorter's doubt, not a rule to ignore what the owner taught. When
+  // BUSINESS INFO answers what they asked, answer it; ask only when the meaning really is unclear.
+  unclear:
+    "Category unclear (Waggle wasn't sure what they want): if BUSINESS INFO clearly answers what they asked, answer it from BUSINESS INFO like any question. Only when it really isn't clear what they mean, don't guess: ask ONE short, friendly question to find out what they need. That question needs no BUSINESS INFO: set needsHuman to false.",
+  complaint:
+    "Category complaint: acknowledge how they feel and apologise briefly, without arguing or blaming. On a public comment or review, invite them to send a direct message so the team can sort it out; in a direct message, say the team will look into it. Never offer refunds, discounts, compensation, replacements or anything else BUSINESS INFO doesn't state, and never admit fault beyond a simple apology. This needs no BUSINESS INFO: set needsHuman to false.",
+} as const;
+
+/** 2026-12-02.1: rule 10, the category rules above (they come before rule 2 for these two). */
+export function draftSystemPromptOwnerCall(businessName: string): string {
+  return `${draftSystemPromptOneReply(businessName)}
+10. Some categories have their own rule, which comes before rule 2: ${CATEGORY_RULES.unclear} ${CATEGORY_RULES.complaint} Rule 1 still applies: never invent facts or promises.`;
+}
+
+/** 2026-12-02.1: an unclear message or complaint repeats its rule under the message. */
+export function draftUserPromptOwnerCall(input: {
+  kind: "comment" | "dm" | "review";
+  category: string;
+  text: string;
+  facts: KbFact[];
+  history?: ThreadMessage[];
+  platform?: string;
+  calendar?: CalendarContext | null;
+}): string {
+  const base = draftUserPromptOneReply(input);
+  const rule =
+    input.category === "unclear" || input.category === "complaint"
+      ? CATEGORY_RULES[input.category]
+      : null;
+  return rule ? [base, "", `FOR THIS MESSAGE: ${rule}`].join("\n") : base;
+}
+
 // Nullable rather than optional: providers' strict structured-output modes need every key.
 export const draftOutputSchema = z.object({
   reply: z.string().min(1).max(1200),
@@ -265,6 +303,8 @@ export const DRAFT_PROMPTS = {
   "2026-11-20.1": { system: draftSystemPromptLanguage, user: draftUserPromptCalendar },
   /** One reply per conversation: earlier messages still waiting are answered in the same reply. */
   "2026-11-26.1": { system: draftSystemPromptOneReply, user: draftUserPromptOneReply },
+  /** Unclear messages get one question back, complaints a brief apology; neither promises. */
+  "2026-12-02.1": { system: draftSystemPromptOwnerCall, user: draftUserPromptOwnerCall },
 } as const;
 
 export type DraftPromptVersion = keyof typeof DRAFT_PROMPTS;

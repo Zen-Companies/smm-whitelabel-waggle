@@ -72,7 +72,7 @@ export const getCurrentTenant = cache(async (): Promise<CurrentTenant> => {
     const closed = await closedBrandFor(user.id, brandCookie);
     if (closed && (!tenant || closed.id === brandCookie)) redirect("/brands/closed");
   }
-  if (!tenant || !tenant.organization_id) redirect("/welcome");
+  if (!tenant || !tenant.organization_id) redirect("/connect");
 
   const { data: member } = await supabase
     .from("tenant_members")
@@ -80,7 +80,7 @@ export const getCurrentTenant = cache(async (): Promise<CurrentTenant> => {
     .eq("tenant_id", tenant.id)
     .eq("user_id", user.id)
     .maybeSingle();
-  if (!member || !isOrgRole(member.role)) redirect("/welcome");
+  if (!member || !isOrgRole(member.role)) redirect("/connect");
 
   return {
     id: tenant.id,

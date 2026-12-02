@@ -9,7 +9,12 @@ import type { PopupVersion, WorkerBeeTopic } from "./popup-copy";
 
 export type CarryOnStep =
   /** The platform's own sign-in starts (connect, reconnect). */
-  | { kind: "connect"; platform: string }
+  | {
+      kind: "connect";
+      platform: string;
+      /** Where the sign-in comes back to; left out: the page it started from. */
+      back?: string;
+    }
   /** Another page, ready for the next step. */
   | { kind: "go"; href: string }
   /** That kind of message is switched to Auto-reply, then How Waggle replies shows it. */
@@ -21,12 +26,15 @@ export type CarryOnStep =
 
 export interface CarryOnPlan {
   step: CarryOnStep;
-  /** "Opening TikTok…" */
+  /** "Connecting TikTok…" (approved 2 Dec) */
   doing: string;
   /** "So you can finish connecting it." */
   why: string;
 }
 
+/** A platform just paid for: connecting, its read, then what it missed (approved 2 Dec). */
+export const newPlatformHref = (platform: string) =>
+  `/catch-up/new?platform=${encodeURIComponent(platform)}`;
 /** Where How Waggle replies lives (Teach Waggle's side panel), with the row just switched on. */
 export const workerBeeHref = (topic: WorkerBeeTopic) => `/teach?replies=1&on=${topic}`;
 export const ACCOUNTS_HREF = "/settings/accounts";
@@ -51,19 +59,26 @@ export function carryOnPlan(
     doing: "Opening your connected accounts…",
     why: "To connect the next one.",
   };
-  const connect = (platform: string, why: string): CarryOnPlan =>
+  const connect = (platform: string, why: string, fresh = false): CarryOnPlan =>
     opts.canConnect
-      ? { step: { kind: "connect", platform }, doing: `Opening ${platformLabel(platform)}…`, why }
+      ? {
+          // A new platform opens its own What you missed after the sign-in (approved 2 Dec).
+          step: fresh
+            ? { kind: "connect", platform, back: newPlatformHref(platform) }
+            : { kind: "connect", platform },
+          doing: `Connecting ${platformLabel(platform)}…`,
+          why,
+        }
       : connectList;
   switch (version.v) {
     case "accounts":
       return version.platform
-        ? connect(version.platform, "So you can finish connecting it.")
+        ? connect(version.platform, "So you can finish connecting it.", true)
         : connectList;
     case "accounts_pick": {
       const connected = new Set(opts.connected ?? []);
       const first = version.picked.find((p) => !connected.has(p)) ?? version.picked[0];
-      return first ? connect(first, "So you can finish connecting it.") : connectList;
+      return first ? connect(first, "So you can finish connecting it.", true) : connectList;
     }
     case "worker_bee": {
       // In general, the regular questions (board: Leads stay as they were).

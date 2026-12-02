@@ -44,6 +44,8 @@ export { AutonomyCard } from "./autonomy-card";
 export { PauseForm } from "./pause-form";
 export { ReadinessCard } from "./readiness-card";
 export {
+  ASK_ONLY_CATEGORIES,
+  ASK_ONLY_MODES,
   AUTONOMY_MODES,
   CATEGORY_HINTS,
   CATEGORY_LABELS,
@@ -51,9 +53,11 @@ export {
   FIXED_BEHAVIOUR,
   MODE_DESCRIPTIONS,
   MODE_LABELS,
+  modesFor,
+  SETTABLE_CATEGORIES,
 } from "./autonomy";
-export type { ConfigurableCategory } from "./autonomy";
-export { DM_REPLY_WINDOW_MS, policy, triage } from "./policy";
+export type { AskOnlyCategory, ConfigurableCategory, SettableCategory } from "./autonomy";
+export { DM_REPLY_WINDOW_MS, isOwnerCall, policy, triage } from "./policy";
 export type {
   AutonomyMode,
   Category,

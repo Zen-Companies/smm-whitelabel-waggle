@@ -34,6 +34,8 @@ export const CRM_EVENTS = {
     "A login's email actually changed (after its confirmation link, or changed by our team): the HighLevel contact is moved to the new address first (no new contact), then fields + waggle_old_email. Queued by the database, once per change",
   cancel_undone:
     "The owner keeps the plan before a pending cancel ends (Choose a plan in the app, or Don't cancel / renew in Stripe's portal). Once per undo; waggle_ends_on is blank",
+  phone_saved:
+    "A mobile number was added or changed, or the texting choice changed, after sign-up (the screen after Google, Settings → Account): fields only (phone, SMS Do Not Disturb, waggle_sms_consent), no trigger tag, no workflow (2 Dec)",
   account_deleted:
     "The account is going away: the owner closes the organization, our team offboards its last business, or a login deletes itself. Fields + waggle_deleted_on (when the data is fully removed). Sent even after the login or organization is gone",
 } as const;
@@ -46,7 +48,10 @@ export const isCrmEvent = (v: unknown): v is CrmEvent =>
 export const CRM_NOTE_ONLY: ReadonlySet<CrmEvent> = new Set<CrmEvent>(["feedback", "page_rating"]);
 
 /** Events that only write contact fields (no trigger tag, no workflow, no note). */
-export const CRM_FIELDS_ONLY: ReadonlySet<CrmEvent> = new Set<CrmEvent>(["referral_link"]);
+export const CRM_FIELDS_ONLY: ReadonlySet<CrmEvent> = new Set<CrmEvent>([
+  "referral_link",
+  "phone_saved",
+]);
 
 /** Extra tags an event adds next to the trigger tag (18 Nov: Walter's workflow starts on the trigger). */
 export const CRM_EXTRA_TAGS: Partial<Record<CrmEvent, string>> = { signed_up: "waggle-signup" };

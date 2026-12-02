@@ -25,6 +25,11 @@ import type { SetupScreen } from "./flow";
 import { ConnectSubmit } from "./connect-pending";
 import { ReadingPart, useReading } from "./reading-part";
 import { skipSetupAnswers } from "./actions";
+import { MarkMissedSeen } from "./missed-seen";
+import { BeeDivider } from "./bee-divider";
+import { AddPlatformButton, MoreAccounts } from "./more-accounts";
+import { TrustBadge } from "./trust-badge";
+import { WaggleHandles } from "./waggle-handles";
 import { messagesSoFar } from "./card-first";
 import { Combs } from "./combs";
 import { PRIMARY, ScreenButton, ScreenTitle } from "./setup-frame";
@@ -94,6 +99,12 @@ export interface Step2StoryProps {
   firstReply?: boolean;
   /** Card-first: the topics drifting into the honeycomb while Waggle reads; null: none. */
   bubbles?: string[] | null;
+  /**
+   * Free is back (board "The whole Free flow", approved 1 Dec): the merged screen. No 30-day
+   * strip, the + chips go to /plan, and the buttons are "Answer these N now" (one at a time) and
+   * "Skip, add another account". `waiting`: what can still be answered.
+   */
+  freeAsk?: { waiting: number } | null;
 }
 
 const REDUCE = "(prefers-reduced-motion: reduce)";
@@ -142,7 +153,8 @@ export function Step2Story(props: Step2StoryProps) {
   return (
     <div className="flex flex-1 flex-col gap-3.5">
       {shown === "reading" ? (
-        <>
+        // The reading stays one narrow column, also in Free's wide frame.
+        <div className="mx-auto flex w-full max-w-[608px] flex-col gap-3.5">
           <div className="flex items-center gap-1.5">
             <span className="bg-line h-1 flex-1 overflow-hidden rounded-full" aria-hidden>
               <span
@@ -180,7 +192,7 @@ export function Step2Story(props: Step2StoryProps) {
             )}
             {strip}
           </div>
-        </>
+        </div>
       ) : (
         <div className="part-in flex flex-col gap-3.5">
           <Results props={props} strip={strip} reading={reading} />
@@ -214,13 +226,22 @@ function Results({
               : `Waggle reads the last 30 days on Instagram and Facebook. New ${props.platform} messages land in your Inbox from now on.`
           }
         />
-        <Chips props={props} />
-        <AskRow
-          firstReply={props.firstReply ?? false}
-          into3={props.into3}
-          footer={resultsFooter(storyFactsOf(props, reading))}
-          className="card"
-        />
+        {props.freeAsk ? (
+          <>
+            <MoreAccounts platform={props.platform} more={props.more} />
+            <FreeAsk waiting={props.freeAsk.waiting} more={props.more} />
+          </>
+        ) : (
+          <>
+            <Chips props={props} />
+            <AskRow
+              firstReply={props.firstReply ?? false}
+              into3={props.into3}
+              footer={resultsFooter(storyFactsOf(props, reading))}
+              className="card"
+            />
+          </>
+        )}
       </>
     );
   }
@@ -231,6 +252,82 @@ function Results({
   const delay = bandDelays(locked);
   const footer = resultsFooter(f);
   const chips = props.more.length > 0;
+
+  // Free (board "The Free flow, screen by screen", 5, approved 2 Dec): catch-up's look. On a
+  // computer, what was missed on the left with the buttons under it, the pitch and what Waggle does
+  // on the right, the bee's trail between; a phone reads it top to bottom, buttons last.
+  if (props.freeAsk) {
+    return (
+      <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:grid-rows-[auto_1fr] md:gap-x-8 md:gap-y-4">
+        <div className="flex min-w-0 flex-col gap-3.5 md:col-start-1 md:row-start-1">
+          <div className="flex flex-col gap-1">
+            <span className="font-display text-honey-text text-[13px] font-bold tracking-[0.12em] uppercase">
+              Results
+            </span>
+            <h1 className="font-display text-[22px] leading-tight font-semibold md:text-[26px]">
+              {props.firstName}, here’s what you missed in the last 30 days
+            </h1>
+            <p className="text-ink-2 text-[14px]">
+              On {props.brandName ? `${props.brandName}’s` : "your"} {props.platform}.
+            </p>
+          </div>
+          {props.dmAccessMissing && (
+            <p className="text-ink-3 text-sm">
+              Waggle couldn’t read your {props.platform} messages, only comments.
+            </p>
+          )}
+          {locked || tiles.length > 0 ? (
+            <div className="border-line bg-surface flex flex-col overflow-hidden rounded-2xl border">
+              {locked && (
+                <LockedBand n={props.locked} spam={props.lockedSpam} platform={props.platform} />
+              )}
+              {tiles.length > 0 && (
+                <div
+                  className="part-in bg-success-soft flex flex-col gap-3 p-4"
+                  style={{ animationDelay: `${delay.green}ms` }}
+                >
+                  <p className="text-success text-[15px] font-semibold">{answerableLine(f)}</p>
+                  <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    {tiles.map((t) => (
+                      <ResultTile
+                        key={t.kind}
+                        kind={t.kind}
+                        platform={props.progress?.platform ?? null}
+                        platformLabel={props.platform}
+                        n={t.n}
+                        text={t.text}
+                        note={t.note}
+                      />
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          ) : (
+            <p className="border-success/30 bg-success-soft text-success rounded-2xl border px-4 py-3 text-sm font-medium">
+              ✓ Nothing waiting on your {props.platform}.
+            </p>
+          )}
+        </div>
+        <div className="md:col-start-2 md:row-span-2 md:row-start-1 md:flex">
+          <BeeDivider />
+        </div>
+        <div
+          className="part-in flex min-w-0 flex-col gap-5 md:col-start-3 md:row-span-2 md:row-start-1 md:pt-1"
+          style={{ animationDelay: `${delay.chips}ms` }}
+        >
+          <MoreAccounts platform={props.platform} more={props.more} />
+          <WaggleHandles />
+          {/* Febron, 2 Dec (the pinned bar felt patched on): the buttons and the badge close the
+              right column, what Waggle does and what to do now, above the fold on a computer
+              and the left column untouched. A phone reads it all and ends on them, as before. */}
+          <div className="part-in pt-1" style={{ animationDelay: `${delay.ask}ms` }}>
+            <FreeAsk waiting={props.freeAsk.waiting} more={props.more} handles={false} />
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <>
@@ -297,6 +394,44 @@ function Results({
         />
       </div>
     </>
+  );
+}
+
+/**
+ * Free (board "The Free flow, screen by screen", approved 2 Dec): no price here. Answer them in the
+ * chat with Waggle (/catch-up/reply), or skip and add another platform (the plans). Nothing
+ * waiting: add another platform. No dashboard for Free.
+ */
+function FreeAsk({
+  waiting,
+  more,
+  handles = true,
+}: {
+  waiting: number;
+  more: MorePlace[];
+  /** Waggle handles all of it above the buttons (off where it has its own column). */
+  handles?: boolean;
+}) {
+  return (
+    // Side by side whenever the column has room for both (Febron, 2 Dec), stacked when it
+    // doesn't (a narrow laptop column); the badge centred under them.
+    <div className="@container flex flex-col gap-3">
+      {handles && <WaggleHandles />}
+      <div className="flex flex-col gap-2 @[520px]:flex-row @[520px]:flex-nowrap [&>a]:whitespace-nowrap">
+        <MarkMissedSeen waiting={waiting} visit="first" />
+        {waiting > 0 ? (
+          <>
+            <Link href="/catch-up/reply?again=1" className={`${PRIMARY} no-underline`}>
+              Answer {waiting === 1 ? "this one" : `these ${waiting}`} now
+            </Link>
+            <AddPlatformButton more={more} skip />
+          </>
+        ) : (
+          <AddPlatformButton more={more} primary />
+        )}
+      </div>
+      <TrustBadge />
+    </div>
   );
 }
 
@@ -533,7 +668,7 @@ function Chips({ props, bare = false }: { props: Step2StoryProps; bare?: boolean
         )}
         {rest > 0 && (
           <Link
-            href="/welcome?all=1"
+            href="/connect?all=1"
             className="text-ink-2 hover:text-ink inline-flex min-h-10 items-center px-1.5 text-sm font-semibold"
           >
             +{rest} more

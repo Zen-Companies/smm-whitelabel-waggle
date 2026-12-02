@@ -30,7 +30,7 @@ describe("where each page goes before the card: /plan only", () => {
     expect(preCardRoute("/plan?checkout=cancelled")).toEqual({ kind: "offer" });
   });
   it("right after sign-up (/welcome) goes straight to /plan", () => {
-    expect(preCardRoute("/welcome")).toEqual({ kind: "redirect", to: "/plan" });
+    expect(preCardRoute("/connect")).toEqual({ kind: "redirect", to: "/plan" });
   });
   it("every dashboard and setup page goes to /plan (no tour, no example Inbox)", () => {
     for (const p of [
@@ -43,18 +43,18 @@ describe("where each page goes before the card: /plan only", () => {
       "/teach",
       "/settings/accounts",
       "/setup?step=2",
-      "/welcome?later=1",
+      "/connect?later=1",
     ]) {
       expect(preCardRoute(p)).toEqual({ kind: "redirect", to: "/plan" });
     }
   });
   it("a Team pick at sign-up rides along", () => {
-    expect(preCardRoute("/welcome?start=team")).toEqual({
+    expect(preCardRoute("/connect?start=team")).toEqual({
       kind: "redirect",
       to: "/plan?pick=team",
     });
     expect(preCardRoute("/today?pick=team")).toEqual({ kind: "redirect", to: "/plan?pick=team" });
-    expect(preCardRoute("/welcome?start=solo")).toEqual({ kind: "redirect", to: "/plan" });
+    expect(preCardRoute("/connect?start=solo")).toEqual({ kind: "redirect", to: "/plan" });
   });
   it("an empty path is the home page", () => {
     expect(preCardRoute("")).toEqual({ kind: "redirect", to: "/plan" });

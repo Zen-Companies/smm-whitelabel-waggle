@@ -68,7 +68,7 @@ export function FreeMonthStarted({
         <div className="flex w-full flex-col gap-2">
           {instagram && (
             <Link
-              href="/welcome?before=instagram"
+              href="/connect?before=instagram"
               scroll={false}
               className={`${PRIMARY} w-full no-underline`}
             >
@@ -76,17 +76,17 @@ export function FreeMonthStarted({
             </Link>
           )}
           {facebook && (
-            <Link href="/welcome?before=facebook" scroll={false} className={SECONDARY}>
+            <Link href="/connect?before=facebook" scroll={false} className={SECONDARY}>
               Connect Facebook
             </Link>
           )}
-          <Link href="/welcome?all=1" scroll={false} className={SECONDARY}>
+          <Link href="/connect?all=1" scroll={false} className={SECONDARY}>
             More…
           </Link>
         </div>
       )}
       <Link
-        href="/welcome?later=1"
+        href="/connect?later=1"
         className="text-ink-2 hover:text-ink inline-flex min-h-10 items-center text-[13.5px] font-semibold underline"
       >
         Connect later

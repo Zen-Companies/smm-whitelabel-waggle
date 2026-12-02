@@ -106,11 +106,22 @@ export type PolicyDecision =
         | "review_public"
         | "facts_unchecked"
         | "ask_first_topic"
-        | "internal_notes";
+        | "internal_notes"
+        /** 2 Dec: a suggested reply to a complaint or unclear message, never sent on its own. */
+        | "complaint"
+        | "unclear";
     }
   | { decision: "send"; reason: "auto_send" | "owner_approved" };
 
 const PAYING: readonly SubscriptionStatus[] = ["active", "trialing"];
+
+/**
+ * Complaints and unclear messages (drafts approved 2 Dec): the owner's call. They may get a
+ * suggested reply ("Ask me first"), but never go out on their own, even if a row says "auto".
+ */
+export function isOwnerCall(category: Category): category is "complaint" | "unclear" {
+  return category === "complaint" || category === "unclear";
+}
 
 type DmInput = Pick<
   PolicyInput,
@@ -159,12 +170,16 @@ export function triage(
       ? { decision: "hide", reason: "spam" }
       : { decision: "escalate", reason: "spam" };
   }
-  // 3. Always the owner's call.
-  if (category === "complaint") return { decision: "escalate", reason: "complaint" };
-  if (category === "unclear") return { decision: "escalate", reason: "unclear" };
+  // 3. Always the owner's call. Complaints and unclear messages (2 Dec): with "Ask me first" a
+  // suggested reply is drafted and waits for the owner; off, they come straight to the owner.
+  if (isOwnerCall(category) && input.autonomyMode === "off") {
+    return { decision: "escalate", reason: category };
+  }
   if (input.autonomyMode === "off") return { decision: "escalate", reason: "mode_off" };
-  // 4. Not sure enough: treat as unclear.
-  if (confidence < input.tenant.confidenceThreshold) {
+  // 4. Not sure enough: treat as unclear. Complaints and unclear messages are drafted anyway
+  // (QA, 2 Dec): a low confidence is what "unclear" means, and their reply always waits for the
+  // owner's OK, so it never stops the suggested reply (or the reply after the owner teaches one).
+  if (!isOwnerCall(category) && confidence < input.tenant.confidenceThreshold) {
     return { decision: "escalate", reason: "low_confidence" };
   }
   // The month's AI allowance is used up: it comes to the owner without a suggested reply.
@@ -206,6 +221,15 @@ export function policy(input: PolicyInput): PolicyDecision {
     return input.draft.approvedByOwner
       ? { decision: "send", reason: "owner_approved" }
       : { decision: "approve", reason: "review_public" };
+  }
+
+  // 2 Dec: a complaint's or unclear message's reply goes out only once the owner approved it,
+  // whatever the mode says (auto is treated as approve).
+  const { category } = input.classification;
+  if (isOwnerCall(category)) {
+    return input.draft.approvedByOwner
+      ? { decision: "send", reason: "owner_approved" }
+      : { decision: "approve", reason: category };
   }
 
   // 6-7. In approve mode, the owner's approval is what allows the send. While the owner has paused

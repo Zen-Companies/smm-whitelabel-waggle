@@ -136,7 +136,7 @@ function OfferActions({
           <PlanButton
             action={changeExtraAccounts}
             fields={{ orgId: org.orgId, delta: "1" }}
-            label={`Add an account · $${EXTRAS.accountUsd} a month`}
+            label="Yes, add it"
             pendingLabel="Adding…"
             honey
             className="items-start"
@@ -167,7 +167,12 @@ function OfferActions({
             plan: offer.next,
             interval: org.current === "free" ? "month" : org.interval,
           }}
-          label={offer.cta ?? ""}
+          // Next to "Yes, add it" the plan is the quiet choice (approved 2 Dec).
+          label={
+            offer.extra === "account" && offer.via === "switch"
+              ? `Or switch to ${org.plans[offer.next].name}: ${org.plans[offer.next].accounts} platforms`
+              : (offer.cta ?? "")
+          }
           pendingLabel={offer.via === "switch" ? "Switching…" : "Starting…"}
           honey={!offer.extra}
           className="items-start"

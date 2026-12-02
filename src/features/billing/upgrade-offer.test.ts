@@ -57,12 +57,14 @@ describe("upgradeOffer", () => {
 
   it("Solo at its accounts: an extra account, or Team in place", () => {
     const o = upgradeOffer("solo", "accounts");
-    expect(o.title).toBe("Solo includes 3 accounts.");
+    expect(o.title).toBe("Add another platform for $10 a month?");
     expect(o.next).toBe("business");
     expect(o.via).toBe("switch");
     expect(o.cta).toBe("Switch to Team");
     expect(o.extra).toBe("account");
-    expect(o.body).toBe("Add one more for $10 a month. Team has 6.");
+    expect(o.body).toBe(
+      "Solo includes 3. It goes on your next bill. No new card, nothing else to confirm.",
+    );
   });
 
   it("Team: Business is a custom price by call (Talk to us, no price), with extras still offered", () => {
@@ -72,7 +74,7 @@ describe("upgradeOffer", () => {
     expect(o.cta).toBe("Talk to us");
     expect(o.extra).toBe("topUp");
     expect(o.day).toBeNull();
-    expect(o.line).toBe("Custom price · 10+ accounts · about 1,500 replies");
+    expect(o.line).toBe("Custom price · 10+ platforms · about 1,500 replies");
     expect(JSON.stringify(o)).not.toMatch(/\$199/);
   });
   it("Business stays a call even if staff put it on sale (never a checkout)", () => {
@@ -87,7 +89,7 @@ describe("upgradeOffer", () => {
     expect(o.next).toBeNull();
     expect(o.via).toBeNull();
     expect(o.extra).toBe("account");
-    expect(o.title).toBe("Business includes 10 accounts.");
+    expect(o.body).toMatch(/^Business includes 10\. /);
   });
 
   it("out of replies says it honestly, with the reset date (decision 9)", () => {

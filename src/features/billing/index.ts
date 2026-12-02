@@ -20,6 +20,7 @@ export {
   trialEndsAt,
 } from "./plans";
 export type { PaidPlanId, Plan, PlanId } from "./plans";
+export { countsAsAccount } from "./plans";
 export {
   isOfferReason,
   isUpgradeReason,

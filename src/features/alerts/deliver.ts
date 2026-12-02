@@ -15,6 +15,7 @@ import {
 } from "./digest";
 import type { Mailer } from "@/lib/email/mailer";
 import { onlyConfirmed, unconfirmedUserIds } from "@/lib/email/confirmations";
+import { sendConfirmReminder } from "@/features/tenants";
 
 // Sends queued alerts (the `alerts` outbox, filled by DB triggers and the nudge sweep). Runs in
 // the job route; webhooks never send (rule 3). Each alert is one email to the tenant's owners.
@@ -39,6 +40,8 @@ export interface DeliverSummary {
   failed: number;
   /** Alerts that went only into people's summaries. */
   batched: number;
+  /** Alerts waiting for an owner to confirm their email (1 Dec). */
+  held: number;
 }
 
 type AlertRow = {
@@ -50,7 +53,24 @@ type AlertRow = {
   lead_id: string | null;
   details: Json;
   attempts: number;
+  created_at: string;
 };
+
+/**
+ * P0 "owner alerts" (1 Dec): nobody confirmed can be told yet, but someone who can act signed up
+ * and hasn't confirmed their email. The alert waits (checked again every few hours, up to a
+ * week) and they get a "confirm your email" reminder with the count, at most once a day. Before,
+ * these failed at once as "no_owner_email" and the owner never heard.
+ */
+export const HOLD_RETRY_MS = 6 * 60 * 60_000;
+export const HOLD_MAX_MS = 7 * 24 * 60 * 60_000;
+
+class HeldForConfirmError extends Error {
+  constructor() {
+    super("owner_email_unconfirmed");
+    this.name = "HeldForConfirmError";
+  }
+}
 
 class PermanentAlertError extends Error {
   constructor(readonly code: string) {
@@ -196,7 +216,10 @@ async function recipients(
   db: ServiceClient,
   tenantId: string,
   kind: string,
-): Promise<{ userId: string; email: string }[]> {
+): Promise<{
+  to: { userId: string; email: string; name: string | null }[];
+  unconfirmed: { userId: string; email: string; name: string | null }[];
+}> {
   // Connections and paid channels (RCS) are set up by owners and admins.
   const roles =
     kind === "disconnect" || kind === "rcs_status"
@@ -208,13 +231,27 @@ async function recipients(
     .eq("tenant_id", tenantId)
     .in("role", roles);
   if (error) throw new Error(`owner lookup failed: ${error.message}`);
-  const out: { userId: string; email: string }[] = [];
+  const out: { userId: string; email: string; name: string | null }[] = [];
   for (const m of members ?? []) {
     const { data } = await db.auth.admin.getUserById(m.user_id);
-    if (data.user?.email) out.push({ userId: m.user_id, email: data.user.email });
+    const meta = data.user?.user_metadata as { full_name?: unknown; name?: unknown } | undefined;
+    const name =
+      typeof meta?.full_name === "string"
+        ? meta.full_name
+        : typeof meta?.name === "string"
+          ? meta.name
+          : null;
+    if (data.user?.email) out.push({ userId: m.user_id, email: data.user.email, name });
   }
   // Confirm later (hotfix 21 Nov): nothing goes to an email that isn't confirmed yet.
-  return onlyConfirmed(out, await unconfirmedUserIds(db, out.map((p) => p.userId)));
+  const waiting = await unconfirmedUserIds(
+    db,
+    out.map((p) => p.userId),
+  );
+  return {
+    to: onlyConfirmed(out, waiting),
+    unconfirmed: out.filter((p) => waiting.has(p.userId)),
+  };
 }
 
 /** Each person's choice, else the site default (design "Waggle emails", 18 Nov). */
@@ -242,11 +279,20 @@ export async function emailFrequencies(
 export async function deliverPendingAlerts(deps: DeliverDeps): Promise<DeliverSummary> {
   const { db, mailer } = deps;
   const now = deps.now?.() ?? new Date();
-  const summary: DeliverSummary = { sent: 0, logged: 0, retried: 0, failed: 0, batched: 0 };
+  const summary: DeliverSummary = {
+    sent: 0,
+    logged: 0,
+    retried: 0,
+    failed: 0,
+    batched: 0,
+    held: 0,
+  };
 
   let query = db
     .from("alerts")
-    .select("id, tenant_id, kind, item_id, social_account_id, lead_id, details, attempts")
+    .select(
+      "id, tenant_id, kind, item_id, social_account_id, lead_id, details, attempts, created_at",
+    )
     .eq("status", "pending")
     .or(`next_attempt_at.is.null,next_attempt_at.lte.${now.toISOString()}`);
   if (deps.tenantId) query = query.eq("tenant_id", deps.tenantId);
@@ -267,13 +313,40 @@ export async function deliverPendingAlerts(deps: DeliverDeps): Promise<DeliverSu
     const attempts = alert.attempts + 1;
 
     try {
-      const [content, people, { data: tenant }] = await Promise.all([
+      const [content, reach, { data: tenant }] = await Promise.all([
         contentOf(db, alert),
         recipients(db, alert.tenant_id, alert.kind),
         db.from("tenants").select("name, offboarded_at").eq("id", alert.tenant_id).single(),
       ]);
       // T21: nobody is told about a brand our team offboarded.
       if (tenant?.offboarded_at) throw new PermanentAlertError("brand_offboarded");
+      const people = reach.to;
+      if (people.length === 0 && reach.unconfirmed.length > 0) {
+        // Only people who haven't confirmed: hold it and remind them (1 Dec).
+        const { count } = await db
+          .from("alerts")
+          .select("id", { count: "exact", head: true })
+          .eq("tenant_id", alert.tenant_id)
+          .eq("status", "pending");
+        for (const p of reach.unconfirmed) {
+          const reminded = await sendConfirmReminder(
+            db,
+            { id: p.userId, name: p.name },
+            { businessName: tenant?.name ?? "your business", waiting: Math.max(1, count ?? 1) },
+            now,
+          );
+          if (reminded) {
+            await writeAudit(db, {
+              tenantId: alert.tenant_id,
+              itemId: alert.item_id,
+              action: "alert_confirm_reminder_sent",
+              actor: "system",
+              details: { alertId: alert.id, userId: p.userId, waiting: count ?? 1 },
+            });
+          }
+        }
+        throw new HeldForConfirmError();
+      }
       if (people.length === 0) throw new PermanentAlertError("no_owner_email");
 
       // 18 Nov: people on "every hour" / "every 2 hours" get it in their summary instead.
@@ -329,7 +402,23 @@ export async function deliverPendingAlerts(deps: DeliverDeps): Promise<DeliverSu
       });
       summary[mode] += 1;
     } catch (err) {
-      const permanent = err instanceof PermanentAlertError;
+      if (
+        err instanceof HeldForConfirmError &&
+        now.getTime() - new Date(alert.created_at).getTime() < HOLD_MAX_MS
+      ) {
+        // Waits for the confirm: the try isn't counted, it's looked at again in a few hours.
+        await db
+          .from("alerts")
+          .update({
+            attempts: alert.attempts,
+            last_error: err.message,
+            next_attempt_at: new Date(now.getTime() + HOLD_RETRY_MS).toISOString(),
+          })
+          .eq("id", alert.id);
+        summary.held += 1;
+        continue;
+      }
+      const permanent = err instanceof PermanentAlertError || err instanceof HeldForConfirmError;
       const message = (err instanceof Error ? `${err.name}: ${err.message}` : String(err)).slice(
         0,
         500,

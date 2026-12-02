@@ -2,6 +2,7 @@ export { AccountBanner } from "./account-banner";
 export { FirstConnectTag } from "./first-connect-tag";
 export { AccountsCard, ConnectedCount } from "./accounts-card";
 export { connectAccount } from "./actions";
+export { CONNECT_AFTER_COOKIE, ConnectAfterPlan, connectAfterPlatform } from "./connect-after-plan";
 export { NotConnectedYet } from "./not-connected";
 export { ConnectResult } from "./connect-result";
 export { ConnectTrace } from "./connect-trace-beacon";

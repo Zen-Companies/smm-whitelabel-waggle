@@ -8,6 +8,7 @@ import { cancelUndoneKey, queueForOwners, queueQuietly } from "@/lib/crm";
 import { getCurrentUser } from "@/lib/supabase/server";
 import { viewerTimeZone } from "@/lib/time/viewer-zone";
 import { getServiceClient, type ServiceClient } from "@/lib/supabase/service";
+import { recordJourney } from "@/lib/journey";
 import { auditOrg, loadBilling, type BillingRecord } from "./billing-store";
 import { businessZone, checkoutTrialEnd } from "./first-charge";
 import { changeFreeMonthExtras, freeMonthExtraDone } from "./free-month-extras";
@@ -27,7 +28,7 @@ import { upgradeLine } from "./upgrade";
 import { chargeTopUp, type TopUpCharge } from "./auto-top-up";
 import { appUrl, getStripe, priceId } from "./stripe-client";
 import { planPageReturn } from "./banners";
-import { quietCancelPath } from "./checkout-return";
+import { pickerReturns, quietCancelPath } from "./checkout-return";
 import { bankedDaysOf, firstCheckoutTrial } from "./promo";
 import { loadPromotions } from "./promotions-store";
 import { loadReferralForCheckout } from "./referrals";
@@ -171,12 +172,18 @@ export async function choosePlan(
   // From the pop-up: back to its page. From Your plan itself (its plan cards, HighLevel's
   // /plan?start=): back to Your plan with the success pop-up for that plan, which confirms the
   // checkout with Stripe and stores it, so the page shows the plan without a reload (QA, 25 Nov).
+  // The plan picker before the card (approved 2 Dec): Free never lands in the dashboard's Your
+  // plan; Cancel goes back to the picker, paying connects the platform they picked.
+  const picker = formData.get("from") === "picker" ? pickerReturns(formData.get("connect")) : null;
   const returnTo =
-    popupReturn(formData.get("back"), formData.get("reason")) ?? planPageReturn(choice.plan);
+    picker?.returnTo ??
+    popupReturn(formData.get("back"), formData.get("reason")) ??
+    planPageReturn(choice.plan);
   // After sign-up with a plan from the site (25 Nov): backing out of Checkout lands in setup on
   // Free, with no pop-up and no error.
   const quietCancel =
-    formData.get("cancel") === "quiet" ? quietCancelPath(formData.get("back")) : null;
+    picker?.cancelPath ??
+    (formData.get("cancel") === "quiet" ? quietCancelPath(formData.get("back")) : null);
 
   let url: string | null = null;
   try {
@@ -294,11 +301,7 @@ export async function choosePlan(
           ...promoMeta,
           ...(trialDays ? { free_days: String(trialDays) } : {}),
         },
-        ...(trialEnd
-          ? { trial_end: trialEnd }
-          : trialDays
-            ? { trial_period_days: trialDays }
-            : {}),
+        ...(trialEnd ? { trial_end: trialEnd } : trialDays ? { trial_period_days: trialDays } : {}),
       },
       allow_promotion_codes: false,
       // Prices are in US dollars (Pricing Bible): no local-currency conversion at checkout.
@@ -333,6 +336,13 @@ export async function choosePlan(
               : `${PLAN_PATH}?checkout=done`,
       ),
       cancel_url: appUrl(cancelPath),
+    });
+    // P0 D2 (1 Dec): the audit log needs a business; this step is kept even before one.
+    await recordJourney(db, {
+      userId: user.id,
+      organizationId: orgId,
+      step: "checkout_opened",
+      details: { plan: choice.plan, interval: choice.interval, trialDays },
     });
     await auditOrg(db, orgId, "billing.checkout_started", user.id, {
       plan: choice.plan,
@@ -560,8 +570,8 @@ export async function changeExtraAccounts(
   return {
     done:
       delta > 0
-        ? `Added: one more account, $${EXTRAS.accountUsd} a month.`
-        : "Removed one extra account.",
+        ? `Added: one more platform, $${EXTRAS.accountUsd} a month.`
+        : "Removed one extra platform.",
   };
 }
 

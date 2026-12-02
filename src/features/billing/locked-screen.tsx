@@ -2,6 +2,7 @@ import "server-only";
 import { parseStartParam } from "@/lib/checkout-link";
 import { redirect } from "next/navigation";
 import { cache } from "react";
+import { recordJourney, recordScreen, screenOfPath } from "@/lib/journey";
 import { getCurrentUser } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import { lockedBack, lockedCopy, lockedPick } from "./access";
@@ -136,6 +137,27 @@ export function PreCardPage({ pre, aside }: { pre: PreCard; aside?: React.ReactN
   );
 }
 
+/** The step this page view is (journey_steps); never stops the page. */
+async function journeyOnGate(input: { orgId: string; path: string; preCard: boolean }) {
+  const view = input.preCard
+    ? { screen: "plan_before_card" as const, part: null }
+    : screenOfPath(input.path);
+  const cancelled =
+    new URL(input.path || "/", "http://waggle.local").searchParams.get("checkout") === "cancelled";
+  if (!view && !cancelled) return;
+  const user = await getCurrentUser().catch(() => null);
+  if (!user) return;
+  const db = getServiceClient();
+  if (view) await recordScreen(db, { userId: user.id, organizationId: input.orgId, ...view });
+  if (cancelled)
+    await recordJourney(db, {
+      userId: user.id,
+      organizationId: input.orgId,
+      step: "checkout_cancelled",
+      details: { from: view?.screen ?? null },
+    });
+}
+
 export async function AccessGate({
   orgId,
   isOwner,
@@ -157,6 +179,12 @@ export async function AccessGate({
   if (gateSkips(path)) return children;
   // The card-first Owner before the card: the offer on /plan, or a redirect to it.
   const pre = await preCardFor({ orgId, isOwner, path });
+  // P0 D2 (1 Dec): each screen's first view, and coming back from Stripe without a card.
+  await journeyOnGate({
+    orgId,
+    path,
+    preCard: !!pre && pre !== "open" && pre.route.kind !== "redirect",
+  });
   if (pre === "open") return children;
   if (pre) return <PreCardPage pre={pre} aside={aside} />;
 
@@ -185,7 +213,7 @@ export async function AccessGate({
     unpaidPlan: unpaid && isPaidPlanId(bill.plan) && !isCustomPrice(bill.plan) ? bill.plan : null,
     pick,
   });
-  const here = quietCancelPath(`${url.pathname}${url.search}`) ?? "/welcome";
+  const here = quietCancelPath(`${url.pathname}${url.search}`) ?? "/connect";
   const back = lockedBack(here, pick);
 
   return (

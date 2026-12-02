@@ -30,7 +30,7 @@ export function BusinessNameFirst({ orgId, orgName }: { orgId: string; orgName: 
           next="/today"
         />
       </div>
-      <Link href="/welcome" className="action-link self-start text-sm">
+      <Link href="/connect" className="action-link self-start text-sm">
         Connect an account instead
       </Link>
     </section>

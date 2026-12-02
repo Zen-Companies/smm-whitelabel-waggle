@@ -2,10 +2,12 @@ import { queueUsageCharge } from "./usage-charges";
 import "server-only";
 import type Stripe from "stripe";
 import { writeAudit } from "@/lib/audit";
+import { recordJourney } from "@/lib/journey";
 import {
   cancelUndoneKey,
   lifecycleEvents,
   organizationHasPaid,
+  organizationOwners,
   queueForOwners,
   queueQuietly,
 } from "@/lib/crm";
@@ -278,6 +280,23 @@ export async function applyStripeEvent(db: ServiceClient, event: Stripe.Event): 
         });
         if (undo) {
           await auditOrg(db, orgId, "billing.cancel_undone", "system", { subscription: sub.id });
+        }
+      }
+      // P0 D2 (1 Dec): the card step's outcome for each owner, even before a business exists.
+      const step = lifecycle.some((e) => e.event === "trial_started")
+        ? ("card_added" as const)
+        : lifecycle.some((e) => e.event === "canceled" && !e.details.after_paying)
+          ? ("trial_canceled" as const)
+          : null;
+      if (step) {
+        for (const userId of await organizationOwners(db, orgId).catch(() => [])) {
+          await recordJourney(db, {
+            userId,
+            organizationId: orgId,
+            step,
+            details: { plan: row.plan },
+            once: `${step}:${sub.id}`,
+          });
         }
       }
       // Give a month, get a month (GHL campaign, 24 Nov): the first plan's trial starts with the

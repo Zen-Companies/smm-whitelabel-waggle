@@ -1,4 +1,4 @@
-import { flagsFor, latest, planOf, type Source, sourceOf } from "./derive";
+import { flagsFor, latest, planOf, signupBrowser, type Source, sourceOf } from "./derive";
 import type { CustomerRow } from "./load";
 
 // Staff → Customers: sign-ups with no business (26 Nov). A business is made only when a new owner
@@ -99,7 +99,8 @@ export function signupRow(f: SignupFacts, now: Date): CustomerRow & { utm: Sourc
     stage: "no_business",
     where: f.orgName ? `Organization: ${f.orgName}` : "No organization name",
     lastActivityAt,
-    browser: null,
+    // The browser they signed up in (stored since 1 Dec); older sign-ups have none.
+    browser: signupBrowser(f.signedUpEvent),
     lastTry: null,
     plan: plan.kind,
     planLabel: plan.label,

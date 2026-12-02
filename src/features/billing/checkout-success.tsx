@@ -46,7 +46,8 @@ function Comb({ honey, size = 14 }: { honey: boolean; size?: number }) {
   );
 }
 
-function Celebration() {
+/** The success moment's honeycomb burst with the bee dancing once (also the catch-up chat's end). */
+export function Celebration() {
   return (
     <div
       aria-hidden
@@ -185,7 +186,7 @@ export function CarryOnLine({
       {plan.step.kind === "connect" && actions.connect && (
         <form ref={connectForm} action={actions.connect} className="hidden">
           <input type="hidden" name="platform" value={plan.step.platform} />
-          <input type="hidden" name="back" value={back} />
+          <input type="hidden" name="back" value={plan.step.back ?? back} />
         </form>
       )}
       <span role="status" className="text-[14px] font-semibold">
@@ -260,8 +261,8 @@ export function CheckoutSuccess({
             </span>
             <span className="text-ink-2 text-[12.5px]">
               {/* The real first-charge day (Jason, 30 Nov): Stripe's trial ends on it. */}
-              $0 today. Then {content.price} from {chargeOnDay(confirmed.freeUntil!)}; cancel
-              before then and you pay nothing.
+              $0 today. Then {content.price} from {chargeOnDay(confirmed.freeUntil!)}; cancel before
+              then and you pay nothing.
             </span>
           </>
         ) : (

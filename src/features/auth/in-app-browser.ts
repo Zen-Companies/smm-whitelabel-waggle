@@ -126,3 +126,29 @@ export function isInAppBrowser(userAgent: string | null | undefined): boolean {
 export function inAppName(userAgent: string | null | undefined): string {
   return namedApp(userAgent) ?? "this app";
 }
+
+export type UserAgentClass =
+  | "in_app_instagram"
+  | "in_app_facebook"
+  | "in_app_tiktok"
+  | "mobile_browser"
+  | "desktop_browser"
+  | "other";
+
+/**
+ * Pure: which kind of browser someone is in, stored on a connect try (24 Nov) and on sign-up (1 Dec).
+ * The in-app ones are where Meta and TikTok sign-in break.
+ */
+export function classifyUserAgent(ua: string | null | undefined): UserAgentClass {
+  if (!ua) return "other";
+  if (isInAppBrowser(ua)) {
+    const app = inAppName(ua);
+    if (app === "Instagram") return "in_app_instagram";
+    if (app === "Facebook" || app === "Messenger") return "in_app_facebook";
+    if (app === "TikTok") return "in_app_tiktok";
+    return "other";
+  }
+  if (/Mobi|Android|iPhone|iPad|iPod/i.test(ua)) return "mobile_browser";
+  if (/Windows NT|Macintosh|X11|CrOS|Linux x86_64/i.test(ua)) return "desktop_browser";
+  return "other";
+}

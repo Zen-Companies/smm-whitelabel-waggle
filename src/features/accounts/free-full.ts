@@ -14,7 +14,7 @@ export async function freeFullHref(
   origin: string,
   platform: string,
 ): Promise<string> {
-  if (new URL(origin, "http://waggle.local").pathname !== "/welcome") {
+  if (new URL(origin, "http://waggle.local").pathname !== "/connect") {
     return upgradeHref("accounts", origin, { platform });
   }
   const { data } = await db

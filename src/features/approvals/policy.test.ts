@@ -85,13 +85,16 @@ describe("policy (TDD §11, in order)", () => {
   });
 
   describe("3. owner's call → escalate", () => {
-    it.each(["complaint", "unclear"] as const)("%s, even in auto mode", (category) => {
-      expect(run({ classification: { category, confidence: 0.99 }, autonomyMode: "auto" })).toEqual(
-        {
-          decision: "escalate",
-          reason: category,
-        },
-      );
+    it.each(["complaint", "unclear"] as const)("%s with replies off: no draft", (category) => {
+      const classification = { category, confidence: 0.99 };
+      expect(run({ classification, autonomyMode: "off", draft: null })).toEqual({
+        decision: "escalate",
+        reason: category,
+      });
+      expect(triage({ ...base, classification, autonomyMode: "off" })).toEqual({
+        decision: "escalate",
+        reason: category,
+      });
     });
     it("mode off", () => {
       expect(run({ autonomyMode: "off" })).toEqual({ decision: "escalate", reason: "mode_off" });
@@ -254,9 +257,97 @@ describe("Facebook reviews (T42)", () => {
     ).toEqual({ decision: "ignore", reason: "spam" });
   });
   it("a negative review is a complaint like any other: the owner's call", () => {
-    expect(run({ ...review, classification: { category: "complaint", confidence: 0.9 } })).toEqual({
+    const classification = { category: "complaint" as const, confidence: 0.9 };
+    expect(run({ ...review, classification, autonomyMode: "off" })).toEqual({
       decision: "escalate",
       reason: "complaint",
+    });
+    expect(run({ ...review, classification }).decision).toBe("approve");
+  });
+});
+
+describe("drafts for unclear messages and complaints (approved 2 Dec)", () => {
+  const cases = ["complaint", "unclear"] as const;
+  const as = (category: (typeof cases)[number]) => ({
+    classification: { category, confidence: 0.95 },
+  });
+
+  it.each(cases)("%s in Ask me first is drafted", (category) => {
+    expect(triage({ ...base, ...as(category), autonomyMode: "approve" })).toEqual({
+      decision: "draft",
+    });
+  });
+  it.each(cases)("%s: the draft waits for the owner's OK", (category) => {
+    expect(run({ ...as(category), autonomyMode: "approve" })).toEqual({
+      decision: "approve",
+      reason: category,
+    });
+  });
+  it.each(cases)("%s: a stray auto is treated as Ask me first, never sent alone", (category) => {
+    expect(triage({ ...base, ...as(category), autonomyMode: "auto" })).toEqual({
+      decision: "draft",
+    });
+    expect(run({ ...as(category), autonomyMode: "auto" })).toEqual({
+      decision: "approve",
+      reason: category,
+    });
+    // Not even with every auto condition met (no ask-first topic, facts checked, not paused).
+    expect(
+      run({
+        ...as(category),
+        autonomyMode: "auto",
+        askFirst: false,
+        draft: { needsHuman: false, usesUncheckedFacts: false },
+      }).decision,
+    ).toBe("approve");
+  });
+  it.each(cases)("%s: sent once the owner approved it", (category) => {
+    const draft = { needsHuman: false, approvedByOwner: true };
+    expect(run({ ...as(category), draft })).toEqual({ decision: "send", reason: "owner_approved" });
+    expect(run({ ...as(category), draft, autonomyMode: "auto" }).decision).toBe("send");
+  });
+  it.each(cases)("%s: the DM window still blocks, approved or not", (category) => {
+    const approved = { needsHuman: false, approvedByOwner: true };
+    expect(run({ ...as(category), ...dm(DM_REPLY_WINDOW_MS + 1), draft: approved })).toEqual({
+      decision: "escalate",
+      reason: "dm_window_closed",
+    });
+    expect(run({ ...as(category), ...dm(60_000), draft: approved }).decision).toBe("send");
+  });
+  it.each(cases)("%s: a draft that needs a human, or none, still escalates", (category) => {
+    expect(run({ ...as(category), draft: { needsHuman: true } })).toEqual({
+      decision: "escalate",
+      reason: "needs_human",
+    });
+    expect(run({ ...as(category), draft: null })).toEqual({
+      decision: "escalate",
+      reason: "needs_human",
+    });
+  });
+  it.each(cases)("%s: the hard limits and checks before drafting stay", (category) => {
+    expect(
+      run({ ...as(category), tenant: { ...base.tenant, subscriptionStatus: "past_due" } }),
+    ).toEqual({ decision: "pause", reason: "tenant_inactive" });
+    expect(run({ ...as(category), account: { status: "disconnected" } })).toEqual({
+      decision: "pause",
+      reason: "account_inactive",
+    });
+    expect(triage({ ...base, ...as(category), aiCapReached: true })).toEqual({
+      decision: "escalate",
+      reason: "ai_cap_reached",
+    });
+    // Not sure what they mean is what "unclear" is, and both wait for the owner's OK anyway: a
+    // low confidence never stops their suggested reply (QA, 2 Dec).
+    expect(run({ ...as(category), classification: { category, confidence: 0.3 } })).toEqual({
+      decision: "approve",
+      reason: category,
+    });
+  });
+  it("spam is unchanged", () => {
+    const spam = { classification: { category: "spam" as const, confidence: 0.99 } };
+    expect(run({ ...spam, autonomyMode: "approve" })).toEqual({
+      decision: "escalate",
+      reason: "spam",
     });
   });
 });
@@ -331,6 +422,7 @@ describe("the owner's own reply to a message handed to them (MCP Q1)", () => {
     expect(
       run({
         classification: { category: "complaint", confidence: 0.9 },
+        autonomyMode: "off",
         draft: { ...own, approvedByOwner: false },
       }),
     ).toEqual({ decision: "escalate", reason: "complaint" });

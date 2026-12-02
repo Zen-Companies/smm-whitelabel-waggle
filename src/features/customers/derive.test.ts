@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  journeyEvent,
+  signupBrowser,
   ago,
   attemptEvent,
   auditEvent,
@@ -175,6 +177,59 @@ describe("sourceOf", () => {
   it("ignores broken details", () => {
     expect(sourceOf({ details: { utm: "{not json" } }).kind).toBe("organic");
     expect(sourceOf({ details: [] }).kind).toBe("organic");
+  });
+});
+
+describe("signupBrowser", () => {
+  it("reads the browser stored on the sign-up (1 Dec)", () => {
+    expect(signupBrowser({ details: { browser: "in_app_facebook", user_agent: "x" } })).toBe(
+      "in_app_facebook",
+    );
+    expect(signupBrowser({ details: { browser: "mobile_browser" } })).toBe("mobile_browser");
+  });
+  it("is null for older sign-ups, no event and unknown values", () => {
+    expect(signupBrowser({ details: { utm: "{}" } })).toBeNull();
+    expect(signupBrowser(null)).toBeNull();
+    expect(signupBrowser({ details: { browser: "netscape" } })).toBeNull();
+    expect(signupBrowser({ details: null })).toBeNull();
+  });
+});
+
+describe("journeyEvent (P0 D2, 1 Dec)", () => {
+  const ev = (step: string, details: unknown) =>
+    journeyEvent({ id: "1", at: "2026-12-01T10:00:00Z", step, details });
+  it("says what the person did", () => {
+    expect(ev("signup_done", { browser: "in_app_facebook", campaign: "meta" })).toMatchObject({
+      kind: "steps",
+      title: "Signed up",
+      detail: "Facebook in-app · meta",
+    });
+    expect(ev("screen_viewed", { screen: "plan_before_card" }).title).toBe(
+      "Saw the free-month offer (/plan, before the card)",
+    );
+    expect(ev("screen_viewed", { screen: "setup", part: "connect" })).toMatchObject({
+      title: "Saw setup",
+      detail: "connect",
+    });
+    expect(ev("screen_viewed", { screen: "plan", part: "worker_bee" })).toMatchObject({
+      title: "Saw Your plan",
+      detail: "the Worker Bee wording (from See Solo)",
+    });
+    expect(ev("answer_started", { waiting: 11, platform: "tiktok" }).detail).toBe(
+      "11 waiting · on TikTok",
+    );
+    expect(
+      ev("new_platform_viewed", { platform: "tiktok", look: "missed", waiting: 11 }),
+    ).toMatchObject({ title: "Saw What you missed on TikTok", detail: "11 to answer" });
+    expect(ev("new_platform_viewed", { platform: "tiktok", look: "connecting" }).title).toBe(
+      "Paid, connecting TikTok",
+    );
+    expect(ev("checkout_cancelled", {}).title).toBe("Came back from checkout without a card");
+    expect(ev("first_reply_approved", {}).title).toBe("Approved their first reply");
+  });
+  it("copes with odd details", () => {
+    expect(ev("signup_done", null)).toMatchObject({ title: "Signed up", detail: null });
+    expect(ev("something_new", {}).title).toBe("something new");
   });
 });
 

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { parseUtmCookie, type Utm } from "@/lib/crm";
+import { platformLabel } from "@/lib/social/platforms";
 
 // Staff → Customers (board "Staff → Customers: trace every business", approved 24 Nov): where a
 // business stopped, its flags, where it came from, and one timeline. Pure, tested. Counts, codes
@@ -133,6 +134,15 @@ export const browserLabel = (v: string | null): string | null =>
   isBrowser(v) ? BROWSER_LABEL[v] : null;
 
 export const isInApp = (v: string | null): boolean => v !== null && v.startsWith("in_app_");
+
+/**
+ * The browser someone signed up in (the `signed_up` event's details.browser, stored since 1 Dec),
+ * or null for older sign-ups and anything unrecognised.
+ */
+export function signupBrowser(signedUp: { details: unknown } | null): Browser | null {
+  const v = (signedUp?.details as { browser?: unknown } | null | undefined)?.browser;
+  return isBrowser(v) ? v : null;
+}
 
 // ── The line under "Where they are" ─────────────────────────────────────────────────────────────
 
@@ -425,9 +435,18 @@ export function listHref(
 
 // ── Timeline ────────────────────────────────────────────────────────────────────────────────────
 
-export const TIMELINE_KINDS = ["audit", "connect", "crm", "email", "checkout", "staff"] as const;
+export const TIMELINE_KINDS = [
+  "steps",
+  "audit",
+  "connect",
+  "crm",
+  "email",
+  "checkout",
+  "staff",
+] as const;
 export type TimelineKind = (typeof TIMELINE_KINDS)[number];
 export const TIMELINE_LABEL: Record<TimelineKind, string> = {
+  steps: "Steps",
   audit: "Audit",
   connect: "Connect",
   crm: "CRM (GoHighLevel)",
@@ -551,6 +570,109 @@ export function attemptEvent(a: {
     title,
     detail: parts.length ? parts.join(" · ") : null,
   };
+}
+
+/** The plan picker's wording (approved 2 Dec), as the timeline says it. */
+const PART_WORDS: Record<string, string> = {
+  platforms: "the platforms wording",
+  worker_bee: "the Worker Bee wording (from See Solo)",
+};
+
+const SCREEN_TITLES: Record<string, string> = {
+  plan_before_card: "Saw the free-month offer (/plan, before the card)",
+  welcome: "Saw Welcome",
+  setup: "Saw setup",
+  plan: "Saw Your plan",
+  today: "Saw Today",
+};
+
+/**
+ * A step from sign-up to card (journey_steps, P0 D2 1 Dec), kept even before a business exists.
+ * Titles say what the person did; details only the plan, setup's part or the browser.
+ */
+export function journeyEvent(row: {
+  id: string;
+  at: string;
+  step: string;
+  details: unknown;
+}): TimelineEvent {
+  const d = (row.details && typeof row.details === "object" ? row.details : {}) as Record<
+    string,
+    unknown
+  >;
+  const str = (k: string) => (typeof d[k] === "string" ? (d[k] as string) : null);
+  const plan = str("plan") ? planName(str("plan") as string) : null;
+  let title: string;
+  let detail: string | null = null;
+  switch (row.step) {
+    case "signup_done":
+      title = "Signed up";
+      detail = [browserLabel(str("browser")), str("campaign")].filter(Boolean).join(" · ") || null;
+      break;
+    case "screen_viewed":
+      title = SCREEN_TITLES[str("screen") ?? ""] ?? `Saw ${str("screen") ?? "a page"}`;
+      detail = PART_WORDS[str("part") ?? ""] ?? str("part");
+      break;
+    case "checkout_opened":
+      title = `Opened checkout${plan ? ` (${plan})` : ""}`;
+      break;
+    case "checkout_cancelled":
+      title = "Came back from checkout without a card";
+      break;
+    case "card_added":
+      title = `Card added, free month started${plan ? ` (${plan})` : ""}`;
+      break;
+    case "trial_canceled":
+      title = "Cancelled the free month";
+      break;
+    case "first_reply_approved":
+      title = "Approved their first reply";
+      break;
+    case "missed_viewed":
+      title = d.visit === "return" ? "Saw What's waiting (return visit)" : "Saw What you missed";
+      detail = typeof d.waiting === "number" ? `${d.waiting} to answer` : null;
+      break;
+    case "answer_started":
+      title = "Started answering what was waiting";
+      detail =
+        [
+          typeof d.waiting === "number" ? `${d.waiting} waiting` : null,
+          str("platform") ? `on ${platformLabel(str("platform") as string)}` : null,
+        ]
+          .filter(Boolean)
+          .join(" · ") || null;
+      break;
+    case "answer_taught":
+      title = "Told Waggle an answer it didn't know";
+      break;
+    case "answers_done":
+      title = "Finished answering";
+      detail =
+        typeof d.sent === "number"
+          ? `${d.sent} sent · ${Number(d.skipped ?? 0)} skipped · ${Number(d.failed ?? 0)} couldn't send${str("platform") ? ` · on ${platformLabel(str("platform") as string)}` : ""}`
+          : null;
+      break;
+    case "new_platform_viewed": {
+      const p = str("platform") ? platformLabel(str("platform") as string) : "a new platform";
+      const look = str("look");
+      title =
+        look === "connecting"
+          ? `Paid, connecting ${p}`
+          : look === "reading"
+            ? `Saw ${p}'s last 30 days being read`
+            : look === "failed"
+              ? `${p} didn't connect after paying`
+              : `Saw What you missed on ${p}`;
+      detail = look === "missed" && typeof d.waiting === "number" ? `${d.waiting} to answer` : null;
+      break;
+    }
+    case "chip_tapped":
+      title = `Tapped to add ${str("platform") ?? "another account"}`;
+      break;
+    default:
+      title = row.step.replace(/_/g, " ");
+  }
+  return { id: `step:${row.id}`, at: row.at, kind: "steps", title, detail };
 }
 
 /** A CRM event: its name and whether it reached HighLevel (never its details). */

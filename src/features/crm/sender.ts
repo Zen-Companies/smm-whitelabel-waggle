@@ -18,6 +18,7 @@ import {
   isCrmEvent,
   referralLinkFields,
   signupReferralFields,
+  phoneUpsert,
 } from "@/lib/crm";
 import type { Json } from "@/lib/supabase/database.types";
 import type { ServiceClient } from "@/lib/supabase/service";
@@ -245,6 +246,8 @@ export async function deliverCrmEvents(deps: {
         continue;
       }
       const note = noteOf(row.details);
+      // The mobile number and texting choice ride along (2 Dec; phoneUpsert says when SMS is set).
+      const ph = phoneUpsert(contact.phone, { name: row.event, details: row.details });
       let contactId: string;
       if (CRM_NOTE_ONLY.has(row.event)) {
         // A note only (feedback, page ratings): the contact by email, no fields, no tag.
@@ -252,6 +255,23 @@ export async function deliverCrmEvents(deps: {
           email: contact.email,
           name: contact.name,
           fields: {},
+        }));
+      } else if (row.event === "phone_saved") {
+        // A number or texting choice changed after sign-up (2 Dec): fields only, anyone.
+        if (!ph.phone) {
+          await db
+            .from("crm_events")
+            .update({ status: "skipped", last_error: "no phone" })
+            .eq("id", row.id);
+          out.skipped += 1;
+          continue;
+        }
+        ({ contactId } = await client.upsertContact({
+          email: contact.email,
+          name: contact.name,
+          fields: ph.fields,
+          phone: ph.phone,
+          smsDnd: ph.smsDnd,
         }));
       } else if (CRM_FIELDS_ONLY.has(row.event)) {
         // Fields only (the referral link): no trigger tag, so no workflow runs.
@@ -297,7 +317,10 @@ export async function deliverCrmEvents(deps: {
             ...(utm as Record<string, string>),
             ...referral,
             ...link,
+            ...ph.fields,
           },
+          phone: ph.phone,
+          smsDnd: ph.smsDnd,
         }));
         const extra = CRM_EXTRA_TAGS[row.event];
         await client.addTags(contactId, extra ? [CRM_TRIGGER_TAG, extra] : [CRM_TRIGGER_TAG]);

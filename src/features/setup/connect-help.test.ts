@@ -86,6 +86,10 @@ describe("switchSteps", () => {
     expect(switchSteps("instagram")[2]?.label).toBe("Account type → Switch to professional");
     expect(switchSteps("facebook")).toHaveLength(3);
     expect(switchNote("instagram")).toBe("Free. Your posts and followers stay the same.");
+    // TikTok (launch plan P1-10, 2 Dec).
+    expect(switchSteps("tiktok")).toHaveLength(3);
+    expect(switchSteps("tiktok")[2]?.label).toBe("Account → Switch to Business Account");
+    expect(switchNote("tiktok")).toBe("Free. Your videos and followers stay the same.");
   });
 });
 
@@ -116,9 +120,9 @@ describe("chromeIntentUrl", () => {
     );
   });
   it("keeps the port and the plain http scheme (local)", () => {
-    expect(chromeIntentUrl("http://localhost:3000/welcome")).toBe(
-      "intent://localhost:3000/welcome#Intent;scheme=http;package=com.android.chrome;" +
-        "S.browser_fallback_url=http%3A%2F%2Flocalhost%3A3000%2Fwelcome;end",
+    expect(chromeIntentUrl("http://localhost:3000/connect")).toBe(
+      "intent://localhost:3000/connect#Intent;scheme=http;package=com.android.chrome;" +
+        "S.browser_fallback_url=http%3A%2F%2Flocalhost%3A3000%2Fconnect;end",
     );
   });
   it("refuses anything that is not a web page", () => {

@@ -5,17 +5,13 @@ import { useActionState, useRef, useState } from "react";
 import { BeeBody } from "@/components/app/bee";
 import { UpgradeLink } from "@/features/billing/client";
 import { updateAutonomyMode, type AutonomyFormState } from "./actions";
-import {
-  AUTONOMY_MODES,
-  MODE_DESCRIPTIONS,
-  MODE_LABELS,
-  type ConfigurableCategory,
-} from "./autonomy";
+import { MODE_LABELS, modeDescription, modesFor, type SettableCategory } from "./autonomy";
 import type { AutonomyMode } from "./policy";
 
 /**
  * One category's reply mode as a segmented control (docs/design.md §3: Off / Ask me first /
- * Auto-reply). Saves on change; the result shows in place, never as a toast.
+ * Auto-reply; unclear messages and complaints have no Auto-reply, 2 Dec). Saves on change; the
+ * result shows in place, never as a toast.
  */
 export function AutonomyForm({
   category,
@@ -25,7 +21,7 @@ export function AutonomyForm({
   autoAllowed = true,
   justOn = false,
 }: {
-  category: ConfigurableCategory;
+  category: SettableCategory;
   label: string;
   hint: string;
   mode: AutonomyMode;
@@ -55,11 +51,11 @@ export function AutonomyForm({
         <span className="flex flex-col" aria-hidden>
           <span className="font-semibold">{label}</span>
           <span className="text-ink-2 text-sm">
-            {hint} {MODE_DESCRIPTIONS[value]}
+            {hint} {modeDescription(category, value)}
           </span>
         </span>
         <span className="segmented justify-self-start" role="radiogroup" aria-label={label}>
-          {AUTONOMY_MODES.map((m) =>
+          {modesFor(category).map((m) =>
             m === "auto" && !autoAllowed ? (
               // Free (23 Nov): the locked mode opens the Worker Bee pop-up for this kind. Fully
               // legible, with the plan bee pill naming the plan it comes with (Walter's

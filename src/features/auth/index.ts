@@ -5,8 +5,15 @@ export { GoogleButton, OrDivider } from "./google-button";
 export { AuthWall } from "./auth-wall";
 export { AuthSplit } from "./auth-split";
 export { InAppGoogleGate } from "./in-app-google-gate";
-export { breakerApp, detectInApp, deviceOf, inAppName, isInAppBrowser } from "./in-app-browser";
-export type { BreakerApp, Device, InAppHit, NamedApp } from "./in-app-browser";
+export {
+  breakerApp,
+  classifyUserAgent,
+  detectInApp,
+  deviceOf,
+  inAppName,
+  isInAppBrowser,
+} from "./in-app-browser";
+export type { BreakerApp, Device, InAppHit, NamedApp, UserAgentClass } from "./in-app-browser";
 // Leaving an in-app browser (27 Nov): sign-up, sign-in, setup's Connect and Settings → Accounts.
 export {
   blockedPlatforms,
