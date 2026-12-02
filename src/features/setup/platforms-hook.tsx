@@ -66,16 +66,9 @@ export async function PlatformsHook({ tenantId, connect }: { tenantId: string; c
             title={`${platformLabel(p.id)}${p.state === "soon" ? " · coming soon" : p.state === "connected" ? " · connected" : ""}`}
             className="relative"
           >
-            {/* Not connected: greyed, the one a chip brought them for too, marked with a honey
-                ring instead of colour (Febron, 2 Dec: only connected ones are in colour). */}
-            <span
-              className={cn(
-                "block rounded-[8px]",
-                p.state !== "connected" && "opacity-40 grayscale",
-                p.id === platform &&
-                  "ring-honey opacity-70 ring-2 ring-offset-2 ring-offset-[var(--page)]",
-              )}
-            >
+            {/* Only connected places are in colour; every other one is greyed alike, the one a
+                chip brought them for too (the heading names it) (Febron, 2 Dec). */}
+            <span className={cn("block", p.state !== "connected" && "opacity-40 grayscale")}>
               <PlatformMark platform={p.id} size={26} />
             </span>
             {p.state === "connected" && (
