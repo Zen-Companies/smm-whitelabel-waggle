@@ -1092,11 +1092,7 @@ function OneTurn({
                     Try again
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={skipIt}
-                  className="text-ink-2 hover:text-ink text-[13px] font-semibold underline decoration-[var(--line-strong)] underline-offset-2"
-                >
+                <button type="button" onClick={skipIt} className={QUIET}>
                   Skip
                 </button>
               </div>
@@ -1150,12 +1146,7 @@ function OneTurn({
                     Edit
                   </button>
                 )}
-                <button
-                  type="button"
-                  disabled={pending}
-                  onClick={skipIt}
-                  className="text-ink-2 hover:text-ink ml-auto text-[13px] font-semibold underline decoration-[var(--line-strong)] underline-offset-2"
-                >
+                <button type="button" disabled={pending} onClick={skipIt} className={QUIET}>
                   Skip
                 </button>
               </div>
