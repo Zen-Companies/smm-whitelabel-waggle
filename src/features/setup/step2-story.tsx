@@ -27,7 +27,6 @@ import { ReadingPart, useReading } from "./reading-part";
 import { skipSetupAnswers } from "./actions";
 import { MarkMissedSeen } from "./missed-seen";
 import { BeeDivider } from "./bee-divider";
-import { PinnedBar } from "./pinned-bar";
 import { AddPlatformButton, MoreAccounts } from "./more-accounts";
 import { TrustBadge } from "./trust-badge";
 import { WaggleHandles } from "./waggle-handles";
@@ -319,12 +318,13 @@ function Results({
         >
           <MoreAccounts platform={props.platform} more={props.more} />
           <WaggleHandles />
+          {/* Febron, 2 Dec (the pinned bar felt patched on): the buttons and the badge close the
+              right column, what Waggle does and what to do now, above the fold on a computer
+              and the left column untouched. A phone reads it all and ends on them, as before. */}
+          <div className="part-in pt-1" style={{ animationDelay: `${delay.ask}ms` }}>
+            <FreeAsk waiting={props.freeAsk.waiting} more={props.more} handles={false} />
+          </div>
         </div>
-        {/* Board "What you missed fits one screen", option B (approved 2 Dec): the buttons and the
-            badge in a bar pinned to the bottom of the window, so they're always on screen. */}
-        <PinnedBar>
-          <FreeAsk waiting={props.freeAsk.waiting} more={props.more} handles={false} bar />
-        </PinnedBar>
       </div>
     );
   }
@@ -406,23 +406,14 @@ function FreeAsk({
   waiting,
   more,
   handles = true,
-  bar = false,
 }: {
   waiting: number;
   more: MorePlace[];
   /** Waggle handles all of it above the buttons (off where it has its own column). */
   handles?: boolean;
-  /** In the bar pinned to the bottom: buttons left, the badge on the right (on a computer). */
-  bar?: boolean;
 }) {
   return (
-    <div
-      className={
-        bar
-          ? "flex w-full flex-col gap-2 md:flex-row md:items-center md:justify-between md:gap-4"
-          : "flex flex-col gap-4"
-      }
-    >
+    <div className="flex flex-col gap-3">
       {handles && <WaggleHandles />}
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
         <MarkMissedSeen waiting={waiting} visit="first" />
