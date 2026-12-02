@@ -135,8 +135,10 @@ export function WorkerBeeAvatar({ size = 30 }: { size?: number }) {
 
 /** Worker Bee says: its bubble, then (optionally) a card or buttons under it. */
 function Bee({ children, below }: { children?: ReactNode; below?: ReactNode }) {
+  const says = children !== undefined && children !== null;
   return (
-    <div className="part-in flex items-start gap-2">
+    // What Worker Bee says is where the window scrolls to (its question, not the editor under it).
+    <div className="part-in flex items-start gap-2" data-chat-anchor={says || undefined}>
       <WorkerBeeAvatar />
       <div className="flex max-w-[min(470px,calc(100%-38px))] min-w-0 flex-1 flex-col gap-2">
         {children !== undefined && children !== null && (
@@ -290,10 +292,14 @@ export function AnswerFlow({
     const ro = new ResizeObserver(() => {
       const h = el.offsetHeight;
       if (h > last) {
-        // The new part starts where the thread used to end (less the bottom padding and a gap).
-        const start = Math.max(0, last - 32);
-        const end = box.scrollHeight - box.clientHeight;
-        const top = Math.min(start, end);
+        // Worker Bee's newest line ("When are you open?") at the top of the window, the editor
+        // under it scrolled to by the owner (Febron, 2 Dec).
+        const anchors = el.querySelectorAll<HTMLElement>("[data-chat-anchor]");
+        const a = anchors[anchors.length - 1];
+        const at = a
+          ? box.scrollTop + a.getBoundingClientRect().top - box.getBoundingClientRect().top - 12
+          : last - 32;
+        const top = Math.min(Math.max(0, at), box.scrollHeight - box.clientHeight);
         if (top > box.scrollTop) box.scrollTo({ top, behavior: reduced ? "auto" : "smooth" });
       }
       last = h;
