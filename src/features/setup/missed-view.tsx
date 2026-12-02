@@ -212,7 +212,7 @@ export async function MissedReturnView() {
         <div className="flex flex-col gap-3 self-start md:col-start-1 md:row-start-2">
           <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
             {waiting > 0 && (
-              <Link href="/catch-up/reply" className={cn(PRIMARY, "no-underline")}>
+              <Link href="/catch-up/reply?again=1" className={cn(PRIMARY, "no-underline")}>
                 {answerLabel}
               </Link>
             )}
@@ -262,7 +262,7 @@ function Row({
 }
 
 /** /catch-up/reply: the chat with Waggle, live from the Inbox (approved 2 Dec). */
-export async function MissedAnswerView() {
+export async function MissedAnswerView({ fresh = false }: { fresh?: boolean } = {}) {
   const tenant = await getCurrentTenant();
   if (!can(tenant.role, "replies.approve")) {
     return (
@@ -287,9 +287,16 @@ export async function MissedAnswerView() {
       .eq("status", "sent")
       .then((r) => r.count ?? 0),
   ]);
+  const skipped = decodeURIComponent(jar.get("waggle_skipped")?.value ?? "")
+    .split(",")
+    .filter((id) => /^[0-9a-f-]{36}$/.test(id));
   return (
     <Shell wide>
       <AnswerFlow
+        // A new render (a refresh after Next kept the page alive) starts the chat over.
+        key={now.getTime()}
+        skippedIds={skipped}
+        fresh={fresh}
         queue={queue}
         platform={places.connected ?? "instagram"}
         platformName={places.connected ? platformLabel(places.connected) : "your account"}

@@ -74,11 +74,13 @@ export function HoursCard({
               <li
                 key={key}
                 className={cn(
-                  "flex min-h-11 flex-wrap items-center gap-1.5 rounded-lg px-1.5 py-1 sm:gap-2.5",
+                  "flex min-h-11 items-center gap-1 rounded-lg px-1 py-1 sm:gap-2.5 sm:px-1.5",
                   changed && "bg-honey-tint",
                 )}
               >
-                <span className="w-8 shrink-0 text-[13.5px] font-medium">{DAY_LABEL[key]}</span>
+                <span className="w-7 shrink-0 text-[13px] font-medium sm:w-8 sm:text-[13.5px]">
+                  {DAY_LABEL[key]}
+                </span>
                 <Switch
                   type="button"
                   on={d.open}
@@ -96,7 +98,7 @@ export function HoursCard({
                         value={d.from}
                         options={timeOptions(d.from)}
                         onChange={(m) => set(i, { from: m })}
-                        className="w-[6.5rem] text-[13px] tabular-nums"
+                        className="w-[4.75rem] px-2 text-[12px] tabular-nums sm:w-[6.5rem] sm:px-3 sm:text-[13px] [&>svg]:hidden sm:[&>svg]:block"
                       />
                       <span aria-hidden className="text-ink-3">
                         –
@@ -106,7 +108,7 @@ export function HoursCard({
                         value={d.to}
                         options={timeOptions(d.to)}
                         onChange={(m) => set(i, { to: m })}
-                        className="w-[6.5rem] text-[13px] tabular-nums"
+                        className="w-[4.75rem] px-2 text-[12px] tabular-nums sm:w-[6.5rem] sm:px-3 sm:text-[13px] [&>svg]:hidden sm:[&>svg]:block"
                       />
                     </>
                   ) : (
