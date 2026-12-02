@@ -1,13 +1,12 @@
 import { Suspense } from "react";
-import { SetupLoading } from "@/components/app/setup-loading";
-import { MissedAnswerView } from "@/features/setup";
+import { MissedAnswerLoading, MissedAnswerView } from "@/features/setup";
 
 export const metadata = { title: "Answer what’s waiting" };
 
-/** One at a time, with Waggle's reply ready (board "The whole Free flow", approved 1 Dec). */
+/** The chat with Worker Bee (boards approved 2 Dec): loading shows the chat with Worker Bee typing. */
 export default function MissedAnswerPage() {
   return (
-    <Suspense fallback={<SetupLoading />}>
+    <Suspense fallback={<MissedAnswerLoading />}>
       <MissedAnswerView />
     </Suspense>
   );

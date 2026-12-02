@@ -1,22 +1,33 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, useTransition } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  useTransition,
+  type ReactNode,
+} from "react";
 import { cn } from "cn";
+import { BeeBody } from "@/components/app/bee";
 import { BeeDance } from "@/components/app/bee-setup";
 import { PlatformMark } from "@/components/app/platform-mark";
 import type { QueueItem } from "./answer-queue";
 import {
   recordAnswerStep,
+  saveKnownFact,
   sendAnswer,
   teachAnswer,
+  teachFactAnswer,
   undoAnswer,
   writeAnswer,
   type ReplyResult,
 } from "./answer-actions";
 import { EDITOR_ASK, editorFor, factsFrom, type AnswerEditor } from "./answer-editor";
 import { BeeDivider } from "./bee-divider";
-import { ChatHeader, Chips, Mine, Typing, Waggle, type Chip } from "./chat-parts";
+import { openDaysFromText, type OpenDay } from "./chat-hours";
+import { Combs } from "./combs";
 import { AddressCard, ContactCard } from "./fix-editors";
 import { HoursCard } from "./hours-card";
 import { AddPlatformButton, MoreAccounts, planHrefFor, type MoreChip } from "./more-accounts";
@@ -24,12 +35,13 @@ import { PRIMARY, QUIET } from "./setup-frame";
 import { TrustBadge } from "./trust-badge";
 import { WaggleHandles } from "./waggle-handles";
 
-// Answering what's waiting as a chat with Waggle (board "The Free flow, screen by screen", 6 and 7,
-// approved 2 Dec): setup step 3's look (the bee's bubbles, the owner's answers, chips). Each
-// message is a turn: what they asked, Waggle's reply, Send / Edit / Skip this one. After Send, 8
-// seconds to Undo. When Waggle needs a fact, the right editor shows in the chat (hours, address,
-// contact, prices, Yes / No, else a typing box): saved to the business info, then the reply. ✕
-// or the last one opens Done: what was sent, what still waits, the next platform.
+// Answering what's waiting as a chat with Worker Bee (boards "The answering chat with Worker Bee"
+// and "Answering chat round 2", approved 2 Dec). It opens on "What I know": the business info
+// Worker Bee answers from, as setup step 3 showed it ("Looks good, start", or fix a line in
+// place). Then each message builds up: the customer's DM (inside Worker Bee's bubble, a quote),
+// Worker Bee typing, its reply with Send / Edit / Skip. After Send, 8 seconds to Undo. When a fact
+// is missing, the right editor shows in the chat (hours, address, contact, prices, Yes / No, own
+// words): saved to the business info, then the reply. ✕ or the last one opens Done.
 
 type Outcome = "sent" | "skipped" | "failed";
 interface Done {
@@ -42,30 +54,178 @@ interface Done {
   at: number;
 }
 
+type KnowField = "hours" | "address" | "contact" | "price";
+export interface KnowFactView {
+  field: KnowField;
+  label: string;
+  entryId: string | null;
+  value: string | null;
+  from: string | null;
+}
+
+/** "What I know" was seen in this browser: the chat starts at the messages next time. */
+const KNOW_SEEN_COOKIE = "waggle_know_seen";
+/** The rhythm of a message building up: the DM, Worker Bee typing, then the reply (ms). */
+const BUILD = [0, 450, 1150] as const;
+
+const REDUCE = "(prefers-reduced-motion: reduce)";
+const subscribeMotion = (cb: () => void) => {
+  const m = window.matchMedia(REDUCE);
+  m.addEventListener("change", cb);
+  return () => m.removeEventListener("change", cb);
+};
+function useReducedMotion(): boolean {
+  return useSyncExternalStore(
+    subscribeMotion,
+    () => window.matchMedia(REDUCE).matches,
+    () => false,
+  );
+}
+
+/** Which step of the build-up shows (0 the DM, 1 typing, 2 the reply); a tap skips to the end. */
+function useBuildUp(skipAll: boolean): [number, () => void] {
+  const [stage, setStage] = useState(skipAll ? 2 : 0);
+  useEffect(() => {
+    if (skipAll) return;
+    const timers = BUILD.slice(1).map((ms, i) => setTimeout(() => setStage(i + 1), ms));
+    return () => timers.forEach(clearTimeout);
+  }, [skipAll]);
+  return [skipAll ? 2 : stage, () => setStage(2)];
+}
+
+const PLATFORM_EDGE: Record<string, string> = {
+  instagram: "#E1306C",
+  facebook: "#1877F2",
+  tiktok: "#17140F",
+  linkedin: "#0A66C2",
+  youtube: "#FF0000",
+  googlebusiness: "#34A853",
+};
+
 function closesIn(iso: string | null, now: number): string | null {
   if (!iso) return null;
   const h = Math.max(0, Math.round((new Date(iso).getTime() - now) / 3_600_000));
   return h <= 1 ? "closes within the hour" : `closes in ${h} h`;
 }
 
-function Asked({ item, platform, now }: { item: QueueItem; platform: string; now: number }) {
-  const closes = closesIn(item.closesAt, now);
+/** Worker Bee: the bee on a honey hexagon, as on the plans and pop-ups. */
+export function WorkerBeeAvatar({ size = 30 }: { size?: number }) {
   return (
-    <span className="flex flex-col gap-1.5">
-      <span className="text-ink-2 flex items-center gap-1.5 text-[12.5px]">
-        <PlatformMark platform={platform} size={16} />
-        <b className="text-ink font-semibold">{item.author}</b>
-        <span>
-          · {item.kind === "dm" ? "DM" : "Comment"}
-          {closes ? ` · ${closes}` : ""}
-        </span>
-      </span>
-      <span className="border-line bg-subtle rounded-xl border px-2.5 py-2 text-[14px]">
-        {item.text || "(a photo or sticker)"}
-      </span>
+    <span
+      aria-hidden
+      className="bg-honey inline-grid shrink-0 place-items-center"
+      style={{
+        width: size,
+        height: Math.round(size * 1.08),
+        clipPath: "polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)",
+      }}
+    >
+      <svg width={Math.round(size * 0.62)} height={Math.round(size * 0.42)} viewBox="0 0 24 16">
+        <BeeBody flutter={false} />
+      </svg>
     </span>
   );
 }
+
+/** Worker Bee says: its bubble, then (optionally) a card or buttons under it. */
+function Bee({ children, below }: { children?: ReactNode; below?: ReactNode }) {
+  return (
+    <div className="part-in flex items-start gap-2">
+      <WorkerBeeAvatar />
+      <div className="flex max-w-[min(470px,calc(100%-38px))] min-w-0 flex-1 flex-col gap-2">
+        {children !== undefined && children !== null && (
+          <div className="border-line bg-surface flex flex-col gap-2 self-start rounded-[14px_14px_14px_4px] border px-3 py-2 text-[13.5px] leading-snug break-words">
+            {children}
+          </div>
+        )}
+        {below}
+      </div>
+    </div>
+  );
+}
+
+/** The owner's side. */
+function Me({ children }: { children: ReactNode }) {
+  return (
+    <div className="part-in flex justify-end">
+      <span className="bg-ink text-surface max-w-[380px] rounded-[14px_14px_4px_14px] px-3 py-2 text-[13.5px] font-semibold break-words">
+        {children}
+      </span>
+    </div>
+  );
+}
+
+function BeeTyping() {
+  return (
+    <div
+      className="part-in flex items-center gap-2"
+      role="status"
+      aria-label="Worker Bee is writing"
+    >
+      <WorkerBeeAvatar />
+      <span className="border-line bg-surface inline-flex gap-1 rounded-[14px] border px-3 py-2.5">
+        {[0, 1, 2].map((i) => (
+          <span key={i} className="page-loading-dot" style={{ animationDelay: `${i * 0.18}s` }}>
+            <Combs on={1} of={1} size={9} />
+          </span>
+        ))}
+      </span>
+    </div>
+  );
+}
+
+/** The customer's message inside Worker Bee's bubble: a small line, then their words as a quote. */
+function Quote({ item, platform, now }: { item: QueueItem; platform: string; now: number }) {
+  const closes = closesIn(item.closesAt, now);
+  return (
+    <>
+      <span className="text-ink-3 flex flex-wrap items-center gap-1.5 text-[12px] leading-none">
+        <PlatformMark platform={platform} size={14} />
+        <b className="text-ink font-semibold">{item.author}</b>
+        <span>· {item.kind === "dm" ? "DM" : "Comment"}</span>
+        {closes && (
+          <span className="border-honey-border bg-honey-tint text-honey-text rounded-full border px-1.5 py-0.5 text-[11px] font-semibold">
+            {closes}
+          </span>
+        )}
+      </span>
+      <span
+        className="bg-page text-ink rounded-r-lg border-l-[3px] px-2.5 py-1.5 text-[13.5px]"
+        style={{ borderLeftColor: PLATFORM_EDGE[platform] ?? "var(--honey)" }}
+      >
+        {item.text || "(a photo or sticker)"}
+      </span>
+    </>
+  );
+}
+
+/** Quiet ways out under an editor: "I'll save it…", then links. */
+function Footnote({ links }: { links: { label: string; onClick: () => void }[] }) {
+  return (
+    <div className="flex flex-col gap-1.5 pl-[38px]">
+      <span className="text-ink-3 text-[12px]">
+        I’ll save it to your business info, so the next person who asks gets it too.
+      </span>
+      <span className="flex flex-wrap gap-4">
+        {links.map((l) => (
+          <button
+            key={l.label}
+            type="button"
+            onClick={l.onClick}
+            className="text-ink-2 hover:text-ink text-[13px] font-semibold underline decoration-[var(--line-strong)] underline-offset-2"
+          >
+            {l.label}
+          </button>
+        ))}
+      </span>
+    </div>
+  );
+}
+
+const SECONDARY =
+  "border-line bg-surface hover:border-honey inline-flex min-h-10 items-center justify-center rounded-xl border px-4 text-sm font-semibold";
+const SMALL_PRIMARY =
+  "bg-honey hover:bg-honey-hover inline-flex min-h-10 items-center justify-center rounded-xl px-5 text-sm font-semibold text-[#17140F] disabled:opacity-60";
 
 export function AnswerFlow({
   queue,
@@ -73,6 +233,9 @@ export function AnswerFlow({
   platformName,
   more,
   undoMs,
+  business,
+  facts: startFacts,
+  knowSeen,
 }: {
   queue: QueueItem[];
   /** The connected account's platform (its mark on each message). */
@@ -83,12 +246,21 @@ export function AnswerFlow({
   more: MoreChip[];
   /** How long Undo stays (the approvals' undo window). */
   undoMs: number;
+  /** "Sam's Barbers · barbershop". */
+  business: string;
+  /** What Worker Bee knows (hours, address, contact, prices). */
+  facts: KnowFactView[];
+  /** "What I know" was confirmed in this browser before. */
+  knowSeen: boolean;
 }) {
   const total = queue.length;
   const [pending, setPending] = useState<QueueItem[]>(queue);
   const [done, setDone] = useState<Done[]>([]);
   const [finished, setFinished] = useState(false);
+  const [knowing, setKnowing] = useState(!knowSeen && total > 0);
+  const [facts, setFacts] = useState(startFacts);
   const [now] = useState(() => Date.now());
+  const reduced = useReducedMotion();
   const started = useRef(false);
   const bottom = useRef<HTMLDivElement>(null);
 
@@ -99,8 +271,8 @@ export function AnswerFlow({
   }, [total]);
 
   useEffect(() => {
-    bottom.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  }, [done.length]);
+    bottom.current?.scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
+  }, [done.length, knowing, reduced]);
 
   const finish = (d: Done) => {
     const next = [...done, d];
@@ -118,6 +290,15 @@ export function AnswerFlow({
   const undo = (d: Done) => {
     setDone((list) => list.filter((x) => x !== d));
     setPending((p) => [d.item, ...p]);
+  };
+
+  const start = () => {
+    try {
+      document.cookie = `${KNOW_SEEN_COOKIE}=1; path=/; max-age=31536000; samesite=lax`;
+    } catch {
+      // Cookies blocked: "What I know" shows again next time.
+    }
+    setKnowing(false);
   };
 
   if (finished || pending.length === 0) {
@@ -148,7 +329,7 @@ export function AnswerFlow({
     <div className="mx-auto flex w-full max-w-[560px] flex-col gap-3">
       <div className="flex items-center justify-between gap-3">
         <b className="text-[15px] font-semibold tabular-nums" aria-live="polite">
-          {handled} of {total} handled
+          {knowing ? "Before we start" : `${handled} of ${total} handled`}
         </b>
         <button
           type="button"
@@ -166,24 +347,38 @@ export function AnswerFlow({
         />
       </div>
       <div className="card flex flex-col overflow-hidden">
-        <ChatHeader details={null} />
+        <ChatTop onKnow={knowing ? null : () => setKnowing(true)} />
         <div className="flex flex-col gap-3 p-3 sm:p-4">
-          {handled === 0 && (
-            <Waggle>
-              I wrote a reply for each one. Check it, then Send. Nothing goes out without your OK.
-            </Waggle>
-          )}
-          {history.map((d) => (
-            <PastTurn
-              key={`${d.item.itemId}:${d.at}`}
-              d={d}
-              platform={platform}
-              now={now}
-              undoMs={undoMs}
-              onUndo={() => undo(d)}
+          {knowing ? (
+            <KnowTurn
+              waiting={total}
+              business={business}
+              facts={facts}
+              onSaved={(f) => setFacts((list) => list.map((x) => (x.field === f.field ? f : x)))}
+              onStart={start}
             />
-          ))}
-          <OneTurn key={item.itemId} item={item} platform={platform} now={now} onDone={finish} />
+          ) : (
+            <>
+              {history.map((d) => (
+                <PastTurn
+                  key={`${d.item.itemId}:${d.at}`}
+                  d={d}
+                  undoMs={undoMs}
+                  onUndo={() => undo(d)}
+                />
+              ))}
+              <OneTurn
+                key={item.itemId}
+                item={item}
+                platform={platform}
+                now={now}
+                facts={facts}
+                instant={reduced}
+                onFact={(f) => setFacts((list) => list.map((x) => (x.field === f.field ? f : x)))}
+                onDone={finish}
+              />
+            </>
+          )}
           <div ref={bottom} />
         </div>
       </div>
@@ -191,20 +386,222 @@ export function AnswerFlow({
   );
 }
 
-/** A message already handled: what they asked, the owner's tap, and Undo for 8 seconds. */
-function PastTurn({
-  d,
-  platform,
-  now,
-  undoMs,
-  onUndo,
+/** The chat window's top: Worker Bee, and "What I know" to check the facts again. */
+function ChatTop({ onKnow }: { onKnow: (() => void) | null }) {
+  return (
+    <div className="border-line bg-surface flex shrink-0 items-center gap-2.5 border-b px-3.5 py-3">
+      <WorkerBeeAvatar size={32} />
+      <span className="text-[13px] leading-tight">
+        <b className="font-semibold">Worker Bee</b>
+        <br />
+        <span className="text-ink-3 text-[12px]">Waggle’s assistant · drafts, you OK</span>
+      </span>
+      {onKnow && (
+        <button
+          type="button"
+          onClick={onKnow}
+          className="text-ink-2 hover:text-ink ml-auto text-[12.5px] font-semibold underline decoration-[var(--line-strong)] underline-offset-2"
+        >
+          What I know
+        </button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * "What I know" (as setup step 3): the facts Worker Bee answers from, each with where it came
+ * from, missing ones marked; "Looks good, start", or tap a line to fix it in place.
+ */
+function KnowTurn({
+  waiting,
+  business,
+  facts,
+  onSaved,
+  onStart,
 }: {
-  d: Done;
-  platform: string;
-  now: number;
-  undoMs: number;
-  onUndo: () => void;
+  waiting: number;
+  business: string;
+  facts: KnowFactView[];
+  onSaved: (f: KnowFactView) => void;
+  onStart: () => void;
 }) {
+  const [open, setOpen] = useState<KnowField | null>(null);
+  const [said, setSaid] = useState<string[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, start] = useTransition();
+  const save = (
+    f: KnowFactView,
+    input: { value?: string; days?: OpenDay[] },
+    line: (saved: string) => string,
+  ) =>
+    start(async () => {
+      setError(null);
+      const r = await saveKnownFact({ field: f.field, entryId: f.entryId, ...input });
+      if (r.error) {
+        setError(r.error);
+        return;
+      }
+      const value = r.line ?? input.value ?? f.value ?? "";
+      onSaved({ ...f, value, from: null });
+      setSaid((s) => [...s, line(value)]);
+      setOpen(null);
+    });
+  const editing = facts.find((f) => f.field === open) ?? null;
+  return (
+    <>
+      <Bee>
+        I’m Worker Bee. {waiting === 1 ? "1 person is" : `${waiting} people are`} waiting, and I
+        wrote a reply for each. I answer only from what I know about your business, so check this
+        first:
+      </Bee>
+      <Bee
+        below={
+          <ul className="border-line bg-surface flex flex-col rounded-xl border px-3 py-1">
+            <li className="border-line flex items-start gap-3 border-b py-2 text-[13px]">
+              <span className="text-ink-3 w-[68px] shrink-0 text-[12px] font-semibold">
+                Business
+              </span>
+              <span>{business}</span>
+            </li>
+            {facts.map((f) => (
+              <li key={f.field} className="border-line border-b last:border-b-0">
+                <button
+                  type="button"
+                  onClick={() => setOpen(f.field)}
+                  className="hover:bg-subtle -mx-1 flex w-[calc(100%+0.5rem)] items-start gap-3 rounded-md px-1 py-2 text-left text-[13px]"
+                >
+                  <span className="text-ink-3 w-[68px] shrink-0 text-[12px] font-semibold">
+                    {f.label}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    {f.value ? (
+                      <span className="whitespace-pre-line">{f.value}</span>
+                    ) : (
+                      <span className="text-danger font-semibold">Not found</span>
+                    )}
+                    {f.from && <span className="text-ink-3 block text-[11.5px]">{f.from}</span>}
+                  </span>
+                  <span aria-hidden className="text-ink-3">
+                    {f.value ? "✎" : "＋"}
+                  </span>
+                  <span className="sr-only">
+                    {f.value ? `Change ${f.label}` : `Add ${f.label}`}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        }
+      />
+      {said.map((s, i) => (
+        <Me key={i}>{s}</Me>
+      ))}
+      {editing ? (
+        <>
+          <Bee>{KNOW_ASK[editing.field]}</Bee>
+          <Bee
+            below={
+              <FactEditor
+                fact={editing}
+                busy={busy}
+                onCancel={() => setOpen(null)}
+                onSave={(input) =>
+                  save(editing, input, (v) => `✓ ${editing.label}: ${v.split("\n")[0]}`)
+                }
+              />
+            }
+          />
+          {error && (
+            <Bee>
+              <span className="text-danger">{error}</span>
+            </Bee>
+          )}
+        </>
+      ) : (
+        <>
+          {said.length > 0 && <Bee>Got it. Anything else?</Bee>}
+          <div className="part-in flex flex-wrap gap-2 pl-[38px]">
+            <button type="button" className={SMALL_PRIMARY} onClick={onStart}>
+              Looks good, start
+            </button>
+          </div>
+          <span className="text-ink-3 pl-[38px] text-[12px]">
+            Tap a line to change it. Saved to your business info.
+          </span>
+        </>
+      )}
+    </>
+  );
+}
+
+const KNOW_ASK: Record<KnowField, string> = {
+  hours: "When are you open?",
+  address: "Where can customers find you?",
+  contact: "How can customers reach you?",
+  price: "What do you charge?",
+};
+
+/** The editor for one fact (setup step 3's), prefilled with what's saved. */
+function FactEditor({
+  fact,
+  busy,
+  onSave,
+  onCancel,
+}: {
+  fact: KnowFactView;
+  busy: boolean;
+  onSave: (input: { value?: string; days?: OpenDay[] }) => void;
+  onCancel?: () => void;
+}) {
+  if (fact.field === "hours") {
+    return (
+      <HoursCard
+        days={openDaysFromText(fact.value)}
+        busy={busy}
+        onSave={(days) => onSave({ days })}
+        onCancel={onCancel}
+      />
+    );
+  }
+  if (fact.field === "address") {
+    return (
+      <AddressCard
+        value={fact.value ?? ""}
+        hint=""
+        busy={busy}
+        onSave={(v) => onSave({ value: v })}
+        onCancel={onCancel}
+      />
+    );
+  }
+  if (fact.field === "contact") {
+    return (
+      <ContactCard
+        value={fact.value ?? ""}
+        hint=""
+        busy={busy}
+        onSave={(v) => onSave({ value: v })}
+        onCancel={onCancel}
+      />
+    );
+  }
+  return (
+    <PriceCard
+      busy={busy}
+      onSave={(rows) => {
+        const added = rows
+          .map((r) => ({ item: r.item.trim(), price: r.price.trim() }))
+          .filter((r) => r.item && r.price)
+          .map((r) => `${r.item}: ${r.price}`);
+        onSave({ value: [fact.value, ...added].filter(Boolean).join("\n") });
+      }}
+    />
+  );
+}
+
+/** A message already handled: one faded line, the owner's "Sent ✓", Undo for 8 seconds. */
+function PastTurn({ d, undoMs, onUndo }: { d: Done; undoMs: number; onUndo: () => void }) {
   const [left, setLeft] = useState(() => Math.max(0, d.at + undoMs - Date.now()));
   const [error, setError] = useState<string | null>(null);
   const [busy, start] = useTransition();
@@ -213,54 +610,64 @@ function PastTurn({
     const t = setInterval(() => setLeft(Math.max(0, d.at + undoMs - Date.now())), 500);
     return () => clearInterval(t);
   }, [d, undoMs, left]);
+  const label =
+    d.outcome === "sent" ? "Sent ✓" : d.outcome === "failed" ? "Couldn’t send" : "Skipped";
   return (
-    <>
-      <Waggle>
-        <Asked item={d.item} platform={platform} now={now} />
-      </Waggle>
-      <Mine>{d.said}</Mine>
-      {d.outcome === "sent" && (
-        <Waggle>
-          Sent to {d.item.author.split(" ")[0]} ✓{" "}
-          {left > 0 && d.draftId && (
-            <button
-              type="button"
-              disabled={busy}
-              className="font-semibold underline"
-              onClick={() =>
-                start(async () => {
-                  const r = await undoAnswer({ itemId: d.item.itemId, draftId: d.draftId! });
-                  if ("ok" in r) onUndo();
-                  else setError(r.error);
-                })
-              }
-            >
-              {busy ? "Undoing…" : `Undo (${Math.ceil(left / 1000)} s)`}
-            </button>
-          )}
-          {error && <span className="text-danger block text-[12.5px]">{error}</span>}
-        </Waggle>
+    <div className="flex items-center gap-2 opacity-70">
+      <span className="text-ink-3 min-w-0 flex-1 truncate pl-[38px] text-[12.5px]">
+        <b className="text-ink-2 font-semibold">{d.item.author}</b>: {d.item.text}
+      </span>
+      {d.outcome === "sent" && left > 0 && d.draftId && (
+        <button
+          type="button"
+          disabled={busy}
+          className="border-line bg-surface shrink-0 rounded-full border px-2.5 py-0.5 text-[12px] font-semibold"
+          onClick={() =>
+            start(async () => {
+              const r = await undoAnswer({ itemId: d.item.itemId, draftId: d.draftId! });
+              if ("ok" in r) onUndo();
+              else setError(r.error);
+            })
+          }
+        >
+          {busy ? "Undoing…" : `Undo · ${Math.ceil(left / 1000)} s`}
+        </button>
       )}
-      {d.outcome === "failed" && (
-        <Waggle>
-          <span className="text-danger font-semibold">Couldn&apos;t send to {d.item.author}.</span>
-        </Waggle>
-      )}
-    </>
+      <span
+        className={cn(
+          "shrink-0 rounded-[12px_12px_4px_12px] px-2.5 py-1 text-[12px] font-semibold",
+          d.outcome === "failed" ? "bg-danger-soft text-danger" : "bg-ink text-surface",
+        )}
+      >
+        {label}
+      </span>
+      {error && <span className="text-danger text-[12px]">{error}</span>}
+    </div>
   );
 }
+
+const FACT_EDITORS = ["hours", "address", "contact", "price"] as const;
+const isFactEditor = (e: AnswerEditor): e is (typeof FACT_EDITORS)[number] =>
+  (FACT_EDITORS as readonly string[]).includes(e);
 
 function OneTurn({
   item,
   platform,
   now,
+  facts,
+  instant,
+  onFact,
   onDone,
 }: {
   item: QueueItem;
   platform: string;
   now: number;
+  facts: KnowFactView[];
+  instant: boolean;
+  onFact: (f: KnowFactView) => void;
   onDone: (d: Done) => void;
 }) {
+  const [stage, skip] = useBuildUp(instant);
   const [reply, setReply] = useState(item.draft);
   const [needsYou, setNeedsYou] = useState(item.needsYou);
   const [writing, setWriting] = useState(item.notDrafted && !item.needsYou && !item.draft);
@@ -290,7 +697,7 @@ function OneTurn({
     }
   };
 
-  // Not written yet (pulled past the first 20): Waggle writes it as it's shown.
+  // Not written yet (pulled past the first 20): Worker Bee writes it as it's shown.
   const write = () => {
     setError(null);
     setWriting(true);
@@ -309,8 +716,8 @@ function OneTurn({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item.itemId]);
 
-  const skip = () =>
-    onDone({ item, outcome: "skipped", draftId: null, said: "Skip this one", at: Date.now() });
+  const skipIt = () =>
+    onDone({ item, outcome: "skipped", draftId: null, said: "Skip", at: Date.now() });
 
   const send = () =>
     start(async () => {
@@ -333,198 +740,273 @@ function OneTurn({
       } else setFailed(r.error);
     });
 
+  const settle = (r: ReplyResult, said: string) => {
+    if ("error" in r) {
+      setError(r.error);
+      return;
+    }
+    setTaughtLine(said);
+    if ("needsYou" in r) {
+      setStillNeeds(true);
+      setEditor("text");
+    }
+    take(r);
+  };
+
   const teach = (facts: string, said: string) =>
     start(async () => {
       setError(null);
       setStillNeeds(false);
-      const r = await teachAnswer({ itemId: item.itemId, facts });
-      if ("error" in r) {
-        setError(r.error);
-        return;
-      }
-      setTaughtLine(said);
-      if ("needsYou" in r) {
-        setStillNeeds(true);
-        setEditor("text");
-      }
-      take(r);
+      settle(await teachAnswer({ itemId: item.itemId, facts }), said);
     });
 
-  const typeInstead: Chip[] =
-    editor === "text"
-      ? []
-      : [{ key: "type", label: "Type it instead", onClick: () => setEditor("text") }];
-  const skipChip: Chip = { key: "skip", label: "Skip this one", onClick: skip };
+  const teachFact = (
+    field: (typeof FACT_EDITORS)[number],
+    input: { value?: string; days?: OpenDay[] },
+    said: string,
+  ) =>
+    start(async () => {
+      setError(null);
+      setStillNeeds(false);
+      const fact = facts.find((f) => f.field === field);
+      const r = await teachFactAnswer({
+        itemId: item.itemId,
+        field,
+        entryId: fact?.entryId ?? null,
+        ...input,
+      });
+      if (!("error" in r) && fact)
+        onFact({ ...fact, value: input.value ?? fact.value, from: null });
+      settle(r, said);
+    });
+
+  const ownWords = { label: "Answer in my own words", onClick: () => setEditor("text") };
+  const skipLink = { label: "Skip", onClick: skipIt };
+  const factOf = (field: (typeof FACT_EDITORS)[number]): KnowFactView =>
+    facts.find((f) => f.field === field) ?? {
+      field,
+      label: field,
+      entryId: null,
+      value: null,
+      from: null,
+    };
 
   return (
-    <>
-      <Waggle>
-        <Asked item={item} platform={platform} now={now} />
-      </Waggle>
+    // A tap anywhere skips the build-up to the end.
+    <div className="flex flex-col gap-3" onClick={stage < 2 ? skip : undefined}>
+      <Bee>
+        <Quote item={item} platform={platform} now={now} />
+      </Bee>
 
-      {taughtLine && <Mine>{taughtLine}</Mine>}
+      {stage === 1 && <BeeTyping />}
 
-      {failed !== null ? (
+      {stage >= 2 && (
         <>
-          <Waggle>
-            <span className="text-danger font-semibold">Couldn&apos;t send to {item.author}.</span>
-            <br />
-            {failed || "It was answered elsewhere, or its 24 hours ran out."}
-          </Waggle>
-          <Chips
-            chips={[
-              {
-                key: "next",
-                label: "Next one",
-                main: true,
-                onClick: () =>
-                  onDone({
-                    item,
-                    outcome: "failed",
-                    draftId: null,
-                    said: "Send",
-                    error: failed,
-                    at: Date.now(),
-                  }),
-              },
-            ]}
-          />
-        </>
-      ) : needsYou ? (
-        <>
-          <Waggle>
-            {stillNeeds
-              ? "Saved, but I still can’t write it from that. Add a bit more, or skip it."
-              : EDITOR_ASK[editor]}
-          </Waggle>
-          <Waggle
-            card={
-              editor === "hours" ? (
-                <HoursCard
-                  days={[]}
-                  busy={pending}
-                  onSave={(days) => teach(factsFrom("hours", { days }), "✓ Hours saved")}
-                />
-              ) : editor === "address" ? (
-                <AddressCard
-                  value=""
-                  hint=""
-                  busy={pending}
-                  onSave={(v) => teach(factsFrom("address", { text: v }), `✓ Address: ${v}`)}
-                />
-              ) : editor === "contact" ? (
-                <ContactCard
-                  value=""
-                  hint=""
-                  busy={pending}
-                  onSave={(v) => teach(factsFrom("contact", { text: v }), `✓ Contact: ${v}`)}
-                />
-              ) : editor === "price" ? (
-                <PriceCard
-                  busy={pending}
-                  onSave={(rows) => teach(factsFrom("price", { rows }), "✓ Prices saved")}
-                />
-              ) : editor === "yesno" ? undefined : (
-                <TextCard
-                  busy={pending}
-                  onSave={(text) => teach(factsFrom("text", { text }), text)}
-                />
-              )
-            }
-          />
-          {editor === "yesno" && (
-            <Chips
-              disabled={pending}
-              chips={[
-                {
-                  key: "yes",
-                  label: "Yes",
-                  main: true,
-                  onClick: () => teach(factsFrom("yesno", { yes: true }), "Yes"),
-                },
-                {
-                  key: "no",
-                  label: "No",
-                  onClick: () => teach(factsFrom("yesno", { yes: false }), "No"),
-                },
-              ]}
-            />
-          )}
-          {pending && <Typing />}
-          {error && (
-            <Waggle>
-              <span className="text-danger">{error}</span>
-            </Waggle>
-          )}
-          <Chips chips={[...typeInstead, skipChip]} disabled={pending} />
-          <p className="text-ink-3 pl-9 text-[12px]">
-            Saved to your business info, so the next person who asks gets it too.
-          </p>
-        </>
-      ) : writing || !reply ? (
-        <>
-          {error ? (
-            <Waggle>I couldn&apos;t write this one. Try again, or skip it.</Waggle>
-          ) : (
-            <Typing />
-          )}
-          <Chips
-            chips={[
-              ...(error ? [{ key: "again", label: "Try again", main: true, onClick: write }] : []),
-              skipChip,
-            ]}
-          />
-        </>
-      ) : (
-        <>
-          <Waggle
-            card={
-              editing ? (
-                <textarea
-                  aria-label="Your reply"
-                  value={body}
-                  onChange={(e) => setBody(e.target.value)}
-                  rows={4}
-                  maxLength={2000}
-                  autoFocus
-                  className="field"
-                />
-              ) : (
-                <span className="border-honey-border bg-honey-tint rounded-xl border px-3 py-2 text-[14px]">
-                  {reply.body}
+          {taughtLine && <Me>{taughtLine}</Me>}
+
+          {failed !== null ? (
+            <>
+              <Bee>
+                <span className="text-danger font-semibold">
+                  Couldn&apos;t send to {item.author}.
                 </span>
-              )
-            }
-          >
-            {taughtLine
-              ? "Got it, saved to your business info. My reply:"
-              : "Here’s what I’d send:"}
-          </Waggle>
-          {error && (
-            <Waggle>
-              <span className="text-danger">{error}</span>
-            </Waggle>
-          )}
-          <Chips
-            disabled={pending}
-            chips={[
-              { key: "send", label: pending ? "Sending…" : "Send", main: true, onClick: send },
-              editing
-                ? {
-                    key: "cancel",
-                    label: "Cancel",
-                    onClick: () => {
+                <span>{failed || "It was answered elsewhere, or its 24 hours ran out."}</span>
+              </Bee>
+              <div className="flex gap-2 pl-[38px]">
+                <button
+                  type="button"
+                  className={SMALL_PRIMARY}
+                  onClick={() =>
+                    onDone({
+                      item,
+                      outcome: "failed",
+                      draftId: null,
+                      said: "Send",
+                      error: failed,
+                      at: Date.now(),
+                    })
+                  }
+                >
+                  Next one
+                </button>
+              </div>
+            </>
+          ) : needsYou ? (
+            <>
+              <Bee>
+                {stillNeeds ? (
+                  "Saved, but I still can’t write it from that. Add a bit more, or skip it."
+                ) : editor === "yesno" ? (
+                  <span>
+                    I don’t know this one yet.{" "}
+                    <b className="font-semibold">{item.text.trim() || "Is that right?"}</b>
+                  </span>
+                ) : (
+                  EDITOR_ASK[editor]
+                )}
+              </Bee>
+              {editor === "yesno" ? (
+                <div className="flex gap-2 pl-[38px]">
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={() => teach(factsFrom("yesno", { yes: true }), "Yes")}
+                    className="border-success/50 bg-success-soft text-success min-h-11 flex-1 rounded-xl border-[1.5px] text-[15px] font-bold disabled:opacity-60"
+                  >
+                    Yes
+                  </button>
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={() => teach(factsFrom("yesno", { yes: false }), "No")}
+                    className="border-line bg-surface min-h-11 flex-1 rounded-xl border-[1.5px] text-[15px] font-bold disabled:opacity-60"
+                  >
+                    No
+                  </button>
+                </div>
+              ) : (
+                <div className="pl-[38px]">
+                  {isFactEditor(editor) ? (
+                    <FactEditor
+                      fact={factOf(editor)}
+                      busy={pending}
+                      onSave={(input) =>
+                        teachFact(
+                          editor,
+                          input,
+                          `✓ ${KNOW_SAVED[editor]}${input.value ? `: ${input.value.split("\n").slice(-1)[0]}` : ""}`,
+                        )
+                      }
+                    />
+                  ) : (
+                    <TextCard
+                      busy={pending}
+                      onSave={(text) => teach(factsFrom("text", { text }), text)}
+                    />
+                  )}
+                </div>
+              )}
+              {pending && <BeeTyping />}
+              {error && (
+                <Bee>
+                  <span className="text-danger">{error}</span>
+                </Bee>
+              )}
+              <Footnote links={editor === "text" ? [skipLink] : [ownWords, skipLink]} />
+            </>
+          ) : writing || !reply ? (
+            <>
+              {error ? (
+                <Bee>I couldn&apos;t write this one. Try again, or skip it.</Bee>
+              ) : (
+                <BeeTyping />
+              )}
+              <div className="flex items-center gap-3 pl-[38px]">
+                {error && (
+                  <button type="button" className={SMALL_PRIMARY} onClick={write}>
+                    Try again
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={skipIt}
+                  className="text-ink-2 hover:text-ink text-[13px] font-semibold underline decoration-[var(--line-strong)] underline-offset-2"
+                >
+                  Skip
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <Bee
+                below={
+                  editing ? (
+                    <textarea
+                      aria-label="Your reply"
+                      value={body}
+                      onChange={(e) => setBody(e.target.value)}
+                      rows={4}
+                      maxLength={2000}
+                      autoFocus
+                      className="field text-[14px]"
+                    />
+                  ) : undefined
+                }
+              >
+                <span>{taughtLine ? "Saved ✓ Here’s my reply:" : "Here’s what I’d send:"}</span>
+                {!editing && (
+                  <span className="border-honey-border bg-honey-tint rounded-lg border px-2.5 py-1.5 text-[13.5px]">
+                    {reply.body}
+                  </span>
+                )}
+              </Bee>
+              {error && (
+                <Bee>
+                  <span className="text-danger">{error}</span>
+                </Bee>
+              )}
+              <div className="flex items-center gap-2 pl-[38px]">
+                <button type="button" className={SMALL_PRIMARY} disabled={pending} onClick={send}>
+                  {pending ? "Sending…" : "Send"}
+                </button>
+                {editing ? (
+                  <button
+                    type="button"
+                    className={SECONDARY}
+                    onClick={() => {
                       setEditing(false);
                       setBody(reply.body);
-                    },
-                  }
-                : { key: "edit", label: "Edit", onClick: () => setEditing(true) },
-              skipChip,
-            ]}
-          />
+                    }}
+                  >
+                    Cancel
+                  </button>
+                ) : (
+                  <button type="button" className={SECONDARY} onClick={() => setEditing(true)}>
+                    Edit
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={skipIt}
+                  className="text-ink-2 hover:text-ink ml-auto text-[13px] font-semibold underline decoration-[var(--line-strong)] underline-offset-2"
+                >
+                  Skip
+                </button>
+              </div>
+            </>
+          )}
         </>
       )}
-    </>
+    </div>
+  );
+}
+
+const KNOW_SAVED: Record<(typeof FACT_EDITORS)[number], string> = {
+  hours: "Hours saved",
+  address: "Address",
+  contact: "Contact",
+  price: "Prices saved",
+};
+
+/** The chat while the messages load (no blank page): Worker Bee typing, shapes where they go. */
+export function ChatLoading() {
+  return (
+    <div className="mx-auto flex w-full max-w-[560px] flex-col gap-3" aria-busy="true">
+      <div className="flex items-center justify-between gap-3">
+        <b className="text-ink-3 text-[15px] font-semibold">Getting your messages…</b>
+      </div>
+      <div className="bg-line h-2 rounded-full" aria-hidden />
+      <div className="card flex flex-col overflow-hidden">
+        <ChatTop onKnow={null} />
+        <div className="flex flex-col gap-3 p-3 sm:p-4">
+          <BeeTyping />
+          <span className="bg-subtle ml-[38px] h-3 w-3/4 animate-pulse rounded-md" />
+          <span className="bg-subtle ml-[38px] h-3 w-1/2 animate-pulse rounded-md" />
+          <span className="bg-subtle ml-[38px] h-14 animate-pulse rounded-xl" />
+        </div>
+      </div>
+    </div>
   );
 }
 

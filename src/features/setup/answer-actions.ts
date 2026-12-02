@@ -2,11 +2,71 @@
 
 import { z } from "zod";
 import { decideDraft, undoApprovalAction } from "@/features/approvals";
-import { draftPulledItem } from "@/features/catch-up";
+import { draftPulledItem, redraftPulledItem } from "@/features/catch-up";
 import { getTenantFor, NOT_ALLOWED } from "@/features/tenants";
 import { recordJourney } from "@/lib/journey";
 import { getServiceClient } from "@/lib/supabase/service";
 import { answerWaitingMessage } from "./actions";
+import { saveChatFact, saveChatHours } from "./chat-actions";
+
+/**
+ * The catch-up chat's fact editors (board "Answering chat round 2", approved 2 Dec): hours,
+ * address, contact or prices are saved as that business fact (as setup step 3 saves them, so
+ * "What I know" shows them), then Waggle writes this message's reply from it.
+ */
+export async function teachFactAnswer(input: {
+  itemId: string;
+  field: "hours" | "address" | "contact" | "price";
+  entryId: string | null;
+  value?: string;
+  days?: { day: string; open: string; close: string }[];
+}): Promise<ReplyResult> {
+  const id = z.uuid().safeParse(input.itemId);
+  if (!id.success) return { error: "Something went wrong. Please reload." };
+  const saved =
+    input.field === "hours"
+      ? await saveChatHours({ days: input.days ?? [], entryId: input.entryId })
+      : await saveChatFact({
+          field: input.field,
+          value: input.value ?? "",
+          entryId: input.entryId,
+        });
+  if (saved.error) return { error: saved.error };
+  const tenant = await getTenantFor("replies.approve");
+  if (!tenant) return { error: NOT_ALLOWED };
+  await recordJourney(getServiceClient(), {
+    userId: tenant.userId,
+    tenantId: tenant.id,
+    step: "answer_taught",
+    details: { field: input.field },
+  });
+  const out = await redraftPulledItem(id.data);
+  if (out.outcome === "queued") return { writing: true };
+  if (out.outcome !== "drafted") return { needsYou: true };
+  const { data: draft } = await getServiceClient()
+    .from("drafts")
+    .select("id, body, needs_human")
+    .eq("item_id", id.data)
+    .eq("tenant_id", tenant.id)
+    .eq("status", "pending")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!draft || draft.needs_human) return { needsYou: true };
+  return { reply: { draftId: draft.id, body: draft.body } };
+}
+
+/** "What I know" in the catch-up chat: a fact fixed before answering (no reply to write). */
+export async function saveKnownFact(input: {
+  field: "hours" | "address" | "contact" | "price";
+  entryId: string | null;
+  value?: string;
+  days?: { day: string; open: string; close: string }[];
+}): Promise<{ error?: string; line?: string }> {
+  return input.field === "hours"
+    ? saveChatHours({ days: input.days ?? [], entryId: input.entryId })
+    : saveChatFact({ field: input.field, value: input.value ?? "", entryId: input.entryId });
+}
 
 // Answering what's waiting, one at a time (board "The whole Free flow", approved 1 Dec). Every
 // send goes through the normal approval (decideDraft: policy, undo window, idempotency key).

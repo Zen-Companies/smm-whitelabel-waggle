@@ -11,7 +11,8 @@ import { getCurrentUser } from "@/lib/supabase/server";
 import { viewerTimeZone } from "@/lib/time/viewer-zone";
 import { getServiceClient, type ServiceClient } from "@/lib/supabase/service";
 import { UNDO_WINDOW_MS } from "@/features/approvals";
-import { AnswerFlow } from "./answer-flow";
+import { AnswerFlow, ChatLoading } from "./answer-flow";
+import { loadWhatIKnow } from "./what-i-know";
 import { loadAnswerQueue, loadReturnFacts, namesLine, returnLook } from "./answer-queue";
 import { firstNameOf } from "./copy";
 import { MarkMissedSeen } from "./missed-seen";
@@ -272,10 +273,12 @@ export async function MissedAnswerView() {
   }
   const db = getServiceClient();
   const now = new Date();
-  const [queue, places, onFree] = await Promise.all([
+  const [queue, places, onFree, know, jar] = await Promise.all([
     loadAnswerQueue(db, tenant.id, now),
     loadMorePlaces(db, tenant.id),
     orgOnFree(db, tenant.organizationId),
+    loadWhatIKnow(db, tenant.id),
+    cookies(),
   ]);
   return (
     <Shell wide>
@@ -285,7 +288,19 @@ export async function MissedAnswerView() {
         platformName={places.connected ? platformLabel(places.connected) : "your account"}
         more={onFree && can(tenant.role, "billing.view") ? places.more : []}
         undoMs={UNDO_WINDOW_MS}
+        business={know.business}
+        facts={know.facts}
+        knowSeen={!!jar.get("waggle_know_seen")}
       />
+    </Shell>
+  );
+}
+
+/** The chat's loading state, in the page's frame (the route's loading screen). */
+export function MissedAnswerLoading() {
+  return (
+    <Shell wide>
+      <ChatLoading />
     </Shell>
   );
 }
