@@ -413,9 +413,11 @@ function FreeAsk({
   handles?: boolean;
 }) {
   return (
-    <div className="flex flex-col gap-3">
+    // Side by side whenever the column has room for both (Febron, 2 Dec), stacked when it
+    // doesn't (a narrow laptop column); the badge centred under them.
+    <div className="@container flex flex-col gap-3">
       {handles && <WaggleHandles />}
-      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+      <div className="flex flex-col gap-2 @[520px]:flex-row @[520px]:flex-nowrap [&>a]:whitespace-nowrap">
         <MarkMissedSeen waiting={waiting} visit="first" />
         {waiting > 0 ? (
           <>
