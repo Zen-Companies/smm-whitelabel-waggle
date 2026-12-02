@@ -20,7 +20,7 @@ export async function teachFactAnswer(input: {
   entryId: string | null;
   value?: string;
   days?: { day: string; open: string; close: string }[];
-}): Promise<ReplyResult> {
+}): Promise<ReplyResult & { saved?: { id: string; value: string } }> {
   const id = z.uuid().safeParse(input.itemId);
   if (!id.success) return { error: "Something went wrong. Please reload." };
   const saved =
@@ -41,8 +41,9 @@ export async function teachFactAnswer(input: {
     details: { field: input.field },
   });
   const out = await redraftPulledItem(id.data);
-  if (out.outcome === "queued") return { writing: true };
-  if (out.outcome !== "drafted") return { needsYou: true };
+  const fact = saved.id && saved.value ? { id: saved.id, value: saved.value } : undefined;
+  if (out.outcome === "queued") return { writing: true, saved: fact };
+  if (out.outcome !== "drafted") return { needsYou: true, saved: fact };
   const { data: draft } = await getServiceClient()
     .from("drafts")
     .select("id, body, needs_human")
@@ -52,8 +53,8 @@ export async function teachFactAnswer(input: {
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
-  if (!draft || draft.needs_human) return { needsYou: true };
-  return { reply: { draftId: draft.id, body: draft.body } };
+  if (!draft || draft.needs_human) return { needsYou: true, saved: fact };
+  return { reply: { draftId: draft.id, body: draft.body }, saved: fact };
 }
 
 /** "What I know" in the catch-up chat: a fact fixed before answering (no reply to write). */
@@ -62,7 +63,7 @@ export async function saveKnownFact(input: {
   entryId: string | null;
   value?: string;
   days?: { day: string; open: string; close: string }[];
-}): Promise<{ error?: string; line?: string }> {
+}): Promise<{ error?: string; line?: string; id?: string; value?: string }> {
   return input.field === "hours"
     ? saveChatHours({ days: input.days ?? [], entryId: input.entryId })
     : saveChatFact({ field: input.field, value: input.value ?? "", entryId: input.entryId });

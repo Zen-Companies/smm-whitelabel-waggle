@@ -495,8 +495,8 @@ function KnowTurn({
         return;
       }
       // What was saved (never the server's "Updated." line), so the editor opens on it next time.
-      const value = savedValue(input) ?? f.value ?? "";
-      onSaved({ ...f, value, from: null });
+      const value = r.value ?? savedValue(input) ?? f.value ?? "";
+      onSaved({ ...f, entryId: r.id ?? f.entryId, value, from: null });
       setSaid((s) => [...s, line(value)]);
       setOpen(null);
     });
@@ -849,7 +849,12 @@ function OneTurn({
         ...input,
       });
       if (!("error" in r) && fact)
-        onFact({ ...fact, value: savedValue(input) ?? fact.value, from: null });
+        onFact({
+          ...fact,
+          entryId: r.saved?.id ?? fact.entryId,
+          value: r.saved?.value ?? savedValue(input) ?? fact.value,
+          from: null,
+        });
       settle(r, said);
     });
 
