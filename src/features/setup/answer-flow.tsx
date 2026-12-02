@@ -354,8 +354,8 @@ export function AnswerFlow({
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    void recordAnswerStep("answer_started", { waiting: total });
-  }, [total]);
+    void recordAnswerStep("answer_started", { waiting: total, platform });
+  }, [total, platform]);
 
   // Follow the newest part (Febron, 2 Dec): whenever the thread grows (an editor opening, Worker
   // Bee typing, a reply arriving), the chat window scrolls so the START of what just appeared
@@ -393,6 +393,7 @@ export function AnswerFlow({
     setPending((p) => p.slice(1));
     if (pending.length === 1) {
       void recordAnswerStep("answers_done", {
+        platform,
         sent: next.filter((x) => x.outcome === "sent").length,
         skipped: next.filter((x) => x.outcome === "skipped").length,
         failed: next.filter((x) => x.outcome === "failed").length,

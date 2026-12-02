@@ -6,12 +6,31 @@ import { loadCatchUpProgress } from "@/features/catch-up";
 import { can } from "@/features/orgs";
 import { getCurrentTenant } from "@/features/tenants";
 import { isPlatformId, platformLabel } from "@/lib/social/platforms";
-import { getServiceClient } from "@/lib/supabase/service";
+import { recordJourney } from "@/lib/journey";
+import { getServiceClient, type ServiceClient } from "@/lib/supabase/service";
 import { loadAnswerQueue, waitingGroups } from "./answer-queue";
 import { RefreshEvery } from "./refresh-every";
 import { PRIMARY } from "./setup-frame";
 import { TrustBadge } from "./trust-badge";
 import { WaitingRows } from "./waiting-rows";
+
+/** Each look's first view, per platform (Staff → Customers' timeline); never stops the page. */
+function seen(
+  db: ServiceClient,
+  tenant: { id: string; userId: string; organizationId: string },
+  platform: string,
+  look: "connecting" | "reading" | "missed" | "failed",
+  waiting?: number,
+): Promise<void> {
+  return recordJourney(db, {
+    userId: tenant.userId,
+    organizationId: tenant.organizationId,
+    tenantId: tenant.id,
+    step: "new_platform_viewed",
+    details: { platform, look, ...(waiting === undefined ? {} : { waiting }) },
+    once: `new_platform:${tenant.id}:${platform}:${look}`,
+  });
+}
 
 /** A platform connected moments ago whose read hasn't started yet. */
 const READ_STARTS_MS = 2 * 60_000;
@@ -98,6 +117,7 @@ export async function NewPlatformView({
     .maybeSingle();
 
   if (!account && failed) {
+    await seen(db, tenant, platform, "failed");
     return (
       <Frame>
         <Title
@@ -118,6 +138,7 @@ export async function NewPlatformView({
 
   // Back from the sign-in: the account is on its way.
   if (!account) {
+    await seen(db, tenant, platform, "connecting");
     return (
       <Frame>
         <Title title={`Connecting ${label}…`} sub="This takes a few seconds." />
@@ -132,6 +153,7 @@ export async function NewPlatformView({
   const fresh = now.getTime() - Date.parse(account.created_at) < READ_STARTS_MS;
   // Reading the last 30 days (the first platform's reading screen, here for this one).
   if ((own && own.phase !== "ready") || (!own && fresh)) {
+    await seen(db, tenant, platform, "reading");
     return (
       <Frame>
         <Title title={`Reading your last 30 days on ${label}…`} sub="About two minutes." />
@@ -153,6 +175,7 @@ export async function NewPlatformView({
   const groups = waitingGroups(queue, now);
   const n = queue.length;
   const mayAnswer = can(tenant.role, "replies.approve");
+  await seen(db, tenant, platform, "missed", n);
   return (
     <Frame>
       <Title title={`Here’s what you missed on ${label}`} sub="The last 30 days." />

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { parseUtmCookie, type Utm } from "@/lib/crm";
+import { platformLabel } from "@/lib/social/platforms";
 
 // Staff → Customers (board "Staff → Customers: trace every business", approved 24 Nov): where a
 // business stopped, its flags, where it came from, and one timeline. Pure, tested. Counts, codes
@@ -571,6 +572,12 @@ export function attemptEvent(a: {
   };
 }
 
+/** The plan picker's wording (approved 2 Dec), as the timeline says it. */
+const PART_WORDS: Record<string, string> = {
+  platforms: "the platforms wording",
+  worker_bee: "the Worker Bee wording (from See Solo)",
+};
+
 const SCREEN_TITLES: Record<string, string> = {
   plan_before_card: "Saw the free-month offer (/plan, before the card)",
   welcome: "Saw Welcome",
@@ -604,7 +611,7 @@ export function journeyEvent(row: {
       break;
     case "screen_viewed":
       title = SCREEN_TITLES[str("screen") ?? ""] ?? `Saw ${str("screen") ?? "a page"}`;
-      detail = str("part");
+      detail = PART_WORDS[str("part") ?? ""] ?? str("part");
       break;
     case "checkout_opened":
       title = `Opened checkout${plan ? ` (${plan})` : ""}`;
@@ -627,6 +634,13 @@ export function journeyEvent(row: {
       break;
     case "answer_started":
       title = "Started answering what was waiting";
+      detail =
+        [
+          typeof d.waiting === "number" ? `${d.waiting} waiting` : null,
+          str("platform") ? `on ${platformLabel(str("platform") as string)}` : null,
+        ]
+          .filter(Boolean)
+          .join(" · ") || null;
       break;
     case "answer_taught":
       title = "Told Waggle an answer it didn't know";
@@ -635,9 +649,23 @@ export function journeyEvent(row: {
       title = "Finished answering";
       detail =
         typeof d.sent === "number"
-          ? `${d.sent} sent · ${Number(d.skipped ?? 0)} skipped · ${Number(d.failed ?? 0)} couldn't send`
+          ? `${d.sent} sent · ${Number(d.skipped ?? 0)} skipped · ${Number(d.failed ?? 0)} couldn't send${str("platform") ? ` · on ${platformLabel(str("platform") as string)}` : ""}`
           : null;
       break;
+    case "new_platform_viewed": {
+      const p = str("platform") ? platformLabel(str("platform") as string) : "a new platform";
+      const look = str("look");
+      title =
+        look === "connecting"
+          ? `Paid, connecting ${p}`
+          : look === "reading"
+            ? `Saw ${p}'s last 30 days being read`
+            : look === "failed"
+              ? `${p} didn't connect after paying`
+              : `Saw What you missed on ${p}`;
+      detail = look === "missed" && typeof d.waiting === "number" ? `${d.waiting} to answer` : null;
+      break;
+    }
     case "chip_tapped":
       title = `Tapped to add ${str("platform") ?? "another account"}`;
       break;

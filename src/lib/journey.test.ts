@@ -7,6 +7,12 @@ describe("screenOfPath (P0 D2, 1 Dec)", () => {
   it("names the onboarding screens", () => {
     expect(screenOfPath("/connect")).toEqual({ screen: "welcome", part: null });
     expect(screenOfPath("/plan?start=team")).toEqual({ screen: "plan", part: null });
+    // The plan picker says which wording they saw (2 Dec).
+    expect(screenOfPath("/connect-more?connect=tiktok")).toEqual({
+      screen: "plan",
+      part: "platforms",
+    });
+    expect(screenOfPath("/connect-more?why=ai")).toEqual({ screen: "plan", part: "worker_bee" });
     expect(screenOfPath("/today")).toEqual({ screen: "today", part: null });
   });
   it("keeps setup's part, and only a plain one", () => {
