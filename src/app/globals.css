@@ -1249,6 +1249,68 @@ label:not(:has(:checked)) .choice-bee {
   }
 }
 
+/* The catch-up chat's end (QA, 2 Dec): a honey hexagon with a check pops in, a swarm of bees
+   bursts out and flies across the chat, honeycombs with them. Reduced motion: still, the hexagon
+   with three bees resting around it. */
+@keyframes hooray-pop {
+  0% {
+    transform: scale(0.2);
+    opacity: 0;
+  }
+  55% {
+    transform: scale(1.15);
+    opacity: 1;
+  }
+  75% {
+    transform: scale(0.95);
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+.hooray-pop {
+  animation: hooray-pop 0.7s cubic-bezier(0.2, 0.8, 0.3, 1.2) both;
+}
+@keyframes hooray-fly {
+  0% {
+    transform: translate(0, 0) rotate(0deg) scale(0.4);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--dx), var(--dy)) rotate(var(--r)) scale(1.1);
+    opacity: 0;
+  }
+}
+.hooray-bee {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  margin: -12px 0 0 -18px;
+  opacity: 0;
+  animation: hooray-fly 2.6s cubic-bezier(0.15, 0.6, 0.35, 1) both;
+}
+.hooray-rest {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hooray-pop {
+    animation: none;
+  }
+  .hooray-bee {
+    display: none;
+  }
+  .hooray-rest {
+    display: block;
+  }
+}
+
 /* Card-first onboarding (approved 30 Nov): while Waggle reads, topic bubbles drift into the
    honeycomb (each 1.8 s, one after another). Reduced motion: they sit still. */
 @keyframes hive-drift {

@@ -11,9 +11,6 @@ import {
 } from "react";
 import { cn } from "cn";
 import { BeeBody } from "@/components/app/bee";
-import { BeeDance } from "@/components/app/bee-setup";
-// The success moment's burst, a client piece (straight to it, not the billing barrel).
-import { Celebration } from "@/features/billing/checkout-success";
 import { PlatformMark } from "@/components/app/platform-mark";
 import type { QueueItem } from "./answer-queue";
 import {
@@ -448,9 +445,7 @@ export function AnswerFlow({
                         ? `That’s everyone. ${sentNow === 1 ? "1 reply is" : `${sentNow} replies are`} on the way. Nice work!`
                         : "That’s everyone for now."}
                     </Bee>
-                    <div className="part-in -my-2 flex justify-center" aria-hidden>
-                      <Celebration />
-                    </div>
+                    <Hooray />
                   </>
                 )}
               </>
@@ -681,6 +676,126 @@ function KnowTurn({
           </span>
         </>
       )}
+    </div>
+  );
+}
+
+/** Where each bee of the end's swarm flies to (px from the centre), how far it turns, and when. */
+const SWARM: { dx: number; dy: number; r: number; delay: number; size: number }[] = [
+  { dx: -230, dy: -120, r: -25, delay: 0.15, size: 34 },
+  { dx: 220, dy: -140, r: 20, delay: 0.2, size: 38 },
+  { dx: -170, dy: 110, r: -40, delay: 0.3, size: 28 },
+  { dx: 190, dy: 120, r: 35, delay: 0.25, size: 32 },
+  { dx: -60, dy: -170, r: -10, delay: 0.35, size: 26 },
+  { dx: 70, dy: -180, r: 15, delay: 0.4, size: 30 },
+  { dx: -260, dy: 10, r: -60, delay: 0.45, size: 24 },
+  { dx: 260, dy: -20, r: 50, delay: 0.5, size: 26 },
+  { dx: -110, dy: 160, r: -30, delay: 0.55, size: 22 },
+  { dx: 120, dy: 170, r: 25, delay: 0.6, size: 24 },
+  { dx: -200, dy: -60, r: -15, delay: 0.75, size: 20 },
+  { dx: 210, dy: 60, r: 10, delay: 0.8, size: 22 },
+];
+const COMBS: { dx: number; dy: number; delay: number; honey: boolean }[] = [
+  { dx: -140, dy: -90, delay: 0.1, honey: true },
+  { dx: 150, dy: -70, delay: 0.2, honey: false },
+  { dx: -120, dy: 80, delay: 0.3, honey: false },
+  { dx: 130, dy: 95, delay: 0.15, honey: true },
+  { dx: 0, dy: -140, delay: 0.25, honey: true },
+  { dx: -30, dy: 130, delay: 0.35, honey: true },
+  { dx: 200, dy: 0, delay: 0.4, honey: false },
+  { dx: -210, dy: -10, delay: 0.45, honey: true },
+];
+
+function SmallComb({ honey }: { honey: boolean }) {
+  return (
+    <svg width="16" height="17" viewBox="0 0 12 12.8" aria-hidden>
+      <path
+        d="M6 0.6l5 2.9v5.8L6 12.2 1 9.3V3.5z"
+        fill={honey ? "var(--honey)" : "var(--surface)"}
+        stroke={honey ? "var(--ink)" : "var(--line-strong)"}
+        strokeWidth={honey ? 1 : 1.2}
+      />
+    </svg>
+  );
+}
+
+/**
+ * The chat's end (QA, 2 Dec: bigger, bees, no dance loop): a honey hexagon with a check pops in,
+ * a swarm of bees bursts out across the chat, honeycombs with them. Reduced motion: still.
+ */
+function Hooray() {
+  return (
+    <div aria-hidden className="relative -my-1 h-[240px] w-full overflow-visible">
+      {COMBS.map((c, i) => (
+        <span
+          key={`c${i}`}
+          className="promo-burst"
+          style={
+            {
+              "--dx": `${c.dx}px`,
+              "--dy": `${c.dy}px`,
+              animationDelay: `${c.delay}s`,
+            } as React.CSSProperties
+          }
+        >
+          <SmallComb honey={c.honey} />
+        </span>
+      ))}
+      {SWARM.map((b, i) => (
+        <span
+          key={`b${i}`}
+          className="hooray-bee"
+          style={
+            {
+              "--dx": `${b.dx}px`,
+              "--dy": `${b.dy}px`,
+              "--r": `${b.r}deg`,
+              animationDelay: `${b.delay}s`,
+            } as React.CSSProperties
+          }
+        >
+          <svg
+            width={b.size}
+            height={Math.round((b.size * 16) / 24)}
+            viewBox="0 0 24 16"
+            style={{ transform: b.dx < 0 ? "scaleX(-1)" : undefined }}
+          >
+            <BeeBody />
+          </svg>
+        </span>
+      ))}
+      <span className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+        <span
+          className="hooray-pop bg-honey text-ink grid size-[84px] place-items-center"
+          style={{ clipPath: "polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)" }}
+        >
+          <svg width="38" height="38" viewBox="0 0 24 24" fill="none" aria-hidden>
+            <path
+              d="M5 12.5l4.5 4.5L19 7.5"
+              stroke="currentColor"
+              strokeWidth="3"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </span>
+        {/* Reduced motion: three bees resting around the hexagon. */}
+        {[
+          { x: -70, y: -40 },
+          { x: 64, y: -46 },
+          { x: 58, y: 40 },
+        ].map((p, i) => (
+          <span
+            key={i}
+            className="hooray-rest absolute top-1/2 left-1/2"
+            style={{ transform: `translate(${p.x}px, ${p.y}px)` }}
+          >
+            <svg width="28" height="19" viewBox="0 0 24 16">
+              <BeeBody flutter={false} />
+            </svg>
+          </span>
+        ))}
+      </span>
     </div>
   );
 }
@@ -1367,11 +1482,7 @@ function DoneScreen({
   return (
     <div className="part-in grid gap-5 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:grid-rows-[auto_1fr] md:gap-x-8 md:gap-y-4">
       <div className="flex min-w-0 flex-col gap-3 md:col-start-1 md:row-start-1">
-        {sent > 0 && (
-          <span className="motion-reduce:hidden">
-            <BeeDance times={1} scale={0.4} />
-          </span>
-        )}
+        {/* The celebration plays in the chat just before (QA, 2 Dec): no dance loop here. */}
         <div className="flex flex-col gap-1">
           <h1 className="font-display text-[24px] leading-tight font-semibold md:text-[28px]">
             {title}
