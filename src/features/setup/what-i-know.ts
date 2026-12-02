@@ -1,5 +1,7 @@
 import "server-only";
+import { platformLabel } from "@/lib/social/platforms";
 import type { ServiceClient } from "@/lib/supabase/service";
+import { nameTag } from "./brand-name";
 import { knownFacts, type FactField, type KbRow } from "./chat-fields";
 import { customKindFromProfile, kindFromProfile } from "./starter";
 
@@ -28,7 +30,11 @@ export interface KnowFact {
 }
 
 export interface WhatIKnow {
-  business: string;
+  /**
+   * The business's name, editable (Febron, 2 Dec): null when nothing was read from the account
+   * (never "Your business"); `from` while it's a guess read from the account, not checked yet.
+   */
+  business: { name: string | null; kind: string | null; from: string | null };
   facts: KnowFact[];
 }
 
@@ -54,7 +60,11 @@ export function knowFactsOf(rows: readonly KbRow[]): KnowFact[] {
 
 export async function loadWhatIKnow(db: ServiceClient, tenantId: string): Promise<WhatIKnow> {
   const [{ data: tenant }, { data: kb }] = await Promise.all([
-    db.from("tenants").select("name, name_pending, business_profile").eq("id", tenantId).single(),
+    db
+      .from("tenants")
+      .select("name, name_pending, name_guessed_from, business_profile")
+      .eq("id", tenantId)
+      .single(),
     db
       .from("kb_entries")
       .select("id, title, content, found_kind, found_source, needs_check")
@@ -64,9 +74,13 @@ export async function loadWhatIKnow(db: ServiceClient, tenantId: string): Promis
   ]);
   const profile = tenant?.business_profile ?? "";
   const kind = customKindFromProfile(profile) || kindFromProfile(profile)?.label || null;
-  const name = tenant && !tenant.name_pending ? tenant.name : null;
+  const named = !!tenant && !tenant.name_pending;
   return {
-    business: [name, kind?.toLowerCase()].filter(Boolean).join(" · ") || "Your business",
+    business: {
+      name: named ? tenant.name : null,
+      kind: kind ? kind.toLowerCase() : null,
+      from: named ? nameTag(tenant.name_guessed_from, platformLabel) : null,
+    },
     facts: knowFactsOf((kb ?? []) as KbRow[]),
   };
 }

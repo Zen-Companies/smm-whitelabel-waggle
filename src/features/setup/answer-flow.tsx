@@ -24,6 +24,7 @@ import {
   writeAnswer,
   type ReplyResult,
 } from "./answer-actions";
+import { saveChatAnswer } from "./chat-actions";
 import { EDITOR_ASK, editorFor, factsFrom, type AnswerEditor } from "./answer-editor";
 import { BeeDivider } from "./bee-divider";
 import { formatHours, openDaysFromText, weekOf, type OpenDay } from "./chat-hours";
@@ -255,7 +256,7 @@ export function AnswerFlow({
   /** How long Undo stays (the approvals' undo window). */
   undoMs: number;
   /** "Sam's Barbers · barbershop". */
-  business: string;
+  business: BusinessView;
   /** What Worker Bee knows (hours, address, contact, prices). */
   facts: KnowFactView[];
   /** "What I know" was confirmed in this browser before. */
@@ -470,7 +471,7 @@ function KnowTurn({
   instant,
 }: {
   waiting: number;
-  business: string;
+  business: BusinessView;
   facts: KnowFactView[];
   onSaved: (f: KnowFactView) => void;
   onStart: () => void;
@@ -478,7 +479,20 @@ function KnowTurn({
   instant: boolean;
 }) {
   const [stage, skip] = useBuildUp(instant, OPENING);
-  const [open, setOpen] = useState<KnowField | null>(null);
+  const [open, setOpen] = useState<KnowField | "business" | null>(null);
+  const [biz, setBiz] = useState(business);
+  const saveName = (name: string) =>
+    start(async () => {
+      setError(null);
+      const r = await saveChatAnswer({ step: "name", name });
+      if (r.error) {
+        setError(r.error);
+        return;
+      }
+      setBiz((b) => ({ ...b, name: name.trim(), from: null }));
+      setSaid((s) => [...s, `✓ Business: ${name.trim()}`]);
+      setOpen(null);
+    });
   const [said, setSaid] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, start] = useTransition();
@@ -524,11 +538,35 @@ function KnowTurn({
       <Bee
         below={
           <ul className="border-line bg-surface flex flex-col rounded-xl border px-3 py-1">
-            <li className="border-line flex items-start gap-3 border-b py-2 text-[13px]">
-              <span className="text-ink-3 w-[68px] shrink-0 text-[12px] font-semibold">
-                Business
-              </span>
-              <span>{business}</span>
+            {/* Editable like the rest (Febron, 2 Dec); blank when nothing was read from the
+                account, never a made-up "Your business". */}
+            <li className="border-line border-b">
+              <button
+                type="button"
+                onClick={() => setOpen("business")}
+                className="hover:bg-subtle -mx-1 flex w-[calc(100%+0.5rem)] items-start gap-3 rounded-md px-1 py-2 text-left text-[13px]"
+              >
+                <span className="text-ink-3 w-[68px] shrink-0 text-[12px] font-semibold">
+                  Business
+                </span>
+                <span className="min-w-0 flex-1">
+                  {biz.name ? (
+                    <span>
+                      {biz.name}
+                      {biz.kind && <span className="text-ink-3"> · {biz.kind}</span>}
+                    </span>
+                  ) : (
+                    <span className="text-danger font-semibold">Not found</span>
+                  )}
+                  {biz.from && <span className="text-ink-3 block text-[11.5px]">{biz.from}</span>}
+                </span>
+                <span aria-hidden className="text-ink-3">
+                  {biz.name ? "✎" : "＋"}
+                </span>
+                <span className="sr-only">
+                  {biz.name ? "Change the business name" : "Add the business name"}
+                </span>
+              </button>
             </li>
             {facts.map((f) => (
               <li key={f.field} className="border-line border-b last:border-b-0">
@@ -563,7 +601,26 @@ function KnowTurn({
       {said.map((s, i) => (
         <Me key={i}>{s}</Me>
       ))}
-      {editing ? (
+      {open === "business" ? (
+        <>
+          <Bee>What’s your business called?</Bee>
+          <Bee
+            below={
+              <NameCard
+                value={biz.name ?? ""}
+                busy={busy}
+                onSave={saveName}
+                onCancel={() => setOpen(null)}
+              />
+            }
+          />
+          {error && (
+            <Bee>
+              <span className="text-danger">{error}</span>
+            </Bee>
+          )}
+        </>
+      ) : editing ? (
         <>
           <Bee>{KNOW_ASK[editing.field]}</Bee>
           <Bee
@@ -597,6 +654,56 @@ function KnowTurn({
           </span>
         </>
       )}
+    </div>
+  );
+}
+
+/** The business's name in "What I know" (null: nothing read from the account yet). */
+export interface BusinessView {
+  name: string | null;
+  kind: string | null;
+  from: string | null;
+}
+
+/** The name editor: one field in the editors' look, Save name and a quiet Cancel. */
+function NameCard({
+  value,
+  busy,
+  onSave,
+  onCancel,
+}: {
+  value: string;
+  busy: boolean;
+  onSave: (name: string) => void;
+  onCancel: () => void;
+}) {
+  const [name, setName] = useState(value);
+  return (
+    <div className="flex flex-col gap-2">
+      <label className="card flex min-h-12 items-center gap-3 px-3.5 py-1.5">
+        <span className="text-ink-2 w-[72px] shrink-0 text-sm">Name</span>
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          maxLength={80}
+          autoFocus
+          placeholder="Sam’s Barbers"
+          className="placeholder:text-ink-3 min-w-0 flex-1 bg-transparent py-1.5 text-[14px] outline-none"
+        />
+      </label>
+      <span className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          className={PRIMARY}
+          disabled={busy || !name.trim()}
+          onClick={() => onSave(name)}
+        >
+          {busy ? "Saving…" : "Save name"}
+        </button>
+        <button type="button" className={QUIET} disabled={busy} onClick={onCancel}>
+          Cancel
+        </button>
+      </span>
     </div>
   );
 }
