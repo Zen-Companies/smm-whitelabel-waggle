@@ -28,6 +28,7 @@ import {
   usableHere,
   type Device,
   type InApp,
+  isSwitchPlatform,
   type SwitchPlatform,
 } from "./connect-help";
 import {
@@ -252,12 +253,13 @@ export function WelcomeConnect({
     !connected.includes(before)
       ? before
       : null;
-  // Connect fix 2: the rule above the Instagram and Facebook buttons, with their switch steps.
-  const meta = (["instagram", "facebook"] as const).filter(
+  // Connect fix 2: the rule above the Instagram, Facebook and TikTok buttons (TikTok: launch plan
+  // P1-10, 2 Dec), with their switch steps.
+  const meta = (["instagram", "facebook", "tiktok"] as const).filter(
     (id) => main.includes(id) && !connected.includes(id),
   );
   const lastTapped = [before, problem?.kind === "cancelled" ? problem.platform : null].find(
-    (p): p is SwitchPlatform => p === "instagram" || p === "facebook",
+    (p): p is SwitchPlatform => isSwitchPlatform(p),
   );
   // Inside Instagram's or Facebook's browser, a problem with their connect (personal Instagram,
   // cancelled sign-in) shows the block card, never a Meta button that would fail here again.

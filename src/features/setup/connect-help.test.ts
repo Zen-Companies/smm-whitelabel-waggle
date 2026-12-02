@@ -86,6 +86,10 @@ describe("switchSteps", () => {
     expect(switchSteps("instagram")[2]?.label).toBe("Account type → Switch to professional");
     expect(switchSteps("facebook")).toHaveLength(3);
     expect(switchNote("instagram")).toBe("Free. Your posts and followers stay the same.");
+    // TikTok (launch plan P1-10, 2 Dec).
+    expect(switchSteps("tiktok")).toHaveLength(3);
+    expect(switchSteps("tiktok")[2]?.label).toBe("Account → Switch to Business Account");
+    expect(switchNote("tiktok")).toBe("Free. Your videos and followers stay the same.");
   });
 });
 
