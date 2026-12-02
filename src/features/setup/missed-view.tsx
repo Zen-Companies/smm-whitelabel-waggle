@@ -273,12 +273,19 @@ export async function MissedAnswerView() {
   }
   const db = getServiceClient();
   const now = new Date();
-  const [queue, places, onFree, know, jar] = await Promise.all([
+  const [queue, places, onFree, know, jar, sentBefore] = await Promise.all([
     loadAnswerQueue(db, tenant.id, now),
     loadMorePlaces(db, tenant.id),
     orgOnFree(db, tenant.organizationId),
     loadWhatIKnow(db, tenant.id),
     cookies(),
+    // Every reply this business ever sent (the Done checklist's "N replies sent", QA 2 Dec).
+    db
+      .from("drafts")
+      .select("id", { count: "exact", head: true })
+      .eq("tenant_id", tenant.id)
+      .eq("status", "sent")
+      .then((r) => r.count ?? 0),
   ]);
   return (
     <Shell wide>
@@ -291,6 +298,7 @@ export async function MissedAnswerView() {
         business={know.business}
         facts={know.facts}
         knowSeen={!!jar.get("waggle_know_seen")}
+        sentBefore={sentBefore}
       />
     </Shell>
   );

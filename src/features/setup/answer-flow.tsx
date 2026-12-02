@@ -25,7 +25,7 @@ import {
   type ReplyResult,
 } from "./answer-actions";
 import { saveChatAnswer } from "./chat-actions";
-import { EDITOR_ASK, editorFor, factsFrom, type AnswerEditor } from "./answer-editor";
+import { EDITOR_ASK, editorFor, endingWords, factsFrom, type AnswerEditor } from "./answer-editor";
 import { BeeDivider } from "./bee-divider";
 import { formatHours, openDaysFromText, weekOf, type OpenDay } from "./chat-hours";
 import { Combs } from "./combs";
@@ -247,6 +247,7 @@ export function AnswerFlow({
   business,
   facts: startFacts,
   knowSeen,
+  sentBefore,
 }: {
   queue: QueueItem[];
   /** The connected account's platform (its mark on each message). */
@@ -263,6 +264,8 @@ export function AnswerFlow({
   facts: KnowFactView[];
   /** "What I know" was confirmed in this browser before. */
   knowSeen: boolean;
+  /** Replies sent before this visit (the Done checklist counts them too). */
+  sentBefore: number;
 }) {
   const total = queue.length;
   const [pending, setPending] = useState<QueueItem[]>(queue);
@@ -323,10 +326,12 @@ export function AnswerFlow({
         skipped: next.filter((x) => x.outcome === "skipped").length,
         failed: next.filter((x) => x.outcome === "failed").length,
       });
-      // The last one (Febron, 2 Dec): the chat ends on Worker Bee's thanks and the honeycomb
-      // burst, then Done fades in (no sudden switch). Still, and shorter, with reduced motion.
+      // The last one (Febron, 2 Dec): the chat ends on Worker Bee's thanks and the balloon,
+      // then Done fades in (no sudden switch). Still, and shorter, with reduced motion. Nothing
+      // sent: no celebration, a short pause on Worker Bee's line, then Done.
+      const sentAll = next.filter((x) => x.outcome === "sent").length;
       setWrapping(true);
-      setTimeout(() => setWrapping(false), reduced ? 1200 : WRAP_MS);
+      setTimeout(() => setWrapping(false), sentAll === 0 ? 1800 : reduced ? 1200 : WRAP_MS);
     }
   };
 
@@ -351,6 +356,7 @@ export function AnswerFlow({
       <DoneScreen
         total={total}
         sent={sent}
+        sentBefore={sentBefore}
         left={total - sent - failed}
         platformName={platformName}
         more={more}
@@ -368,7 +374,10 @@ export function AnswerFlow({
   const item = pending[0] ?? null;
   const handled = done.length;
   const history = done.slice(-2);
-  const sentNow = done.filter((d) => d.outcome === "sent").length;
+  const ending = endingWords(
+    done.filter((d) => d.outcome === "sent").length,
+    done.filter((d) => d.outcome === "skipped").length,
+  );
   return (
     <div className="mx-auto flex w-full max-w-[560px] flex-col gap-3">
       <div className="flex items-center justify-between gap-3">
@@ -440,12 +449,8 @@ export function AnswerFlow({
                   />
                 ) : (
                   <>
-                    <Bee>
-                      {sentNow > 0
-                        ? `That’s everyone. ${sentNow === 1 ? "1 reply is" : `${sentNow} replies are`} on the way. Nice work!`
-                        : "That’s everyone for now."}
-                    </Bee>
-                    <BalloonPop sent={sentNow} />
+                    <Bee>{ending.bee}</Bee>
+                    {ending.celebrate && <BalloonPop head={ending.head} sub={ending.sub} />}
                   </>
                 )}
               </>
@@ -761,7 +766,7 @@ function ConfettiPiece({ p }: { p: Piece }) {
  * The chat's end (board "The chat's ending", option D with a string, approved 2 Dec): a honey
  * balloon floats up, wobbles and pops into confetti; "All caught up!" pops in the middle. Once.
  */
-function BalloonPop({ sent }: { sent: number }) {
+function BalloonPop({ head, sub }: { head: string; sub: string }) {
   return (
     <div className="wb-stage">
       <span aria-hidden className="wb-ballw">
@@ -796,10 +801,8 @@ function BalloonPop({ sent }: { sent: number }) {
         </span>
       ))}
       <div className="wb-head" role="status">
-        <b className="font-display block text-[28px] leading-tight font-black">All caught up!</b>
-        <span className="text-ink-2 text-[13px] font-semibold">
-          {sent === 0 ? "Nothing waiting" : `${sent} ${sent === 1 ? "reply" : "replies"} sent`}
-        </span>
+        <b className="font-display block text-[28px] leading-tight font-black">{head}</b>
+        <span className="text-ink-2 text-[13px] font-semibold">{sub}</span>
       </div>
     </div>
   );
@@ -1459,6 +1462,7 @@ function DoneScreen({
   platformName,
   more,
   onKeepAnswering,
+  sentBefore,
 }: {
   total: number;
   sent: number;
@@ -1466,6 +1470,8 @@ function DoneScreen({
   platformName: string;
   more: MoreChip[];
   onKeepAnswering: () => void;
+  /** Replies sent before this visit to the chat. */
+  sentBefore: number;
 }) {
   const next = more[0] ?? null;
   const title =
@@ -1497,12 +1503,14 @@ function DoneScreen({
         <ul className="border-line bg-surface flex flex-col rounded-2xl border px-4 py-1 text-sm">
           <Check on>Account created</Check>
           <Check on>{platformName} connected</Check>
-          {sent > 0 ? (
+          {/* Every reply ever sent counts (QA, 2 Dec): skipping all in a later visit never
+              un-ticks the first answer. */}
+          {sentBefore + sent > 0 ? (
             <Check on>
-              {sent} {sent === 1 ? "reply" : "replies"} sent
+              {sentBefore + sent} {sentBefore + sent === 1 ? "reply" : "replies"} sent
             </Check>
           ) : (
-            total > 0 && <Check on={false}>Answer your first message</Check>
+            <Check on={false}>Answer your first message</Check>
           )}
           {next && <Check on={false}>Add your next platform</Check>}
         </ul>

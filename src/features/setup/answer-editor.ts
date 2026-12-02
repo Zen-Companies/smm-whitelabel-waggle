@@ -30,6 +30,43 @@ export function editorFor(text: string): AnswerEditor {
   return "text";
 }
 
+/**
+ * Pure: the chat's ending words (Febron, 2 Dec): "All caught up" only when nothing was skipped
+ * (a skipped message is still waiting); none sent: no celebration, straight to Done.
+ */
+export function endingWords(
+  sent: number,
+  skipped: number,
+): { bee: string; head: string; sub: string; celebrate: boolean } {
+  const replies = (n: number) => (n === 1 ? "1 reply is" : `${n} replies are`);
+  const still = skipped === 1 ? "the 1 you skipped is" : `the ${skipped} you skipped are`;
+  if (sent === 0) {
+    return {
+      bee:
+        skipped > 0
+          ? `That’s everyone for now. ${still.charAt(0).toUpperCase()}${still.slice(1)} still waiting.`
+          : "That’s everyone for now.",
+      head: "",
+      sub: "",
+      celebrate: false,
+    };
+  }
+  if (skipped === 0) {
+    return {
+      bee: `That’s everyone. ${replies(sent)} on the way. Nice work!`,
+      head: "All caught up!",
+      sub: `${sent} ${sent === 1 ? "reply" : "replies"} sent`,
+      celebrate: true,
+    };
+  }
+  return {
+    bee: `That’s everyone for now. ${replies(sent)} on the way, and ${still} still waiting.`,
+    head: "Nice work!",
+    sub: `${sent} sent · ${skipped} skipped for later`,
+    celebrate: true,
+  };
+}
+
 /** What Waggle says before its editor. */
 export const EDITOR_ASK: Record<AnswerEditor, string> = {
   hours: "I don’t have your hours yet. Set them once:",
