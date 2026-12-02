@@ -336,9 +336,11 @@ describe("drafts for unclear messages and complaints (approved 2 Dec)", () => {
       decision: "escalate",
       reason: "ai_cap_reached",
     });
-    expect(run({ classification: { category, confidence: 0.5 } })).toEqual({
-      decision: "escalate",
-      reason: "low_confidence",
+    // Not sure what they mean is what "unclear" is, and both wait for the owner's OK anyway: a
+    // low confidence never stops their suggested reply (QA, 2 Dec).
+    expect(run({ ...as(category), classification: { category, confidence: 0.3 } })).toEqual({
+      decision: "approve",
+      reason: category,
     });
   });
   it("spam is unchanged", () => {

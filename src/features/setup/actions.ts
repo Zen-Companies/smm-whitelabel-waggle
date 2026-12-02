@@ -192,10 +192,13 @@ export async function answerWaitingMessage(input: {
     .eq("tenant_id", tenant.id)
     .maybeSingle();
   if (!item || item.status !== "escalated") return { error: "This message was already handled." };
-  const saved = await addAnswerNow({
-    question: item.text.replace(/\s+/g, " ").trim() || "Customer question",
-    answer: parsed.data.facts,
-  });
+  const saved = await addAnswerNow(
+    {
+      question: item.text.replace(/\s+/g, " ").trim() || "Customer question",
+      answer: parsed.data.facts,
+    },
+    { sameQuestion: "append" },
+  );
   if ("error" in saved) return { error: saved.error };
   const outcome = await redraftPulledItem(item.id);
   if (outcome.outcome === "queued") return { queued: true };

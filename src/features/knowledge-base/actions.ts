@@ -211,10 +211,17 @@ export async function addStarterAnswers(
  * returns so the same message can be tried again right away (a new answer is otherwise embedded
  * after the response). A question already in Business info is refused in place.
  */
-export async function addAnswerNow(pair: {
-  question: string;
-  answer: string;
-}): Promise<{ id: string; title: string } | { error: string }> {
+export async function addAnswerNow(
+  pair: {
+    question: string;
+    answer: string;
+  },
+  /**
+   * "append": an answer with the same question gets this added to it (the catch-up chat's
+   * "add a bit more", 2 Dec) instead of the duplicate-question error the Lab shows.
+   */
+  opts: { sameQuestion?: "refuse" | "append" } = {},
+): Promise<{ id: string; title: string } | { error: string }> {
   const parsed = answerSchema.safeParse(pair);
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const tenant = await getTenantFor("brand.settings");
@@ -223,13 +230,42 @@ export async function addAnswerNow(pair: {
   const title = parsed.data.question.slice(0, KB_TITLE_MAX);
   const { data: same } = await supabase
     .from("kb_entries")
-    .select("id")
+    .select("id, content")
     .eq("tenant_id", tenant.id)
     .ilike(
       "title",
       title.replace(/[\\%_]/g, (c) => `\\${c}`),
     )
     .limit(1);
+  if (same?.length && opts.sameQuestion === "append") {
+    const entry = same[0]!;
+    const added = parsed.data.answer.trim();
+    const content = entry.content.includes(added)
+      ? entry.content
+      : `${entry.content.trim()}\n${added}`.slice(0, KB_CONTENT_MAX);
+    const { error } = await supabase
+      .from("kb_entries")
+      .update({ content })
+      .eq("id", entry.id)
+      .eq("tenant_id", tenant.id);
+    if (error) return { error: "Couldn't save. Please try again." };
+    await writeAudit(getServiceClient(), {
+      tenantId: tenant.id,
+      action: "kb_entry_updated",
+      actor: tenant.userId,
+      details: { kbEntryId: entry.id, from: "catch_up_chat" },
+    });
+    const llm = getLlmClientOrNull();
+    try {
+      // Searchable before this returns, so the reply right after uses it.
+      if (llm) await embedEntry({ db: getServiceClient(), llm }, entry.id);
+    } catch (e) {
+      Sentry.captureException(e, { extra: { kbEntryId: entry.id } });
+    }
+    redraftLater(tenant.id, entry.id, tenant.userId);
+    revalidatePath("/teach/business-info");
+    return { id: entry.id, title };
+  }
   if (same?.length) {
     return { error: "There's already an answer with this question. Change the question a little." };
   }
