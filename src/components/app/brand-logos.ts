@@ -6,7 +6,7 @@ const FILES = {
   facebook: "facebook.png",
   googlebusiness: "google.png",
   google: "google.png",
-  tiktok: "tiktok.png",
+  tiktok: "tiktok.svg",
   threads: "threads.svg",
   youtube: "youtube.png",
   linkedin: "linkedin.png",
@@ -44,7 +44,7 @@ const FILES = {
   stripe: "stripe.svg",
   metaads: "meta.svg",
   googleads: "googleads.svg",
-  tiktokads: "tiktok.png",
+  tiktokads: "tiktok.svg",
 } as const;
 
 export type BrandSlug = keyof typeof FILES;
