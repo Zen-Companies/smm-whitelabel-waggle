@@ -277,9 +277,23 @@ export function AnswerFlow({
     void recordAnswerStep("answer_started", { waiting: total });
   }, [total]);
 
+  // Follow the newest part (Febron, 2 Dec): whenever the chat grows (an editor opening, Worker
+  // Bee typing, a reply arriving), the page scrolls so its end is in view.
+  const chatBody = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    bottom.current?.scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
-  }, [done.length, knowing, reduced]);
+    const el = chatBody.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    let last = el.offsetHeight;
+    const ro = new ResizeObserver(() => {
+      const h = el.offsetHeight;
+      if (h > last) {
+        bottom.current?.scrollIntoView({ block: "end", behavior: reduced ? "auto" : "smooth" });
+      }
+      last = h;
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [reduced, finished]);
 
   const finish = (d: Done) => {
     const next = [...done, d];
@@ -364,7 +378,7 @@ export function AnswerFlow({
                 }
           }
         />
-        <div className="flex flex-col gap-3 p-3 sm:p-4">
+        <div ref={chatBody} className="flex flex-col gap-3 p-3 sm:p-4">
           {knowing ? (
             <KnowTurn
               waiting={total}
