@@ -319,11 +319,18 @@ function Results({
           <MoreAccounts platform={props.platform} more={props.more} />
           <WaggleHandles />
         </div>
+        {/* Board "What you missed fits one screen", option B (approved 2 Dec): the buttons and the
+            badge in a bar pinned to the bottom of the window, so they're always on screen; the
+            page leaves room under its content for it. Room on the right of a phone for the
+            Feedback button. */}
+        <div aria-hidden className="h-32 md:h-16" />
         <div
-          className="part-in flex flex-col gap-3 self-start md:col-start-1 md:row-start-2"
+          className="part-in border-line bg-surface/95 fixed inset-x-0 bottom-0 z-40 border-t shadow-[0_-6px_20px_rgba(23,20,15,0.06)] backdrop-blur"
           style={{ animationDelay: `${delay.ask}ms` }}
         >
-          <FreeAsk waiting={props.freeAsk.waiting} more={props.more} handles={false} />
+          <div className="mx-auto flex w-full max-w-[1080px] flex-col gap-2 py-3 pr-20 pl-4 md:flex-row md:items-center md:px-8">
+            <FreeAsk waiting={props.freeAsk.waiting} more={props.more} handles={false} bar />
+          </div>
         </div>
       </div>
     );
@@ -406,14 +413,23 @@ function FreeAsk({
   waiting,
   more,
   handles = true,
+  bar = false,
 }: {
   waiting: number;
   more: MorePlace[];
   /** Waggle handles all of it above the buttons (off where it has its own column). */
   handles?: boolean;
+  /** In the bar pinned to the bottom: buttons left, the badge on the right (on a computer). */
+  bar?: boolean;
 }) {
   return (
-    <div className="flex flex-col gap-4">
+    <div
+      className={
+        bar
+          ? "flex w-full flex-col gap-2 md:flex-row md:items-center md:justify-between md:gap-4"
+          : "flex flex-col gap-4"
+      }
+    >
       {handles && <WaggleHandles />}
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
         <MarkMissedSeen waiting={waiting} visit="first" />
