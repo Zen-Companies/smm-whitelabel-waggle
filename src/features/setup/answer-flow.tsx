@@ -12,6 +12,8 @@ import {
 import { cn } from "cn";
 import { BeeBody } from "@/components/app/bee";
 import { BeeDance } from "@/components/app/bee-setup";
+// The success moment's burst, a client piece (straight to it, not the billing barrel).
+import { Celebration } from "@/features/billing/checkout-success";
 import { PlatformMark } from "@/components/app/platform-mark";
 import type { QueueItem } from "./answer-queue";
 import {
@@ -73,6 +75,8 @@ const KNOW_SEEN_COOKIE = "waggle_know_seen";
 const BUILD = [0, 1000, 2400] as const;
 /** The opening: Worker Bee typing, its hello, typing again, then what it knows. */
 const OPENING = [0, 1100, 2300, 3700] as const;
+/** How long the chat's end (thanks + honeycomb burst) shows before Done (ms). */
+const WRAP_MS = 2800;
 
 const REDUCE = "(prefers-reduced-motion: reduce)";
 const subscribeMotion = (cb: () => void) => {
@@ -266,6 +270,8 @@ export function AnswerFlow({
   const [pending, setPending] = useState<QueueItem[]>(queue);
   const [done, setDone] = useState<Done[]>([]);
   const [finished, setFinished] = useState(false);
+  /** The last one was just handled: the chat's thanks and burst play before Done. */
+  const [wrapping, setWrapping] = useState(false);
   const [knowing, setKnowing] = useState(!knowSeen && total > 0);
   const [reopened, setReopened] = useState(false);
   const [facts, setFacts] = useState(startFacts);
@@ -319,6 +325,10 @@ export function AnswerFlow({
         skipped: next.filter((x) => x.outcome === "skipped").length,
         failed: next.filter((x) => x.outcome === "failed").length,
       });
+      // The last one (Febron, 2 Dec): the chat ends on Worker Bee's thanks and the honeycomb
+      // burst, then Done fades in (no sudden switch). Still, and shorter, with reduced motion.
+      setWrapping(true);
+      setTimeout(() => setWrapping(false), reduced ? 1200 : WRAP_MS);
     }
   };
 
@@ -336,7 +346,7 @@ export function AnswerFlow({
     setKnowing(false);
   };
 
-  if (finished || pending.length === 0) {
+  if (finished || (pending.length === 0 && !wrapping)) {
     const sent = done.filter((d) => d.outcome === "sent").length;
     const failed = done.filter((d) => d.outcome === "failed").length;
     return (
@@ -357,9 +367,10 @@ export function AnswerFlow({
       />
     );
   }
-  const item = pending[0]!;
+  const item = pending[0] ?? null;
   const handled = done.length;
   const history = done.slice(-2);
+  const sentNow = done.filter((d) => d.outcome === "sent").length;
   return (
     <div className="mx-auto flex w-full max-w-[560px] flex-col gap-3">
       <div className="flex items-center justify-between gap-3">
@@ -416,16 +427,31 @@ export function AnswerFlow({
                     onUndo={() => undo(d)}
                   />
                 ))}
-                <OneTurn
-                  key={item.itemId}
-                  item={item}
-                  platform={platform}
-                  now={now}
-                  facts={facts}
-                  instant={reduced}
-                  onFact={(f) => setFacts((list) => list.map((x) => (x.field === f.field ? f : x)))}
-                  onDone={finish}
-                />
+                {item ? (
+                  <OneTurn
+                    key={item.itemId}
+                    item={item}
+                    platform={platform}
+                    now={now}
+                    facts={facts}
+                    instant={reduced}
+                    onFact={(f) =>
+                      setFacts((list) => list.map((x) => (x.field === f.field ? f : x)))
+                    }
+                    onDone={finish}
+                  />
+                ) : (
+                  <>
+                    <Bee>
+                      {sentNow > 0
+                        ? `That’s everyone. ${sentNow === 1 ? "1 reply is" : `${sentNow} replies are`} on the way. Nice work!`
+                        : "That’s everyone for now."}
+                    </Bee>
+                    <div className="part-in -my-2 flex justify-center" aria-hidden>
+                      <Celebration />
+                    </div>
+                  </>
+                )}
               </>
             )}
           </div>
@@ -1312,7 +1338,7 @@ function DoneScreen({
   const KEEP =
     "border-line bg-surface hover:border-honey inline-flex min-h-11 items-center justify-center rounded-xl border px-4 text-sm font-semibold";
   return (
-    <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:grid-rows-[auto_1fr] md:gap-x-8 md:gap-y-4">
+    <div className="part-in grid gap-5 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:grid-rows-[auto_1fr] md:gap-x-8 md:gap-y-4">
       <div className="flex min-w-0 flex-col gap-3 md:col-start-1 md:row-start-1">
         {sent > 0 && (
           <span className="motion-reduce:hidden">
