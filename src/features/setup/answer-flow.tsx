@@ -26,7 +26,7 @@ import {
 } from "./answer-actions";
 import { EDITOR_ASK, editorFor, factsFrom, type AnswerEditor } from "./answer-editor";
 import { BeeDivider } from "./bee-divider";
-import { openDaysFromText, type OpenDay } from "./chat-hours";
+import { formatHours, openDaysFromText, weekOf, type OpenDay } from "./chat-hours";
 import { Combs } from "./combs";
 import { AddressCard, ContactCard } from "./fix-editors";
 import { HoursCard } from "./hours-card";
@@ -494,7 +494,8 @@ function KnowTurn({
         setError(r.error);
         return;
       }
-      const value = r.line ?? input.value ?? f.value ?? "";
+      // What was saved (never the server's "Updated." line), so the editor opens on it next time.
+      const value = savedValue(input) ?? f.value ?? "";
       onSaved({ ...f, value, from: null });
       setSaid((s) => [...s, line(value)]);
       setOpen(null);
@@ -598,6 +599,13 @@ function KnowTurn({
       )}
     </div>
   );
+}
+
+/** Pure: the fact's new value from an editor (hours as their one line), or null. */
+export function savedValue(input: { value?: string; days?: OpenDay[] }): string | null {
+  if (input.days) return formatHours(weekOf(input.days));
+  const v = input.value?.trim();
+  return v ? v : null;
 }
 
 const KNOW_ASK: Record<KnowField, string> = {
@@ -841,7 +849,7 @@ function OneTurn({
         ...input,
       });
       if (!("error" in r) && fact)
-        onFact({ ...fact, value: input.value ?? fact.value, from: null });
+        onFact({ ...fact, value: savedValue(input) ?? fact.value, from: null });
       settle(r, said);
     });
 
