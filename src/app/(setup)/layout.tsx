@@ -8,11 +8,13 @@ import { requirePhone } from "@/features/account";
 import { ConnectTrace, connectAccount } from "@/features/accounts";
 import { updateAutonomyMode, writeRepliesAfterUpgrade } from "@/features/approvals";
 import { AccessGate, BillingHost } from "@/features/billing";
+import { touchActivity } from "@/features/crm";
 import { Feedback } from "@/features/feedback";
 import { can, listMyOrgs, loadPendingInvites, OrgMenu, PendingInvites } from "@/features/orgs";
 import { getOpenOrg, signOut } from "@/features/tenants";
 import { PATH_HEADER } from "@/lib/routes";
 import { getCurrentUser } from "@/lib/supabase/server";
+import { getServiceClient } from "@/lib/supabase/service";
 
 async function Switcher() {
   const [orgs, open] = await Promise.all([listMyOrgs(), getOpenOrg()]);
@@ -50,6 +52,10 @@ async function SetupGate({ children }: { children: React.ReactNode }) {
     path: h.get(PATH_HEADER) ?? "/connect",
   });
   if (phoneFirst) redirect(phoneFirst);
+  // CRM "last active" (Walter, 2 Dec): Free Owners live on setup's pages (What's waiting, the
+  // chat, the plan picker) and never open the dashboard, so a visit here counts too, or they'd get
+  // the inactive emails while using Waggle. Never blocks the page.
+  await touchActivity(getServiceClient(), user.id).catch(() => undefined);
   if (!open) return children;
   const invites = await loadPendingInvites(user.id);
   return (
