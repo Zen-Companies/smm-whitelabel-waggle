@@ -3,19 +3,23 @@
 import { useId, useState, type ReactNode } from "react";
 import { cn } from "cn";
 import { PlatformMark } from "@/components/app/platform-mark";
-import { switchNote, switchSteps, type SwitchPlatform } from "./connect-help";
+import { isSwitchPlatform, switchNote, switchSteps, type SwitchPlatform } from "./connect-help";
 import { OkLine, StepRow } from "@/features/auth";
 
 // Connect fix 2 (board approved 24 Nov): the rule above the Instagram and Facebook buttons, and
 // "How to switch (30 sec)" opening the drawn steps in place, one platform at a time.
 
-const LABEL: Record<SwitchPlatform, string> = { instagram: "Instagram", facebook: "Facebook" };
+const LABEL: Record<SwitchPlatform, string> = {
+  instagram: "Instagram",
+  facebook: "Facebook",
+  tiktok: "TikTok",
+};
 const TAB_KEY = "waggle.switch-tab";
 
 function readTab(): SwitchPlatform | null {
   try {
     const v = window.localStorage.getItem(TAB_KEY);
-    return v === "instagram" || v === "facebook" ? v : null;
+    return isSwitchPlatform(v) ? v : null;
   } catch {
     return null;
   }
@@ -40,6 +44,11 @@ function RuleLines({ platforms }: { platforms: SwitchPlatform[] }) {
             <span>
               <b className="font-semibold">Instagram</b> needs a{" "}
               <b className="font-semibold">business or creator</b> account
+            </span>
+          ) : p === "tiktok" ? (
+            <span>
+              <b className="font-semibold">TikTok</b> needs a{" "}
+              <b className="font-semibold">business</b> account
             </span>
           ) : (
             <span>
@@ -157,7 +166,9 @@ export function SwitchStepsBody({ platform }: { platform: SwitchPlatform }) {
         label={
           platform === "facebook"
             ? "How to make a Facebook Page"
-            : "How to switch Instagram to business or creator"
+            : platform === "tiktok"
+              ? "How to switch TikTok to a business account"
+              : "How to switch Instagram to business or creator"
         }
       />
       <OkLine>{switchNote(platform)}</OkLine>

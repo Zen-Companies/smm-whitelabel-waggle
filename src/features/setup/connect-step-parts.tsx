@@ -211,7 +211,7 @@ export function SwitchedConnect({
   platform,
   hasBrand,
 }: {
-  platform: "instagram" | "facebook";
+  platform: "instagram" | "facebook" | "tiktok";
   hasBrand: boolean;
 }) {
   const label = platformLabel(platform);
@@ -220,7 +220,7 @@ export function SwitchedConnect({
       <ConnectSubmit platform={label} className={PRIMARY}>
         {platform === "facebook"
           ? "I have a Page, connect Facebook"
-          : "I switched, connect Instagram"}
+          : `I switched, connect ${label}`}
       </ConnectSubmit>
     </ConnectForm>
   );
