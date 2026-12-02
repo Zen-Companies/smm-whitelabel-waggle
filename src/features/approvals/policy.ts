@@ -176,8 +176,10 @@ export function triage(
     return { decision: "escalate", reason: category };
   }
   if (input.autonomyMode === "off") return { decision: "escalate", reason: "mode_off" };
-  // 4. Not sure enough: treat as unclear.
-  if (confidence < input.tenant.confidenceThreshold) {
+  // 4. Not sure enough: treat as unclear. Complaints and unclear messages are drafted anyway
+  // (QA, 2 Dec): a low confidence is what "unclear" means, and their reply always waits for the
+  // owner's OK, so it never stops the suggested reply (or the reply after the owner teaches one).
+  if (!isOwnerCall(category) && confidence < input.tenant.confidenceThreshold) {
     return { decision: "escalate", reason: "low_confidence" };
   }
   // The month's AI allowance is used up: it comes to the owner without a suggested reply.

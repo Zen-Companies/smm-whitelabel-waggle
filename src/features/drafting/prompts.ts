@@ -217,8 +217,10 @@ export function draftUserPromptOneReply(input: {
  * owner approves every one of them anyway), and neither may promise anything.
  */
 export const CATEGORY_RULES = {
+  // QA (2 Dec): "unclear" is the sorter's doubt, not a rule to ignore what the owner taught. When
+  // BUSINESS INFO answers what they asked, answer it; ask only when the meaning really is unclear.
   unclear:
-    "Category unclear (it isn't clear what they want): don't guess what they mean and don't answer anything. Ask ONE short, friendly question to find out what they need. This needs no BUSINESS INFO: set needsHuman to false.",
+    "Category unclear (Waggle wasn't sure what they want): if BUSINESS INFO clearly answers what they asked, answer it from BUSINESS INFO like any question. Only when it really isn't clear what they mean, don't guess: ask ONE short, friendly question to find out what they need. That question needs no BUSINESS INFO: set needsHuman to false.",
   complaint:
     "Category complaint: acknowledge how they feel and apologise briefly, without arguing or blaming. On a public comment or review, invite them to send a direct message so the team can sort it out; in a direct message, say the team will look into it. Never offer refunds, discounts, compensation, replacements or anything else BUSINESS INFO doesn't state, and never admit fault beyond a simple apology. This needs no BUSINESS INFO: set needsHuman to false.",
 } as const;

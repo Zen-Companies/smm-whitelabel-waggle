@@ -113,7 +113,7 @@ function keepLabel(saved: ChatSaved, a: z.infer<typeof answerSchema>): ChatSaved
  */
 export async function saveChatAnswer(
   input: ChatAnswer,
-): Promise<{ error?: string; line?: string }> {
+): Promise<{ error?: string; line?: string; id?: string; value?: string }> {
   const parsed = answerSchema.safeParse(input);
   if (!parsed.success) return { error: "Something went wrong. Please reload." };
   const tenant = await getTenantFor("brand.settings");
@@ -378,7 +378,7 @@ export async function saveChatFact(input: {
   field: string;
   value: string;
   entryId: string | null;
-}): Promise<{ error?: string; line?: string }> {
+}): Promise<{ error?: string; line?: string; id?: string; value?: string }> {
   const parsed = factSchema.safeParse(input);
   if (!parsed.success) return { error: "Something went wrong. Please reload." };
   const { field, entryId } = parsed.data;
@@ -399,7 +399,7 @@ const hoursSchema = z.object({
 export async function saveChatHours(input: {
   days: { day: string; open: string; close: string }[];
   entryId: string | null;
-}): Promise<{ error?: string; line?: string }> {
+}): Promise<{ error?: string; line?: string; id?: string; value?: string }> {
   const parsed = hoursSchema.safeParse(input);
   if (!parsed.success) return { error: "Turn on at least one day, then save." };
   return storeFact("hours", formatHours(weekOf(parsed.data.days)), parsed.data.entryId);
@@ -446,7 +446,7 @@ async function storeFact(
   field: FactField,
   value: string,
   entryId: string | null,
-): Promise<{ error?: string; line?: string }> {
+): Promise<{ error?: string; line?: string; id?: string; value?: string }> {
   const tenant = await getTenantFor("brand.settings");
   if (!tenant) return { error: NOT_ALLOWED };
   const db = getServiceClient();
@@ -507,5 +507,5 @@ async function storeFact(
   } catch (err) {
     Sentry.captureException(err, { extra: { tenantId: tenant.id, kbEntryId: id } });
   }
-  return { line: savedLine({ field, value, redrafted }) };
+  return { line: savedLine({ field, value, redrafted }), id, value };
 }

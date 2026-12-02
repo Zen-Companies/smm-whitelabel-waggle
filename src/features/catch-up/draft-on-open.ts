@@ -102,13 +102,31 @@ export async function redraftNow(
     .eq("tenant_id", input.tenantId)
     .maybeSingle();
   if (error) throw new Error(`item lookup failed: ${error.message}`);
-  if (
-    !item ||
-    !item.catch_up_id ||
-    (item.status !== "escalated" && item.status !== "awaiting_approval")
-  ) {
+  if (!item || !item.catch_up_id) return { outcome: "not_waiting" };
+  // Held undrafted (past the reveal's 20): the owner's facts ask for it, as opening it does.
+  if (item.status === "awaiting_draft") {
+    if (!(await requestDraft(db, item.id, new Date(), "opened"))) {
+      return { outcome: "not_waiting" };
+    }
+    await writeAudit(db, {
+      tenantId: input.tenantId,
+      itemId: item.id,
+      action: "draft_requested",
+      actor: input.actor,
+      details: { from: "setup_facts", catchUpId: item.catch_up_id },
+    });
+    return draftInline(deps, item.id);
+  }
+  if (item.status !== "escalated" && item.status !== "awaiting_approval") {
     return { outcome: "not_waiting" };
   }
+  // The owner's facts ask for this reply (QA, 2 Dec): a pulled item never asked for before (an
+  // unclear message handed over at the read) would otherwise be held undrafted by the cost cap.
+  await db
+    .from("inbound_items")
+    .update({ draft_requested_at: new Date().toISOString() })
+    .eq("id", item.id)
+    .is("draft_requested_at", null);
   const { data: superseded } = await db
     .from("drafts")
     .update({ status: "superseded" })

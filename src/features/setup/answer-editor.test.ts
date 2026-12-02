@@ -1,5 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { editorFor, factsFrom } from "./answer-editor";
+import { editorFor, endingWords, factsFrom } from "./answer-editor";
+
+describe("the chat's ending words (2 Dec)", () => {
+  it("says all caught up only when nothing was skipped", () => {
+    expect(endingWords(7, 0)).toMatchObject({ head: "All caught up!", sub: "7 replies sent" });
+    expect(endingWords(7, 2)).toEqual({
+      bee: "That’s everyone for now. 7 replies are on the way, and the 2 you skipped are still waiting.",
+      head: "Nice work!",
+      sub: "7 sent · 2 skipped for later",
+      celebrate: true,
+    });
+    expect(endingWords(0, 2)).toMatchObject({
+      bee: "That’s everyone for now. The 2 you skipped are still waiting.",
+      head: "Done for now",
+      sub: "2 skipped for later",
+      celebrate: true,
+    });
+    expect(endingWords(1, 1).bee).toBe(
+      "That’s everyone for now. 1 reply is on the way, and the 1 you skipped is still waiting.",
+    );
+  });
+});
 
 describe("the right editor in the catch-up chat (approved 2 Dec)", () => {
   it("picks it from the customer's words", () => {

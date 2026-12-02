@@ -10,6 +10,32 @@ import {
   splitContact,
 } from "./chat-editors";
 import { PRIMARY, QUIET } from "./setup-frame";
+import { MenuSelect, type MenuOption } from "@/components/ui/menu-select";
+import { COUNTRIES, DEFAULT_COUNTRY, flagOf, formatPhone, normalizePhone } from "@/lib/phone";
+
+const COUNTRY_OPTIONS: MenuOption<string>[] = COUNTRIES.map((c) => ({
+  value: c.code,
+  label: `${flagOf(c.code)} +${c.dial}`,
+}));
+
+/** Pure: the country a saved number starts with ("+63…" → PH), else the default (US). */
+export function countryOfNumber(phone: string): string {
+  const digits = phone.trim().startsWith("+") ? phone.replace(/\D/g, "") : "";
+  if (!digits) return DEFAULT_COUNTRY;
+  // The longest dial code that fits; +1 is the US.
+  const match = [...COUNTRIES]
+    .filter((c) => digits.startsWith(c.dial))
+    .sort((a, b) => b.dial.length - a.dial.length)[0];
+  return match ? (match.dial === "1" ? "US" : match.code) : DEFAULT_COUNTRY;
+}
+
+/** Pure: a saved number without its country code, for the field next to the picker. */
+export function localPart(phone: string, country: string): string {
+  const p = phone.trim();
+  if (!p.startsWith("+")) return p;
+  const dial = COUNTRIES.find((c) => c.code === country)?.dial ?? "";
+  return p.replace(new RegExp(`^\\+${dial}\\s*`), "").trim();
+}
 
 // Step 3's fix editors, copied from the replica's train-chat (24 Nov): labelled rows like a
 // phone's Settings list, Save and a quiet Cancel. Every word is the replica's; what the owner (or
@@ -139,27 +165,50 @@ export function ContactCard({
   onCancel?: () => void;
 }) {
   const [start] = useState(() => splitContact(value));
-  const [phone, setPhone] = useState(start.phone);
+  // The number as sign-up takes it (Febron, 2 Dec): a country picker, only phone characters,
+  // checked and saved in full ("+63 912 …"), with sign-up's own messages.
+  const [country, setCountry] = useState(() => countryOfNumber(start.phone));
+  const [phone, setPhone] = useState(() => localPart(start.phone, country));
   const [email, setEmail] = useState(start.email);
   const [problem, setProblem] = useState<string | null>(null);
+  const checkPhone = (raw: string, c = country): string | null => {
+    if (!raw.trim()) return null;
+    const r = normalizePhone(c, raw);
+    return r.ok ? null : r.error;
+  };
   return (
     <div className="flex flex-col gap-2">
       <Said hint={hint} />
       <div className={group}>
-        <FieldRow label="Phone">
+        <div className="flex min-h-12 items-center gap-3 px-3.5 py-1.5">
+          <span className="text-ink-2 w-[72px] shrink-0 text-sm">Phone</span>
+          <MenuSelect
+            label="Country"
+            value={country}
+            options={COUNTRY_OPTIONS}
+            onChange={(c) => {
+              setCountry(c);
+              setProblem(checkPhone(phone, c));
+            }}
+            className="w-[6.25rem] shrink-0 text-[13px]"
+          />
           <input
             value={phone}
             onChange={(e) => {
-              setPhone(e.target.value);
+              setPhone(e.target.value.replace(/[^\d\s().+-]/g, ""));
               setProblem(null);
             }}
+            onBlur={() => setProblem(checkPhone(phone))}
+            aria-label="Phone number"
+            type="tel"
             inputMode="tel"
             autoComplete="off"
-            maxLength={30}
+            maxLength={20}
+            placeholder={country === "US" || country === "CA" ? "(555) 201-8890" : "Phone number"}
             aria-invalid={problem ? true : undefined}
             className={fieldInput}
           />
-        </FieldRow>
+        </div>
         <FieldRow label="Email">
           <input
             value={email}
@@ -185,9 +234,15 @@ export function ContactCard({
         busy={busy}
         disabled={!(phone.trim() || email.trim())}
         onSave={() => {
-          const p = contactProblem(phone, email);
+          let full = "";
+          if (phone.trim()) {
+            const r = normalizePhone(country, phone);
+            if (!r.ok) return setProblem(r.error);
+            full = formatPhone(r.e164);
+          }
+          const p = contactProblem(full, email);
           if (p) return setProblem(p);
-          onSave(joinContact(phone, email, start.rest));
+          onSave(joinContact(full, email, start.rest));
         }}
         onCancel={onCancel}
       />

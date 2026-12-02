@@ -191,11 +191,18 @@ export async function answerWaitingMessage(input: {
     .eq("id", parsed.data.itemId)
     .eq("tenant_id", tenant.id)
     .maybeSingle();
-  if (!item || item.status !== "escalated") return { error: "This message was already handled." };
-  const saved = await addAnswerNow({
-    question: item.text.replace(/\s+/g, " ").trim() || "Customer question",
-    answer: parsed.data.facts,
-  });
+  // Still waiting in any way (handed over, a reply waiting, or held undrafted): it can be answered
+  // (QA, 2 Dec). Only a sent or closed message is "already handled".
+  if (!item || !["escalated", "awaiting_approval", "awaiting_draft"].includes(item.status)) {
+    return { error: "This message was already handled." };
+  }
+  const saved = await addAnswerNow(
+    {
+      question: item.text.replace(/\s+/g, " ").trim() || "Customer question",
+      answer: parsed.data.facts,
+    },
+    { sameQuestion: "append" },
+  );
   if ("error" in saved) return { error: saved.error };
   const outcome = await redraftPulledItem(item.id);
   if (outcome.outcome === "queued") return { queued: true };

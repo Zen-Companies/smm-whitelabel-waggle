@@ -46,7 +46,8 @@ function Comb({ honey, size = 14 }: { honey: boolean; size?: number }) {
   );
 }
 
-function Celebration() {
+/** The success moment's honeycomb burst with the bee dancing once (also the catch-up chat's end). */
+export function Celebration() {
   return (
     <div
       aria-hidden
@@ -260,8 +261,8 @@ export function CheckoutSuccess({
             </span>
             <span className="text-ink-2 text-[12.5px]">
               {/* The real first-charge day (Jason, 30 Nov): Stripe's trial ends on it. */}
-              $0 today. Then {content.price} from {chargeOnDay(confirmed.freeUntil!)}; cancel
-              before then and you pay nothing.
+              $0 today. Then {content.price} from {chargeOnDay(confirmed.freeUntil!)}; cancel before
+              then and you pay nothing.
             </span>
           </>
         ) : (

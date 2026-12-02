@@ -330,7 +330,7 @@ export async function YourPlanSection({
             />
             <span className="meta">
               {preCard
-                ? "Cancel any time before the first charge and you pay nothing."
+                ? "$0 today. Cancel before your first bill and you won’t pay a thing. We’ll email you 3 days before."
                 : firstTime
                   ? "Cancel any time and you go back to Free."
                   : "Paid plans are charged at checkout. Cancel any time and you go back to Free."}

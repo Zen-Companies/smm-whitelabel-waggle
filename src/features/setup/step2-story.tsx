@@ -318,12 +318,12 @@ function Results({
         >
           <MoreAccounts platform={props.platform} more={props.more} />
           <WaggleHandles />
-        </div>
-        <div
-          className="part-in flex flex-col gap-3 self-start md:col-start-1 md:row-start-2"
-          style={{ animationDelay: `${delay.ask}ms` }}
-        >
-          <FreeAsk waiting={props.freeAsk.waiting} more={props.more} handles={false} />
+          {/* Febron, 2 Dec (the pinned bar felt patched on): the buttons and the badge close the
+              right column, what Waggle does and what to do now, above the fold on a computer
+              and the left column untouched. A phone reads it all and ends on them, as before. */}
+          <div className="part-in pt-1" style={{ animationDelay: `${delay.ask}ms` }}>
+            <FreeAsk waiting={props.freeAsk.waiting} more={props.more} handles={false} />
+          </div>
         </div>
       </div>
     );
@@ -413,9 +413,11 @@ function FreeAsk({
   handles?: boolean;
 }) {
   return (
-    <div className="flex flex-col gap-4">
+    // Side by side whenever the column has room for both (Febron, 2 Dec), stacked when it
+    // doesn't (a narrow laptop column); the badge centred under them.
+    <div className="@container flex flex-col gap-3">
       {handles && <WaggleHandles />}
-      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+      <div className="flex flex-col gap-2 @[520px]:flex-row @[520px]:flex-nowrap [&>a]:whitespace-nowrap">
         <MarkMissedSeen waiting={waiting} visit="first" />
         {waiting > 0 ? (
           <>

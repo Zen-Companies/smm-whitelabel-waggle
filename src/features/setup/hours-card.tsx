@@ -3,14 +3,13 @@
 import { useState } from "react";
 import { cn } from "cn";
 import { Switch } from "@/components/app/switch";
+import { MenuSelect, type MenuOption } from "@/components/ui/menu-select";
 import {
   DAY_KEYS,
   DAY_LABEL,
   dayName,
   formatHours,
-  fromHHMM,
   openDaysOf,
-  toHHMM,
   weekOf,
   type OpenDay,
   type Week,
@@ -23,8 +22,24 @@ import { PRIMARY, QUIET } from "./setup-frame";
 // under it, from the week (never from the AI). Copied from the replica's HoursForm (24 Nov):
 // "From what you said" over it when typing opened it; no "Same every day" (the replica has none).
 
-const timeInput =
-  "bg-subtle focus:ring-honey w-[72px] rounded-lg px-1 py-1 text-center text-[13px] tabular-nums outline-none focus:ring-2 sm:w-[88px] sm:text-sm";
+/** Pure: a time as a clock shows it, "9:00 AM", "12:30 PM" (minutes always, a space before AM). */
+export function clockLabel(m: number): string {
+  const h = Math.floor(m / 60) % 24;
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${String(m % 60).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+}
+
+/** Every half hour of the day, plus the current time if it's off the grid. */
+const HALF_HOURS: MenuOption<number>[] = Array.from({ length: 48 }, (_, i) => ({
+  value: i * 30,
+  label: clockLabel(i * 30),
+}));
+function timeOptions(current: number): MenuOption<number>[] {
+  if (current % 30 === 0) return HALF_HOURS;
+  return [...HALF_HOURS, { value: current, label: clockLabel(current) }].sort(
+    (a, b) => a.value - b.value,
+  );
+}
 
 export function HoursCard({
   days,
@@ -59,7 +74,7 @@ export function HoursCard({
               <li
                 key={key}
                 className={cn(
-                  "flex min-h-11 items-center gap-1.5 rounded-lg px-1.5 sm:gap-2.5",
+                  "flex min-h-11 flex-wrap items-center gap-1.5 rounded-lg px-1.5 py-1 sm:gap-2.5",
                   changed && "bg-honey-tint",
                 )}
               >
@@ -74,30 +89,24 @@ export function HoursCard({
                 <span className="ml-auto flex items-center gap-1">
                   {d.open ? (
                     <>
-                      <input
-                        type="time"
-                        value={toHHMM(d.from)}
-                        disabled={busy}
-                        onChange={(e) => {
-                          const m = fromHHMM(e.target.value);
-                          if (m !== null) set(i, { from: m });
-                        }}
-                        aria-label={`${dayName(key)} opens at`}
-                        className={timeInput}
+                      {/* Waggle's own dropdown (as the post scheduler's time), every half
+                          hour, never the browser's time box (Febron, 2 Dec). */}
+                      <MenuSelect
+                        label={`${dayName(key)} opens at`}
+                        value={d.from}
+                        options={timeOptions(d.from)}
+                        onChange={(m) => set(i, { from: m })}
+                        className="w-[6.5rem] text-[13px] tabular-nums"
                       />
                       <span aria-hidden className="text-ink-3">
                         –
                       </span>
-                      <input
-                        type="time"
-                        value={toHHMM(d.to)}
-                        disabled={busy}
-                        onChange={(e) => {
-                          const m = fromHHMM(e.target.value);
-                          if (m !== null) set(i, { to: m });
-                        }}
-                        aria-label={`${dayName(key)} closes at`}
-                        className={timeInput}
+                      <MenuSelect
+                        label={`${dayName(key)} closes at`}
+                        value={d.to}
+                        options={timeOptions(d.to)}
+                        onChange={(m) => set(i, { to: m })}
+                        className="w-[6.5rem] text-[13px] tabular-nums"
                       />
                     </>
                   ) : (
