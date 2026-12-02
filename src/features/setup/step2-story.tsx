@@ -27,6 +27,7 @@ import { ReadingPart, useReading } from "./reading-part";
 import { skipSetupAnswers } from "./actions";
 import { MarkMissedSeen } from "./missed-seen";
 import { BeeDivider } from "./bee-divider";
+import { PinnedBar } from "./pinned-bar";
 import { AddPlatformButton, MoreAccounts } from "./more-accounts";
 import { TrustBadge } from "./trust-badge";
 import { WaggleHandles } from "./waggle-handles";
@@ -320,18 +321,10 @@ function Results({
           <WaggleHandles />
         </div>
         {/* Board "What you missed fits one screen", option B (approved 2 Dec): the buttons and the
-            badge in a bar pinned to the bottom of the window, so they're always on screen; the
-            page leaves room under its content for it. Room on the right of a phone for the
-            Feedback button. */}
-        <div aria-hidden className="h-32 md:h-16" />
-        <div
-          className="part-in border-line bg-surface/95 fixed inset-x-0 bottom-0 z-40 border-t shadow-[0_-6px_20px_rgba(23,20,15,0.06)] backdrop-blur"
-          style={{ animationDelay: `${delay.ask}ms` }}
-        >
-          <div className="mx-auto flex w-full max-w-[1080px] flex-col gap-2 py-3 pr-20 pl-4 md:flex-row md:items-center md:px-8">
-            <FreeAsk waiting={props.freeAsk.waiting} more={props.more} handles={false} bar />
-          </div>
-        </div>
+            badge in a bar pinned to the bottom of the window, so they're always on screen. */}
+        <PinnedBar>
+          <FreeAsk waiting={props.freeAsk.waiting} more={props.more} handles={false} bar />
+        </PinnedBar>
       </div>
     );
   }
