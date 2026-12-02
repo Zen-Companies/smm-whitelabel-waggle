@@ -66,11 +66,14 @@ export async function PlatformsHook({ tenantId, connect }: { tenantId: string; c
             title={`${platformLabel(p.id)}${p.state === "soon" ? " · coming soon" : p.state === "connected" ? " · connected" : ""}`}
             className="relative"
           >
+            {/* Not connected: greyed, the one a chip brought them for too, marked with a honey
+                ring instead of colour (Febron, 2 Dec: only connected ones are in colour). */}
             <span
               className={cn(
-                "block",
+                "block rounded-[8px]",
                 p.state !== "connected" && "opacity-40 grayscale",
-                p.id === platform && "opacity-100 grayscale-0",
+                p.id === platform &&
+                  "ring-honey opacity-70 ring-2 ring-offset-2 ring-offset-[var(--page)]",
               )}
             >
               <PlatformMark platform={p.id} size={26} />
