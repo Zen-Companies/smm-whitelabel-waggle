@@ -18,5 +18,6 @@ export { BusinessNameFirst } from "./business-name-first";
 export { asksBusinessName } from "./card-first";
 // Free is back (board "The whole Free flow", approved 1 Dec): What's waiting + answering.
 export { MissedAnswerLoading, MissedAnswerView, MissedReturnView } from "./missed-view";
-export { PlatformsHook } from "./platforms-hook";
+export { PlatformsHook, WorkerBeeHook } from "./platforms-hook";
+export { NewPlatformView } from "./new-platform-view";
 export { freeGate } from "./missed-visit";

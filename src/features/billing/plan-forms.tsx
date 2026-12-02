@@ -290,10 +290,31 @@ export function PlanCards({
                     : p.bullets
                 ).map((b) => (
                   <li key={b} className="flex items-start gap-2">
-                    <span aria-hidden className="text-honey">
-                      ⬢
-                    </span>
-                    <span>{b}</span>
+                    {b.startsWith("Worker Bee ") ? (
+                      // Worker Bee's line with the bee, as on the upgrade pop-up (2 Dec).
+                      <>
+                        <svg
+                          width="17"
+                          height="12"
+                          viewBox="0 0 24 16"
+                          aria-hidden
+                          className="mt-1 shrink-0"
+                        >
+                          <BeeBody flutter={false} />
+                        </svg>
+                        <span>
+                          <b className="font-semibold">Worker Bee</b> ·{" "}
+                          {b.slice("Worker Bee ".length)}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span aria-hidden className="text-honey">
+                          ⬢
+                        </span>
+                        <span>{b}</span>
+                      </>
+                    )}
                   </li>
                 ))}
               </ul>

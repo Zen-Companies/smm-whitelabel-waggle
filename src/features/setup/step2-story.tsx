@@ -421,7 +421,7 @@ function FreeAsk({
         <MarkMissedSeen waiting={waiting} visit="first" />
         {waiting > 0 ? (
           <>
-            <Link href="/catch-up/reply" className={`${PRIMARY} no-underline`}>
+            <Link href="/catch-up/reply?again=1" className={`${PRIMARY} no-underline`}>
               Answer {waiting === 1 ? "this one" : `these ${waiting}`} now
             </Link>
             <AddPlatformButton more={more} skip />

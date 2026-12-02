@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   useEffect,
   useRef,
@@ -66,6 +67,40 @@ export interface KnowFactView {
 
 /** "What I know" was seen in this browser: the chat starts at the messages next time. */
 const KNOW_SEEN_COOKIE = "waggle_know_seen";
+
+/**
+ * Messages skipped here lately (12 hours, this browser): a reload or a new tab doesn't replay
+ * them (QA, 2 Dec). Ids only, read by the page on the server (SKIPPED_COOKIE in missed-view).
+ */
+const SKIPPED_COOKIE = "waggle_skipped";
+const SKIPPED_MAX = 50;
+
+function readSkipped(): string[] {
+  try {
+    const raw = document.cookie
+      .split("; ")
+      .find((c) => c.startsWith(`${SKIPPED_COOKIE}=`))
+      ?.slice(SKIPPED_COOKIE.length + 1);
+    return raw ? decodeURIComponent(raw).split(",").filter(Boolean) : [];
+  } catch {
+    return [];
+  }
+}
+function rememberSkipped(id: string) {
+  try {
+    const ids = [...new Set([...readSkipped(), id])].slice(-SKIPPED_MAX);
+    document.cookie = `${SKIPPED_COOKIE}=${encodeURIComponent(ids.join(","))}; path=/; max-age=43200; samesite=lax`;
+  } catch {
+    // Cookies blocked: a reload shows them again, nothing worse.
+  }
+}
+function clearSkipped() {
+  try {
+    document.cookie = `${SKIPPED_COOKIE}=; path=/; max-age=0; samesite=lax`;
+  } catch {
+    // Nothing to clear.
+  }
+}
 /**
  * The rhythm of a message building up (Febron, 2 Dec: slower): the DM, Worker Bee typing, then
  * the reply (ms after it starts).
@@ -251,7 +286,16 @@ export function AnswerFlow({
   facts: startFacts,
   knowSeen,
   sentBefore,
+  skippedIds = [],
+  fresh = false,
+  onFree = true,
 }: {
+  /** On Free: Done offers Worker Bee on Solo (the plan page's Worker Bee wording, 2 Dec). */
+  onFree?: boolean;
+  /** Skipped in this browser lately (a reload lands on Done when nothing else is left). */
+  skippedIds?: string[];
+  /** Opened from "Keep going" / "Answer these N now": every waiting message, skipped ones too. */
+  fresh?: boolean;
   queue: QueueItem[];
   /** The connected account's platform (its mark on each message). */
   platform: string;
@@ -271,8 +315,32 @@ export function AnswerFlow({
   sentBefore: number;
 }) {
   const total = queue.length;
-  const [pending, setPending] = useState<QueueItem[]>(queue);
-  const [done, setDone] = useState<Done[]>([]);
+  // QA (2 Dec): what was skipped here lately stays skipped on a reload or a new tab (so it opens
+  // on Done when nothing else is left); "Keep going" from What's waiting starts fresh.
+  const skippedBefore = fresh ? new Set<string>() : new Set(skippedIds);
+  const [pending, setPending] = useState<QueueItem[]>(() =>
+    queue.filter((q) => !skippedBefore.has(q.itemId)),
+  );
+  const [done, setDone] = useState<Done[]>(() =>
+    queue
+      .filter((q) => skippedBefore.has(q.itemId))
+      .map((item) => ({ item, outcome: "skipped", draftId: null, said: "Skip", at: 0 })),
+  );
+  const router = useRouter();
+  const shown = useRef(0);
+  useEffect(() => {
+    if (fresh) {
+      clearSkipped();
+      // A reload after this keeps what gets skipped now: drop ?again=1 from the address.
+      window.history.replaceState(window.history.state, "", "/catch-up/reply");
+    }
+    // Shown again after a visit elsewhere (Next keeps a visited page alive): start over from the
+    // server, never the finished chat as it was (QA, 2 Dec: "Keep going" opened Done).
+    shown.current += 1;
+    if (shown.current > 1) router.refresh();
+    // Once per showing.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [finished, setFinished] = useState(false);
   /** The last one was just handled: the chat's thanks and burst play before Done. */
   const [wrapping, setWrapping] = useState(false);
@@ -362,7 +430,9 @@ export function AnswerFlow({
         left={total - sent - failed}
         platformName={platformName}
         more={more}
+        onFree={onFree}
         onKeepAnswering={() => {
+          clearSkipped();
           const gone = new Set(
             done.filter((d) => d.outcome !== "skipped").map((d) => d.item.itemId),
           );
@@ -375,7 +445,8 @@ export function AnswerFlow({
   }
   const item = pending[0] ?? null;
   const handled = done.length;
-  const history = done.slice(-2);
+  // Skipped before this showing (from the cookie) aren't replayed as turns.
+  const history = done.filter((d) => d.at > 0).slice(-2);
   const ending = endingWords(
     done.filter((d) => d.outcome === "sent").length,
     done.filter((d) => d.outcome === "skipped").length,
@@ -1074,8 +1145,10 @@ function OneTurn({
     };
   }, [writing, error, item.itemId]);
 
-  const skipIt = () =>
+  const skipIt = () => {
+    rememberSkipped(item.itemId);
     onDone({ item, outcome: "skipped", draftId: null, said: "Skip", at: Date.now() });
+  };
 
   const send = () =>
     start(async () => {
@@ -1465,7 +1538,9 @@ function DoneScreen({
   more,
   onKeepAnswering,
   sentBefore,
+  onFree,
 }: {
+  onFree: boolean;
   total: number;
   sent: number;
   left: number;
@@ -1555,6 +1630,15 @@ function DoneScreen({
           </Link>
         )}
         <TrustBadge />
+        {/* Wording B's way in (approved 2 Dec): the plan page leading with Worker Bee. */}
+        {onFree && (
+          <Link
+            href="/connect-more?why=ai"
+            className="text-ink-2 hover:text-ink self-center text-center text-[13px] font-medium"
+          >
+            Want Worker Bee to send replies by itself? <span className="underline">See Solo</span>
+          </Link>
+        )}
       </div>
     </div>
   );

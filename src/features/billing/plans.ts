@@ -354,6 +354,31 @@ export function parsePlanSettings(
 }
 
 /** Pure: what a plan's card says it includes, from the plan as staff set it. */
+/** Pure: 4 → "4th", 2 → "2nd". */
+export function ordinal(n: number): string {
+  const v = n % 100;
+  const suffix =
+    v >= 11 && v <= 13
+      ? "th"
+      : (({ 1: "st", 2: "nd", 3: "rd" } as const)[(n % 10) as 1 | 2 | 3] ?? "th");
+  return `${n}${suffix}`;
+}
+
+/** A paid plan's line for replying on its own. */
+export const AUTO_REPLY_BULLET = "Replies on its own, once you trust it";
+/** The same line as Worker Bee says it on the upgrade pop-up (its WORKER_BEE_LINE). */
+export const WORKER_BEE_BULLET =
+  "Worker Bee answers regular questions for you, day or night, once you trust it";
+
+/**
+ * Pure: the plan page reached from a paid feature (board "Two wordings, by why they came",
+ * approved 2 Dec) leads with Worker Bee: its line first, in the pop-up's words.
+ */
+export function workerBeeFirst(bullets: string[]): string[] {
+  if (!bullets.includes(AUTO_REPLY_BULLET)) return bullets;
+  return [WORKER_BEE_BULLET, ...bullets.filter((b) => b !== AUTO_REPLY_BULLET)];
+}
+
 export function planBullets(plan: Plan): string[] {
   const n = (v: number) => v.toLocaleString("en-US");
   const who =
@@ -378,7 +403,7 @@ export function planBullets(plan: Plan): string[] {
     who,
     accounts,
     `About ${n(plan.replies)} AI replies a month`,
-    plan.features.autoReply ? "Replies on its own, once you trust it" : "You approve every reply",
+    plan.features.autoReply ? AUTO_REPLY_BULLET : "You approve every reply",
     ...(plan.features.leadsFlagged ? ["Leads and complaints flagged"] : []),
     ...(plan.features.followUps ? ["Follow-ups for leads that go quiet"] : []),
   ];

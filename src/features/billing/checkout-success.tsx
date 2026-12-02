@@ -186,7 +186,7 @@ export function CarryOnLine({
       {plan.step.kind === "connect" && actions.connect && (
         <form ref={connectForm} action={actions.connect} className="hidden">
           <input type="hidden" name="platform" value={plan.step.platform} />
-          <input type="hidden" name="back" value={back} />
+          <input type="hidden" name="back" value={plan.step.back ?? back} />
         </form>
       )}
       <span role="status" className="text-[14px] font-semibold">

@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { LOADING_WORDS, PageLoading } from "@/components/app/page-loading";
 import { PromoPass, YourPlanSection } from "@/features/billing";
 import { can, listMyOrgs } from "@/features/orgs";
-import { PlatformsHook } from "@/features/setup";
+import { PlatformsHook, WorkerBeeHook } from "@/features/setup";
 import { getCurrentTenant } from "@/features/tenants";
 import { parseStartParam } from "@/lib/checkout-link";
 
@@ -40,13 +40,15 @@ async function Body({ searchParams }: { searchParams: SearchParams }) {
         ? params.pick
         : null,
   );
+  const aiLead = params.why === "ai";
   return (
     <>
       {/* The way back sits on top (Febron, 2 Dec). */}
       <Link href="/catch-up" className="text-ink-2 hover:text-ink self-start text-sm font-medium">
         ← Back to what’s waiting
       </Link>
-      <PlatformsHook tenantId={tenant.id} connect={params.connect} />
+      {/* Two wordings by why they came (approved 2 Dec): ?why=ai from Worker Bee leads with it. */}
+      {aiLead ? <WorkerBeeHook /> : <PlatformsHook tenantId={tenant.id} connect={params.connect} />}
       {params.checkout === "cancelled" && (
         <p
           role="status"
@@ -62,6 +64,7 @@ async function Body({ searchParams }: { searchParams: SearchParams }) {
         preCard
         highlight={picked === "team" ? "business" : undefined}
         connect={typeof params.connect === "string" ? params.connect : null}
+        lead={aiLead ? "ai" : "platforms"}
       />
     </>
   );

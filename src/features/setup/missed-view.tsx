@@ -20,6 +20,7 @@ import { AddPlatformButton, MoreAccounts, type MoreChip } from "./more-accounts"
 import { LAST_VISIT_COOKIE } from "./missed-visit";
 import { PRIMARY, QUIET } from "./setup-frame";
 import { WaggleHandles } from "./waggle-handles";
+import { WaitingRows } from "./waiting-rows";
 import { BeeDivider } from "./bee-divider";
 import { TrustBadge } from "./trust-badge";
 
@@ -179,26 +180,8 @@ export async function MissedReturnView() {
                   {namesLine(facts.lostNames, facts.lockedSince)} · their 24 hours ran out
                 </Row>
               )}
-              {facts.closeSoon.length > 0 && (
-                <Row tone="honey">
-                  <b className="font-semibold">
-                    Close soon: {facts.closeToday} DM{facts.closeToday === 1 ? "" : "s"}
-                  </b>{" "}
-                  ·{" "}
-                  {facts.closeSoon
-                    .slice(0, 2)
-                    .map((c) => `${c.author} in ${c.hours} h`)
-                    .join(", ")}
-                </Row>
-              )}
-              {facts.commentsOpen > 0 && (
-                <Row tone="white">
-                  <b className="font-semibold">
-                    {facts.commentsOpen} comment{facts.commentsOpen === 1 ? "" : "s"}
-                  </b>{" "}
-                  waiting for a reply
-                </Row>
-              )}
+              {/* Each platform's waiting rows stand out (approved 2 Dec). */}
+              <WaitingRows groups={facts.groups} />
             </>
           )}
         </div>
@@ -212,7 +195,7 @@ export async function MissedReturnView() {
         <div className="flex flex-col gap-3 self-start md:col-start-1 md:row-start-2">
           <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
             {waiting > 0 && (
-              <Link href="/catch-up/reply" className={cn(PRIMARY, "no-underline")}>
+              <Link href="/catch-up/reply?again=1" className={cn(PRIMARY, "no-underline")}>
                 {answerLabel}
               </Link>
             )}
@@ -262,7 +245,14 @@ function Row({
 }
 
 /** /catch-up/reply: the chat with Waggle, live from the Inbox (approved 2 Dec). */
-export async function MissedAnswerView() {
+export async function MissedAnswerView({
+  fresh = false,
+  platform: only = null,
+}: {
+  fresh?: boolean;
+  /** Only this platform's messages (a platform just connected after the card, 2 Dec). */
+  platform?: string | null;
+} = {}) {
   const tenant = await getCurrentTenant();
   if (!can(tenant.role, "replies.approve")) {
     return (
@@ -274,7 +264,7 @@ export async function MissedAnswerView() {
   const db = getServiceClient();
   const now = new Date();
   const [queue, places, onFree, know, jar, sentBefore] = await Promise.all([
-    loadAnswerQueue(db, tenant.id, now),
+    loadAnswerQueue(db, tenant.id, now, only),
     loadMorePlaces(db, tenant.id),
     orgOnFree(db, tenant.organizationId),
     loadWhatIKnow(db, tenant.id),
@@ -287,18 +277,32 @@ export async function MissedAnswerView() {
       .eq("status", "sent")
       .then((r) => r.count ?? 0),
   ]);
+  const skipped = decodeURIComponent(jar.get("waggle_skipped")?.value ?? "")
+    .split(",")
+    .filter((id) => /^[0-9a-f-]{36}$/.test(id));
   return (
     <Shell wide>
       <AnswerFlow
+        // A new render (a refresh after Next kept the page alive) starts the chat over.
+        key={now.getTime()}
+        skippedIds={skipped}
+        fresh={fresh}
         queue={queue}
-        platform={places.connected ?? "instagram"}
-        platformName={places.connected ? platformLabel(places.connected) : "your account"}
+        platform={only ?? places.connected ?? "instagram"}
+        platformName={
+          only
+            ? platformLabel(only)
+            : places.connected
+              ? platformLabel(places.connected)
+              : "your account"
+        }
         more={onFree && can(tenant.role, "billing.view") ? places.more : []}
         undoMs={UNDO_WINDOW_MS}
         business={know.business}
         facts={know.facts}
         knowSeen={!!jar.get("waggle_know_seen")}
         sentBefore={sentBefore}
+        onFree={onFree && can(tenant.role, "billing.view")}
       />
     </Shell>
   );

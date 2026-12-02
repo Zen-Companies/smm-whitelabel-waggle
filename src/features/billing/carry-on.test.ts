@@ -17,13 +17,14 @@ const plan = (
 describe("carryOnPlan (the 14-row table)", () => {
   it("A, platform known: that platform's sign-in starts", () => {
     expect(plan("accounts", { platform: "tiktok" })).toEqual({
-      step: { kind: "connect", platform: "tiktok" },
+      step: { kind: "connect", platform: "tiktok", back: "/catch-up/new?platform=tiktok" },
       doing: "Connecting TikTok…",
       why: "So you can finish connecting it.",
     });
     expect(plan("extra_account", { platform: "facebook" }).step).toEqual({
       kind: "connect",
       platform: "facebook",
+      back: "/catch-up/new?platform=facebook",
     });
   });
 
@@ -39,10 +40,11 @@ describe("carryOnPlan (the 14-row table)", () => {
     expect(plan("accounts", { platforms: "instagram,tiktok" }).step).toEqual({
       kind: "connect",
       platform: "instagram",
+      back: "/catch-up/new?platform=instagram",
     });
     expect(
       plan("accounts", { platforms: "instagram,tiktok" }, { connected: ["instagram"] }).step,
-    ).toEqual({ kind: "connect", platform: "tiktok" });
+    ).toEqual({ kind: "connect", platform: "tiktok", back: "/catch-up/new?platform=tiktok" });
   });
 
   it("B, one kind: that kind switched on, then How Waggle replies", () => {
