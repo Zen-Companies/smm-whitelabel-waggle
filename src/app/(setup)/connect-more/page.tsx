@@ -42,6 +42,10 @@ async function Body({ searchParams }: { searchParams: SearchParams }) {
   );
   return (
     <>
+      {/* The way back sits on top (Febron, 2 Dec). */}
+      <Link href="/catch-up" className="text-ink-2 hover:text-ink self-start text-sm font-medium">
+        ← Back to what’s waiting
+      </Link>
       <PlatformsHook tenantId={tenant.id} connect={params.connect} />
       {params.checkout === "cancelled" && (
         <p
@@ -59,9 +63,6 @@ async function Body({ searchParams }: { searchParams: SearchParams }) {
         highlight={picked === "team" ? "business" : undefined}
         connect={typeof params.connect === "string" ? params.connect : null}
       />
-      <Link href="/catch-up" className="text-ink-2 hover:text-ink self-start text-sm font-medium">
-        ← Back to what’s waiting
-      </Link>
     </>
   );
 }
