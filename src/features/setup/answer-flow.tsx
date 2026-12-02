@@ -73,8 +73,11 @@ const KNOW_SEEN_COOKIE = "waggle_know_seen";
 const BUILD = [0, 1000, 2400] as const;
 /** The opening: Worker Bee typing, its hello, typing again, then what it knows. */
 const OPENING = [0, 1100, 2300, 3700] as const;
-/** How long the chat's end (thanks + honeycomb burst) shows before Done (ms). */
-const WRAP_MS = 4200;
+/**
+ * How long the chat's end shows before Done (ms): the balloon pops at 1.4 s, the confetti is done
+ * by 3.8 s, then it holds 2 s (Febron, 2 Dec) before Done fades in. Reduced motion: 2 s.
+ */
+const WRAP_MS = 5800;
 
 const REDUCE = "(prefers-reduced-motion: reduce)";
 const subscribeMotion = (cb: () => void) => {
@@ -327,11 +330,10 @@ export function AnswerFlow({
         failed: next.filter((x) => x.outcome === "failed").length,
       });
       // The last one (Febron, 2 Dec): the chat ends on Worker Bee's thanks and the balloon,
-      // then Done fades in (no sudden switch). Still, and shorter, with reduced motion. Nothing
-      // sent: no celebration, a short pause on Worker Bee's line, then Done.
-      const sentAll = next.filter((x) => x.outcome === "sent").length;
+      // then it holds 2 s and Done fades in (no sudden switch). Reduced motion: 2 s, still. All
+      // skipped: the balloon still pops ("Done for now").
       setWrapping(true);
-      setTimeout(() => setWrapping(false), sentAll === 0 ? 1800 : reduced ? 1200 : WRAP_MS);
+      setTimeout(() => setWrapping(false), reduced ? 2000 : WRAP_MS);
     }
   };
 

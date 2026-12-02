@@ -12,7 +12,9 @@ describe("the chat's ending words (2 Dec)", () => {
     });
     expect(endingWords(0, 2)).toMatchObject({
       bee: "That’s everyone for now. The 2 you skipped are still waiting.",
-      celebrate: false,
+      head: "Done for now",
+      sub: "2 skipped for later",
+      celebrate: true,
     });
     expect(endingWords(1, 1).bee).toBe(
       "That’s everyone for now. 1 reply is on the way, and the 1 you skipped is still waiting.",

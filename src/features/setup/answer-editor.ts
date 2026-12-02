@@ -32,7 +32,7 @@ export function editorFor(text: string): AnswerEditor {
 
 /**
  * Pure: the chat's ending words (Febron, 2 Dec): "All caught up" only when nothing was skipped
- * (a skipped message is still waiting); none sent: no celebration, straight to Done.
+ * (a skipped message is still waiting); none sent: "Done for now", the balloon still pops.
  */
 export function endingWords(
   sent: number,
@@ -46,9 +46,9 @@ export function endingWords(
         skipped > 0
           ? `That’s everyone for now. ${still.charAt(0).toUpperCase()}${still.slice(1)} still waiting.`
           : "That’s everyone for now.",
-      head: "",
-      sub: "",
-      celebrate: false,
+      head: "Done for now",
+      sub: skipped > 0 ? `${skipped} skipped for later` : "",
+      celebrate: true,
     };
   }
   if (skipped === 0) {
