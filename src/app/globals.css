@@ -23,6 +23,9 @@
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
   --color-danger-border: var(--danger-border);
+  --color-urgent: var(--urgent);
+  --color-urgent-soft: var(--urgent-soft);
+  --color-urgent-border: var(--urgent-border);
   --color-success: var(--success);
   --color-success-soft: var(--success-soft);
   --color-info: var(--info);
@@ -84,6 +87,10 @@
   --danger: #8c2a1e;
   --danger-soft: #fce8e6;
   --danger-border: #f2c6bf;
+  /* Closes soon (What's waiting, 2 Dec): warm red-orange, urgent but not lost. */
+  --urgent: #8c2a1e;
+  --urgent-soft: #fff1ec;
+  --urgent-border: #f4b9a6;
   --success: #1c5b36;
   --success-soft: #e7f4ec;
   /* Neutral notes; staff-only marks (Playground, staff role) too. */
@@ -132,6 +139,9 @@
   --danger: #f2a093;
   --danger-soft: #3a1712;
   --danger-border: #5a2a22;
+  --urgent: #ffb59e;
+  --urgent-soft: #3a2116;
+  --urgent-border: #6e3a26;
   --success: #7fd3a0;
   --success-soft: #12301f;
   --info: #b8c2d3;

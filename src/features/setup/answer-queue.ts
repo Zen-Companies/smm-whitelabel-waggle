@@ -29,6 +29,8 @@ export interface QueueItem {
   notDrafted: boolean;
   /** Its reply is being written now (the chat waits for it). */
   writing: boolean;
+  /** Where it came in ("instagram"). */
+  platform: string;
 }
 
 interface RawItem {
@@ -39,6 +41,7 @@ interface RawItem {
   received_at: string;
   status: string;
   last_customer_at: string | null;
+  platform: string;
 }
 
 /** Pure: when a DM can no longer be answered (24 h after the customer's last message). */
@@ -69,7 +72,7 @@ async function openItems(db: ServiceClient, tenantId: string): Promise<RawItem[]
   const { data, error } = await db
     .from("inbound_items")
     .select(
-      "id, kind, author_name, text, received_at, status, conversations(last_customer_message_at)",
+      "id, kind, author_name, text, received_at, status, conversations(last_customer_message_at), social_accounts(platform)",
     )
     .eq("tenant_id", tenantId)
     .in("status", [...OPEN])
@@ -79,6 +82,7 @@ async function openItems(db: ServiceClient, tenantId: string): Promise<RawItem[]
   if (error) throw new Error(`answer queue lookup failed: ${error.message}`);
   return (data ?? []).map((r) => {
     const conv = r.conversations as { last_customer_message_at: string | null } | null;
+    const account = r.social_accounts as { platform: string } | null;
     return {
       id: r.id,
       kind: r.kind,
@@ -87,17 +91,23 @@ async function openItems(db: ServiceClient, tenantId: string): Promise<RawItem[]
       received_at: r.received_at,
       status: r.status,
       last_customer_at: conv?.last_customer_message_at ?? null,
+      platform: account?.platform ?? "",
     };
   });
 }
 
-/** Everything waiting to be answered now, in the order to answer it. */
+/**
+ * Everything waiting to be answered now, in the order to answer it. `platform`: only what came in
+ * there (a platform just connected after the card, approved 2 Dec).
+ */
 export async function loadAnswerQueue(
   db: ServiceClient,
   tenantId: string,
   now: Date,
+  platform: string | null = null,
 ): Promise<QueueItem[]> {
-  const raw = await openItems(db, tenantId);
+  const all = await openItems(db, tenantId);
+  const raw = platform ? all.filter((r) => r.platform === platform) : all;
   const ids = raw.map((r) => r.id);
   const { data: drafts } = ids.length
     ? await db
@@ -126,6 +136,7 @@ export async function loadAnswerQueue(
       needsYou,
       notDrafted: r.status === "awaiting_draft",
       writing: WRITING.has(r.status),
+      platform: r.platform,
     };
   });
   return orderQueue(items, now).slice(0, QUEUE_MAX);
@@ -147,6 +158,58 @@ export interface ReturnFacts {
   lostNames: string[];
   /** DMs that can still be answered, closing soonest first (up to 3). */
   closeSoon: { author: string; hours: number }[];
+  /** What's waiting, one group per platform (What's waiting's rows, approved 2 Dec). */
+  groups: WaitingGroup[];
+}
+
+export interface WaitingGroup {
+  platform: string;
+  /** DMs that can still be answered. */
+  dms: number;
+  /** The soonest to close (up to 2): "Carlo in 3 h". */
+  closeSoon: { author: string; hours: number }[];
+  comments: number;
+}
+
+/**
+ * Pure: what's waiting per platform, the platform with the soonest-closing DM first, then by how
+ * much waits. DMs past their 24 hours are left out (they're lost, said on their own row).
+ */
+export function waitingGroups(
+  items: readonly { platform: string; kind: string; author: string; closesAt: string | null }[],
+  now: Date,
+): WaitingGroup[] {
+  const by = new Map<string, { dms: { author: string; closes: number }[]; comments: number }>();
+  for (const i of items) {
+    const g = by.get(i.platform) ?? { dms: [], comments: 0 };
+    by.set(i.platform, g);
+    if (i.kind === "comment") g.comments += 1;
+    else if (i.kind === "dm" && i.closesAt && new Date(i.closesAt) > now) {
+      g.dms.push({ author: i.author.split(" ")[0]!, closes: new Date(i.closesAt).getTime() });
+    }
+  }
+  return [...by.entries()]
+    .map(([platform, g]) => {
+      const dms = [...g.dms].sort((a, b) => a.closes - b.closes);
+      return {
+        platform,
+        dms: dms.length,
+        soonest: dms[0]?.closes ?? Infinity,
+        closeSoon: dms.slice(0, 2).map((d) => ({
+          author: d.author,
+          hours: Math.max(1, Math.ceil((d.closes - now.getTime()) / 3_600_000)),
+        })),
+        comments: g.comments,
+      };
+    })
+    .filter((g) => g.dms + g.comments > 0)
+    .sort((a, b) => a.soonest - b.soonest || b.dms + b.comments - (a.dms + a.comments))
+    .map((g) => ({
+      platform: g.platform,
+      dms: g.dms,
+      closeSoon: g.closeSoon,
+      comments: g.comments,
+    }));
 }
 
 /** Return visit (Free owners): what's waiting now and what Waggle answered since `since`. */
@@ -157,6 +220,15 @@ export async function loadReturnFacts(
   now: Date,
 ): Promise<ReturnFacts> {
   const raw = await openItems(db, tenantId);
+  const groups = waitingGroups(
+    raw.map((r) => ({
+      platform: r.platform,
+      kind: r.kind,
+      author: r.author_name?.trim() || "A customer",
+      closesAt: closesAt(r),
+    })),
+    now,
+  );
   let closeToday = 0;
   let commentsOpen = 0;
   let lockedSince = 0;
@@ -221,6 +293,7 @@ export async function loadReturnFacts(
     newDrafted,
     lostNames,
     closeSoon,
+    groups,
   };
 }
 

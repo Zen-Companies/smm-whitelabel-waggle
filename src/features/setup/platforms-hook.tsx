@@ -1,5 +1,6 @@
 import { Check } from "lucide-react";
 import { cn } from "cn";
+import { BeeBody } from "@/components/app/bee";
 import { PlatformMark } from "@/components/app/platform-mark";
 import { countsAsAccount } from "@/features/billing";
 import { loadPlatformStatuses, statusOf } from "@/features/platforms";
@@ -88,6 +89,34 @@ export async function PlatformsHook({ tenantId, connect }: { tenantId: string; c
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+/**
+ * The plan page's heading when they came for a paid feature (board "Two wordings, by why they
+ * came", approved 2 Dec): Worker Bee with the pop-up's round bee badge, not the platforms count.
+ */
+export function WorkerBeeHook() {
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center gap-3">
+        <span
+          aria-hidden
+          className="bg-surface grid size-10 shrink-0 place-items-center rounded-full shadow-[inset_0_0_0_1px_rgba(23,20,15,0.10)]"
+        >
+          <svg width="28" height="19" viewBox="0 0 24 16">
+            <BeeBody flutter={false} />
+          </svg>
+        </span>
+        <h1 className="font-display text-[22px] leading-tight font-semibold md:text-[26px]">
+          Let Worker Bee reply on its own
+        </h1>
+      </div>
+      <p className="text-ink-2 text-[14px]">
+        Questions it knows the answer to go out by themselves; anything unsure still waits for your
+        OK.
+      </p>
     </div>
   );
 }

@@ -20,6 +20,8 @@ const RETURN_PAGES = [
   "/contacts",
   "/insights",
   "/teach",
+  // After the card, the platform they paid for opens its own What you missed (2 Dec).
+  "/catch-up",
 ] as const;
 
 /** Params a connect adds; an origin never carries old ones forward. */

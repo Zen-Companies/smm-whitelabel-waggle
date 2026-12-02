@@ -288,7 +288,10 @@ export function AnswerFlow({
   sentBefore,
   skippedIds = [],
   fresh = false,
+  onFree = true,
 }: {
+  /** On Free: Done offers Worker Bee on Solo (the plan page's Worker Bee wording, 2 Dec). */
+  onFree?: boolean;
   /** Skipped in this browser lately (a reload lands on Done when nothing else is left). */
   skippedIds?: string[];
   /** Opened from "Keep going" / "Answer these N now": every waiting message, skipped ones too. */
@@ -427,6 +430,7 @@ export function AnswerFlow({
         left={total - sent - failed}
         platformName={platformName}
         more={more}
+        onFree={onFree}
         onKeepAnswering={() => {
           clearSkipped();
           const gone = new Set(
@@ -1534,7 +1538,9 @@ function DoneScreen({
   more,
   onKeepAnswering,
   sentBefore,
+  onFree,
 }: {
+  onFree: boolean;
   total: number;
   sent: number;
   left: number;
@@ -1624,6 +1630,15 @@ function DoneScreen({
           </Link>
         )}
         <TrustBadge />
+        {/* Wording B's way in (approved 2 Dec): the plan page leading with Worker Bee. */}
+        {onFree && (
+          <Link
+            href="/connect-more?why=ai"
+            className="text-ink-2 hover:text-ink self-center text-center text-[13px] font-medium"
+          >
+            Want Worker Bee to send replies by itself? <span className="underline">See Solo</span>
+          </Link>
+        )}
       </div>
     </div>
   );
