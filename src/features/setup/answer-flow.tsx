@@ -74,7 +74,7 @@ const BUILD = [0, 1000, 2400] as const;
 /** The opening: Worker Bee typing, its hello, typing again, then what it knows. */
 const OPENING = [0, 1100, 2300, 3700] as const;
 /** How long the chat's end (thanks + honeycomb burst) shows before Done (ms). */
-const WRAP_MS = 2800;
+const WRAP_MS = 4200;
 
 const REDUCE = "(prefers-reduced-motion: reduce)";
 const subscribeMotion = (cb: () => void) => {
@@ -445,7 +445,7 @@ export function AnswerFlow({
                         ? `That’s everyone. ${sentNow === 1 ? "1 reply is" : `${sentNow} replies are`} on the way. Nice work!`
                         : "That’s everyone for now."}
                     </Bee>
-                    <Hooray />
+                    <BalloonPop sent={sentNow} />
                   </>
                 )}
               </>
@@ -680,122 +680,127 @@ function KnowTurn({
   );
 }
 
-/** Where each bee of the end's swarm flies to (px from the centre), how far it turns, and when. */
-const SWARM: { dx: number; dy: number; r: number; delay: number; size: number }[] = [
-  { dx: -230, dy: -120, r: -25, delay: 0.15, size: 34 },
-  { dx: 220, dy: -140, r: 20, delay: 0.2, size: 38 },
-  { dx: -170, dy: 110, r: -40, delay: 0.3, size: 28 },
-  { dx: 190, dy: 120, r: 35, delay: 0.25, size: 32 },
-  { dx: -60, dy: -170, r: -10, delay: 0.35, size: 26 },
-  { dx: 70, dy: -180, r: 15, delay: 0.4, size: 30 },
-  { dx: -260, dy: 10, r: -60, delay: 0.45, size: 24 },
-  { dx: 260, dy: -20, r: 50, delay: 0.5, size: 26 },
-  { dx: -110, dy: 160, r: -30, delay: 0.55, size: 22 },
-  { dx: 120, dy: 170, r: 25, delay: 0.6, size: 24 },
-  { dx: -200, dy: -60, r: -15, delay: 0.75, size: 20 },
-  { dx: 210, dy: 60, r: 10, delay: 0.8, size: 22 },
-];
-const COMBS: { dx: number; dy: number; delay: number; honey: boolean }[] = [
-  { dx: -140, dy: -90, delay: 0.1, honey: true },
-  { dx: 150, dy: -70, delay: 0.2, honey: false },
-  { dx: -120, dy: 80, delay: 0.3, honey: false },
-  { dx: 130, dy: 95, delay: 0.15, honey: true },
-  { dx: 0, dy: -140, delay: 0.25, honey: true },
-  { dx: -30, dy: 130, delay: 0.35, honey: true },
-  { dx: 200, dy: 0, delay: 0.4, honey: false },
-  { dx: -210, dy: -10, delay: 0.45, honey: true },
+/** Pure: the same "random" every time (no hydration mismatch), from a seed. */
+function seeded(seed: number): () => number {
+  let s = seed;
+  return () => {
+    s = (s * 16807) % 2147483647;
+    return (s - 1) / 2147483646;
+  };
+}
+
+type Piece = {
+  dx: number;
+  dy: number;
+  sway: number;
+  rot: number;
+  shape: "rect" | "rib" | "hex" | "dot" | "bee";
+  color: string;
+};
+
+const CONFETTI_COLORS = [
+  "var(--honey)",
+  "var(--honey)",
+  "#FFD36B",
+  "var(--ink)",
+  "#FFFFFF",
+  "#2E7D4F",
+  "#E1306C",
+  "#1877F2",
 ];
 
-function SmallComb({ honey }: { honey: boolean }) {
+/** The balloon's confetti: 44 pieces, three of them tiny bees. */
+const CONFETTI: Piece[] = (() => {
+  const r = seeded(7);
+  const shapes = ["rect", "rect", "rib", "hex", "dot"] as const;
+  const out: Piece[] = Array.from({ length: 44 }, () => {
+    const a = r() * Math.PI * 2;
+    const dist = 90 + r() * 110;
+    return {
+      dx: Math.round(Math.cos(a) * dist),
+      dy: Math.round(Math.sin(a) * dist),
+      sway: Math.round(r() * 60 - 30),
+      rot: Math.round((r() < 0.5 ? -1 : 1) * (360 + r() * 540)),
+      shape: shapes[Math.floor(r() * shapes.length)]!,
+      color: CONFETTI_COLORS[Math.floor(r() * CONFETTI_COLORS.length)]!,
+    };
+  });
+  for (const i of [5, 19, 33]) out[i] = { ...out[i]!, shape: "bee" };
+  return out;
+})();
+
+const HEX_CLIP = "polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)";
+
+function ConfettiPiece({ p }: { p: Piece }) {
+  if (p.shape === "bee") {
+    return (
+      <svg width="22" height="15" viewBox="0 0 24 16" className="block">
+        <BeeBody flutter={false} />
+      </svg>
+    );
+  }
+  const size = {
+    rect: { width: 8, height: 12, borderRadius: 1 },
+    rib: { width: 4, height: 16, borderRadius: 2 },
+    dot: { width: 7, height: 7, borderRadius: 999 },
+    hex: { width: 11, height: 12, clipPath: HEX_CLIP },
+  }[p.shape];
   return (
-    <svg width="16" height="17" viewBox="0 0 12 12.8" aria-hidden>
-      <path
-        d="M6 0.6l5 2.9v5.8L6 12.2 1 9.3V3.5z"
-        fill={honey ? "var(--honey)" : "var(--surface)"}
-        stroke={honey ? "var(--ink)" : "var(--line-strong)"}
-        strokeWidth={honey ? 1 : 1.2}
-      />
-    </svg>
+    <i
+      className="block"
+      style={{
+        ...size,
+        background: p.color,
+        outline: p.color === "#FFFFFF" ? "1px solid var(--line-strong)" : undefined,
+      }}
+    />
   );
 }
 
 /**
- * The chat's end (QA, 2 Dec: bigger, bees, no dance loop): a honey hexagon with a check pops in,
- * a swarm of bees bursts out across the chat, honeycombs with them. Reduced motion: still.
+ * The chat's end (board "The chat's ending", option D with a string, approved 2 Dec): a honey
+ * balloon floats up, wobbles and pops into confetti; "All caught up!" pops in the middle. Once.
  */
-function Hooray() {
+function BalloonPop({ sent }: { sent: number }) {
   return (
-    <div aria-hidden className="relative -my-1 h-[240px] w-full overflow-visible">
-      {COMBS.map((c, i) => (
-        <span
-          key={`c${i}`}
-          className="promo-burst"
-          style={
-            {
-              "--dx": `${c.dx}px`,
-              "--dy": `${c.dy}px`,
-              animationDelay: `${c.delay}s`,
-            } as React.CSSProperties
-          }
-        >
-          <SmallComb honey={c.honey} />
-        </span>
-      ))}
-      {SWARM.map((b, i) => (
-        <span
-          key={`b${i}`}
-          className="hooray-bee"
-          style={
-            {
-              "--dx": `${b.dx}px`,
-              "--dy": `${b.dy}px`,
-              "--r": `${b.r}deg`,
-              animationDelay: `${b.delay}s`,
-            } as React.CSSProperties
-          }
-        >
-          <svg
-            width={b.size}
-            height={Math.round((b.size * 16) / 24)}
-            viewBox="0 0 24 16"
-            style={{ transform: b.dx < 0 ? "scaleX(-1)" : undefined }}
-          >
-            <BeeBody />
-          </svg>
-        </span>
-      ))}
-      <span className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
-        <span
-          className="hooray-pop bg-honey text-ink grid size-[84px] place-items-center"
-          style={{ clipPath: "polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)" }}
-        >
-          <svg width="38" height="38" viewBox="0 0 24 24" fill="none" aria-hidden>
-            <path
-              d="M5 12.5l4.5 4.5L19 7.5"
-              stroke="currentColor"
-              strokeWidth="3"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </span>
-        {/* Reduced motion: three bees resting around the hexagon. */}
-        {[
-          { x: -70, y: -40 },
-          { x: 64, y: -46 },
-          { x: 58, y: 40 },
-        ].map((p, i) => (
-          <span
-            key={i}
-            className="hooray-rest absolute top-1/2 left-1/2"
-            style={{ transform: `translate(${p.x}px, ${p.y}px)` }}
-          >
-            <svg width="28" height="19" viewBox="0 0 24 16">
-              <BeeBody flutter={false} />
-            </svg>
-          </span>
-        ))}
+    <div className="wb-stage">
+      <span aria-hidden className="wb-ballw">
+        <span className="wb-ball" />
+        <span className="wb-knot" />
+        <svg className="wb-string" width="16" height="70" viewBox="0 0 16 70">
+          <path
+            d="M8 0 C 14 10, 2 18, 8 28 S 14 46, 8 56 S 4 66, 8 70"
+            stroke="var(--ink-3)"
+            strokeWidth="1.6"
+            fill="none"
+            strokeLinecap="round"
+          />
+        </svg>
       </span>
+      {CONFETTI.map((p, i) => (
+        <span
+          key={i}
+          aria-hidden
+          className="wb-pp"
+          style={
+            {
+              "--dx": `${p.dx}px`,
+              "--dy": `${p.dy}px`,
+              "--sway": `${p.sway}px`,
+            } as React.CSSProperties
+          }
+        >
+          <span className="wb-spin" style={{ "--rot": `${p.rot}deg` } as React.CSSProperties}>
+            <ConfettiPiece p={p} />
+          </span>
+        </span>
+      ))}
+      <div className="wb-head" role="status">
+        <b className="font-display block text-[28px] leading-tight font-black">All caught up!</b>
+        <span className="text-ink-2 text-[13px] font-semibold">
+          {sent === 0 ? "Nothing waiting" : `${sent} ${sent === 1 ? "reply" : "replies"} sent`}
+        </span>
+      </div>
     </div>
   );
 }
