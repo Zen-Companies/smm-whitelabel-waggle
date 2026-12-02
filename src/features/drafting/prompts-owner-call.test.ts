@@ -32,8 +32,9 @@ describe("draft prompt 2026-12-02.1 (drafts for unclear messages and complaints)
     expect(system).toMatch(/never invent facts or promises/);
   });
 
-  it("unclear: one short question, never a guess, no business info needed", () => {
-    expect(CATEGORY_RULES.unclear).toMatch(/Ask ONE short, friendly question/);
+  it("unclear: answered from business info when it covers it, else one short question", () => {
+    expect(CATEGORY_RULES.unclear).toMatch(/if BUSINESS INFO clearly answers what they asked/);
+    expect(CATEGORY_RULES.unclear).toMatch(/ask ONE short, friendly question/);
     expect(CATEGORY_RULES.unclear).toMatch(/don't guess/);
     expect(CATEGORY_RULES.unclear).toMatch(/set needsHuman to false/);
     const user = p.user({ ...base, category: "unclear" });
