@@ -9,7 +9,6 @@ import {
   DAY_LABEL,
   dayName,
   formatHours,
-  formatTime,
   openDaysOf,
   weekOf,
   type OpenDay,
@@ -23,14 +22,21 @@ import { PRIMARY, QUIET } from "./setup-frame";
 // under it, from the week (never from the AI). Copied from the replica's HoursForm (24 Nov):
 // "From what you said" over it when typing opened it; no "Same every day" (the replica has none).
 
-/** Every half hour of the day ("9am", "9:30am"…), plus the current time if it's off the grid. */
+/** Pure: a time as a clock shows it, "9:00 AM", "12:30 PM" (minutes always, a space before AM). */
+export function clockLabel(m: number): string {
+  const h = Math.floor(m / 60) % 24;
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${String(m % 60).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+}
+
+/** Every half hour of the day, plus the current time if it's off the grid. */
 const HALF_HOURS: MenuOption<number>[] = Array.from({ length: 48 }, (_, i) => ({
   value: i * 30,
-  label: formatTime(i * 30),
+  label: clockLabel(i * 30),
 }));
 function timeOptions(current: number): MenuOption<number>[] {
   if (current % 30 === 0) return HALF_HOURS;
-  return [...HALF_HOURS, { value: current, label: formatTime(current) }].sort(
+  return [...HALF_HOURS, { value: current, label: clockLabel(current) }].sort(
     (a, b) => a.value - b.value,
   );
 }
@@ -68,7 +74,7 @@ export function HoursCard({
               <li
                 key={key}
                 className={cn(
-                  "flex min-h-11 items-center gap-1.5 rounded-lg px-1.5 sm:gap-2.5",
+                  "flex min-h-11 flex-wrap items-center gap-1.5 rounded-lg px-1.5 py-1 sm:gap-2.5",
                   changed && "bg-honey-tint",
                 )}
               >
@@ -90,7 +96,7 @@ export function HoursCard({
                         value={d.from}
                         options={timeOptions(d.from)}
                         onChange={(m) => set(i, { from: m })}
-                        className="w-[5.75rem] text-[13px]"
+                        className="w-[6.5rem] text-[13px] tabular-nums"
                       />
                       <span aria-hidden className="text-ink-3">
                         –
@@ -100,7 +106,7 @@ export function HoursCard({
                         value={d.to}
                         options={timeOptions(d.to)}
                         onChange={(m) => set(i, { to: m })}
-                        className="w-[5.75rem] text-[13px]"
+                        className="w-[6.5rem] text-[13px] tabular-nums"
                       />
                     </>
                   ) : (
