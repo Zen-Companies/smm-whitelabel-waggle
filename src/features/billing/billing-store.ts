@@ -344,6 +344,27 @@ export async function applyStripeEvent(db: ServiceClient, event: Stripe.Event): 
       if (!orgId) return "ignored: no organization";
       return addTopUp(db, orgId, s.id, false);
     }
+    case "checkout.session.expired": {
+      // Drop-offs (3 Dec): a plan checkout that was opened and left. Stripe expires an unpaid
+      // session after 24 hours; the timeline (Staff → Customers) shows when, and HighLevel hears
+      // checkout_abandoned for Walter's email. Stored only (rule 3).
+      const s = event.data.object;
+      const orgId = s.metadata?.organization_id;
+      if (s.metadata?.kind !== "plan" || !orgId) return "ignored";
+      await auditOrg(db, orgId, "billing.checkout_expired", "system", {
+        session: s.id,
+        opened_at: new Date(s.created * 1000).toISOString(),
+        free_month: s.metadata.card_check === "1",
+      });
+      await queueQuietly(() =>
+        queueForOwners(db, orgId, {
+          event: "checkout_abandoned",
+          details: { free_month: s.metadata?.card_check === "1" },
+          dedupeKey: `checkout_abandoned:${s.id}`,
+        }),
+      );
+      return "checkout expired";
+    }
     case "invoice.created": {
       // Usage at cost (18 Nov): a renewal invoice in draft gets this cycle's pay-per-use, added
       // by the jobs route before Stripe finalizes it (about an hour).
