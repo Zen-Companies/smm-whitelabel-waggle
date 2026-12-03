@@ -41,6 +41,8 @@ select is(
        'weekly_checks',
        -- deleted by the tenants_forget_purged_post_repeats trigger (Posts Round 5, 27 Nov)
        'post_repeats',
+       -- deleted by the tenants_forget_purged_setup_post_ideas trigger (quiet accounts, 4 Dec)
+       'setup_post_ideas',
        -- kept: costs and the audit trail
        'ai_usage', 'audit_log',
        -- kept: feedback stays with the person (its tenant_id is set null if the brand row goes)

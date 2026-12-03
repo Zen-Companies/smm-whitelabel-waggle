@@ -2957,6 +2957,76 @@ export type Database = {
         }
         Relationships: []
       }
+      setup_post_ideas: {
+        Row: {
+          best_hours: boolean
+          claim: string | null
+          claimed_at: string | null
+          content: string
+          created_at: string
+          id: string
+          plan_day: string
+          plan_time: string
+          planned_for: string
+          position: number
+          post_id: string | null
+          schedule_wanted_at: string | null
+          tenant_id: string
+          time_zone: string
+          title: string
+        }
+        ComputedFields: never
+        Insert: {
+          best_hours?: boolean
+          claim?: string | null
+          claimed_at?: string | null
+          content: string
+          created_at?: string
+          id?: string
+          plan_day: string
+          plan_time: string
+          planned_for: string
+          position: number
+          post_id?: string | null
+          schedule_wanted_at?: string | null
+          tenant_id: string
+          time_zone: string
+          title: string
+        }
+        Update: {
+          best_hours?: boolean
+          claim?: string | null
+          claimed_at?: string | null
+          content?: string
+          created_at?: string
+          id?: string
+          plan_day?: string
+          plan_time?: string
+          planned_for?: string
+          position?: number
+          post_id?: string | null
+          schedule_wanted_at?: string | null
+          tenant_id?: string
+          time_zone?: string
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "setup_post_ideas_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "posts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "setup_post_ideas_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       signup_settings: {
         Row: {
           id: boolean

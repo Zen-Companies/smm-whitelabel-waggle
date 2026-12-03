@@ -2,7 +2,7 @@
 -- Run with `supabase test db` (pnpm test:db). Everything rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(95);
+select plan(98);
 
 -- Fixtures, as postgres (bypasses RLS) ---------------------------------------------------------
 
@@ -89,6 +89,11 @@ insert into public.weekly_checks (tenant_id, trigger, window_start, window_end, 
 insert into public.post_repeats (tenant_id, every, weekday, at_time, time_zone, content, target_account_ids, last_slot) values
   ('a1000000-0000-4000-8000-000000000001', 'week', 5, '09:00', 'UTC', 'repeat A', '{a2000000-0000-4000-8000-000000000001}', now()),
   ('b1000000-0000-4000-8000-000000000001', 'week', 5, '09:00', 'UTC', 'repeat B', '{b2000000-0000-4000-8000-000000000001}', now());
+
+-- Saved posts from setup (quiet accounts, part 3): each business's 3 posts Worker Bee wrote.
+insert into public.setup_post_ideas (tenant_id, position, title, content, plan_day, plan_time, time_zone, planned_for) values
+  ('a1000000-0000-4000-8000-000000000001', 1, 'idea A', 'post A', '2026-12-08', '07:30', 'UTC', '2026-12-08 07:30+00'),
+  ('b1000000-0000-4000-8000-000000000001', 1, 'idea B', 'post B', '2026-12-08', '07:30', 'UTC', '2026-12-08 07:30+00');
 
 -- The sender key rules the backfill and the insert trigger share.
 select is(private.email_address_in('Carla Mendoza <Carla@Example.com>'), 'carla@example.com',
@@ -191,6 +196,7 @@ select results_eq($$ select sender_key from public.inbox_senders $$, $$ values (
 select results_eq($$ select group_key from public.inbox_reads $$, $$ values ('g_a') $$, 'inbox_reads: only own');
 select results_eq($$ select summary->>'who' from public.weekly_checks $$, $$ values ('A') $$, 'weekly_checks: only A');
 select results_eq($$ select content from public.post_repeats $$, $$ values ('repeat A') $$, 'post_repeats: only A');
+select results_eq($$ select title from public.setup_post_ideas $$, $$ values ('idea A') $$, 'setup_post_ideas: only A');
 select results_eq($$ select public.inbox_conversation_count('b1000000-0000-4000-8000-000000000001', array['new']) $$,
   array[0], 'inbox_conversation_count: nothing of B');
 select is_empty($$ select * from public.inbox_conversations('b1000000-0000-4000-8000-000000000001', array['new']) $$,
@@ -284,6 +290,8 @@ select throws_ok($$ insert into public.post_repeats (tenant_id, every, at_time, 
 select throws_ok($$ update public.post_repeats set stopped_at = now() $$, '42501', null,
   'cannot change repeats directly');
 select throws_ok($$ delete from public.post_repeats $$, '42501', null, 'cannot delete repeats directly');
+select throws_ok($$ update public.setup_post_ideas set claimed_at = now(), claim = 'post_now' $$, '42501', null,
+  'cannot claim a saved post directly (server only)');
 
 -- Allowed writes in A's own tenant.
 
@@ -330,6 +338,7 @@ select throws_ok($$ select * from public.inbox_reads $$, '42501', null, 'anon ca
 select throws_ok($$ select * from public.inbox_senders $$, '42501', null, 'anon cannot read inbox_senders');
 select throws_ok($$ select * from public.weekly_checks $$, '42501', null, 'anon cannot read weekly_checks');
 select throws_ok($$ select * from public.post_repeats $$, '42501', null, 'anon cannot read post_repeats');
+select throws_ok($$ select * from public.setup_post_ideas $$, '42501', null, 'anon cannot read setup_post_ideas');
 reset role;
 
 select * from finish();
