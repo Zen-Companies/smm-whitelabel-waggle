@@ -34,9 +34,28 @@ const cents = (usd: number) => Math.round(usd * 100);
  * Pure: a plan's product description, the line Stripe Checkout shows under the plan. From the
  * plans as staff set them (Staff → Plans), so it says what the app says.
  */
-export function planProductDescription(p: Pick<Plan, "accounts" | "replies">): string {
-  return `${p.accounts} connected accounts, about ${p.replies.toLocaleString("en-US")} AI replies a month.`;
+export function planProductDescription(
+  p: Pick<Plan, "name" | "accounts" | "replies" | "features">,
+): string {
+  // Stripe Checkout's line under the plan (Febron, 3 Dec): what Waggle does and what the plan
+  // includes, in the app's words ("platforms", Worker Bee). Follow-ups stay out: Coming soon.
+  const f = p.features;
+  const parts = [
+    `${p.accounts} platforms (then $${EXTRAS.accountUsd} each)`,
+    `about ${p.replies.toLocaleString("en-US")} AI replies a month`,
+    ...(f.team ? ["team members with their own logins"] : []),
+    ...(f.leadsFlagged ? ["leads and complaints flagged"] : []),
+  ];
+  const list = f.autoReply
+    ? `${parts.join(", ")}, and Worker Bee replies on its own once you trust it`
+    : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+  const who = f.team ? " and your team" : "";
+  return `Waggle answers your Instagram, Facebook and TikTok comments and DMs for you${who}. ${p.name}: ${list}. Cancel any time in Your plan.`;
 }
+
+/** Stripe Checkout's line above the button for a free month (Febron, 3 Dec). */
+export const FREE_MONTH_SUBMIT_TEXT =
+  "$0 today. We'll email you 3 days before your first charge. Cancel before then and you won't pay a thing. We check your card with a $1 hold that's released right away; prepaid cards aren't accepted.";
 
 /** Every product and price Waggle needs in Stripe (the plans: Staff → Plans, else the code's). */
 export function catalog(list: Record<PlanId, Plan> = PLANS): CatalogProduct[] {

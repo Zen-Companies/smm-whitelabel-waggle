@@ -70,6 +70,10 @@ function fakeDb(stored: Record<string, unknown>) {
         writes.push(`${table} ${JSON.stringify(row)}`);
         return { eq: () => Promise.resolve({ error: null }) };
       },
+      insert: (row: Record<string, unknown>) => {
+        writes.push(`${table} insert ${String(row.action ?? "")}`);
+        return Promise.resolve({ error: null });
+      },
     };
     return q;
   };
@@ -170,6 +174,44 @@ describe("CRM events from Stripe (30 Nov)", () => {
     expect(d.writes).toEqual([
       'org_billing {"pay_link":"https://invoice.stripe.com/i/acct_1/test_abc","pay_link_invoice":"in_9"}',
     ]);
+  });
+});
+
+describe("checkout.session.expired (drop-offs, 3 Dec)", () => {
+  const expired = (metadata: Record<string, string>) =>
+    ({
+      id: "evt_exp",
+      type: "checkout.session.expired",
+      created: Date.parse("2026-12-03T10:00:00Z") / 1000,
+      data: {
+        object: {
+          id: "cs_1",
+          created: Date.parse("2026-12-02T10:00:00Z") / 1000,
+          metadata,
+        },
+      },
+    }) as unknown as Stripe.Event;
+
+  it("records a plan checkout that was left, on the organization's timeline", async () => {
+    const d = fakeDb({ organization_id: "org-1" });
+    expect(
+      await applyStripeEvent(
+        d.client,
+        expired({ kind: "plan", organization_id: "org-1", card_check: "1" }),
+      ),
+    ).toBe("checkout expired");
+    expect(writeAudit).toHaveBeenCalledWith(
+      d.client,
+      expect.objectContaining({ action: "billing.checkout_expired", actor: "system" }),
+    );
+  });
+
+  it("ignores other checkouts (top-ups) and ones without an organization", async () => {
+    const d = fakeDb({});
+    expect(
+      await applyStripeEvent(d.client, expired({ kind: "top_up", organization_id: "o" })),
+    ).toBe("ignored");
+    expect(await applyStripeEvent(d.client, expired({ kind: "plan" }))).toBe("ignored");
   });
 });
 

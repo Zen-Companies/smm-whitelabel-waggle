@@ -10,9 +10,9 @@ import { viewerTimeZone } from "@/lib/time/viewer-zone";
 import { getServiceClient, type ServiceClient } from "@/lib/supabase/service";
 import { recordJourney } from "@/lib/journey";
 import { auditOrg, loadBilling, type BillingRecord } from "./billing-store";
-import { businessZone, checkoutTrialEnd } from "./first-charge";
+import { businessZone, firstChargeAt } from "./first-charge";
 import { changeFreeMonthExtras, freeMonthExtraDone } from "./free-month-extras";
-import { PRICE_KEYS, type Interval } from "./catalog";
+import { FREE_MONTH_SUBMIT_TEXT, PRICE_KEYS, type Interval } from "./catalog";
 import {
   checkoutAllowed,
   checkoutTrialDays,
@@ -264,17 +264,9 @@ export async function choosePlan(
         : null;
     const bankedIds = ref?.bankedIds ?? [];
     const trialDays = free ? free.days : null;
-    // The first charge (Jason, 30 Nov): 2 days before the free days end, a weekend moved to the
-    // Friday before, in the business's time zone (first-charge.ts). Stripe charges when the
-    // trial ends, so that moment is the trial's end. Too soon for Stripe (a very short trial):
-    // trial_period_days as before.
-    const trialEnd = trialDays
-      ? checkoutTrialEnd({
-          now,
-          freeDays: trialDays,
-          timeZone: businessZone(zone, bill?.time_zone),
-        })
-      : null;
+    // The first charge (Febron, 3 Dec): when the free days end, so Checkout says "30 days free"
+    // (trial_period_days); first-charge.ts.
+    const firstCharge = trialDays ? firstChargeAt({ start: now, freeDays: trialDays }) : null;
     const promoMeta =
       free && (free.reasons.length || bankedIds.length)
         ? {
@@ -301,8 +293,10 @@ export async function choosePlan(
           ...promoMeta,
           ...(trialDays ? { free_days: String(trialDays) } : {}),
         },
-        ...(trialEnd ? { trial_end: trialEnd } : trialDays ? { trial_period_days: trialDays } : {}),
+        ...(trialDays ? { trial_period_days: trialDays } : {}),
       },
+      // The free month's promise above the button (Febron, 3 Dec).
+      ...(trialDays ? { custom_text: { submit: { message: FREE_MONTH_SUBMIT_TEXT } } } : {}),
       allow_promotion_codes: false,
       // Prices are in US dollars (Pricing Bible): no local-currency conversion at checkout.
       adaptive_pricing: { enabled: false },
@@ -348,7 +342,7 @@ export async function choosePlan(
       plan: choice.plan,
       interval: choice.interval,
       trialDays,
-      firstChargeAt: trialEnd ? new Date(trialEnd * 1000).toISOString() : null,
+      firstChargeAt: firstCharge ? firstCharge.toISOString() : null,
     });
     url = session.url;
   } catch (e) {
