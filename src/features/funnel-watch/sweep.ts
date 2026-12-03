@@ -32,6 +32,8 @@ export interface FunnelSweepDeps {
   shouldContinue: () => boolean;
   /** The offer check's fetch (tests); the global fetch otherwise. */
   fetchImpl?: typeof fetch;
+  /** Time left in the minute job; the offer check's fetch never runs past it. Unset: 20 s. */
+  remainingMs?: () => number;
 }
 
 export interface FunnelSweepSummary {

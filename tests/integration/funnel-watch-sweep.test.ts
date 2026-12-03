@@ -134,7 +134,7 @@ beforeAll(async () => {
   const { data } = await db
     .from("funnel_watch_state")
     .select("key, value")
-    .in("key", ["started_at", "rollup_at", "offer"]);
+    .in("key", ["started_at", "rollup_at", "offer", "offer_attempt"]);
   savedState = data ?? [];
   await setOfferCheckedAtLater();
   await db.from("funnel_alerts").delete().not("id", "is", null);
@@ -145,7 +145,10 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await db.from("funnel_alerts").delete().not("id", "is", null);
-  await db.from("funnel_watch_state").delete().in("key", ["started_at", "rollup_at", "offer"]);
+  await db
+    .from("funnel_watch_state")
+    .delete()
+    .in("key", ["started_at", "rollup_at", "offer", "offer_attempt"]);
   if (savedState.length) await db.from("funnel_watch_state").insert(savedState);
   await db.from("audit_log").delete().in("tenant_id", tenantIds);
   await db.from("journey_steps").delete().in("user_id", userIds);
@@ -286,7 +289,7 @@ describe("sweepFunnelAlerts", () => {
   it("offer drift: queued and posted in the same sweep, then not checked again within the hour", async () => {
     await clearFloodWindow();
     await db.from("funnel_alerts").delete().eq("status", "queued");
-    await db.from("funnel_watch_state").delete().eq("key", "offer");
+    await db.from("funnel_watch_state").delete().in("key", ["offer", "offer_attempt"]);
     const { data: settings } = await db
       .from("signup_settings")
       .select("new_signups")
@@ -320,7 +323,7 @@ describe("sweepFunnelAlerts", () => {
       expect(rows).toHaveLength(1);
       expect(rows?.[0]).toMatchObject({
         kind: "offer_drift",
-        subject_key: `offer:drift:${later.toISOString()}`,
+        subject_key: "offer:drift:init",
         status: "sent",
         organization_id: null,
         tenant_id: null,

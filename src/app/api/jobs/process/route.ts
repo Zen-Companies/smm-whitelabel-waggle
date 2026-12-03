@@ -232,6 +232,7 @@ export async function POST(request: Request): Promise<Response> {
       target: { userIds: roamAlertUserIds },
       appUrl: process.env.APP_URL ?? "",
       shouldContinue: () => deadline.remainingMs() > 15_000,
+      remainingMs: () => deadline.remainingMs(),
     }).catch((e: unknown) => {
       Sentry.captureException(e);
       return { error: true };

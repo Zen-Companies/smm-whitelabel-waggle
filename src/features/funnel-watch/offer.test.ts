@@ -6,7 +6,11 @@ import {
   expectedOffer,
   formatOfferChange,
   heroTextOf,
+  OFFER_DEADLINE_MARGIN_MS,
+  OFFER_FETCH_TIMEOUT_MS,
+  OFFER_MIN_FETCH_MS,
   OFFER_PAGE_URL,
+  offerFetchTimeoutMs,
   seasonalPromoOn,
   textOf,
 } from "./offer";
@@ -165,7 +169,15 @@ describe("formatOfferChange", () => {
 });
 
 /** Just enough of the service client for checkOfferDrift: reads by eq filters, upserts by key. */
-function fakeDb(init: { mode?: string; promos?: Record<string, unknown>[]; offer?: unknown } = {}) {
+function fakeDb(
+  init: {
+    mode?: string;
+    promos?: Record<string, unknown>[];
+    offer?: unknown;
+    /** Fail upserts of these funnel_watch_state keys. */
+    failStateKeys?: string[];
+  } = {},
+) {
   const tables: Record<string, Record<string, unknown>[]> = {
     signup_settings: [{ id: true, new_signups: init.mode ?? "free" }],
     promotions: init.promos ?? [],
@@ -186,20 +198,34 @@ function fakeDb(init: { mode?: string; promos?: Record<string, unknown>[]; offer
       then: (resolve: (r: { data: unknown; error: null }) => unknown) =>
         Promise.resolve({ data: rows(), error: null }).then(resolve),
       upsert: async (row: Record<string, unknown>) => {
+        if (table === "funnel_watch_state" && init.failStateKeys?.includes(String(row.key))) {
+          return { error: { message: "write failed" } };
+        }
         writes.push({ table, row });
         const key = table === "funnel_alerts" ? "subject_key" : "key";
+        // ignoreDuplicates for the outbox: an existing subject_key keeps its row.
+        if (table === "funnel_alerts" && tables[table].some((r) => r[key] === row[key])) {
+          return { error: null };
+        }
         tables[table] = [...tables[table].filter((r) => r[key] !== row[key]), row];
         return { error: null };
       },
     };
     return query;
   };
-  return { db: { from } as unknown as ServiceClient, tables, writes };
+  const state = (key: string) => tables.funnel_watch_state.find((r) => r.key === key);
+  return { db: { from } as unknown as ServiceClient, tables, writes, state };
 }
 
 const okPage = (html: string) => vi.fn(async () => new Response(html, { status: 200 }));
+const asFetch = (f: unknown) => f as typeof fetch;
 
-const depsFor = (db: ServiceClient, fetchImpl: typeof fetch, now: Date) => ({
+const depsFor = (
+  db: ServiceClient,
+  fetchImpl: typeof fetch,
+  now: Date,
+  remainingMs?: () => number,
+) => ({
   db,
   roam: null,
   target: { userIds: ["U-test"] },
@@ -207,12 +233,24 @@ const depsFor = (db: ServiceClient, fetchImpl: typeof fetch, now: Date) => ({
   now,
   shouldContinue: () => true,
   fetchImpl,
+  remainingMs,
 });
 
 const NOW = new Date("2026-12-03T12:00:00Z");
+const PROMO_ON = [{ kind: "seasonal", enabled: true, starts_at: null, ends_at: null }];
+const DRIFT_TEXT =
+  'Offer mismatch: gowaggle.ai is missing "first month is free" while the seasonal free month is on.';
+
+describe("offerFetchTimeoutMs", () => {
+  it("20 s at most, and never past the minute job's time left minus the margin", () => {
+    expect(offerFetchTimeoutMs(undefined)).toBe(OFFER_FETCH_TIMEOUT_MS);
+    expect(offerFetchTimeoutMs(45_000)).toBe(20_000);
+    expect(offerFetchTimeoutMs(16_000)).toBe(16_000 - OFFER_DEADLINE_MARGIN_MS);
+  });
+});
 
 describe("checkOfferDrift", () => {
-  it("a fetch that rejects or returns 500: unknown, state unchanged, nothing queued", async () => {
+  it("a fetch that rejects or returns 500: unknown, verdict unchanged, nothing queued", async () => {
     const offer = {
       status: "ok",
       checkedAt: "2026-12-03T10:00:00.000Z",
@@ -225,40 +263,60 @@ describe("checkOfferDrift", () => {
       }),
       vi.fn(async () => new Response("oops", { status: 500 })),
     ]) {
-      const { db, tables, writes } = fakeDb({
-        offer,
-        promos: [{ kind: "seasonal", enabled: true, starts_at: null, ends_at: null }],
-      });
-      expect(await checkOfferDrift(depsFor(db, fetchImpl as unknown as typeof fetch, NOW))).toBe(
-        "unknown",
-      );
+      const { db, tables, writes, state } = fakeDb({ offer, promos: PROMO_ON });
+      expect(await checkOfferDrift(depsFor(db, asFetch(fetchImpl), NOW))).toBe("unknown");
       expect(fetchImpl).toHaveBeenCalledWith(OFFER_PAGE_URL, expect.anything());
-      expect(writes).toEqual([]);
-      expect(tables.funnel_watch_state).toEqual([{ key: "offer", value: offer }]);
+      // Only the try is recorded; the verdict stays as it was.
+      expect(writes.map((w) => w.row.key)).toEqual(["offer_attempt"]);
+      expect(state("offer")).toEqual({ key: "offer", value: offer });
       expect(tables.funnel_alerts).toEqual([]);
     }
   });
 
-  it("2 Dec drift is queued once; a second call within the hour is skipped", async () => {
-    const { db, tables } = fakeDb({
-      mode: "free",
-      promos: [{ kind: "seasonal", enabled: true, starts_at: null, ends_at: null }],
-    });
+  it("after unknown, the site isn't fetched again within the hour", async () => {
+    const { db } = fakeDb({ promos: PROMO_ON });
+    const down = vi.fn(async () => new Response("", { status: 503 }));
+    expect(await checkOfferDrift(depsFor(db, asFetch(down), NOW))).toBe("unknown");
+    for (const minutes of [1, 30, 59]) {
+      const at = new Date(NOW.getTime() + minutes * 60_000);
+      expect(await checkOfferDrift(depsFor(db, asFetch(down), at))).toBe("skipped");
+    }
+    expect(down).toHaveBeenCalledTimes(1);
+    const hourLater = new Date(NOW.getTime() + 60 * 60_000);
+    expect(await checkOfferDrift(depsFor(db, asFetch(down), hourLater))).toBe("unknown");
+    expect(down).toHaveBeenCalledTimes(2);
+  });
+
+  it("the fetch's timeout is cut to the minute job's time left", async () => {
+    const { db } = fakeDb({ mode: "trial", promos: PROMO_ON });
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    try {
+      await checkOfferDrift(depsFor(db, asFetch(okPage(HERO_PR_25)), NOW, () => 16_000));
+      expect(timeout).toHaveBeenCalledWith(16_000 - OFFER_DEADLINE_MARGIN_MS);
+    } finally {
+      timeout.mockRestore();
+    }
+  });
+
+  it("too little time left: no fetch, no try recorded", async () => {
+    const { db, writes } = fakeDb({ promos: PROMO_ON });
     const fetchImpl = okPage(HERO_2_DEC);
-    const deps = depsFor(db, fetchImpl as unknown as typeof fetch, NOW);
+    const left = OFFER_DEADLINE_MARGIN_MS + OFFER_MIN_FETCH_MS - 1;
+    expect(await checkOfferDrift(depsFor(db, asFetch(fetchImpl), NOW, () => left))).toBe("skipped");
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(writes).toEqual([]);
+  });
+
+  it("2 Dec drift is queued once; a second call within the hour is skipped", async () => {
+    const { db, tables, state } = fakeDb({ mode: "free", promos: PROMO_ON });
+    const fetchImpl = okPage(HERO_2_DEC);
+    const deps = depsFor(db, asFetch(fetchImpl), NOW);
 
     expect(await checkOfferDrift(deps)).toBe("drift");
     expect(tables.funnel_alerts).toEqual([
-      {
-        kind: "offer_drift",
-        subject_key: `offer:drift:${NOW.toISOString()}`,
-        payload: {
-          text: 'Offer mismatch: gowaggle.ai is missing "first month is free" while the seasonal free month is on.',
-        },
-      },
+      { kind: "offer_drift", subject_key: "offer:drift:init", payload: { text: DRIFT_TEXT } },
     ]);
-    expect(tables.funnel_watch_state[0]).toMatchObject({
-      key: "offer",
+    expect(state("offer")).toMatchObject({
       value: {
         status: "drift",
         checkedAt: NOW.toISOString(),
@@ -273,6 +331,36 @@ describe("checkOfferDrift", () => {
     expect(tables.funnel_alerts).toHaveLength(1);
   });
 
+  it("a failed verdict write, then a rerun of the same change: no second row", async () => {
+    const prev = {
+      status: "ok",
+      checkedAt: "2026-12-03T10:00:00.000Z",
+      missing: [],
+      unexpected: [],
+    };
+    const { db, tables } = fakeDb({
+      mode: "free",
+      promos: PROMO_ON,
+      offer: prev,
+      failStateKeys: ["offer"],
+    });
+    const fetchImpl = asFetch(okPage(HERO_2_DEC));
+    await expect(checkOfferDrift(depsFor(db, fetchImpl, NOW))).rejects.toThrow(
+      "writing offer failed",
+    );
+    const nextHour = new Date(NOW.getTime() + 61 * 60_000);
+    await expect(checkOfferDrift(depsFor(db, fetchImpl, nextHour))).rejects.toThrow(
+      "writing offer failed",
+    );
+    expect(tables.funnel_alerts).toEqual([
+      {
+        kind: "offer_drift",
+        subject_key: `offer:drift:${prev.checkedAt}`,
+        payload: { text: DRIFT_TEXT },
+      },
+    ]);
+  });
+
   it("posts only on a change: drift stays quiet, back in line is queued", async () => {
     const drift = {
       status: "drift",
@@ -280,48 +368,36 @@ describe("checkOfferDrift", () => {
       missing: ["first month is free"],
       unexpected: [],
     };
-    const promos = [{ kind: "seasonal", enabled: true, starts_at: null, ends_at: null }];
 
-    const still = fakeDb({ mode: "trial", promos, offer: drift });
-    expect(
-      await checkOfferDrift(depsFor(still.db, okPage(HERO_2_DEC) as unknown as typeof fetch, NOW)),
-    ).toBe("drift");
+    const still = fakeDb({ mode: "trial", promos: PROMO_ON, offer: drift });
+    expect(await checkOfferDrift(depsFor(still.db, asFetch(okPage(HERO_2_DEC)), NOW))).toBe(
+      "drift",
+    );
     expect(still.tables.funnel_alerts).toEqual([]);
-    expect(still.tables.funnel_watch_state[0]).toMatchObject({
-      value: { checkedAt: NOW.toISOString() },
-    });
+    expect(still.state("offer")).toMatchObject({ value: { checkedAt: NOW.toISOString() } });
 
-    const fixed = fakeDb({ mode: "trial", promos, offer: drift });
-    expect(
-      await checkOfferDrift(depsFor(fixed.db, okPage(HERO_PR_25) as unknown as typeof fetch, NOW)),
-    ).toBe("ok");
+    const fixed = fakeDb({ mode: "trial", promos: PROMO_ON, offer: drift });
+    expect(await checkOfferDrift(depsFor(fixed.db, asFetch(okPage(HERO_PR_25)), NOW))).toBe("ok");
     expect(fixed.tables.funnel_alerts).toEqual([
       {
         kind: "offer_ok",
-        subject_key: `offer:ok:${NOW.toISOString()}`,
+        subject_key: `offer:ok:${drift.checkedAt}`,
         payload: { text: "Offer back in line: gowaggle.ai matches the app again." },
       },
     ]);
   });
 
   it("a first check that matches is quiet", async () => {
-    const { db, tables } = fakeDb({
-      mode: "trial",
-      promos: [{ kind: "seasonal", enabled: true, starts_at: null, ends_at: null }],
-    });
-    expect(
-      await checkOfferDrift(depsFor(db, okPage(HERO_PR_25) as unknown as typeof fetch, NOW)),
-    ).toBe("ok");
+    const { db, tables, state } = fakeDb({ mode: "trial", promos: PROMO_ON });
+    expect(await checkOfferDrift(depsFor(db, asFetch(okPage(HERO_PR_25)), NOW))).toBe("ok");
     expect(tables.funnel_alerts).toEqual([]);
-    expect(tables.funnel_watch_state[0]).toMatchObject({ value: { status: "ok" } });
+    expect(state("offer")).toMatchObject({ value: { status: "ok" } });
   });
 
   it("a page with no <section> is unknown, not drift", async () => {
     const { db, writes } = fakeDb({ mode: "free" });
     const page = okPage("<html><body><p>Down for maintenance</p></body></html>");
-    expect(await checkOfferDrift(depsFor(db, page as unknown as typeof fetch, NOW))).toBe(
-      "unknown",
-    );
-    expect(writes).toEqual([]);
+    expect(await checkOfferDrift(depsFor(db, asFetch(page), NOW))).toBe("unknown");
+    expect(writes.map((w) => w.row.key)).toEqual(["offer_attempt"]);
   });
 });

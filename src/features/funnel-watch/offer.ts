@@ -9,7 +9,13 @@ import type { FunnelSweepDeps } from "./sweep";
 export const OFFER_PAGE_URL = "https://gowaggle.ai/";
 export const OFFER_FETCH_TIMEOUT_MS = 20_000;
 export const OFFER_CHECK_EVERY_MS = 60 * 60_000;
+/** Left for the rest of the minute job after the fetch's timeout. */
+export const OFFER_DEADLINE_MARGIN_MS = 10_000;
+/** Below this, there's no time for a fair try this minute. */
+export const OFFER_MIN_FETCH_MS = 3_000;
 const OFFER_STATE = "offer";
+/** When the page was last fetched, whatever came of it: a down site costs one try an hour. */
+const OFFER_ATTEMPT = "offer_attempt";
 
 export type SignupMode = "free" | "trial";
 
@@ -184,10 +190,16 @@ export function formatOfferChange(result: {
   ].join("\n");
 }
 
-async function fetchPage(fetchImpl: typeof fetch): Promise<string | null> {
+/** The fetch's timeout: 20 s, or less when the minute job has less left (keeping the margin). */
+export function offerFetchTimeoutMs(remainingMs: number | undefined): number {
+  if (remainingMs === undefined) return OFFER_FETCH_TIMEOUT_MS;
+  return Math.min(OFFER_FETCH_TIMEOUT_MS, remainingMs - OFFER_DEADLINE_MARGIN_MS);
+}
+
+async function fetchPage(fetchImpl: typeof fetch, timeoutMs: number): Promise<string | null> {
   try {
     const res = await fetchImpl(OFFER_PAGE_URL, {
-      signal: AbortSignal.timeout(OFFER_FETCH_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
       cache: "no-store",
       headers: { "user-agent": "WaggleOfferCheck/1.0" },
     });
@@ -217,9 +229,28 @@ async function readAppOffer(
   return { mode, promo: seasonalPromoOn(promos.data ?? [], now) };
 }
 
+async function readState(db: FunnelSweepDeps["db"], key: string): Promise<unknown> {
+  const { data, error } = await db
+    .from("funnel_watch_state")
+    .select("value")
+    .eq("key", key)
+    .maybeSingle();
+  if (error) throw new Error(`funnel-watch: reading ${key} failed: ${error.message}`);
+  return data?.value;
+}
+
+function attemptAtOf(value: unknown): number {
+  const at =
+    value && typeof value === "object" && !Array.isArray(value) && "at" in value
+      ? (value as { at: unknown }).at
+      : null;
+  return typeof at === "string" ? Date.parse(at) : NaN;
+}
+
 /**
- * At most once an hour: compare the homepage with the app's offer and queue a post when the
- * verdict changes. "unknown" (site or app unreadable) leaves the state alone and posts nothing.
+ * At most one try an hour: compare the homepage with the app's offer and queue a post when the
+ * verdict changes. "unknown" (site or app unreadable) leaves the verdict alone and posts nothing;
+ * the try still counts, so a down site isn't fetched again within the hour.
  */
 export async function checkOfferDrift(
   deps: FunnelSweepDeps & { fetchImpl?: typeof fetch },
@@ -227,16 +258,29 @@ export async function checkOfferDrift(
   const { db } = deps;
   const now = deps.now ?? new Date();
 
-  const { data: stateRow, error: stateError } = await db
-    .from("funnel_watch_state")
-    .select("value")
-    .eq("key", OFFER_STATE)
-    .maybeSingle();
-  if (stateError) throw new Error(`funnel-watch: reading offer failed: ${stateError.message}`);
-  const prev = parseOfferState(stateRow?.value);
-  if (prev && now.getTime() - Date.parse(prev.checkedAt) < OFFER_CHECK_EVERY_MS) return "skipped";
+  const prev = parseOfferState(await readState(db, OFFER_STATE));
+  // The later of the last verdict and the last try; unreadable dates don't count.
+  const tries = [
+    prev ? Date.parse(prev.checkedAt) : NaN,
+    attemptAtOf(await readState(db, OFFER_ATTEMPT)),
+  ].filter((t) => !Number.isNaN(t));
+  if (tries.length > 0 && now.getTime() - Math.max(...tries) < OFFER_CHECK_EVERY_MS) {
+    return "skipped";
+  }
 
-  const html = await fetchPage(deps.fetchImpl ?? fetch);
+  const timeoutMs = offerFetchTimeoutMs(deps.remainingMs?.());
+  if (timeoutMs < OFFER_MIN_FETCH_MS) return "skipped";
+
+  // Recorded before the fetch, so even a run cut off mid-fetch counts as this hour's try.
+  const { error: attemptError } = await db.from("funnel_watch_state").upsert({
+    key: OFFER_ATTEMPT,
+    value: { at: now.toISOString() },
+    updated_at: now.toISOString(),
+  });
+  if (attemptError)
+    throw new Error(`funnel-watch: writing ${OFFER_ATTEMPT} failed: ${attemptError.message}`);
+
+  const html = await fetchPage(deps.fetchImpl ?? fetch, timeoutMs);
   if (html === null) return "unknown";
   const hero = heroTextOf(html);
   if (hero === "") return "unknown";
@@ -248,11 +292,13 @@ export async function checkOfferDrift(
   const checkedAt = now.toISOString();
 
   // Post on a change only. No earlier verdict counts as "ok": a first check that matches is quiet.
+  // Keyed on the change (new verdict + the verdict it replaces), not on this run: if the state
+  // write below fails, a rerun of the same change finds the row already queued.
   if (status !== (prev?.status ?? "ok")) {
     const { error } = await db.from("funnel_alerts").upsert(
       {
         kind: status === "ok" ? "offer_ok" : "offer_drift",
-        subject_key: `offer:${status}:${checkedAt}`,
+        subject_key: `offer:${status}:${prev?.checkedAt ?? "init"}`,
         payload: { text: formatOfferChange(result) },
       },
       { onConflict: "subject_key", ignoreDuplicates: true },
