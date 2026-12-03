@@ -106,9 +106,10 @@ export function describeNotification(row: NotificationRow, l: Lookups): Notifica
       return {
         ...base,
         tone: "attention",
-        title: failed ? `A reply to ${who} couldn't be sent` : `${who} needs you`,
+        // Neutral (4 Dec): a failed message may never have had a reply; the Inbox says which step.
+        title: `${who} needs you`,
         meta: failed
-          ? "Reply on the platform yourself, then mark it as handled."
+          ? "Waggle couldn't finish this one. Open it to see why."
           : item?.category === "complaint"
             ? "It looks like a complaint."
             : item?.category === "unclear"

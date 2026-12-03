@@ -81,7 +81,9 @@ export function rowNote(entry: InboxEntry & { status: string }): RowNote {
         ? { tone: "lead", label: "Lead", text: "for you to answer" }
         : { tone: "none", text: "For you to answer" };
     case "failed":
-      return { tone: "complaint", text: "Couldn't be sent" };
+      // Only a reply that existed "couldn't be sent" (4 Dec); otherwise say which step failed.
+      if (entry.draft) return { tone: "complaint", text: "Couldn't be sent" };
+      return { tone: "complaint", text: entry.category ? "No reply written" : "Couldn't read" };
     case "sending":
       return { tone: "none", text: "Sending now" };
     case "sent": {

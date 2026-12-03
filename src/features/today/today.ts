@@ -6,6 +6,10 @@ const NOUNS: Record<ReasonChip, [string, string]> = {
   "Upset customer": ["upset customer", "upset customers"],
   "Couldn't send": ["reply that couldn't send", "replies that couldn't send"],
   "Couldn't read": ["message Waggle couldn't read", "messages Waggle couldn't read"],
+  "No reply written": [
+    "message Waggle couldn't write a reply for",
+    "messages Waggle couldn't write a reply for",
+  ],
   "Missed call": ["missed call", "missed calls"],
   Voicemail: ["voicemail", "voicemails"],
   "Not in your answers": [

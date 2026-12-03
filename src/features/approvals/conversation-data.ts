@@ -92,7 +92,15 @@ export function activityLines(
         else if (to === "escalated") {
           const why = HANDED[String(d.policyReason ?? d.sendReason ?? "")];
           text = why ? `Handed to you: ${why}` : "Handed to you";
-        } else if (to === "failed") text = "Couldn't be sent";
+        } else if (to === "failed")
+          // Which step failed (4 Dec): reading, writing the reply, or sending it.
+          text =
+            d.reason === "fail" && d.step === "new"
+              ? "Couldn't be read"
+              : d.reason === "fail" && d.step === "classified"
+                ? "No reply could be written"
+                : "Couldn't be sent";
+        else if (to === "new" && d.reason === "retry") text = "Trying again";
         else if (to === "handled")
           text = d.reason === "answered_together" ? null : "Marked as handled";
         else if (to === "ignored") text = "Hidden as spam";
@@ -307,7 +315,12 @@ export async function loadConversation(
 
 /** Pure: the honeycomb beside an activity line (Inbox polish, approved 16 Nov). */
 export function activityState(text: string): "needs" | "waiting" | "working" {
-  if (/^(Handed to you|Couldn't be sent|Reply not delivered)/.test(text)) return "needs";
+  if (
+    /^(Handed to you|Couldn't be sent|Couldn't be read|No reply could be written|Reply not delivered)/.test(
+      text,
+    )
+  )
+    return "needs";
   if (/^(Waiting for your OK|Waiting for the account|Reply drafted, needs)/.test(text))
     return "waiting";
   return "working";

@@ -14,7 +14,8 @@ describe("reason chips (T71, T72)", () => {
   it("says why a message came to the owner", () => {
     expect(reasonChip(entry({ category: "complaint" }))).toBe("Upset customer");
     // A failed message with no reply is one Waggle couldn't read or answer, not a failed send (3 Dec).
-    expect(reasonChip(entry({ status: "failed", category: "complaint" }))).toBe("Couldn't read");
+    expect(reasonChip(entry({ status: "failed", category: null }))).toBe("Couldn't read");
+    expect(reasonChip(entry({ status: "failed", category: "faq" }))).toBe("No reply written");
     expect(
       reasonChip(entry({ status: "failed", category: "complaint", draft: { needsHuman: false } })),
     ).toBe("Couldn't send");
