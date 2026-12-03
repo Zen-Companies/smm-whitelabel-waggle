@@ -331,7 +331,7 @@ describe("the strip's account box (QA, 25 Nov)", () => {
 });
 
 describe("the pay words with the business's zone (Jason, 30 Nov): the real first-charge day", () => {
-  it("$0 today, then $49 on the day Stripe charges (2 days before the free month ends)", () => {
+  it("$0 today, then $49 on the day Stripe charges (when the free month ends, 3 Dec)", () => {
     const c = popupContent({
       version: { v: "accounts", platform: "tiktok" },
       plans: PLANS,
@@ -340,9 +340,9 @@ describe("the pay words with the business's zone (Jason, 30 Nov): the real first
       now: NOW,
       timeZone: "America/New_York",
     });
-    // Mon 23 Nov + 30 days = Wed 23 Dec; two days before: Mon 21 Dec.
+    // Mon 23 Nov + 30 days = Wed 23 Dec: the first charge is when the free month ends.
     expect(c.note).toBe(
-      "Add a card, pay $0 today. Then $49 on December 21, then monthly. Cancel before then and you pay nothing.",
+      "Add a card, pay $0 today. Then $49 on December 23, then monthly. Cancel before then and you pay nothing.",
     );
   });
 });
