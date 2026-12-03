@@ -4,6 +4,7 @@ export {
   CRM_ACCOUNT_FIELDS,
   CRM_CONNECT_FIELDS,
   CRM_EVENTS,
+  CRM_READ_FIELDS,
   CRM_FIELDS,
   CRM_FIELDS_ONLY,
   CRM_OWNER_FIELDS,
@@ -20,6 +21,7 @@ export type {
   CrmEvent,
   CrmField,
   CrmOwnerField,
+  CrmReadField,
 } from "./catalog";
 export { cancelUndoneKey, lifecycleEvents } from "./lifecycle";
 export {

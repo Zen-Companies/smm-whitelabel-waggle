@@ -185,3 +185,24 @@ describe("waggle_pay_link (30 Nov)", () => {
     expect(crmFields({ ...base, event: "canceled" }).waggle_pay_link).toBe("");
   });
 });
+
+describe("read_answers fields (quiet accounts, 4 Dec)", () => {
+  it("sends each answer and the path under plain keys, blank when missing", () => {
+    const f = crmFields({
+      ...base,
+      event: "read_answers",
+      details: { want: "brand", want_state: "answered", often: "", reach: "nearby", path: "quiet" },
+    });
+    expect(f).toMatchObject({
+      waggle_event: "read_answers",
+      waggle_read_want: "brand",
+      waggle_read_want_state: "answered",
+      waggle_read_often: "",
+      waggle_read_reach: "nearby",
+      waggle_read_path: "quiet",
+    });
+  });
+  it("other events carry none of them", () => {
+    expect(Object.keys(crmFields(base)).some((k) => k.startsWith("waggle_read_"))).toBe(false);
+  });
+});

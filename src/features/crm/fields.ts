@@ -9,6 +9,7 @@ import {
   type CrmConnectField,
   type CrmEvent,
   type CrmField,
+  type CrmReadField,
 } from "@/lib/crm";
 
 export interface CrmSnapshot {
@@ -86,14 +87,28 @@ function accountFields(s: CrmSnapshot): Partial<Record<CrmAccountField, string>>
   return {};
 }
 
+/** `read_answers` only (quiet accounts, 4 Dec): the reading questions' answers and the path. */
+function readFields(s: CrmSnapshot): Partial<Record<CrmReadField, string>> {
+  if (s.event !== "read_answers") return {};
+  return {
+    waggle_read_want: text(s.details.want),
+    waggle_read_want_state: text(s.details.want_state),
+    waggle_read_often: text(s.details.often),
+    waggle_read_reach: text(s.details.reach),
+    waggle_read_path: text(s.details.path),
+  };
+}
+
 export function crmFields(
   s: CrmSnapshot,
 ): Record<CrmField, string> &
   Partial<Record<CrmConnectField, string>> &
-  Partial<Record<CrmAccountField, string>> {
+  Partial<Record<CrmAccountField, string>> &
+  Partial<Record<CrmReadField, string>> {
   return {
     ...connectFields(s),
     ...accountFields(s),
+    ...readFields(s),
     waggle_event: s.event,
     waggle_event_at: s.eventAt.toISOString(),
     // referral_rewarded names the plan its month was applied to (queued with the event).
