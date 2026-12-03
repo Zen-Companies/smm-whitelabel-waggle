@@ -19,6 +19,7 @@ import {
   unhideComment,
   rejectDraft,
   REPLY_MAX,
+  retryItem,
   undoApproval,
   writeOwnerReply,
   writeTemplateReply,
@@ -306,6 +307,26 @@ export async function markHandledAction(
   });
   revalidatePath("/inbox", "layout");
   return result.ok ? {} : { error: DECISION_ERRORS[result.error] };
+}
+
+/** "Try again" on a message Waggle couldn't read or answer (4 Dec). Feedback in place. */
+export async function retryItemAction(
+  _prev: DecisionFormState & { retried?: boolean },
+  formData: FormData,
+): Promise<DecisionFormState & { retried?: boolean }> {
+  const parsed = z.object({ itemId: z.uuid() }).safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { error: "Something went wrong. Please reload." };
+  const tenant = await getTenantFor("replies.approve");
+  if (!tenant) return { error: NOT_ALLOWED };
+  const result = await retryItem(getServiceClient(), {
+    tenantId: tenant.id,
+    userId: tenant.userId,
+    itemId: parsed.data.itemId,
+  });
+  revalidatePath("/inbox", "layout");
+  if (result.ok) return { retried: true };
+  if (result.error === "cant_retry") return { error: "This one can't be tried again." };
+  return { error: DECISION_ERRORS[result.error] };
 }
 
 export interface SpamFormState {

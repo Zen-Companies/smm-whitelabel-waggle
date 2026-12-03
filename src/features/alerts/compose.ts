@@ -70,8 +70,10 @@ export function escalationReason(reason: string | null, status: string): string 
     account_inactive: "The account was disconnected before the reply went out.",
     tenant_inactive: "Your subscription isn't active, so the reply wasn't sent.",
     send_rejected: "The platform refused the reply.",
-    read_failed: "Waggle couldn't read this message after 3 tries. Please answer it yourself.",
-    draft_failed: "Waggle couldn't write a reply after 3 tries. Please answer it yourself.",
+    read_failed:
+      "Waggle couldn't read this message after 3 tries. Tap Try again, or reply to it yourself.",
+    draft_failed:
+      "Waggle couldn't write a reply after 3 tries. Tap Try again, or write one yourself.",
     retries_exhausted: "Waggle's reply couldn't be sent after 3 tries.",
     missed_call: "Nobody picked up. Call them back when you can.",
     voicemail: "They left a voicemail. Listen to it in Waggle.",
