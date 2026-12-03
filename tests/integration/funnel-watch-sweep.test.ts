@@ -1,0 +1,236 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { sweepFunnelAlerts, type FunnelSweepDeps } from "@/features/funnel-watch";
+import type { Json } from "@/lib/supabase/database.types";
+import type { RoamClient } from "@/lib/roam";
+import { anonClient, serviceClient, uniqueEmail } from "./helpers";
+
+// Funnel drop-off alerts (4 Dec): the minute job's sweep against the real tables, with a fake Roam.
+// The sweep is global (the whole outbox, the watcher's start time), so this file empties the outbox
+// first and puts the watcher's state back afterwards.
+const db = serviceClient();
+const base = new Date();
+/** The sweep's clock: 31 minutes after the test owners opened checkout. */
+const later = new Date(base.getTime() + 31 * 60_000);
+const userIds: string[] = [];
+const tenantIds: string[] = [];
+const orgIds: string[] = [];
+let savedState: { key: string; value: Json }[] = [];
+
+function fakeRoam(opts: { failFirst?: boolean } = {}) {
+  const calls: { text: string; key: string }[] = [];
+  let failNext = opts.failFirst ?? false;
+  const client: RoamClient = {
+    async post(_target, text, idempotencyKey) {
+      calls.push({ text, key: idempotencyKey });
+      if (failNext) {
+        failNext = false;
+        throw new Error("Roam chat.post failed: HTTP 503");
+      }
+    },
+  };
+  return { client, calls };
+}
+
+const deps = (roam: RoamClient | null, now = later): FunnelSweepDeps => ({
+  db,
+  roam,
+  target: { userIds: ["U-test"] },
+  appUrl: "https://app.test",
+  now,
+  shouldContinue: () => true,
+});
+
+async function setState(key: string, at: Date | null) {
+  if (at === null) await db.from("funnel_watch_state").delete().eq("key", key);
+  else await db.from("funnel_watch_state").upsert({ key, value: { at: at.toISOString() } });
+}
+
+/** An owner with an organization and a business, signed up and at checkout at `base`. */
+async function ownerAtCheckout(name: string): Promise<{ userId: string; tenantId: string }> {
+  const { data, error } = await anonClient().auth.signUp({
+    email: uniqueEmail(),
+    password: "password123",
+  });
+  if (error || !data.user) throw error ?? new Error("no user");
+  const userId = data.user.id;
+  userIds.push(userId);
+  const { data: t } = await db.rpc("create_owner_tenant", { p_user_id: userId, p_name: name });
+  const tenantId = t![0].tenant_id;
+  tenantIds.push(tenantId);
+  const { data: org, error: orgError } = await db
+    .from("organizations")
+    .insert({ name, created_by: userId })
+    .select("id")
+    .single();
+  if (orgError) throw orgError;
+  orgIds.push(org.id);
+  await db
+    .from("organization_members")
+    .upsert({ organization_id: org.id, user_id: userId, role: "owner" });
+  await db.from("tenants").update({ organization_id: org.id }).eq("id", tenantId);
+  const { error: stepError } = await db.from("journey_steps").insert([
+    { user_id: userId, step: "signup_done", at: base.toISOString() },
+    {
+      user_id: userId,
+      step: "checkout_opened",
+      at: base.toISOString(),
+      organization_id: org.id,
+    },
+  ]);
+  if (stepError) throw stepError;
+  return { userId, tenantId };
+}
+
+const alertsOf = async (userId: string) =>
+  (await db.from("funnel_alerts").select("*").eq("user_id", userId)).data ?? [];
+
+beforeAll(async () => {
+  const { data } = await db
+    .from("funnel_watch_state")
+    .select("key, value")
+    .in("key", ["started_at", "rollup_at"]);
+  savedState = data ?? [];
+  await db.from("funnel_alerts").delete().not("id", "is", null);
+  await setState("rollup_at", null);
+  // Watching since just before this file's owners did anything.
+  await setState("started_at", new Date(base.getTime() - 1_000));
+});
+
+afterAll(async () => {
+  await db.from("funnel_alerts").delete().not("id", "is", null);
+  await db.from("funnel_watch_state").delete().in("key", ["started_at", "rollup_at"]);
+  if (savedState.length) await db.from("funnel_watch_state").insert(savedState);
+  await db.from("audit_log").delete().in("tenant_id", tenantIds);
+  await db.from("journey_steps").delete().in("user_id", userIds);
+  await db.from("organization_members").delete().in("user_id", userIds);
+  await db.from("tenants").delete().in("id", tenantIds);
+  await db.from("organizations").delete().in("id", orgIds);
+  for (const id of userIds) await db.auth.admin.deleteUser(id);
+});
+
+describe("sweepFunnelAlerts", () => {
+  it("an owner who left checkout 31 min ago gets one post, and only one", async () => {
+    const owner = await ownerAtCheckout("Sweep IT Bakery");
+    const roam = fakeRoam();
+
+    const first = await sweepFunnelAlerts(deps(roam.client));
+    expect(first).toEqual({ queued: 1, sent: 1, rolledUp: 0, failed: 0 });
+    expect(roam.calls).toHaveLength(1);
+    expect(roam.calls[0].text).toContain("Sweep IT Bakery");
+    const rows = await alertsOf(owner.userId);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ kind: "left_checkout", status: "sent", attempts: 0 });
+    expect(rows[0].sent_at).not.toBeNull();
+    expect(roam.calls[0].key).toBe(rows[0].id);
+
+    const { data: audits } = await db
+      .from("audit_log")
+      .select("action, actor")
+      .eq("tenant_id", owner.tenantId)
+      .eq("action", "funnel_alert.queued");
+    expect(audits).toEqual([{ action: "funnel_alert.queued", actor: "system" }]);
+
+    const second = await sweepFunnelAlerts(deps(roam.client));
+    expect(second).toEqual({ queued: 0, sent: 0, rolledUp: 0, failed: 0 });
+    expect(roam.calls).toHaveLength(1);
+  });
+
+  it("Roam failing once: the row stays queued, the next run posts it with the same key", async () => {
+    const owner = await ownerAtCheckout("Sweep IT Florist");
+    const roam = fakeRoam({ failFirst: true });
+
+    const first = await sweepFunnelAlerts(deps(roam.client));
+    expect(first).toMatchObject({ queued: 1, sent: 0, failed: 1 });
+    const [failed] = await alertsOf(owner.userId);
+    expect(failed).toMatchObject({ status: "queued", attempts: 1, sent_at: null });
+    expect(failed.last_error).toContain("503");
+
+    const second = await sweepFunnelAlerts(deps(roam.client));
+    expect(second).toMatchObject({ queued: 0, sent: 1, failed: 0 });
+    const [sent] = await alertsOf(owner.userId);
+    expect(sent.status).toBe("sent");
+    expect(roam.calls).toHaveLength(2);
+    expect(roam.calls[0].key).toBe(failed.id);
+    expect(roam.calls[1].key).toBe(failed.id);
+  });
+
+  it("13 queued: 10 posts, then one roll-up, and the other 3 become rolled_up", async () => {
+    // The two alerts above went out over an hour before this run.
+    await db
+      .from("funnel_alerts")
+      .update({ sent_at: new Date(later.getTime() - 2 * 60 * 60_000).toISOString() })
+      .eq("status", "sent");
+    const prefix = `it-flood-${crypto.randomUUID()}`;
+    const kinds = ["never_connected", "quit_setup"] as const;
+    const { error } = await db.from("funnel_alerts").insert(
+      Array.from({ length: 13 }, (_, i) => ({
+        kind: kinds[i % 2],
+        subject_key: `${prefix}-${i}`,
+        payload: { text: `alert ${i}` },
+        created_at: new Date(base.getTime() + i * 1_000).toISOString(),
+      })),
+    );
+    expect(error).toBeNull();
+    const roam = fakeRoam();
+
+    const summary = await sweepFunnelAlerts(deps(roam.client));
+    expect(summary).toEqual({ queued: 0, sent: 10, rolledUp: 3, failed: 0 });
+    expect(roam.calls).toHaveLength(11);
+    expect(roam.calls.slice(0, 10).map((c) => c.text)).toEqual(
+      Array.from({ length: 10 }, (_, i) => `alert ${i}`),
+    );
+    // Alerts 10, 11, 12: never_connected, quit_setup, never_connected.
+    expect(roam.calls[10].text).toMatch(/^10\+ drop-offs in the last hour: /);
+
+    const { data: rows } = await db
+      .from("funnel_alerts")
+      .select("subject_key, status")
+      .like("subject_key", `${prefix}-%`);
+    const rolled = (rows ?? []).filter((r) => r.status === "rolled_up").map((r) => r.subject_key);
+    expect(rolled.sort()).toEqual([`${prefix}-10`, `${prefix}-11`, `${prefix}-12`]);
+    expect((rows ?? []).filter((r) => r.status === "sent")).toHaveLength(10);
+
+    const { data: state } = await db
+      .from("funnel_watch_state")
+      .select("value")
+      .eq("key", "rollup_at")
+      .single();
+    expect(state?.value).toEqual({ at: later.toISOString() });
+  });
+
+  it("first run with old drop-offs in the data: started_at is set and nothing is posted", async () => {
+    const owner = await ownerAtCheckout("Sweep IT Barber");
+    await setState("started_at", null);
+    const roam = fakeRoam();
+
+    const first = await sweepFunnelAlerts(deps(roam.client));
+    expect(first).toEqual({ queued: 0, sent: 0, rolledUp: 0, failed: 0 });
+    const { data: state } = await db
+      .from("funnel_watch_state")
+      .select("value")
+      .eq("key", "started_at")
+      .single();
+    expect(state?.value).toEqual({ at: later.toISOString() });
+
+    // The checkout was left before the watcher started, so later runs never alert on it either.
+    const second = await sweepFunnelAlerts(deps(roam.client, new Date(later.getTime() + 60_000)));
+    expect(second.queued).toBe(0);
+    expect(roam.calls).toHaveLength(0);
+    expect(await alertsOf(owner.userId)).toEqual([]);
+  });
+
+  it("roam: null is off: nothing is read or written", async () => {
+    await setState("started_at", null);
+    const before = await db.from("funnel_alerts").select("id", { count: "exact", head: true });
+
+    expect(await sweepFunnelAlerts(deps(null))).toMatchObject({ off: true });
+
+    const after = await db.from("funnel_alerts").select("id", { count: "exact", head: true });
+    expect(after.count).toBe(before.count);
+    const { data: state } = await db
+      .from("funnel_watch_state")
+      .select("key")
+      .eq("key", "started_at");
+    expect(state).toEqual([]);
+  });
+});

@@ -27,6 +27,7 @@ import {
   sendTrialReminders,
 } from "@/features/billing";
 import { sendQuietLeadFollowUps } from "@/features/automations";
+import { sweepFunnelAlerts } from "@/features/funnel-watch";
 import { pruneCalls } from "@/features/mcp";
 import { purgeDueBrands } from "@/features/offboarding";
 import { sweepIdleOrgs } from "@/features/idle";
@@ -39,6 +40,7 @@ import { buildBusinessProfiles, buildProfileAfterConnect } from "@/features/setu
 import { getClassifier } from "@/lib/classifier";
 import { createDeadline } from "@/lib/jobs";
 import { getLlmClientOrNull } from "@/lib/llm";
+import { roamClientFromEnv } from "@/lib/roam";
 import { getSocialProvider, resolveSocialProviderMode } from "@/lib/social";
 import { getServiceClient } from "@/lib/supabase/service";
 
@@ -220,6 +222,19 @@ export async function POST(request: Request): Promise<Response> {
       return { error: true };
     });
 
+    // Funnel drop-off alerts (4 Dec): owners who stalled get one Roam alert each (production only:
+    // off unless FUNNEL_ALERTS=on and ROAM_API_KEY is set), at most 10 an hour, then one roll-up.
+    const funnelAlerts = await sweepFunnelAlerts({
+      db,
+      roam: roamClientFromEnv(),
+      target: { userIds: (process.env.ROAM_ALERT_USER_IDS ?? "").split(",").filter(Boolean) },
+      appUrl: process.env.APP_URL ?? "",
+      shouldContinue: () => deadline.remainingMs() > 15_000,
+    }).catch((e: unknown) => {
+      Sentry.captureException(e);
+      return { error: true };
+    });
+
     // A free month cancelled with extras waiting on its first bill: those pending items are
     // deleted, so they're never billed (30 Nov).
     const freeMonthExtras = await releaseCancelledFreeMonthExtras({
@@ -370,6 +385,7 @@ export async function POST(request: Request): Promise<Response> {
       referralsBanked: referralRewards.banked,
       trialReminders,
       cardChecks,
+      funnelAlerts,
       freeMonthExtras,
       kbEmbedFailed: kb.failed,
       dmWindowsEscalated,

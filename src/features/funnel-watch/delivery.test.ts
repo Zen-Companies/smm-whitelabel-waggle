@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+import { FLOOD_LIMIT_PER_HOUR, planDelivery } from "./delivery";
+
+const now = new Date("2026-12-04T12:00:00Z");
+const rows = (n: number) => Array.from({ length: n }, (_, i) => `r${i + 1}`);
+const minutesAgo = (m: number) => new Date(now.getTime() - m * 60_000);
+
+describe("planDelivery", () => {
+  it("the limit is 10 an hour", () => {
+    expect(FLOOD_LIMIT_PER_HOUR).toBe(10);
+  });
+
+  it("under the limit: posts everything, no roll-up", () => {
+    expect(planDelivery({ queued: rows(3), sentInLastHour: 2, rollupAt: null, now })).toEqual({
+      post: ["r1", "r2", "r3"],
+      rollUp: [],
+    });
+  });
+
+  it("exactly 10 queued: all 10 posted, no roll-up", () => {
+    const plan = planDelivery({ queued: rows(10), sentInLastHour: 0, rollupAt: null, now });
+    expect(plan.post).toEqual(rows(10));
+    expect(plan.rollUp).toEqual([]);
+  });
+
+  it("13 queued: the 10 oldest posted, the other 3 in one roll-up", () => {
+    const plan = planDelivery({ queued: rows(13), sentInLastHour: 0, rollupAt: null, now });
+    expect(plan.post).toEqual(rows(10));
+    expect(plan.rollUp).toEqual(["r11", "r12", "r13"]);
+  });
+
+  it("counts what already went out this hour", () => {
+    const plan = planDelivery({ queued: rows(4), sentInLastHour: 8, rollupAt: null, now });
+    expect(plan.post).toEqual(["r1", "r2"]);
+    expect(plan.rollUp).toEqual(["r3", "r4"]);
+  });
+
+  it("limit already reached: nothing posted, the rest rolled up", () => {
+    const plan = planDelivery({ queued: rows(2), sentInLastHour: 12, rollupAt: null, now });
+    expect(plan).toEqual({ post: [], rollUp: ["r1", "r2"] });
+  });
+
+  it("a roll-up already sent this hour: no second roll-up, the rest wait", () => {
+    const plan = planDelivery({
+      queued: rows(13),
+      sentInLastHour: 0,
+      rollupAt: minutesAgo(59),
+      now,
+    });
+    expect(plan.post).toEqual(rows(10));
+    expect(plan.rollUp).toEqual([]);
+  });
+
+  it("a roll-up over an hour ago doesn't block a new one", () => {
+    const plan = planDelivery({ queued: rows(11), sentInLastHour: 0, rollupAt: minutesAgo(60), now });
+    expect(plan.rollUp).toEqual(["r11"]);
+  });
+
+  it("nothing queued: nothing to do", () => {
+    expect(planDelivery({ queued: [], sentInLastHour: 10, rollupAt: null, now })).toEqual({
+      post: [],
+      rollUp: [],
+    });
+  });
+});
