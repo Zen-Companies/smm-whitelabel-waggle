@@ -13,6 +13,21 @@ export const FUNNEL_IGNORED_ORG_IDS: ReadonlySet<string> = new Set([
 
 const INTERNAL_EMAIL_DOMAIN = "@zencompaniesinc.com";
 
+/** The one "not a real owner" rule: staff, our email domain, an ignored org, or a test business. */
+export function isInternalOwner(o: {
+  isStaff: boolean;
+  email: string;
+  organizationId: string | null;
+  hasTestTenant: boolean;
+}): boolean {
+  return (
+    o.isStaff ||
+    o.email.toLowerCase().endsWith(INTERNAL_EMAIL_DOMAIN) ||
+    (o.organizationId !== null && FUNNEL_IGNORED_ORG_IDS.has(o.organizationId)) ||
+    o.hasTestTenant
+  );
+}
+
 export interface OwnerFacts {
   userId: string;
   organizationId: string | null;
@@ -243,11 +258,12 @@ export function assembleOwnerFacts(rows: OwnerFactRows): OwnerFacts[] {
         bill && bill.pay_link_invoice !== null && bill.first_paid_at === null
           ? bill.updated_at
           : null,
-      isInternal:
-        staff.has(userId) ||
-        email.endsWith(INTERNAL_EMAIL_DOMAIN) ||
-        (organizationId !== null && FUNNEL_IGNORED_ORG_IDS.has(organizationId)) ||
-        orgTenantIds.some((id) => tenantOf.get(id)?.is_test === true),
+      isInternal: isInternalOwner({
+        isStaff: staff.has(userId),
+        email,
+        organizationId,
+        hasTestTenant: orgTenantIds.some((id) => tenantOf.get(id)?.is_test === true),
+      }),
     });
   }
   return out.sort((a, b) => Date.parse(b.signedUpAt) - Date.parse(a.signedUpAt));
