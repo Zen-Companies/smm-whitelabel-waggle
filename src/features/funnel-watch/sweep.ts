@@ -14,6 +14,7 @@ import { DROP_OFF_KINDS, detectDropOffs, type DropOffKind } from "./detect";
 import { loadOwnerFacts } from "./facts";
 import { formatAlert, formatRollup } from "./format";
 import { checkOfferDrift } from "./offer";
+import { sendDailySummary } from "./summary";
 
 // Funnel drop-off alerts (4 Dec): the minute job's pass. Detect new drop-offs, queue each once in
 // the funnel_alerts outbox (subject_key is unique), then post the queue to Roam under the flood
@@ -34,7 +35,12 @@ export interface FunnelSweepDeps {
   fetchImpl?: typeof fetch;
   /** Time left in the minute job; the offer check's fetch never runs past it. Unset: 20 s. */
   remainingMs?: () => number;
+  /** Jason's Roam user id: his daily summary goes only here. Unset: no summary is sent. */
+  jasonUserId?: string;
 }
+
+/** The summary reads a few tables and posts once; it needs this much of the minute job left. */
+export const SUMMARY_MIN_REMAINING_MS = 15_000;
 
 export interface FunnelSweepSummary {
   queued: number;
@@ -43,6 +49,8 @@ export interface FunnelSweepSummary {
   failed: number;
   /** The hourly offer check's verdict; absent when it didn't run this minute. */
   offer?: "ok" | "drift" | "unknown" | "error";
+  /** Jason's daily summary; absent when it wasn't attempted (no Jason id, or no time left). */
+  summary?: "sent" | "not_due" | "off" | "failed";
   off?: true;
 }
 
@@ -258,6 +266,22 @@ async function runOfferCheck(
   }
 }
 
+/** Never throws: a failed summary is reported (no text) and the sweep goes on. */
+async function runDailySummary(
+  deps: FunnelSweepDeps,
+  now: Date,
+): Promise<NonNullable<FunnelSweepSummary["summary"]> | null> {
+  const { jasonUserId } = deps;
+  if (!jasonUserId) return null;
+  if (deps.remainingMs && deps.remainingMs() < SUMMARY_MIN_REMAINING_MS) return null;
+  try {
+    return await sendDailySummary({ ...deps, now, jasonUserId });
+  } catch (e) {
+    Sentry.captureException(e);
+    return "failed";
+  }
+}
+
 export async function sweepFunnelAlerts(deps: FunnelSweepDeps): Promise<FunnelSweepSummary> {
   const { db, roam } = deps;
   if (roam === null) return { queued: 0, sent: 0, rolledUp: 0, failed: 0, off: true };
@@ -274,5 +298,11 @@ export async function sweepFunnelAlerts(deps: FunnelSweepDeps): Promise<FunnelSw
   // Before delivery, so a change of verdict goes out this same minute.
   const offer = deps.shouldContinue() ? await runOfferCheck({ ...deps, now }) : "skipped";
   const delivered = await deliverQueued({ ...deps, roam }, now);
-  return { queued, ...delivered, ...(offer === "skipped" ? {} : { offer }) };
+  const summary = await runDailySummary(deps, now);
+  return {
+    queued,
+    ...delivered,
+    ...(offer === "skipped" ? {} : { offer }),
+    ...(summary === null ? {} : { summary }),
+  };
 }

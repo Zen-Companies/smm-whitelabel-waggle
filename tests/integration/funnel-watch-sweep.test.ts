@@ -134,7 +134,7 @@ beforeAll(async () => {
   const { data } = await db
     .from("funnel_watch_state")
     .select("key, value")
-    .in("key", ["started_at", "rollup_at", "offer", "offer_attempt"]);
+    .in("key", ["started_at", "rollup_at", "offer", "offer_attempt", "summary_day"]);
   savedState = data ?? [];
   await setOfferCheckedAtLater();
   await db.from("funnel_alerts").delete().not("id", "is", null);
@@ -148,7 +148,7 @@ afterAll(async () => {
   await db
     .from("funnel_watch_state")
     .delete()
-    .in("key", ["started_at", "rollup_at", "offer", "offer_attempt"]);
+    .in("key", ["started_at", "rollup_at", "offer", "offer_attempt", "summary_day"]);
   if (savedState.length) await db.from("funnel_watch_state").insert(savedState);
   await db.from("audit_log").delete().in("tenant_id", tenantIds);
   await db.from("journey_steps").delete().in("user_id", userIds);
@@ -383,6 +383,29 @@ describe("sweepFunnelAlerts", () => {
     expect(second.queued).toBe(0);
     expect(roam.calls).toHaveLength(0);
     expect(await alertsOf(owner.userId)).toEqual([]);
+  });
+
+  it("two sweeps on the same day send one summary to Jason", async () => {
+    await setState("started_at", new Date(base.getTime() - 1_000));
+    await db.from("funnel_watch_state").delete().eq("key", "summary_day");
+    const nine = new Date("2099-12-03T14:00:00Z"); // 09:00 in New York
+
+    // The summary's posts go to Jason's id, never the alert target.
+    const posts: { userIds: string[] | undefined; key: string }[] = [];
+    const client: RoamClient = {
+      async post(target, _text, key) {
+        posts.push({ userIds: target.userIds, key });
+      },
+    };
+    const run = (now: Date) => sweepFunnelAlerts({ ...deps(client, now), jasonUserId: "U-jason" });
+
+    expect((await run(nine)).summary).toBe("sent");
+    expect((await run(new Date(nine.getTime() + 60_000))).summary).toBe("not_due");
+
+    const summaries = posts.filter((p) => p.key.startsWith("summary:"));
+    expect(summaries).toHaveLength(1);
+    expect(summaries[0].userIds).toEqual(["U-jason"]);
+    await db.from("funnel_watch_state").delete().eq("key", "summary_day");
   });
 
   it("roam: null is off: nothing is read or written", async () => {

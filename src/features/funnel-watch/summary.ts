@@ -248,7 +248,7 @@ async function loadExtras(db: FunnelSweepDeps["db"], start: Date, end: Date) {
  */
 export async function sendDailySummary(
   deps: FunnelSweepDeps & { jasonUserId: string },
-): Promise<"sent" | "not_due" | "off"> {
+): Promise<"sent" | "not_due" | "off" | "failed"> {
   const { db, roam } = deps;
   if (roam === null) return "off";
   const now = deps.now ?? new Date();
@@ -278,7 +278,7 @@ export async function sendDailySummary(
       level: "warning",
       extra: { day, status: e instanceof Error ? e.message.slice(0, 300) : "unknown error" },
     });
-    return "not_due";
+    return "failed";
   }
   return "sent";
 }

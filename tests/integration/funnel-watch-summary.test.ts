@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { sendDailySummary } from "@/features/funnel-watch/summary";
-import type { FunnelSweepDeps } from "@/features/funnel-watch";
+import { sendDailySummary, type FunnelSweepDeps } from "@/features/funnel-watch";
 import type { Json } from "@/lib/supabase/database.types";
 import type { RoamClient } from "@/lib/roam";
 import { serviceClient } from "./helpers";

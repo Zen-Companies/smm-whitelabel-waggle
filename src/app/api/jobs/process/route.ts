@@ -226,6 +226,8 @@ export async function POST(request: Request): Promise<Response> {
     // off unless FUNNEL_ALERTS=on and ROAM_API_KEY is set), at most 10 an hour, then one roll-up.
     // No one to post to counts as off, so a missing ROAM_ALERT_USER_IDS never fails every post.
     const roamAlertUserIds = (process.env.ROAM_ALERT_USER_IDS ?? "").split(",").filter(Boolean);
+    // ROAM_JASON_USER_ID gets his daily summary at 9:00 New York; empty means no summary.
+    const jasonUserId = process.env.ROAM_JASON_USER_ID || undefined;
     const funnelAlerts = await sweepFunnelAlerts({
       db,
       roam: roamAlertUserIds.length > 0 ? roamClientFromEnv() : null,
@@ -233,6 +235,7 @@ export async function POST(request: Request): Promise<Response> {
       appUrl: process.env.APP_URL ?? "",
       shouldContinue: () => deadline.remainingMs() > 15_000,
       remainingMs: () => deadline.remainingMs(),
+      jasonUserId,
     }).catch((e: unknown) => {
       Sentry.captureException(e);
       return { error: true };
