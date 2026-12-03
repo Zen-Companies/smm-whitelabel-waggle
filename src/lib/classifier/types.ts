@@ -16,6 +16,8 @@ export interface Classification {
   scores?: Partial<Record<Category, number>>;
   reason?: UnclearReason;
   fallbackReason?: FallbackReason;
+  /** Jev's HTTP status when it answered with an error (401 = wrong key, 3 Dec). */
+  fallbackStatus?: number;
 }
 
 export interface ClassifyInput {

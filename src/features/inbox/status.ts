@@ -90,7 +90,13 @@ export type StatusEvent =
    * The owner changed an answer: a pulled draft not yet decided is written again; or (setup) the
    * owner gave the facts for a message handed over because Waggle had no answer
    */
-  | "redraft";
+  | "redraft"
+  /**
+   * "Try again" (4 Dec): the owner sends a message Waggle couldn't read or answer after 3 tries
+   * back to the start. Never for a reply that couldn't be sent (rule 7: no resend without
+   * reconciling); decisions.ts checks the step it failed at.
+   */
+  | "retry";
 
 const TRANSITIONS: Record<ItemStatus, Partial<Record<StatusEvent, ItemStatus>>> = {
   new: {
@@ -149,7 +155,12 @@ const TRANSITIONS: Record<ItemStatus, Partial<Record<StatusEvent, ItemStatus>>> 
     redraft: "classified",
     answered_together: "handled",
   },
-  failed: { handle: "handled", answered_elsewhere: "handled", answered_together: "handled" },
+  failed: {
+    handle: "handled",
+    answered_elsewhere: "handled",
+    answered_together: "handled",
+    retry: "new",
+  },
   handled: {},
   awaiting_draft: {
     request_draft: "classified",

@@ -63,6 +63,8 @@ const HANDED: Record<string, string> = {
   dm_window_closing: "reply window closing",
   account_inactive: "account disconnected",
   send_rejected: "the platform refused it",
+  read_failed: "couldn't be read",
+  draft_failed: "no reply could be written",
   retries_exhausted: "couldn't be sent",
 };
 
@@ -90,7 +92,15 @@ export function activityLines(
         else if (to === "escalated") {
           const why = HANDED[String(d.policyReason ?? d.sendReason ?? "")];
           text = why ? `Handed to you: ${why}` : "Handed to you";
-        } else if (to === "failed") text = "Couldn't be sent";
+        } else if (to === "failed")
+          // Which step failed (4 Dec): reading, writing the reply, or sending it.
+          text =
+            d.reason === "fail" && d.step === "new"
+              ? "Couldn't be read"
+              : d.reason === "fail" && d.step === "classified"
+                ? "No reply could be written"
+                : "Couldn't be sent";
+        else if (to === "new" && d.reason === "retry") text = "Trying again";
         else if (to === "handled")
           text = d.reason === "answered_together" ? null : "Marked as handled";
         else if (to === "ignored") text = "Hidden as spam";
@@ -194,16 +204,18 @@ export async function loadConversation(
           .order("received_at", { ascending: false })
           .limit(50)
       : await supabase.from("inbound_items").select(columns).eq("id", item.id);
-  const threadItems = ((threadRows ?? []) as unknown as {
-    id: string;
-    text: string;
-    received_at: string;
-    status: string;
-    attachments: unknown;
-    permalink: string | null;
-    post_caption: string | null;
-    conversations: { subject: string | null } | null;
-  }[]).reverse();
+  const threadItems = (
+    (threadRows ?? []) as unknown as {
+      id: string;
+      text: string;
+      received_at: string;
+      status: string;
+      attachments: unknown;
+      permalink: string | null;
+      post_caption: string | null;
+      conversations: { subject: string | null } | null;
+    }[]
+  ).reverse();
   const ids = threadItems.map((t) => t.id);
 
   const [{ data: drafts }, { data: leads }, { data: audit }, stats] = await Promise.all([
@@ -245,8 +257,7 @@ export async function loadConversation(
       itemId: t.id,
       attachments: parseAttachments(t.attachments),
       subject: t.conversations?.subject ?? null,
-      post:
-        item.kind === "comment" ? { caption: t.post_caption, permalink: t.permalink } : null,
+      post: item.kind === "comment" ? { caption: t.post_caption, permalink: t.permalink } : null,
     });
   }
   for (const d of drafts ?? []) {
@@ -304,7 +315,12 @@ export async function loadConversation(
 
 /** Pure: the honeycomb beside an activity line (Inbox polish, approved 16 Nov). */
 export function activityState(text: string): "needs" | "waiting" | "working" {
-  if (/^(Handed to you|Couldn't be sent|Reply not delivered)/.test(text)) return "needs";
+  if (
+    /^(Handed to you|Couldn't be sent|Couldn't be read|No reply could be written|Reply not delivered)/.test(
+      text,
+    )
+  )
+    return "needs";
   if (/^(Waiting for your OK|Waiting for the account|Reply drafted, needs)/.test(text))
     return "waiting";
   return "working";

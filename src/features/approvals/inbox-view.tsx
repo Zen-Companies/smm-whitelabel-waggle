@@ -1,6 +1,8 @@
 import { viewerTimeZone } from "@/lib/time/viewer-zone";
 
 import { DraftOnOpenCard } from "./draft-on-open-card";
+import { WorkingFooter } from "./working-footer";
+import { workingText } from "./working-text";
 import { CircleCheck, Clock3, Mail, X } from "lucide-react";
 
 import Link from "next/link";
@@ -465,6 +467,9 @@ function ReviewReplyFooter({ entry }: { entry: InboxEntry & { status: string } }
 /** The footer of an answered or ignored item: what happened, in one line. */
 
 function SentFooter({ entry }: { entry: InboxEntry & { status: string } }) {
+  // Still being read or answered (4 Dec): not "Answered".
+  const working = workingText(entry.status);
+  if (working) return <WorkingFooter text={working} />;
   const done: Record<string, string> = {
     handled: "Marked as handled",
 

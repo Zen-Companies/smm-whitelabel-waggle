@@ -76,6 +76,12 @@ const ESCALATED = ["escalated", "failed"] as const;
 // their draft (awaiting_draft); opening one writes it.
 export const NEEDS_OWNER = ["awaiting_approval", "awaiting_draft", ...ESCALATED] as const;
 
+/**
+ * Waggle is still on these (4 Dec). For you lists them (after Try again, or just in) so a message
+ * doesn't vanish while it's read; they never count as needing the owner.
+ */
+export const WORKING = ["new", "classified", "drafted"] as const;
+
 export type InboxTab = "for_you" | "answered" | "ignored";
 export const INBOX_TABS: { key: InboxTab; label: string; statuses: string[] }[] = [
   { key: "for_you", label: "For you", statuses: [...NEEDS_OWNER] },
@@ -177,7 +183,9 @@ export async function loadInboxConversations(
   if (input.postIds && input.postIds.length === 0) return [];
   const statuses = input.automated
     ? ALL_STATUSES
-    : INBOX_TABS.find((t) => t.key === input.tab)!.statuses;
+    : input.tab === "for_you"
+      ? [...NEEDS_OWNER, ...WORKING]
+      : INBOX_TABS.find((t) => t.key === input.tab)!.statuses;
   const f = input.filters;
   const sort = input.tab === "for_you" && !input.automated ? f.sort : "newest";
   const { data, error } = await supabase.rpc("inbox_conversations", {
@@ -511,10 +519,22 @@ export async function heldReason(
   return heldReasonFromDetails(data?.details ?? null);
 }
 
+/**
+ * Pure: why a message failed after its 3 tries, by the step it was at (3 Dec): still being read
+ * and sorted ("new") means Waggle couldn't read it; sorted but no reply yet ("classified") means it
+ * couldn't write one; anything later is a reply that couldn't go out. Only the last is "Couldn't
+ * send" (a message that failed at reading was shown as a failed send).
+ */
+export function failReason(step: unknown): "read_failed" | "draft_failed" | "retries_exhausted" {
+  if (step === "new") return "read_failed";
+  if (step === "classified") return "draft_failed";
+  return "retries_exhausted";
+}
+
 /** Pure: the reason code in a `status_changed` audit row's details (also read by Analytics). */
 export function heldReasonFromDetails(details: unknown): string | null {
   const d = (details && typeof details === "object" ? details : {}) as Record<string, unknown>;
-  if (d.reason === "fail") return "retries_exhausted";
+  if (d.reason === "fail") return failReason(d.step);
   if (d.reason === "delivery_failed") return "delivery_failed";
   const pick = (v: unknown) => (typeof v === "string" ? v : null);
   return pick(d.policyReason) ?? pick(d.sendReason) ?? null;
