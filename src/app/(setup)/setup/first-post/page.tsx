@@ -1,11 +1,26 @@
 import { notFound } from "next/navigation";
-import { FirstPostSoon } from "@/features/setup";
+import { Suspense } from "react";
+import { SetupLoading } from "@/components/app/setup-loading";
+import { FirstPostPage } from "@/features/setup";
 import { quietPathEnabled } from "@/lib/flags/quiet-path";
 
 export const metadata = { title: "Your first post" };
 
-/** Quiet accounts' "Write my first post" (part 2 builds it): only with QUIET_PATH_ENABLED on. */
-export default function FirstPostPage() {
+/**
+ * Quiet accounts' first post (board approved 4 Dec): What's new this week → a photo or video →
+ * Here's your post → live. Only with QUIET_PATH_ENABLED on.
+ */
+export default function FirstPost() {
   if (!quietPathEnabled()) notFound();
-  return <FirstPostSoon />;
+  return (
+    <Suspense
+      fallback={
+        <main className="mx-auto w-full max-w-[640px] px-4">
+          <SetupLoading />
+        </main>
+      }
+    >
+      <FirstPostPage />
+    </Suspense>
+  );
 }

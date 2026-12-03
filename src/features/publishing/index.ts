@@ -36,3 +36,9 @@ export type { EditPart } from "./edit-diff";
 export { HELD_STATUSES, heldWord, isHeld, needsApproval } from "./approval";
 export { emailApprovers } from "./post-approval";
 export { PostApprovals } from "./post-approvals";
+// Quiet accounts, part 2 (setup's first post): the uploader's actions and checks, and rule 8's
+// price check for posts Waggle writes.
+export { inventedNumbers } from "./caption";
+export { prepareVideoUpload, uploadPostPhoto } from "./actions";
+export { isUploadedVideoUrl } from "./video";
+export { isUploadedImageUrl } from "./onedrive";
