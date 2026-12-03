@@ -69,6 +69,11 @@ describe("rowNote (Paper rule 4: what happens next, in plain words)", () => {
     );
     expect(rowNote(entry({ status: "failed", draft: draft() })).text).toBe("Couldn't be sent");
     expect(rowNote(entry({ status: "failed", category: null })).text).toBe("Couldn't read");
+    expect(rowNote(entry({ status: "new", category: null }))).toEqual({
+      tone: "busy",
+      text: "Waggle is reading it…",
+    });
+    expect(rowNote(entry({ status: "classified" })).text).toBe("Waggle is writing a reply…");
     expect(rowNote(entry({ status: "failed", category: "faq" })).text).toBe("No reply written");
   });
 

@@ -3,9 +3,9 @@ import { cn } from "cn";
 // States as honeycomb cells (design.md §4 "Beyond text", rule 3, option B approved 16 Nov): the
 // word stays plain; a small hexagon beside it carries the meaning, so it reads without colour.
 //   working: full honey · waiting: half honey · needs: red outline with a bar
-//   off: empty outline · soon: dashed outline
+//   off: empty outline · soon: dashed outline · busy: honey, gently pulsing (Waggle is on it)
 
-export type State = "working" | "waiting" | "needs" | "off" | "soon";
+export type State = "working" | "waiting" | "needs" | "off" | "soon" | "busy";
 
 const HEX = "M7 1 13 4.5v7L7 15 1 11.5v-7Z";
 
@@ -32,6 +32,15 @@ export function StateMark({ state, size = 12 }: { state: State; size?: number })
             strokeLinecap="round"
           />
         </>
+      )}
+      {state === "busy" && (
+        <path
+          d={HEX}
+          fill="var(--honey)"
+          stroke="var(--ink)"
+          strokeWidth="1.2"
+          className="motion-safe:animate-pulse"
+        />
       )}
       {state === "off" && <path d={HEX} fill="none" stroke="var(--ink-3)" strokeWidth="1.2" />}
       {state === "soon" && (

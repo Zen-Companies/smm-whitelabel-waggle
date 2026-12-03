@@ -1,5 +1,6 @@
 "use server";
 
+import * as Sentry from "@sentry/nextjs";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { z } from "zod";
@@ -27,6 +28,8 @@ import {
 } from "./decisions";
 import { writeRepliesForWaiting } from "./replies-back";
 import { sendApprovedReplyAfterUndoWindow } from "./send-now";
+import { retryNow } from "./retry-now";
+import { getProductionSteps } from "@/features/inbox";
 import type { FirstApproval } from "./first-approval";
 import { loadFirstApproval } from "./first-approval-data";
 import { loadSendingProgress } from "./send-schedule";
@@ -323,6 +326,17 @@ export async function retryItemAction(
     userId: tenant.userId,
     itemId: parsed.data.itemId,
   });
+  // Read and answered right away; the job runner covers it if this run can't (4 Dec).
+  if (result.ok) {
+    after(() =>
+      retryNow({ db: getServiceClient(), steps: getProductionSteps() }, parsed.data.itemId).catch(
+        (error) => {
+          // Ids only (rule 10); the job runner still picks it up.
+          Sentry.captureException(error, { extra: { itemId: parsed.data.itemId } });
+        },
+      ),
+    );
+  }
   revalidatePath("/inbox", "layout");
   if (result.ok) return { retried: true };
   if (result.error === "cant_retry") return { error: "This one can't be tried again." };

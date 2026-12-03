@@ -3,7 +3,7 @@ import { needsOwner, responseTime } from "./inbox-data";
 import { platformLabel } from "@/lib/social/platforms";
 
 /** The icon at the start of a row's third line (design.md §1 rule 4). */
-export type RowTone = "lead" | "complaint" | "info" | "done" | "none";
+export type RowTone = "lead" | "complaint" | "info" | "done" | "none" | "busy";
 
 export interface RowNote {
   tone: RowTone;
@@ -80,6 +80,13 @@ export function rowNote(entry: InboxEntry & { status: string }): RowNote {
       return lead
         ? { tone: "lead", label: "Lead", text: "for you to answer" }
         : { tone: "none", text: "For you to answer" };
+    // Still being read or answered (4 Dec): the row stays in For you and says so.
+    case "new":
+      return { tone: "busy", text: "Waggle is reading it…" };
+    case "classified":
+      return { tone: "busy", text: "Waggle is writing a reply…" };
+    case "drafted":
+      return { tone: "busy", text: "Waggle is checking the reply…" };
     case "failed":
       // Only a reply that existed "couldn't be sent" (4 Dec); otherwise say which step failed.
       if (entry.draft) return { tone: "complaint", text: "Couldn't be sent" };
@@ -113,7 +120,11 @@ export function rowNote(entry: InboxEntry & { status: string }): RowNote {
  * complaints and failures, full for leads and replies that went out, half while it waits on the
  * owner, empty for the rest.
  */
-export function rowState(status: string, tone: RowTone): "needs" | "waiting" | "working" | "off" {
+export function rowState(
+  status: string,
+  tone: RowTone,
+): "needs" | "waiting" | "working" | "off" | "busy" {
+  if (tone === "busy") return "busy";
   if (tone === "complaint") return "needs";
   if (tone === "lead" || tone === "done") return "working";
   if (needsOwner(status) || status === "sending") return "waiting";

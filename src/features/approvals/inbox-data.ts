@@ -76,6 +76,12 @@ const ESCALATED = ["escalated", "failed"] as const;
 // their draft (awaiting_draft); opening one writes it.
 export const NEEDS_OWNER = ["awaiting_approval", "awaiting_draft", ...ESCALATED] as const;
 
+/**
+ * Waggle is still on these (4 Dec). For you lists them (after Try again, or just in) so a message
+ * doesn't vanish while it's read; they never count as needing the owner.
+ */
+export const WORKING = ["new", "classified", "drafted"] as const;
+
 export type InboxTab = "for_you" | "answered" | "ignored";
 export const INBOX_TABS: { key: InboxTab; label: string; statuses: string[] }[] = [
   { key: "for_you", label: "For you", statuses: [...NEEDS_OWNER] },
@@ -177,7 +183,9 @@ export async function loadInboxConversations(
   if (input.postIds && input.postIds.length === 0) return [];
   const statuses = input.automated
     ? ALL_STATUSES
-    : INBOX_TABS.find((t) => t.key === input.tab)!.statuses;
+    : input.tab === "for_you"
+      ? [...NEEDS_OWNER, ...WORKING]
+      : INBOX_TABS.find((t) => t.key === input.tab)!.statuses;
   const f = input.filters;
   const sort = input.tab === "for_you" && !input.automated ? f.sort : "newest";
   const { data, error } = await supabase.rpc("inbox_conversations", {
