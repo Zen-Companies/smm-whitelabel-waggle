@@ -148,20 +148,23 @@ describe("loadOwnerFacts", () => {
 
   it("setup passed (the first connect) is not setup done: D4's facts from the real columns", async () => {
     const owner = await ownerWithBusiness("Facts IT Setup Shop");
-    await db
+    // setup_screen is checked (tenants_setup_screen_check): a real screen name.
+    const passed = await db
       .from("tenants")
-      .update({ setup_passed_at: new Date().toISOString(), setup_screen: "voice" })
+      .update({ setup_passed_at: new Date().toISOString(), setup_screen: "replies" })
       .eq("id", owner.tenantId);
+    expect(passed.error).toBeNull();
     expect(await factsOf(owner.userId)).toMatchObject({
       setupPassed: true,
       setupDone: false,
-      setupScreen: "voice",
+      setupScreen: "replies",
     });
 
-    await db
+    const done = await db
       .from("tenants")
       .update({ setup_done_at: new Date().toISOString() })
       .eq("id", owner.tenantId);
+    expect(done.error).toBeNull();
     expect(await factsOf(owner.userId)).toMatchObject({ setupPassed: true, setupDone: true });
   });
 
