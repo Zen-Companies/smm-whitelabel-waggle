@@ -187,7 +187,9 @@ export async function loadPagePhotos(): Promise<{ photos: PagePhoto[] }> {
  * The photo picked from the page, on Write it for me: listed again here (the browser only names
  * the post), downloaded, and uploaded as our own media (the platform's links expire).
  */
-export async function usePagePhoto(input: unknown): Promise<{ url: string } | { error: string }> {
+export async function copyPagePhotoAction(
+  input: unknown,
+): Promise<{ url: string } | { error: string }> {
   const parsed = z.object({ postId: z.string().min(1).max(200) }).safeParse(input);
   if (!parsed.success) return { error: "Pick the photo again." };
   const tenant = await tenantFor("posts.write");
