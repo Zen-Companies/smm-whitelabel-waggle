@@ -63,7 +63,8 @@ export async function changeFreeMonthExtras(
 
   const chargeAt = new Date(sub.trial_end * 1000);
   const perAccount = freeMonthExtraCents({ from: now, until: chargeAt });
-  const cents = delta > 0 ? perAccount : -Math.min(perAccount, Math.max(0, bill.trial_extra_cents));
+  const cents =
+    delta > 0 ? perAccount : -Math.min(perAccount, Math.max(0, bill.trial_extra_cents));
   const interval: Interval = bill.billing_interval === "year" ? "year" : "month";
 
   let pendingItem: string | null = null;

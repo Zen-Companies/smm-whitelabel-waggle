@@ -43,7 +43,10 @@ type PaymentMethodLike = Pick<Stripe.PaymentMethod, "id" | "type"> & {
 };
 
 /** The free month's card: the subscription's, else the customer's default. */
-async function cardOf(stripe: Stripe, sub: Stripe.Subscription): Promise<PaymentMethodLike | null> {
+async function cardOf(
+  stripe: Stripe,
+  sub: Stripe.Subscription,
+): Promise<PaymentMethodLike | null> {
   const own = sub.default_payment_method;
   if (own && typeof own !== "string") return own;
   if (typeof own === "string") return stripe.paymentMethods.retrieve(own);
