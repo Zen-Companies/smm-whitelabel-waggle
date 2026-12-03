@@ -2,7 +2,8 @@ import "server-only";
 import * as Sentry from "@sentry/nextjs";
 import { DROP_OFF_KINDS, type DropOffKind } from "./detect";
 import { loadOwnerFacts } from "./facts";
-import { FUNNEL_IGNORED_ORG_IDS, type OwnerFacts } from "./facts-assemble";
+import { isInternalOwner, type OwnerFacts } from "./facts-assemble";
+import { emailsOf } from "@/lib/supabase/users";
 import type { FunnelSweepDeps } from "./sweep";
 
 // Funnel drop-off alerts (4 Dec): Jason's daily summary, a Roam DM at 09:00 America/New_York about
@@ -149,6 +150,36 @@ async function readState(db: FunnelSweepDeps["db"], key: string): Promise<Record
   return v && typeof v === "object" && !Array.isArray(v) ? v : null;
 }
 
+interface RealEventInput {
+  /** Organizations that paid for the first time in the day. */
+  paidOrgIds: readonly string[];
+  /** organization_members with role owner, for those organizations. */
+  orgOwners: readonly { organization_id: string; user_id: string }[];
+  /** crm_events `inactive` rows of the day. */
+  quiet: readonly { user_id: string; organization_id: string | null }[];
+  staffUserIds: ReadonlySet<string>;
+  /** Organizations with a test business. */
+  testOrgIds: ReadonlySet<string>;
+  emails: ReadonlyMap<string, string>;
+}
+
+/** Paid and went-quiet counts for real owners only (same rule as the detectors, `isInternalOwner`). */
+export function countRealEvents(i: RealEventInput): { paid: number; wentQuiet: number } {
+  const internal = (userId: string, organizationId: string | null) =>
+    isInternalOwner({
+      isStaff: i.staffUserIds.has(userId),
+      email: i.emails.get(userId) ?? "",
+      organizationId,
+      hasTestTenant: organizationId !== null && i.testOrgIds.has(organizationId),
+    });
+  const paid = i.paidOrgIds.filter((orgId) => {
+    const owners = i.orgOwners.filter((o) => o.organization_id === orgId);
+    if (owners.length === 0) return !internal("", orgId);
+    return !owners.some((o) => internal(o.user_id, orgId));
+  }).length;
+  return { paid, wentQuiet: i.quiet.filter((q) => !internal(q.user_id, q.organization_id)).length };
+}
+
 async function loadExtras(db: FunnelSweepDeps["db"], start: Date, end: Date) {
   const range = [start.toISOString(), end.toISOString()] as const;
   const fail = (what: string, e: { message: string }) =>
@@ -176,12 +207,20 @@ async function loadExtras(db: FunnelSweepDeps["db"], start: Date, end: Date) {
   if (staff.error) throw fail("staff", staff.error);
   if (testTenants.error) throw fail("test tenants", testTenants.error);
 
-  const staffIds = new Set((staff.data ?? []).map((s) => s.user_id));
-  const skipOrgs = new Set<string>([
-    ...FUNNEL_IGNORED_ORG_IDS,
-    ...(testTenants.data ?? []).flatMap((t) => (t.organization_id ? [t.organization_id] : [])),
+  const paidOrgIds = (bills.data ?? []).map((b) => b.organization_id);
+  const owners = paidOrgIds.length
+    ? await db
+        .from("organization_members")
+        .select("organization_id, user_id")
+        .in("organization_id", paidOrgIds)
+        .eq("role", "owner")
+    : { data: [], error: null };
+  if (owners.error) throw fail("owners", owners.error);
+  const orgOwners = owners.data ?? [];
+  const quietRows = quiet.data ?? [];
+  const emails = await emailsOf(db, [
+    ...new Set([...orgOwners.map((o) => o.user_id), ...quietRows.map((q) => q.user_id)]),
   ]);
-  const realOrg = (id: string | null) => id === null || !skipOrgs.has(id);
 
   const dropOffs: Partial<Record<DropOffKind, number>> = {};
   for (const a of alerts.data ?? []) {
@@ -190,9 +229,16 @@ async function loadExtras(db: FunnelSweepDeps["db"], start: Date, end: Date) {
   }
   return {
     dropOffs,
-    paid: (bills.data ?? []).filter((b) => realOrg(b.organization_id)).length,
-    wentQuiet: (quiet.data ?? []).filter((q) => !staffIds.has(q.user_id) && realOrg(q.organization_id))
-      .length,
+    ...countRealEvents({
+      paidOrgIds,
+      orgOwners,
+      quiet: quietRows,
+      staffUserIds: new Set((staff.data ?? []).map((s) => s.user_id)),
+      testOrgIds: new Set(
+        (testTenants.data ?? []).flatMap((t) => (t.organization_id ? [t.organization_id] : [])),
+      ),
+      emails,
+    }),
   };
 }
 

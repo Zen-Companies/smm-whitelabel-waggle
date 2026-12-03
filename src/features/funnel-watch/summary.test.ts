@@ -4,7 +4,7 @@ import type { OwnerFacts } from "./facts-assemble";
 vi.mock("server-only", () => ({}));
 vi.mock("@sentry/nextjs", () => ({ captureMessage: vi.fn() }));
 
-import { countDay, formatSummary, summaryDue, yesterdayOf, type DayCounts } from "./summary";
+import { countDay, countRealEvents, formatSummary, summaryDue, yesterdayOf, type DayCounts } from "./summary";
 
 describe("summaryDue", () => {
   it("is false at 08:59 New York, true at 09:00", () => {
@@ -127,5 +127,35 @@ describe("countDay", () => {
   });
   it("has no top source when nobody has one", () => {
     expect(countDay([facts({})], start, end, extra).topSource).toBeNull();
+  });
+});
+
+describe("countRealEvents", () => {
+  const ignoredOrg = "50a831c3-195f-4daf-80dd-c1fb4ff479f1";
+  const input = {
+    paidOrgIds: ["real", "staff", "zen", "test", ignoredOrg],
+    orgOwners: [
+      { organization_id: "real", user_id: "u-real" },
+      { organization_id: "staff", user_id: "u-staff" },
+      { organization_id: "zen", user_id: "u-zen" },
+      { organization_id: "test", user_id: "u-test" },
+      { organization_id: ignoredOrg, user_id: "u-ign" },
+    ],
+    quiet: [
+      { user_id: "u-real", organization_id: "real" },
+      { user_id: "u-staff", organization_id: "staff" },
+      { user_id: "u-zen", organization_id: "zen" },
+      { user_id: "u-test", organization_id: "test" },
+      { user_id: "u-ign", organization_id: ignoredOrg },
+    ],
+    staffUserIds: new Set(["u-staff"]),
+    testOrgIds: new Set(["test"]),
+    emails: new Map([
+      ["u-real", "owner@bakery.com"],
+      ["u-zen", "Someone@ZenCompaniesInc.com"],
+    ]),
+  };
+  it("counts only real owners for paid and went quiet", () => {
+    expect(countRealEvents(input)).toEqual({ paid: 1, wentQuiet: 1 });
   });
 });
