@@ -1,6 +1,7 @@
 import * as Sentry from "@sentry/nextjs";
 import { insertInboundItem, recordConversation } from "@/features/inbox";
 import { writeAudit } from "@/lib/audit";
+import { queueForOwners, queueQuietly } from "@/lib/crm";
 import { businessContext } from "@/lib/classifier/business-context";
 import type { Classifier } from "@/lib/classifier/types";
 import { getPlatformPause, recordPlatformPause } from "@/lib/social/platform-pause";
@@ -725,6 +726,23 @@ async function finish(
       overCap: row.over_cap,
     },
   });
+  // Empty reads (audit, 3 Dec): nothing to answer is the most common first result, and the team
+  // and Walter's emails need to know. Never stops the read.
+  if (row.comments_created + row.dms_created === 0) {
+    await queueQuietly(async () => {
+      const { data: t } = await db
+        .from("tenants")
+        .select("organization_id")
+        .eq("id", account.tenant_id)
+        .maybeSingle();
+      if (!t?.organization_id) return;
+      await queueForOwners(db, t.organization_id, {
+        event: "scan_empty",
+        details: { platform: account.platform, missed: count ?? 0 },
+        dedupeKey: `scan_empty:${row.id}`,
+      });
+    });
+  }
 }
 
 /** Saves progress and lets go of the claim (unless the run carries on with it). */

@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { Brand } from "@/components/app/brand";
 import { loadUserPhone, PhoneScreenForm } from "@/features/account";
 import { getCurrentUser } from "@/lib/supabase/server";
+import { recordScreen } from "@/lib/journey";
 import { getServiceClient } from "@/lib/supabase/service";
 
 export const metadata = { title: "Your mobile number" };
@@ -19,6 +20,8 @@ async function Body({ searchParams }: { searchParams: SearchParams }) {
   const next =
     raw.startsWith("/") && !raw.startsWith("//") && !raw.startsWith("/phone") ? raw : "/connect";
   if (await loadUserPhone(getServiceClient(), user.id)) redirect(next);
+  // Whether the phone screen was seen, and (with the next step) whether it was left (audit, 3 Dec).
+  await recordScreen(getServiceClient(), { userId: user.id, screen: "phone" });
   const full =
     typeof user.user_metadata?.full_name === "string" ? user.user_metadata.full_name : "";
   return <PhoneScreenForm firstName={full.trim().split(/\s+/)[0] ?? ""} next={next} />;

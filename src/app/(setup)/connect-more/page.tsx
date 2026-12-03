@@ -6,6 +6,8 @@ import { can, listMyOrgs } from "@/features/orgs";
 import { PlatformsHook, WorkerBeeHook } from "@/features/setup";
 import { getCurrentTenant } from "@/features/tenants";
 import { parseStartParam } from "@/lib/checkout-link";
+import { recordScreen } from "@/lib/journey";
+import { getServiceClient } from "@/lib/supabase/service";
 
 export const metadata = { title: "Add more platforms" };
 
@@ -41,6 +43,14 @@ async function Body({ searchParams }: { searchParams: SearchParams }) {
         : null,
   );
   const aiLead = params.why === "ai";
+  // Recorded by the page (audit, 3 Dec): moving here inside the app never re-runs the layout.
+  await recordScreen(getServiceClient(), {
+    userId: tenant.userId,
+    screen: "plan",
+    part: aiLead ? "worker_bee" : "platforms",
+    organizationId: tenant.organizationId,
+    tenantId: tenant.id,
+  });
   return (
     <>
       {/* The way back sits on top (Febron, 2 Dec). */}
