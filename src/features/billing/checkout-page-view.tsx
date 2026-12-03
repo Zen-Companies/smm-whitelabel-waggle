@@ -135,7 +135,6 @@ export async function CheckoutPageView({
             ✓ We check your card with a $1 hold, released right away. Prepaid cards aren&apos;t
             accepted.
           </li>
-          <li>✓ Your card details go straight to Stripe, never to Waggle.</li>
         </ul>
         {other && (
           <Link

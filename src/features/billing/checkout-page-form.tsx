@@ -7,6 +7,7 @@ import {
   PaymentElement,
   useCheckoutElements,
 } from "@stripe/react-stripe-js/checkout";
+import { Lock } from "lucide-react";
 import { useMemo, useState } from "react";
 import { startPageCheckout } from "./plan-actions";
 
@@ -76,6 +77,29 @@ export function CheckoutPageForm({
   );
 }
 
+/**
+ * Trust at the button (Febron, 3 Dec): Stripe's form on our page shows no Stripe branding of its
+ * own, so the page says who handles the card, and the ways to pay.
+ */
+function SecureByStripe() {
+  return (
+    <div className="text-ink-2 flex flex-col items-center gap-1.5 text-center text-xs">
+      <span className="flex items-center gap-1.5 font-semibold">
+        <Lock className="size-3.5" aria-hidden strokeWidth={2.5} />
+        Secure payment by Stripe
+      </span>
+      <span>Your card details go straight to Stripe, never to Waggle.</span>
+      <span className="text-ink-3 flex flex-wrap justify-center gap-1.5" aria-label="Ways to pay">
+        {["Visa", "Mastercard", "Amex", "Apple Pay", "Google Pay"].map((m) => (
+          <span key={m} className="border-line rounded-md border px-1.5 py-0.5 font-medium">
+            {m}
+          </span>
+        ))}
+      </span>
+    </div>
+  );
+}
+
 function PayForm({ label }: { label: string }) {
   const state = useCheckoutElements();
   const [busy, setBusy] = useState(false);
@@ -139,6 +163,7 @@ function PayForm({ label }: { label: string }) {
           {error}
         </p>
       )}
+      <SecureByStripe />
     </form>
   );
 }
