@@ -5,6 +5,8 @@ import { CheckoutPageView, parseCheckoutPage } from "@/features/billing";
 import { can } from "@/features/orgs";
 import { waitingSummary } from "@/features/setup";
 import { getCurrentTenant } from "@/features/tenants";
+import { recordScreen } from "@/lib/journey";
+import { getServiceClient } from "@/lib/supabase/service";
 
 export const metadata = { title: "Start your free month" };
 
@@ -16,7 +18,16 @@ async function Body({ searchParams }: { searchParams: SearchParams }) {
   const page = parseCheckoutPage(params);
   if (!page) redirect("/connect-more");
   if (!can(tenant.role, "billing.view")) redirect("/connect-more");
-  const waiting = await waitingSummary(tenant.id);
+  const [waiting] = await Promise.all([
+    waitingSummary(tenant.id),
+    recordScreen(getServiceClient(), {
+      userId: tenant.userId,
+      screen: "checkout",
+      part: page.plan,
+      organizationId: tenant.organizationId,
+      tenantId: tenant.id,
+    }),
+  ]);
   return (
     <CheckoutPageView
       orgId={tenant.organizationId}

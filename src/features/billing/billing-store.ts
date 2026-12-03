@@ -356,6 +356,14 @@ export async function applyStripeEvent(db: ServiceClient, event: Stripe.Event): 
         opened_at: new Date(s.created * 1000).toISOString(),
         free_month: s.metadata.card_check === "1",
       });
+      // Walter's checkout-abandoned email (3 Dec): stored for the sender, like every CRM event.
+      await queueQuietly(() =>
+        queueForOwners(db, orgId, {
+          event: "checkout_abandoned",
+          details: { free_month: s.metadata?.card_check === "1" },
+          dedupeKey: `checkout_abandoned:${s.id}`,
+        }),
+      );
       return "checkout expired";
     }
     case "invoice.created": {

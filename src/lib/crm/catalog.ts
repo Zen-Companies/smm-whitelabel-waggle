@@ -36,6 +36,10 @@ export const CRM_EVENTS = {
     "The owner keeps the plan before a pending cancel ends (Choose a plan in the app, or Don't cancel / renew in Stripe's portal). Once per undo; waggle_ends_on is blank",
   phone_saved:
     "A mobile number was added or changed, or the texting choice changed, after sign-up (the screen after Google, Settings → Account): fields only (phone, SMS Do Not Disturb, waggle_sms_consent), no trigger tag, no workflow (2 Dec)",
+  scan_empty:
+    "The 30-day read of a newly connected platform found nothing to answer (no comments, no DMs that can still be answered): details.platform, details.missed (DMs too old to answer). Once per read (3 Dec)",
+  checkout_abandoned:
+    "A plan checkout was opened and left until Stripe expired it (24 hours, no card): details.free_month. Once per checkout (3 Dec)",
   account_deleted:
     "The account is going away: the owner closes the organization, our team offboards its last business, or a login deletes itself. Fields + waggle_deleted_on (when the data is fully removed). Sent even after the login or organization is gone",
 } as const;
