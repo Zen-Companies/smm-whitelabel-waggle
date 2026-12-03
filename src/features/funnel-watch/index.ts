@@ -6,3 +6,4 @@ export {
   type FunnelSweepSummary,
 } from "./sweep";
 export type { DropOff, DropOffKind } from "./detect";
+export { checkOfferDrift } from "./offer";

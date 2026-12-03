@@ -48,8 +48,12 @@ async function queueRows(prefix: string, n: number, kind = "never_connected", at
 const statusesOf = async (prefix: string) =>
   Object.fromEntries(
     (
-      (await db.from("funnel_alerts").select("subject_key, status").like("subject_key", `${prefix}-%`))
-        .data ?? []
+      (
+        await db
+          .from("funnel_alerts")
+          .select("subject_key, status")
+          .like("subject_key", `${prefix}-%`)
+      ).data ?? []
     ).map((r) => [r.subject_key, r.status]),
   );
 
@@ -62,14 +66,25 @@ async function clearFloodWindow() {
   await setState("rollup_at", null);
 }
 
-const deps = (roam: RoamClient | null, now = later): FunnelSweepDeps => ({
+/** Never the real gowaggle.ai from CI; the offer check is skipped anyway (see beforeAll). */
+const noSite: typeof fetch = async () => new Response("", { status: 503 });
+
+const deps = (roam: RoamClient | null, now = later, fetchImpl = noSite): FunnelSweepDeps => ({
   db,
   roam,
   target: { userIds: ["U-test"] },
   appUrl: "https://app.test",
   now,
   shouldContinue: () => true,
+  fetchImpl,
 });
+
+/** The offer check counts as done at `later`, so every sweep here skips it unless a test clears it. */
+const setOfferCheckedAtLater = () =>
+  db.from("funnel_watch_state").upsert({
+    key: "offer",
+    value: { status: "ok", checkedAt: later.toISOString(), missing: [], unexpected: [] },
+  });
 
 async function setState(key: string, at: Date | null) {
   if (at === null) await db.from("funnel_watch_state").delete().eq("key", key);
@@ -119,8 +134,9 @@ beforeAll(async () => {
   const { data } = await db
     .from("funnel_watch_state")
     .select("key, value")
-    .in("key", ["started_at", "rollup_at"]);
+    .in("key", ["started_at", "rollup_at", "offer"]);
   savedState = data ?? [];
+  await setOfferCheckedAtLater();
   await db.from("funnel_alerts").delete().not("id", "is", null);
   await setState("rollup_at", null);
   // Watching since just before this file's owners did anything.
@@ -129,7 +145,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await db.from("funnel_alerts").delete().not("id", "is", null);
-  await db.from("funnel_watch_state").delete().in("key", ["started_at", "rollup_at"]);
+  await db.from("funnel_watch_state").delete().in("key", ["started_at", "rollup_at", "offer"]);
   if (savedState.length) await db.from("funnel_watch_state").insert(savedState);
   await db.from("audit_log").delete().in("tenant_id", tenantIds);
   await db.from("journey_steps").delete().in("user_id", userIds);
@@ -265,6 +281,65 @@ describe("sweepFunnelAlerts", () => {
     expect(second).toEqual({ queued: 0, sent: 0, rolledUp: 0, failed: 0 });
     expect(roam.calls.filter((c) => c.text.startsWith("10+ drop-offs"))).toHaveLength(1);
     await db.from("funnel_alerts").delete().like("subject_key", `${prefix}-%`);
+  });
+
+  it("offer drift: queued and posted in the same sweep, then not checked again within the hour", async () => {
+    await clearFloodWindow();
+    await db.from("funnel_alerts").delete().eq("status", "queued");
+    await db.from("funnel_watch_state").delete().eq("key", "offer");
+    const { data: settings } = await db
+      .from("signup_settings")
+      .select("new_signups")
+      .eq("id", true)
+      .single();
+    await db.from("signup_settings").update({ new_signups: "free" }).eq("id", true);
+    const promoId = `offer-it-${crypto.randomUUID().slice(0, 8)}`;
+    await db
+      .from("promotions")
+      .insert({ id: promoId, name: "Offer IT", kind: "seasonal", enabled: true });
+    try {
+      // gowaggle.ai on 2 Dec: Start free and No card, no free month in the hero.
+      const page = `<html><body><section id="top"><h1>Your socials, handled.</h1>
+        <a href="https://app.gowaggle.ai/signup">Start free →</a><p>No card. Connect 1 platform.</p></section></body></html>`;
+      let fetched = 0;
+      const site: typeof fetch = async () => {
+        fetched++;
+        return new Response(page, { status: 200 });
+      };
+      const roam = fakeRoam();
+
+      const first = await sweepFunnelAlerts(deps(roam.client, later, site));
+      expect(first).toMatchObject({ sent: 1, offer: "drift" });
+      const text =
+        'Offer mismatch: gowaggle.ai is missing "first month is free" while the seasonal free month is on.';
+      expect(roam.calls.map((c) => c.text)).toEqual([text]);
+      const { data: rows } = await db
+        .from("funnel_alerts")
+        .select("*")
+        .like("subject_key", "offer:%");
+      expect(rows).toHaveLength(1);
+      expect(rows?.[0]).toMatchObject({
+        kind: "offer_drift",
+        subject_key: `offer:drift:${later.toISOString()}`,
+        status: "sent",
+        organization_id: null,
+        tenant_id: null,
+        user_id: null,
+        payload: { text },
+      });
+
+      const second = await sweepFunnelAlerts(
+        deps(roam.client, new Date(later.getTime() + 60_000), site),
+      );
+      expect(second).not.toHaveProperty("offer");
+      expect(fetched).toBe(1);
+      expect(roam.calls).toHaveLength(1);
+    } finally {
+      await db.from("funnel_alerts").delete().like("subject_key", "offer:%");
+      await db.from("promotions").delete().eq("id", promoId);
+      if (settings) await db.from("signup_settings").update(settings).eq("id", true);
+      await setOfferCheckedAtLater();
+    }
   });
 
   it("the 5th failed attempt marks a row failed and it is not retried", async () => {

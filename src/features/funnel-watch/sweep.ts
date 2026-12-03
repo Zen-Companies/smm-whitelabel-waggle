@@ -13,6 +13,7 @@ import {
 import { DROP_OFF_KINDS, detectDropOffs, type DropOffKind } from "./detect";
 import { loadOwnerFacts } from "./facts";
 import { formatAlert, formatRollup } from "./format";
+import { checkOfferDrift } from "./offer";
 
 // Funnel drop-off alerts (4 Dec): the minute job's pass. Detect new drop-offs, queue each once in
 // the funnel_alerts outbox (subject_key is unique), then post the queue to Roam under the flood
@@ -29,6 +30,8 @@ export interface FunnelSweepDeps {
   appUrl: string;
   now?: Date;
   shouldContinue: () => boolean;
+  /** The offer check's fetch (tests); the global fetch otherwise. */
+  fetchImpl?: typeof fetch;
 }
 
 export interface FunnelSweepSummary {
@@ -36,6 +39,8 @@ export interface FunnelSweepSummary {
   sent: number;
   rolledUp: number;
   failed: number;
+  /** The hourly offer check's verdict; absent when it didn't run this minute. */
+  offer?: "ok" | "drift" | "unknown" | "error";
   off?: true;
 }
 
@@ -147,7 +152,8 @@ async function deliverQueued(
     .select("id", { count: "exact", head: true })
     .eq("status", "sent")
     .gte("sent_at", windowStart);
-  if (countError) throw new Error(`funnel-watch: counting sent alerts failed: ${countError.message}`);
+  if (countError)
+    throw new Error(`funnel-watch: counting sent alerts failed: ${countError.message}`);
 
   const plan = planDelivery({
     queued,
@@ -174,20 +180,24 @@ async function deliverQueued(
         .from("funnel_alerts")
         .update({ ...afterFailedPost(row.attempts), last_error: lastError })
         .eq("id", row.id);
-      if (failError) throw new Error(`funnel-watch: recording a failure failed: ${failError.message}`);
+      if (failError)
+        throw new Error(`funnel-watch: recording a failure failed: ${failError.message}`);
       continue;
     }
     const { error: sentError } = await db
       .from("funnel_alerts")
       .update({ status: "sent", sent_at: now.toISOString(), last_error: null })
       .eq("id", row.id);
-    if (sentError) throw new Error(`funnel-watch: marking an alert sent failed: ${sentError.message}`);
+    if (sentError)
+      throw new Error(`funnel-watch: marking an alert sent failed: ${sentError.message}`);
     out.sent++;
   }
 
-  if (!stopped && plan.rollUp.length > 0 && !deps.shouldContinue()) stopped = true;
-  if (shouldRollUp({ rollUpCount: plan.rollUp.length, stoppedEarly: stopped })) {
-    await postRollup(deps, plan.rollUp, now, out);
+  // Only drop-offs fold into a roll-up; an offer alert past the limit waits for the window.
+  const rollUp = plan.rollUp.filter((r) => isKind(r.kind));
+  if (!stopped && rollUp.length > 0 && !deps.shouldContinue()) stopped = true;
+  if (shouldRollUp({ rollUpCount: rollUp.length, stoppedEarly: stopped })) {
+    await postRollup(deps, rollUp, now, out);
   }
   if (out.failed > 0) {
     // Ids and statuses only, never the alert text (rule 10).
@@ -234,6 +244,18 @@ async function postRollup(
   out.rolledUp = rows.length;
 }
 
+/** The offer check never blocks drop-off delivery: a failure is reported and the sweep goes on. */
+async function runOfferCheck(
+  deps: FunnelSweepDeps,
+): Promise<"ok" | "drift" | "unknown" | "skipped" | "error"> {
+  try {
+    return await checkOfferDrift(deps);
+  } catch (e) {
+    Sentry.captureException(e);
+    return "error";
+  }
+}
+
 export async function sweepFunnelAlerts(deps: FunnelSweepDeps): Promise<FunnelSweepSummary> {
   const { db, roam } = deps;
   if (roam === null) return { queued: 0, sent: 0, rolledUp: 0, failed: 0, off: true };
@@ -247,6 +269,8 @@ export async function sweepFunnelAlerts(deps: FunnelSweepDeps): Promise<FunnelSw
   }
 
   const queued = await queueNewDropOffs(db, deps.appUrl, now, startedAt);
+  // Before delivery, so a change of verdict goes out this same minute.
+  const offer = deps.shouldContinue() ? await runOfferCheck({ ...deps, now }) : "skipped";
   const delivered = await deliverQueued({ ...deps, roam }, now);
-  return { queued, ...delivered };
+  return { queued, ...delivered, ...(offer === "skipped" ? {} : { offer }) };
 }
