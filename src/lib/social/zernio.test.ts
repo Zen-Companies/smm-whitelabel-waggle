@@ -1697,6 +1697,67 @@ describe("ZernioSocialProvider", () => {
     expect(captured[1].url.searchParams.get("cursor")).toBe("p_2");
   });
 
+  it("listAccountPosts reads one page of the account's own posts (docs: accounts/get-account-posts)", async () => {
+    respond = () =>
+      json({
+        status: "success",
+        posts: [
+          {
+            id: "fb_1",
+            platform: "facebook",
+            message: "Fresh loaves",
+            createdTime: "2026-12-03T09:00:00Z",
+            permalink: "https://facebook.com/p/1",
+            picture: "https://cdn/x.jpg",
+            mediaType: "image",
+            commentCount: 2,
+            likeCount: 7,
+          },
+          { id: "fb_2" },
+        ],
+        pagination: { hasMore: true, nextCursor: "c2" },
+      });
+    await expect(
+      provider.listAccountPosts({ accountId: "acc 1", cursor: "c1", limit: 500 }),
+    ).resolves.toEqual({
+      posts: [
+        {
+          id: "fb_1",
+          message: "Fresh loaves",
+          createdTime: "2026-12-03T09:00:00Z",
+          permalink: "https://facebook.com/p/1",
+          picture: "https://cdn/x.jpg",
+          mediaType: "image",
+          commentCount: 2,
+          likeCount: 7,
+        },
+        {
+          id: "fb_2",
+          message: null,
+          createdTime: null,
+          permalink: null,
+          picture: null,
+          mediaType: null,
+          commentCount: null,
+          likeCount: null,
+        },
+      ],
+      nextCursor: "c2",
+    });
+    expect(captured[0].method).toBe("GET");
+    expect(captured[0].url.pathname).toBe("/api/v1/accounts/acc%201/posts");
+    // Never above Zernio's maximum (values above it return 400).
+    expect(Object.fromEntries(captured[0].url.searchParams)).toEqual({ limit: "100", cursor: "c1" });
+  });
+
+  it("listAccountPosts: no more pages when hasMore is false", async () => {
+    respond = () => json({ posts: [], pagination: { hasMore: false, nextCursor: "stale" } });
+    await expect(provider.listAccountPosts({ accountId: "acc_1" })).resolves.toEqual({
+      posts: [],
+      nextCursor: null,
+    });
+  });
+
   it("listConversations reads one account's conversations, newest first (catch-up)", async () => {
     respond = () =>
       json({

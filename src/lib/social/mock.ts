@@ -3,6 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type {
+  AccountPost,
   AccountCategory,
   AccountsHealthReport,
   AccountPicture,
@@ -2004,6 +2005,27 @@ export class MockSocialProvider implements SocialProvider {
   catchUpConversations: (ProviderConversation & { messages: ProviderMessage[] })[] = [];
   /** First connect: the account's messages can't be read (Zernio's failedAccounts). */
   catchUpDmAccessMissing = false;
+
+  /** Quiet accounts: the account's own posts, newest first (tests and the demo seed them). */
+  accountPosts: AccountPost[] = [];
+  /** Quiet accounts: listing the account's posts fails (the read must go on). */
+  accountPostsFail = false;
+
+  async listAccountPosts(input: {
+    cursor?: string | null;
+    limit?: number;
+  }): Promise<{ posts: AccountPost[]; nextCursor: string | null }> {
+    if (this.accountPostsFail) {
+      throw new SocialProviderError("mock listAccountPosts failed", {
+        status: 500,
+        ambiguous: true,
+      });
+    }
+    const start = Number(input.cursor ?? 0);
+    const size = Math.min(100, input.limit ?? 25);
+    const next = start + size < this.accountPosts.length ? String(start + size) : null;
+    return { posts: this.accountPosts.slice(start, start + size), nextCursor: next };
+  }
 
   async listCommentedPostsPage(input: { cursor?: string | null; limit?: number }): Promise<{
     postIds: string[];

@@ -183,6 +183,7 @@ export function fakeZernio() {
     listCommentedPostsPage: notImplemented,
     listPostCommentsPage: notImplemented,
     listConversations: notImplemented,
+    listAccountPosts: notImplemented,
     getUsageByProfile: notImplemented,
     disconnectAccount: notImplemented,
     deleteProfile: notImplemented,
