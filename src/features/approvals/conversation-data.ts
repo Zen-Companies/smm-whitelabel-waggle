@@ -63,6 +63,8 @@ const HANDED: Record<string, string> = {
   dm_window_closing: "reply window closing",
   account_inactive: "account disconnected",
   send_rejected: "the platform refused it",
+  read_failed: "couldn't be read",
+  draft_failed: "no reply could be written",
   retries_exhausted: "couldn't be sent",
 };
 
@@ -194,16 +196,18 @@ export async function loadConversation(
           .order("received_at", { ascending: false })
           .limit(50)
       : await supabase.from("inbound_items").select(columns).eq("id", item.id);
-  const threadItems = ((threadRows ?? []) as unknown as {
-    id: string;
-    text: string;
-    received_at: string;
-    status: string;
-    attachments: unknown;
-    permalink: string | null;
-    post_caption: string | null;
-    conversations: { subject: string | null } | null;
-  }[]).reverse();
+  const threadItems = (
+    (threadRows ?? []) as unknown as {
+      id: string;
+      text: string;
+      received_at: string;
+      status: string;
+      attachments: unknown;
+      permalink: string | null;
+      post_caption: string | null;
+      conversations: { subject: string | null } | null;
+    }[]
+  ).reverse();
   const ids = threadItems.map((t) => t.id);
 
   const [{ data: drafts }, { data: leads }, { data: audit }, stats] = await Promise.all([
@@ -245,8 +249,7 @@ export async function loadConversation(
       itemId: t.id,
       attachments: parseAttachments(t.attachments),
       subject: t.conversations?.subject ?? null,
-      post:
-        item.kind === "comment" ? { caption: t.post_caption, permalink: t.permalink } : null,
+      post: item.kind === "comment" ? { caption: t.post_caption, permalink: t.permalink } : null,
     });
   }
   for (const d of drafts ?? []) {

@@ -135,9 +135,11 @@ function HeldCardBody({ entry, reason }: { entry: InboxEntry; reason: string | n
   const chip = reasonChip({ ...entry, status: failed ? "failed" : "escalated" });
   // T72: the owner can answer here in their own words (not after a send failed: that needs
   // the platform itself, and not where the reply rules don't allow a reply).
+  // A message Waggle couldn't read or answer (3 Dec) is the owner's to answer, like any held one.
+  const unanswered = reason === "read_failed" || reason === "draft_failed";
   const canWrite =
     !failed &&
-    (entry as { status?: string }).status !== "failed" &&
+    ((entry as { status?: string }).status !== "failed" || unanswered) &&
     entry.kind !== "call" &&
     !unsureSpam(reason, entry);
 

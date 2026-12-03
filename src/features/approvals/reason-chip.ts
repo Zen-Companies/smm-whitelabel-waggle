@@ -6,6 +6,7 @@
 export type ReasonChip =
   | "Upset customer"
   | "Couldn't send"
+  | "Couldn't read"
   | "Missed call"
   | "Voicemail"
   | "Not in your answers"
@@ -24,7 +25,8 @@ export function reasonChip(entry: {
   call?: { voicemail: boolean } | null;
   draft: { needsHuman: boolean } | null;
 }): ReasonChip {
-  if (entry.status === "failed") return "Couldn't send";
+  // No reply ever existed: Waggle couldn't read or answer it (3 Dec), not a failed send.
+  if (entry.status === "failed") return entry.draft ? "Couldn't send" : "Couldn't read";
   if (entry.kind === "call") return entry.call?.voicemail ? "Voicemail" : "Missed call";
   const badReview =
     entry.kind === "review" &&

@@ -69,6 +69,8 @@ export const HANDED_OVER_WORDS: Record<string, string> = {
   dm_window_closing: "DM window about to close",
   mode_off: "Replies are off for that kind",
   ai_cap_reached: "AI allowance used up",
+  read_failed: "Couldn't be read",
+  draft_failed: "No reply written",
   retries_exhausted: "Couldn't be sent",
   send_rejected: "Couldn't be sent",
   delivery_failed: "Couldn't be sent",

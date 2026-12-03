@@ -1,3 +1,4 @@
+import * as Sentry from "@sentry/nextjs";
 import type { Step } from "@/features/inbox";
 import { writeAudit } from "@/lib/audit";
 import { businessContext } from "@/lib/classifier/business-context";
@@ -68,7 +69,28 @@ export function createClassifyStep(deps: { classifier: Classifier }): Step {
         itemId: item.id,
         action: "classifier_fallback",
         actor: "system",
-        details: { reason: result.fallbackReason, used: result.provider, model: result.model },
+        details: {
+          reason: result.fallbackReason,
+          status: result.fallbackStatus ?? null,
+          used: result.provider,
+          model: result.model,
+        },
+      });
+      // Jev failing quietly (3 Dec): from 20 Nov to 3 Dec every message fell back unnoticed. One
+      // Sentry issue for all of them (same fingerprint), so an alert rule can watch its count.
+      // Ids and codes only, never the message.
+      Sentry.captureMessage("classifier fell back from Jev", {
+        level: "warning",
+        fingerprint: [
+          "classifier-fallback",
+          result.fallbackReason,
+          String(result.fallbackStatus ?? ""),
+        ],
+        tags: {
+          fallback_reason: result.fallbackReason,
+          jev_status: String(result.fallbackStatus ?? "none"),
+        },
+        extra: { itemId: item.id, tenantId: item.tenantId },
       });
     }
 

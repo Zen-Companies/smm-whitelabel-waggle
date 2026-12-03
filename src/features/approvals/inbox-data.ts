@@ -511,10 +511,22 @@ export async function heldReason(
   return heldReasonFromDetails(data?.details ?? null);
 }
 
+/**
+ * Pure: why a message failed after its 3 tries, by the step it was at (3 Dec): still being read
+ * and sorted ("new") means Waggle couldn't read it; sorted but no reply yet ("classified") means it
+ * couldn't write one; anything later is a reply that couldn't go out. Only the last is "Couldn't
+ * send" (a message that failed at reading was shown as a failed send).
+ */
+export function failReason(step: unknown): "read_failed" | "draft_failed" | "retries_exhausted" {
+  if (step === "new") return "read_failed";
+  if (step === "classified") return "draft_failed";
+  return "retries_exhausted";
+}
+
 /** Pure: the reason code in a `status_changed` audit row's details (also read by Analytics). */
 export function heldReasonFromDetails(details: unknown): string | null {
   const d = (details && typeof details === "object" ? details : {}) as Record<string, unknown>;
-  if (d.reason === "fail") return "retries_exhausted";
+  if (d.reason === "fail") return failReason(d.step);
   if (d.reason === "delivery_failed") return "delivery_failed";
   const pick = (v: unknown) => (typeof v === "string" ? v : null);
   return pick(d.policyReason) ?? pick(d.sendReason) ?? null;
