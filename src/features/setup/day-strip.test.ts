@@ -76,7 +76,13 @@ describe("dayTip", () => {
 describe("postDays", () => {
   it("puts the page's own posts on the same 30 days, today last", () => {
     const days = postDays(
-      ["2026-11-21T08:00:00Z", "2026-11-21T01:00:00Z", "2026-10-23T12:00:00Z", "2026-10-01T00:00:00Z", "x"],
+      [
+        "2026-11-21T08:00:00Z",
+        "2026-11-21T01:00:00Z",
+        "2026-10-23T12:00:00Z",
+        "2026-10-01T00:00:00Z",
+        "x",
+      ],
       now,
     );
     expect(days).toHaveLength(30);

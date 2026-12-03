@@ -1747,7 +1747,10 @@ describe("ZernioSocialProvider", () => {
     expect(captured[0].method).toBe("GET");
     expect(captured[0].url.pathname).toBe("/api/v1/accounts/acc%201/posts");
     // Never above Zernio's maximum (values above it return 400).
-    expect(Object.fromEntries(captured[0].url.searchParams)).toEqual({ limit: "100", cursor: "c1" });
+    expect(Object.fromEntries(captured[0].url.searchParams)).toEqual({
+      limit: "100",
+      cursor: "c1",
+    });
   });
 
   it("listAccountPosts: no more pages when hasMore is false", async () => {

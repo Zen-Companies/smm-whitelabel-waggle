@@ -22,7 +22,12 @@ export interface OwnPostsSummary {
   comments: number;
 }
 
-export const emptyOwnPosts = (): OwnPostsSummary => ({ count: 0, times: [], likes: 0, comments: 0 });
+export const emptyOwnPosts = (): OwnPostsSummary => ({
+  count: 0,
+  times: [],
+  likes: 0,
+  comments: 0,
+});
 
 /**
  * Pure: adds one page of posts made since `since` to the summary. A post with no readable time
