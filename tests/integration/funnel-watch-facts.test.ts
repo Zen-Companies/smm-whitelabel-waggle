@@ -55,7 +55,7 @@ async function ownerWithBusiness(
 }
 
 const factsOf = async (userId: string) =>
-  (await loadOwnerFacts(db, { since })).find((f) => f.userId === userId);
+  (await loadOwnerFacts(db, { since, missedSince: since })).find((f) => f.userId === userId);
 
 let full: { userId: string; orgId: string; tenantId: string };
 
@@ -133,6 +133,36 @@ describe("loadOwnerFacts", () => {
     expect(f!.connectedAt).not.toBeNull();
     expect(f!.scanFinishedAt).not.toBeNull();
     expect(f!.checkoutOpenedAt).not.toBeNull();
+  });
+
+  it("missed messages are counted only for scans finished from `missedSince` on", async () => {
+    const later = new Date(Date.now() + 60 * 60_000);
+    const facts = await loadOwnerFacts(db, { since, missedSince: later });
+    const f = facts.find((x) => x.userId === full.userId);
+    expect(f!.scanFinishedAt).not.toBeNull();
+    expect(f!.missedCount).toBeNull();
+    // Without missedSince nothing is counted (Jason's summary doesn't need it).
+    const plain = (await loadOwnerFacts(db, { since })).find((x) => x.userId === full.userId);
+    expect(plain!.missedCount).toBeNull();
+  });
+
+  it("setup passed (the first connect) is not setup done: D4's facts from the real columns", async () => {
+    const owner = await ownerWithBusiness("Facts IT Setup Shop");
+    await db
+      .from("tenants")
+      .update({ setup_passed_at: new Date().toISOString(), setup_screen: "voice" })
+      .eq("id", owner.tenantId);
+    expect(await factsOf(owner.userId)).toMatchObject({
+      setupPassed: true,
+      setupDone: false,
+      setupScreen: "voice",
+    });
+
+    await db
+      .from("tenants")
+      .update({ setup_done_at: new Date().toISOString() })
+      .eq("id", owner.tenantId);
+    expect(await factsOf(owner.userId)).toMatchObject({ setupPassed: true, setupDone: true });
   });
 
   it("a sign-up with no organization", async () => {

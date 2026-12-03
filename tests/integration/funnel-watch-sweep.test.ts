@@ -246,18 +246,24 @@ describe("sweepFunnelAlerts", () => {
     expect(roam.calls[10].key).toBe(`funnel-rollup:${later.toISOString().slice(0, 13)}`);
   });
 
-  it("a failed post doesn't block the roll-up", async () => {
+  it("a failed post stops posting for the run; the rest stay queued for next minute", async () => {
     await clearFloodWindow();
     const prefix = `it-failroll-${crypto.randomUUID()}`;
     await queueRows(prefix, 12);
     const roam = fakeRoam({ fail: (t) => t === `${prefix} alert 0` });
 
     const summary = await sweepFunnelAlerts(deps(roam.client));
-    expect(summary).toEqual({ queued: 0, sent: 9, rolledUp: 2, failed: 1 });
+    // Circuit breaker: one failed post, no further posts and no roll-up this run.
+    expect(summary).toEqual({ queued: 0, sent: 0, rolledUp: 0, failed: 1 });
+    expect(roam.calls).toHaveLength(1);
     const statuses = await statusesOf(prefix);
-    expect(statuses[`${prefix}-0`]).toBe("queued");
-    expect(statuses[`${prefix}-10`]).toBe("rolled_up");
-    expect(statuses[`${prefix}-11`]).toBe("rolled_up");
+    expect(Object.values(statuses).every((s) => s === "queued")).toBe(true);
+    const { data: untouched } = await db
+      .from("funnel_alerts")
+      .select("attempts")
+      .like("subject_key", `${prefix}-%`)
+      .neq("subject_key", `${prefix}-0`);
+    expect((untouched ?? []).every((r) => r.attempts === 0)).toBe(true);
     await db.from("funnel_alerts").delete().like("subject_key", `${prefix}-%`);
   });
 

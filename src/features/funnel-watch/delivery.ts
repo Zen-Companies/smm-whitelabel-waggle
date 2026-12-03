@@ -3,10 +3,16 @@
 // are folded into one roll-up message, at most once an hour; with a roll-up already out this hour
 // they wait in the queue for the window to free up.
 
+import { ROAM_POST_TIMEOUT_MS } from "@/lib/roam";
+
 export const FLOOD_LIMIT_PER_HOUR = 10;
 export const FLOOD_WINDOW_MS = 60 * 60_000;
 /** A row whose post failed this many times stops being retried (status 'failed'). */
 export const MAX_POST_ATTEMPTS = 5;
+/** Margin kept after a Roam post's own timeout, so a slow post still ends inside the run. */
+export const POST_MARGIN_MS = 5_000;
+/** Any Roam post (alert, roll-up, summary) starts only with this much of the minute job left: 13 s. */
+export const POST_MIN_REMAINING_MS = ROAM_POST_TIMEOUT_MS + POST_MARGIN_MS;
 
 export interface DeliveryPlan<T> {
   /** Posted one by one, oldest first. */

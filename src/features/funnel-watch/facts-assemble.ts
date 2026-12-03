@@ -47,8 +47,11 @@ export interface OwnerFacts {
   connectedAt: string | null;
   /** first catch_ups.finished_at for the tenant */
   scanFinishedAt: string | null;
-  /** missed_messages for the tenant; null before the scan finishes */
+  /** missed_messages for the tenant; null before the scan finishes, or when it wasn't counted */
   missedCount: number | null;
+  /** tenants.setup_passed_at is set (finished, skipped, finish later, or the first connect) */
+  setupPassed: boolean;
+  /** tenants.setup_done_at is set: the owner finished setup (audit `setup_finished`) */
   setupDone: boolean;
   setupScreen: string | null;
   /** latest of journey_steps.at and the owner's own audit_log.created_at */
@@ -97,8 +100,8 @@ export interface OwnerFactRows {
     outcome_at: string | null;
   }[];
   catchUps: { tenant_id: string; finished_at: string | null }[];
-  /** One row per missed message (read for businesses whose scan finished). */
-  missedMessages: { tenant_id: string }[];
+  /** Missed-message counts, one per business counted (facts.ts counts only where D3 can fire). */
+  missedCounts: { tenant_id: string; count: number }[];
   bills: {
     organization_id: string;
     plan: string | null;
@@ -179,7 +182,7 @@ export function assembleOwnerFacts(rows: OwnerFactRows): OwnerFacts[] {
   const tenantsByOrg = groupBy(rows.tenants, (t) => t.organization_id);
   const attemptsBy = groupBy(rows.attempts, (a) => a.tenant_id);
   const catchUpsBy = groupBy(rows.catchUps, (c) => c.tenant_id);
-  const missedBy = groupBy(rows.missedMessages, (m) => m.tenant_id);
+  const missedOf = new Map(rows.missedCounts.map((m) => [m.tenant_id, m.count]));
   const billOf = new Map(rows.bills.map((b) => [b.organization_id, b]));
   const actorAudits = groupBy(rows.audits, (a) => a.actor);
   const expiredBy = groupBy(
@@ -243,8 +246,11 @@ export function assembleOwnerFacts(rows: OwnerFactRows): OwnerFacts[] {
         .filter((a) => a.outcome === "connected")
         .reduce<string | null>((m, a) => min(m, a.outcome_at), null),
       scanFinishedAt,
-      missedCount: tenantId && scanFinishedAt ? (missedBy.get(tenantId)?.length ?? 0) : null,
-      setupDone: tenant ? tenant.setup_done_at !== null || tenant.setup_passed_at !== null : false,
+      missedCount: tenantId && scanFinishedAt ? (missedOf.get(tenantId) ?? null) : null,
+      // Passed is not done: the first connect always marks setup passed (accounts/events.ts),
+      // and D4 watches exactly the step after it, setup_finished (setup_done_at).
+      setupPassed: tenant ? tenant.setup_passed_at !== null : false,
+      setupDone: tenant ? tenant.setup_done_at !== null : false,
       setupScreen: tenant?.setup_screen ?? null,
       lastActivityAt,
       checkoutOpenedAt: lastStep("checkout_opened"),

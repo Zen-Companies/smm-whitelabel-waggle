@@ -222,25 +222,6 @@ export async function POST(request: Request): Promise<Response> {
       return { error: true };
     });
 
-    // Funnel drop-off alerts (4 Dec): owners who stalled get one Roam alert each (production only:
-    // off unless FUNNEL_ALERTS=on and ROAM_API_KEY is set), at most 10 an hour, then one roll-up.
-    // No one to post to counts as off, so a missing ROAM_ALERT_USER_IDS never fails every post.
-    const roamAlertUserIds = (process.env.ROAM_ALERT_USER_IDS ?? "").split(",").filter(Boolean);
-    // ROAM_JASON_USER_ID gets his daily summary at 9:00 New York; empty means no summary.
-    const jasonUserId = process.env.ROAM_JASON_USER_ID || undefined;
-    const funnelAlerts = await sweepFunnelAlerts({
-      db,
-      roam: roamAlertUserIds.length > 0 ? roamClientFromEnv() : null,
-      target: { userIds: roamAlertUserIds },
-      appUrl: process.env.APP_URL ?? "",
-      shouldContinue: () => deadline.remainingMs() > 15_000,
-      remainingMs: () => deadline.remainingMs(),
-      jasonUserId,
-    }).catch((e: unknown) => {
-      Sentry.captureException(e);
-      return { error: true };
-    });
-
     // A free month cancelled with extras waiting on its first bill: those pending items are
     // deleted, so they're never billed (30 Nov).
     const freeMonthExtras = await releaseCancelledFreeMonthExtras({
@@ -368,6 +349,28 @@ export async function POST(request: Request): Promise<Response> {
       mailer: getMailer(),
       appUrl: process.env.APP_URL ?? "",
       shouldContinue: () => deadline.remainingMs() > 8_000,
+    }).catch((e: unknown) => {
+      Sentry.captureException(e);
+      return { error: true };
+    });
+
+    // Funnel drop-off alerts (4 Dec): owners who stalled get one Roam alert each (production only:
+    // off unless FUNNEL_ALERTS=on and ROAM_API_KEY is set), at most 10 an hour, then one roll-up.
+    // Last on purpose: team-only and the lowest priority, it runs on the time the owner-facing
+    // steps above left. The sweep keeps its own budget from remainingMs: skipped under 20 s,
+    // each Roam post (8 s timeout) only with 13 s left, Jason's summary only with 18 s left.
+    // No one to post to counts as off, so a missing ROAM_ALERT_USER_IDS never fails every post.
+    const roamAlertUserIds = (process.env.ROAM_ALERT_USER_IDS ?? "").split(",").filter(Boolean);
+    // ROAM_JASON_USER_ID gets his daily summary at 9:00 New York; empty means no summary.
+    const jasonUserId = process.env.ROAM_JASON_USER_ID || undefined;
+    const funnelAlerts = await sweepFunnelAlerts({
+      db,
+      roam: roamAlertUserIds.length > 0 ? roamClientFromEnv() : null,
+      target: { userIds: roamAlertUserIds },
+      appUrl: process.env.APP_URL ?? "",
+      shouldContinue: () => true,
+      remainingMs: () => deadline.remainingMs(),
+      jasonUserId,
     }).catch((e: unknown) => {
       Sentry.captureException(e);
       return { error: true };

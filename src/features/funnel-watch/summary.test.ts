@@ -82,6 +82,7 @@ const facts = (o: Partial<OwnerFacts>): OwnerFacts => ({
   connectedAt: null,
   scanFinishedAt: null,
   missedCount: null,
+  setupPassed: false,
   setupDone: false,
   setupScreen: null,
   lastActivityAt: "2026-12-02T15:00:00Z",
@@ -103,7 +104,8 @@ describe("countDay", () => {
     const c = countDay(
       [
         facts({ userId: "a", connectedAt: "2026-12-02T15:05:00Z", setupDone: true, checkoutOpenedAt: "x", source: meta }),
-        facts({ userId: "b", connectedAt: "2026-12-02T16:00:00Z", source: meta }),
+        // Connected, so setup passed, but never finished: not "finished setup".
+        facts({ userId: "b", connectedAt: "2026-12-02T16:00:00Z", setupPassed: true, source: meta }),
         facts({ userId: "c", source: { utmSource: "google", utmCampaign: null, utmContent: null } }),
         facts({ userId: "d", isInternal: true, connectedAt: "2026-12-02T15:05:00Z" }),
         facts({ userId: "e", signedUpAt: "2026-12-01T15:00:00Z" }),

@@ -20,6 +20,7 @@ function ownerFacts(overrides: Partial<OwnerFacts> = {}): OwnerFacts {
     connectedAt: null,
     scanFinishedAt: null,
     missedCount: null,
+    setupPassed: false,
     setupDone: false,
     setupScreen: null,
     lastActivityAt: ago(1),
@@ -76,20 +77,34 @@ describe("detectDropOffs", () => {
   });
 
   it("quit_setup fires at 60 min of inactivity, not 1 min before", () => {
-    const base = { connectedAt: ago(200), setupDone: false, setupScreen: "voice" };
+    const base = { setupPassed: true, setupDone: false, setupScreen: "voice" };
     expect(kinds(ownerFacts({ ...base, lastActivityAt: ago(59) }))).toEqual([]);
     const out = detectDropOffs([ownerFacts({ ...base, lastActivityAt: ago(60) })], NOW, STARTED);
     expect(out.map((d) => d.kind)).toEqual(["quit_setup"]);
     expect(out[0]?.at).toBe(ago(60));
   });
 
-  it("quit_setup needs a connection, an unfinished setup and a setup screen", () => {
+  it("quit_setup needs setup passed, setup not finished and a setup screen", () => {
     const stale = { lastActivityAt: ago(120) };
-    expect(kinds(ownerFacts({ ...stale, connectedAt: null, setupScreen: "voice" }))).toEqual([]);
+    expect(kinds(ownerFacts({ ...stale, setupPassed: false, setupScreen: "voice" }))).toEqual([]);
     expect(
-      kinds(ownerFacts({ ...stale, connectedAt: ago(200), setupDone: true, setupScreen: "voice" })),
+      kinds(ownerFacts({ ...stale, setupPassed: true, setupDone: true, setupScreen: "voice" })),
     ).toEqual([]);
-    expect(kinds(ownerFacts({ ...stale, connectedAt: ago(200), setupScreen: null }))).toEqual([]);
+    expect(kinds(ownerFacts({ ...stale, setupPassed: true, setupScreen: null }))).toEqual([]);
+  });
+
+  it("quit_setup fires for a connected owner (connecting passes setup) who never finished", () => {
+    expect(
+      kinds(
+        ownerFacts({
+          lastActivityAt: ago(60),
+          connectedAt: ago(200),
+          setupPassed: true,
+          setupDone: false,
+          setupScreen: "voice",
+        }),
+      ),
+    ).toEqual(["quit_setup"]);
   });
 
   it("left_checkout fires at 30 min, not 1 min before", () => {
@@ -140,6 +155,7 @@ describe("detectDropOffs", () => {
       signedUpAt: longAgo,
       connectStartedAt: null,
       connectedAt: longAgo,
+      setupPassed: true,
       scanFinishedAt: longAgo,
       missedCount: 0,
       setupScreen: "voice",
@@ -172,6 +188,7 @@ describe("detectDropOffs", () => {
       signedUpAt: ago(500),
       connectStartedAt: null,
       connectedAt: ago(400),
+      setupPassed: true,
       scanFinishedAt: ago(300),
       missedCount: 0,
       setupScreen: "voice",

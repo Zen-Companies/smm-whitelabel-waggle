@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { createRoamClient, roamClientFromEnv, ROAM_CHAT_POST_URL } from "./client";
+import {
+  createRoamClient,
+  roamClientFromEnv,
+  ROAM_CHAT_POST_URL,
+  ROAM_POST_TIMEOUT_MS,
+} from "./client";
 
 describe("createRoamClient", () => {
   it("posts one JSON request with the bearer key and the brief's body", async () => {
@@ -49,6 +54,23 @@ describe("roamClientFromEnv", () => {
   it("is null without a key or with the flag off", () => {
     expect(roamClientFromEnv({ FUNNEL_ALERTS: "on" })).toBeNull();
     expect(roamClientFromEnv({ ROAM_API_KEY: "x" })).toBeNull();
+  });
+  it("each post times out after 8 s, inside the minute job", async () => {
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    const fetchImpl = vi.fn(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetchImpl);
+    try {
+      await roamClientFromEnv({ FUNNEL_ALERTS: "on", ROAM_API_KEY: "x" })!.post(
+        { userIds: ["a"] },
+        "hi",
+        "k",
+      );
+      expect(ROAM_POST_TIMEOUT_MS).toBe(8_000);
+      expect(timeout).toHaveBeenCalledWith(8_000);
+    } finally {
+      vi.unstubAllGlobals();
+      timeout.mockRestore();
+    }
   });
   it("returns a client with both", () => {
     expect(

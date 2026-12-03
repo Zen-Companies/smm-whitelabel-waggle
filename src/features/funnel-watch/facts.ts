@@ -36,16 +36,24 @@ async function inChunks<T>(
   return out;
 }
 
-/** What the detectors need about each owner whose `signup_done` is at or after `since`. */
+/** Missed-message counts run this many at a time (head-only counts, one per business). */
+const COUNT_CONCURRENCY = 10;
+
+/**
+ * What the detectors need about each owner whose `signup_done` is at or after `since`. Audit
+ * rows are read from `since` on only. Missed messages are counted (a head-only count, never the
+ * rows) only for businesses whose scan finished at or after `missedSince`; without it, none are.
+ */
 export async function loadOwnerFacts(
   db: ServiceClient,
-  opts: { since: Date; limit?: number },
+  opts: { since: Date; limit?: number; missedSince?: Date },
 ): Promise<OwnerFacts[]> {
+  const sinceIso = opts.since.toISOString();
   const { data: signups, error } = await db
     .from("journey_steps")
     .select("user_id, at")
     .eq("step", "signup_done")
-    .gte("at", opts.since.toISOString())
+    .gte("at", sinceIso)
     .order("at", { ascending: false })
     .limit(opts.limit ?? DEFAULT_LIMIT);
   if (error) throw new Error(`funnel-watch: reading sign-ups failed: ${error.message}`);
@@ -98,12 +106,14 @@ export async function loadOwnerFacts(
           .range(from, to),
       ),
       emailsOf(db, userIds),
-      // The owner's own actions (audit_log.actor is the user's id).
+      // The owner's own actions (audit_log.actor is the user's id), since the window's start
+      // (audit_log_actor_created_at_idx).
       inChunks(userIds, (c, from, to) =>
         db
           .from("audit_log")
           .select("tenant_id, actor, action, created_at")
           .in("actor", c)
+          .gte("created_at", sinceIso)
           .order("id")
           .range(from, to),
       ),
@@ -162,18 +172,41 @@ export async function loadOwnerFacts(
         .select("tenant_id, actor, action, created_at")
         .in("tenant_id", c)
         .eq("action", "billing.checkout_expired")
+        .gte("created_at", sinceIso)
         .order("id")
         .range(from, to),
     ),
   ]);
 
-  // Missed messages are counted only once a scan has finished, so only those businesses are read.
-  const scanned = [
-    ...new Set(catchUps.filter((c) => c.finished_at !== null).map((c) => c.tenant_id)),
-  ];
-  const missedMessages = await inChunks(scanned, (c, from, to) =>
-    db.from("missed_messages").select("tenant_id").in("tenant_id", c).order("id").range(from, to),
-  );
+  // D3 (empty scan) fires when a scan finishes with nothing found, so only businesses whose scan
+  // finished at or after `missedSince` are counted.
+  const missedSince = opts.missedSince?.getTime();
+  const toCount =
+    missedSince === undefined
+      ? []
+      : [
+          ...new Set(
+            catchUps
+              .filter((c) => c.finished_at !== null && Date.parse(c.finished_at) >= missedSince)
+              .map((c) => c.tenant_id),
+          ),
+        ];
+  const missedCounts: OwnerFactRows["missedCounts"] = [];
+  for (let i = 0; i < toCount.length; i += COUNT_CONCURRENCY) {
+    missedCounts.push(
+      ...(await Promise.all(
+        toCount.slice(i, i + COUNT_CONCURRENCY).map(async (tenantId) => {
+          const { count, error } = await db
+            .from("missed_messages")
+            .select("id", { count: "exact", head: true })
+            .eq("tenant_id", tenantId);
+          if (error)
+            throw new Error(`funnel-watch: counting missed messages failed: ${error.message}`);
+          return { tenant_id: tenantId, count: count ?? 0 };
+        }),
+      )),
+    );
+  }
 
   const rows: OwnerFactRows = {
     signups,
@@ -183,7 +216,7 @@ export async function loadOwnerFacts(
     tenants,
     attempts,
     catchUps,
-    missedMessages,
+    missedCounts,
     bills,
     audits: [...ownerAudits, ...expired],
     signedUpEvents,

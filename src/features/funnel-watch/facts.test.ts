@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { detectDropOffs } from "./detect";
 import { assembleOwnerFacts, FUNNEL_IGNORED_ORG_IDS, type OwnerFactRows } from "./facts-assemble";
 
 // Funnel drop-off alerts (4 Dec): what the watcher knows about each recent sign-up, put together
@@ -15,7 +16,7 @@ const empty = (): OwnerFactRows => ({
   tenants: [],
   attempts: [],
   catchUps: [],
-  missedMessages: [],
+  missedCounts: [],
   bills: [],
   audits: [],
   signedUpEvents: [],
@@ -71,6 +72,7 @@ describe("assembleOwnerFacts", () => {
       },
     ];
     rows.catchUps = [{ tenant_id: T, finished_at: "2026-12-04T10:10:00Z" }];
+    rows.missedCounts = [{ tenant_id: T, count: 0 }];
     rows.bills = [
       {
         organization_id: ORG,
@@ -102,6 +104,7 @@ describe("assembleOwnerFacts", () => {
       connectedAt: "2026-12-04T10:06:00Z",
       scanFinishedAt: "2026-12-04T10:10:00Z",
       missedCount: 0,
+      setupPassed: false,
       setupDone: false,
       setupScreen: "connect",
       lastActivityAt: "2026-12-04T10:30:00Z",
@@ -139,7 +142,7 @@ describe("assembleOwnerFacts", () => {
 
   it("counts missed messages only once the scan has finished", () => {
     const rows = owner();
-    rows.missedMessages = [{ tenant_id: T }, { tenant_id: T }];
+    rows.missedCounts = [{ tenant_id: T, count: 2 }];
     expect(assembleOwnerFacts(rows)[0].missedCount).toBeNull();
     rows.catchUps = [
       { tenant_id: T, finished_at: null },
@@ -149,6 +152,12 @@ describe("assembleOwnerFacts", () => {
     const [f] = assembleOwnerFacts(rows);
     expect(f.missedCount).toBe(2);
     expect(f.scanFinishedAt).toBe("2026-12-04T10:20:00Z");
+  });
+
+  it("a finished scan that wasn't counted (outside the D3 window) has no missed count", () => {
+    const rows = owner();
+    rows.catchUps = [{ tenant_id: T, finished_at: "2026-12-04T10:20:00Z" }];
+    expect(assembleOwnerFacts(rows)[0].missedCount).toBeNull();
   });
 
   it("marks internal owners: test business, staff, company email, ignored organization", () => {
@@ -264,13 +273,57 @@ describe("assembleOwnerFacts", () => {
     expect(assembleOwnerFacts(rows)[0].lastActivityAt).toBe("2026-12-04T13:00:00Z");
   });
 
-  it("setup counts as done when finished or passed", () => {
+  it("setup is done only when finished (setup_done_at); passed is its own fact", () => {
     const done = owner();
-    done.tenants = [tenant({ setup_done_at: "2026-12-04T10:15:00Z" })];
-    expect(assembleOwnerFacts(done)[0].setupDone).toBe(true);
+    done.tenants = [
+      tenant({ setup_passed_at: "2026-12-04T10:06:00Z", setup_done_at: "2026-12-04T10:15:00Z" }),
+    ];
+    expect(assembleOwnerFacts(done)[0]).toMatchObject({ setupPassed: true, setupDone: true });
     const passed = owner();
     passed.tenants = [tenant({ setup_passed_at: "2026-12-04T10:15:00Z" })];
-    expect(assembleOwnerFacts(passed)[0].setupDone).toBe(true);
+    expect(assembleOwnerFacts(passed)[0]).toMatchObject({ setupPassed: true, setupDone: false });
+  });
+
+  it("D4 fires from rows: connected (setup passed), never finished setup, idle 60 min", () => {
+    const rows = owner();
+    rows.attempts = [
+      {
+        tenant_id: T,
+        outcome: "connected",
+        started_at: "2026-12-04T10:05:00Z",
+        outcome_at: "2026-12-04T10:06:00Z",
+      },
+    ];
+    // The first connect marks setup passed (accounts/events.ts); setup_finished never came.
+    rows.tenants = [
+      tenant({
+        setup_screen: "voice",
+        setup_passed_at: "2026-12-04T10:06:00Z",
+        setup_done_at: null,
+      }),
+    ];
+    rows.audits = [
+      { tenant_id: T, actor: U, action: "setup_passed", created_at: "2026-12-04T10:06:00Z" },
+    ];
+    const facts = assembleOwnerFacts(rows);
+    const started = new Date("2026-12-04T09:00:00Z");
+
+    const at = (iso: string) =>
+      detectDropOffs(facts, new Date(iso), started).map((d) => [d.kind, d.at]);
+    expect(at("2026-12-04T11:05:00Z")).toEqual([]);
+    expect(at("2026-12-04T11:06:00Z")).toEqual([["quit_setup", "2026-12-04T10:06:00Z"]]);
+
+    // Finishing setup (setup_done_at) stops it.
+    rows.tenants = [
+      tenant({
+        setup_screen: "voice",
+        setup_passed_at: "2026-12-04T10:06:00Z",
+        setup_done_at: "2026-12-04T10:20:00Z",
+      }),
+    ];
+    expect(
+      detectDropOffs(assembleOwnerFacts(rows), new Date("2026-12-04T12:00:00Z"), started),
+    ).toEqual([]);
   });
 
   it("picks the organization's first live business, and the tenant's organization without a membership", () => {

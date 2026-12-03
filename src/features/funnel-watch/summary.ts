@@ -1,5 +1,6 @@
 import "server-only";
 import * as Sentry from "@sentry/nextjs";
+import { POST_MIN_REMAINING_MS } from "./delivery";
 import { DROP_OFF_KINDS, type DropOffKind } from "./detect";
 import { loadOwnerFacts } from "./facts";
 import { isInternalOwner, type OwnerFacts } from "./facts-assemble";
@@ -248,7 +249,7 @@ async function loadExtras(db: FunnelSweepDeps["db"], start: Date, end: Date) {
  */
 export async function sendDailySummary(
   deps: FunnelSweepDeps & { jasonUserId: string },
-): Promise<"sent" | "not_due" | "off" | "failed"> {
+): Promise<"sent" | "not_due" | "off" | "failed" | "deferred"> {
   const { db, roam } = deps;
   if (roam === null) return "off";
   const now = deps.now ?? new Date();
@@ -265,6 +266,9 @@ export async function sendDailySummary(
   ]);
   const offerOk = offer?.status === "ok" ? true : offer?.status === "drift" ? false : null;
   const text = formatSummary(label, countDay(facts, start, end, { ...extras, offerOk }));
+
+  // The reads ran long: summary_day stays unwritten, so the next minute tries again.
+  if ((deps.remainingMs?.() ?? Infinity) < POST_MIN_REMAINING_MS) return "deferred";
 
   const { error } = await db
     .from("funnel_watch_state")

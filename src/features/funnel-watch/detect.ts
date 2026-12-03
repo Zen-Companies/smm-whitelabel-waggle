@@ -38,7 +38,8 @@ function firedAt(kind: DropOffKind, f: OwnerFacts, now: Date): string | null {
     case "empty_scan":
       return f.scanFinishedAt !== null && f.missedCount === 0 ? f.scanFinishedAt : null;
     case "quit_setup":
-      return f.connectedAt !== null &&
+      // D4: setup_passed, then no setup_finished and no activity for 60 min.
+      return f.setupPassed &&
         !f.setupDone &&
         f.setupScreen !== null &&
         now.getTime() - ms(f.lastActivityAt) >= QUIT_SETUP_AFTER_MS

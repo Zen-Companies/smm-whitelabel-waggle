@@ -20,6 +20,7 @@ function facts(overrides: Partial<OwnerFacts> = {}): OwnerFacts {
     connectedAt: ago(2),
     scanFinishedAt: ago(2),
     missedCount: 0,
+    setupPassed: false,
     setupDone: false,
     setupScreen: null,
     lastActivityAt: ago(1),

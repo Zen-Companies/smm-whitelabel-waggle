@@ -2,9 +2,14 @@
 // Checked against developer.ro.am (quickstart-notification-bot, api/chat-post) on 3 Dec:
 // POST https://api.ro.am/v1/chat.post, Bearer token, exactly one of chatId / groupId / userIds,
 // `text` in markdown. `idempotencyKey` is not in the public docs; Roam may ignore it.
-import { JOB_EXTERNAL_TIMEOUT_MS } from "@/lib/jobs";
 
 export const ROAM_CHAT_POST_URL = "https://api.ro.am/v1/chat.post";
+
+/**
+ * One chat.post never takes longer than this: alerts run inside the minute job, after the
+ * owner-facing steps, and a slow or hung Roam must not push the run past its 60 s.
+ */
+export const ROAM_POST_TIMEOUT_MS = 8_000;
 
 export interface RoamTarget {
   chatId?: string;
@@ -21,7 +26,7 @@ export function createRoamClient(opts: {
   timeoutMs?: number;
 }): RoamClient {
   const fetchImpl = opts.fetchImpl ?? fetch;
-  const timeoutMs = opts.timeoutMs ?? JOB_EXTERNAL_TIMEOUT_MS;
+  const timeoutMs = opts.timeoutMs ?? ROAM_POST_TIMEOUT_MS;
   return {
     async post(target, text, idempotencyKey) {
       const hasChat = Boolean(target.chatId);
@@ -54,5 +59,5 @@ export function createRoamClient(opts: {
 export function roamClientFromEnv(env: Record<string, string | undefined> = process.env): RoamClient | null {
   const apiKey = env.ROAM_API_KEY?.trim();
   if (env.FUNNEL_ALERTS !== "on" || !apiKey) return null;
-  return createRoamClient({ apiKey });
+  return createRoamClient({ apiKey, timeoutMs: ROAM_POST_TIMEOUT_MS });
 }

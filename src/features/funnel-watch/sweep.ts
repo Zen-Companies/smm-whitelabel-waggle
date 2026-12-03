@@ -7,6 +7,7 @@ import {
   afterFailedPost,
   FLOOD_WINDOW_MS,
   planDelivery,
+  POST_MIN_REMAINING_MS,
   rollupKey,
   shouldRollUp,
 } from "./delivery";
@@ -21,7 +22,7 @@ import { sendDailySummary } from "./summary";
 // guard. Roam may ignore idempotencyKey, so the outbox is the only dedupe: a row is posted until
 // it is marked sent. Ids and kinds in logs and audit rows only, never message text (rule 10).
 
-export { FLOOD_LIMIT_PER_HOUR, MAX_POST_ATTEMPTS } from "./delivery";
+export { FLOOD_LIMIT_PER_HOUR, MAX_POST_ATTEMPTS, POST_MIN_REMAINING_MS } from "./delivery";
 
 export interface FunnelSweepDeps {
   db: ServiceClient;
@@ -33,14 +34,28 @@ export interface FunnelSweepDeps {
   shouldContinue: () => boolean;
   /** The offer check's fetch (tests); the global fetch otherwise. */
   fetchImpl?: typeof fetch;
-  /** Time left in the minute job; the offer check's fetch never runs past it. Unset: 20 s. */
+  /**
+   * Time left in the minute job. The sweep, each Roam post, the summary and the offer check's
+   * fetch start only with enough of it left. Unset (tests): no time limit.
+   */
   remainingMs?: () => number;
   /** Jason's Roam user id: his daily summary goes only here. Unset: no summary is sent. */
   jasonUserId?: string;
 }
 
-/** The summary reads a few tables and posts once; it needs this much of the minute job left. */
-export const SUMMARY_MIN_REMAINING_MS = 15_000;
+// Time budget (the minute job has 60 s; this sweep runs last, on what the other steps left).
+// Each Roam post needs POST_MIN_REMAINING_MS (8 s timeout + 5 s margin, delivery.ts).
+/** Below this the whole sweep is skipped, detection included; the queue waits for next minute. */
+export const SWEEP_MIN_REMAINING_MS = 20_000;
+/** The summary reads a few tables (about 5 s), then posts once: 18 s. */
+export const SUMMARY_MIN_REMAINING_MS = POST_MIN_REMAINING_MS + 5_000;
+/**
+ * How far back the owner facts reach: past the free month (D7, around day 30), and never more,
+ * so the minute job's reads stop growing with the watcher's age.
+ */
+export const FACTS_WINDOW_MS = 45 * 24 * 60 * 60_000;
+/** D3 fires when a scan finishes; scans that finished longer ago than this are not recounted. */
+export const MISSED_COUNT_WINDOW_MS = 2 * 24 * 60 * 60_000;
 
 export interface FunnelSweepSummary {
   queued: number;
@@ -50,8 +65,10 @@ export interface FunnelSweepSummary {
   /** The hourly offer check's verdict; absent when it didn't run this minute. */
   offer?: "ok" | "drift" | "unknown" | "error";
   /** Jason's daily summary; absent when it wasn't attempted (no Jason id, or no time left). */
-  summary?: "sent" | "not_due" | "off" | "failed";
+  summary?: "sent" | "not_due" | "off" | "failed" | "deferred";
   off?: true;
+  /** Less than SWEEP_MIN_REMAINING_MS was left: nothing was read or posted this minute. */
+  skipped?: "no_time";
 }
 
 const STARTED_AT = "started_at";
@@ -84,13 +101,26 @@ async function writeStateAt(db: ServiceClient, key: string, at: Date): Promise<v
   if (error) throw new Error(`funnel-watch: writing ${key} failed: ${error.message}`);
 }
 
+/** The facts window's start: a day before the watcher started, but never more than 45 days ago. */
+export function factsSince(startedAt: Date, now: Date): Date {
+  return new Date(Math.max(startedAt.getTime() - DAY_MS, now.getTime() - FACTS_WINDOW_MS));
+}
+
+/** Scans that finished from here on get their missed messages counted (D3 can still fire). */
+export function missedSince(startedAt: Date, now: Date): Date {
+  return new Date(Math.max(startedAt.getTime(), now.getTime() - MISSED_COUNT_WINDOW_MS));
+}
+
 async function queueNewDropOffs(
   db: ServiceClient,
   appUrl: string,
   now: Date,
   startedAt: Date,
 ): Promise<number> {
-  const facts = await loadOwnerFacts(db, { since: new Date(startedAt.getTime() - DAY_MS) });
+  const facts = await loadOwnerFacts(db, {
+    since: factsSince(startedAt, now),
+    missedSince: missedSince(startedAt, now),
+  });
   const dropOffs = detectDropOffs(facts, now, startedAt);
   if (dropOffs.length === 0) return 0;
 
@@ -139,12 +169,24 @@ function textOf(row: QueuedRow): string | null {
 const errorText = (e: unknown): string =>
   (e instanceof Error ? e.message : "unknown error").slice(0, 300);
 
+/** Time left in the minute job; unlimited when the caller gives no clock (tests). */
+const timeLeft = (deps: FunnelSweepDeps): number => deps.remainingMs?.() ?? Infinity;
+
+/** Whether one more Roam post fits: the caller's own check, then the post's timeout and margin. */
+const canPost = (deps: FunnelSweepDeps): boolean =>
+  deps.shouldContinue() && timeLeft(deps) >= POST_MIN_REMAINING_MS;
+
+type Delivery = Pick<FunnelSweepSummary, "sent" | "rolledUp" | "failed"> & {
+  /** A Roam post failed this run: nothing else is posted until next minute. */
+  roamDown: boolean;
+};
+
 async function deliverQueued(
   deps: FunnelSweepDeps & { roam: RoamClient },
   now: Date,
-): Promise<Pick<FunnelSweepSummary, "sent" | "rolledUp" | "failed">> {
+): Promise<Delivery> {
   const { db, roam, target } = deps;
-  const out = { sent: 0, rolledUp: 0, failed: 0 };
+  const out = { sent: 0, rolledUp: 0, failed: 0, roamDown: false };
 
   const { data: queued, error } = await db
     .from("funnel_alerts")
@@ -175,23 +217,39 @@ async function deliverQueued(
   let stopped = false;
   let lastError: string | null = null;
   for (const row of plan.post) {
-    if (!deps.shouldContinue()) {
+    if (!canPost(deps)) {
       stopped = true;
       break;
     }
     const text = textOf(row);
-    try {
-      if (text === null) throw new Error("funnel alert has no text");
-      await roam.post(target, text, row.id);
-    } catch (e) {
+    let failure: unknown = null;
+    let roamFailed = false;
+    if (text === null) {
+      failure = new Error("funnel alert has no text");
+    } else {
+      try {
+        await roam.post(target, text, row.id);
+      } catch (e) {
+        failure = e;
+        roamFailed = true;
+      }
+    }
+    if (failure !== null) {
       out.failed++;
-      lastError = errorText(e);
+      lastError = errorText(failure);
       const { error: failError } = await db
         .from("funnel_alerts")
         .update({ ...afterFailedPost(row.attempts), last_error: lastError })
         .eq("id", row.id);
       if (failError)
         throw new Error(`funnel-watch: recording a failure failed: ${failError.message}`);
+      if (roamFailed) {
+        // Circuit breaker: a Roam outage costs one timeout a minute, not one per row. The rest
+        // stay queued (attempts untouched) for next minute.
+        out.roamDown = true;
+        stopped = true;
+        break;
+      }
       continue;
     }
     const { error: sentError } = await db
@@ -205,7 +263,7 @@ async function deliverQueued(
 
   // Only drop-offs fold into a roll-up; an offer alert past the limit waits for the window.
   const rollUp = plan.rollUp.filter((r) => isKind(r.kind));
-  if (!stopped && rollUp.length > 0 && !deps.shouldContinue()) stopped = true;
+  if (!stopped && rollUp.length > 0 && !canPost(deps)) stopped = true;
   if (shouldRollUp({ rollUpCount: rollUp.length, stoppedEarly: stopped })) {
     await postRollup(deps, rollUp, now, out);
   }
@@ -228,7 +286,7 @@ async function postRollup(
   deps: FunnelSweepDeps & { roam: RoamClient },
   rows: readonly QueuedRow[],
   now: Date,
-  out: { rolledUp: number; failed: number },
+  out: { rolledUp: number; failed: number; roamDown: boolean },
 ): Promise<void> {
   const { db, roam, target } = deps;
   const counts: Partial<Record<DropOffKind, number>> = {};
@@ -240,6 +298,7 @@ async function postRollup(
     await roam.post(target, formatRollup(counts), rollupKey(now));
   } catch {
     out.failed++;
+    out.roamDown = true;
     return;
   }
   const { error } = await db
@@ -273,7 +332,7 @@ async function runDailySummary(
 ): Promise<NonNullable<FunnelSweepSummary["summary"]> | null> {
   const { jasonUserId } = deps;
   if (!jasonUserId) return null;
-  if (deps.remainingMs && deps.remainingMs() < SUMMARY_MIN_REMAINING_MS) return null;
+  if (timeLeft(deps) < SUMMARY_MIN_REMAINING_MS) return null;
   try {
     return await sendDailySummary({ ...deps, now, jasonUserId });
   } catch (e) {
@@ -286,6 +345,15 @@ export async function sweepFunnelAlerts(deps: FunnelSweepDeps): Promise<FunnelSw
   const { db, roam } = deps;
   if (roam === null) return { queued: 0, sent: 0, rolledUp: 0, failed: 0, off: true };
   const now = deps.now ?? new Date();
+  const noTime = (): FunnelSweepSummary => ({
+    queued: 0,
+    sent: 0,
+    rolledUp: 0,
+    failed: 0,
+    skipped: "no_time",
+  });
+  // The lowest-priority step of the minute job: with little time left, it waits a minute.
+  if (timeLeft(deps) < SWEEP_MIN_REMAINING_MS) return noTime();
 
   const startedAt = await readStateAt(db, STARTED_AT);
   if (startedAt === null) {
@@ -294,11 +362,16 @@ export async function sweepFunnelAlerts(deps: FunnelSweepDeps): Promise<FunnelSw
     return { queued: 0, sent: 0, rolledUp: 0, failed: 0 };
   }
 
+  // Detection is the sweep's heaviest read: checked again right before it.
+  if (timeLeft(deps) < SWEEP_MIN_REMAINING_MS) return noTime();
   const queued = await queueNewDropOffs(db, deps.appUrl, now, startedAt);
-  // Before delivery, so a change of verdict goes out this same minute.
+  // Before delivery, so a change of verdict goes out this same minute. Its fetch is bounded by
+  // itself: at most 20 s and always 10 s (OFFER_DEADLINE_MARGIN_MS) before the run's end, so
+  // after it the posts below still check that 13 s are left.
   const offer = deps.shouldContinue() ? await runOfferCheck({ ...deps, now }) : "skipped";
-  const delivered = await deliverQueued({ ...deps, roam }, now);
-  const summary = await runDailySummary(deps, now);
+  const { roamDown, ...delivered } = await deliverQueued({ ...deps, roam }, now);
+  // Roam just failed: the summary would most likely fail too (and lose the day), so it waits.
+  const summary = roamDown ? null : await runDailySummary(deps, now);
   return {
     queued,
     ...delivered,
