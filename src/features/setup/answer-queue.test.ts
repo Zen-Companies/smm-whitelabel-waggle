@@ -69,6 +69,10 @@ describe("answering what's waiting (Free flow, 1 Dec)", () => {
     expect(freeGate("/plan")).toBe("/connect-more");
     expect(freeGate("/plan?start=solo")).toBe("/connect-more?start=solo");
     expect(freeGate("/settings/account")).toBeNull();
+    // Staff pages always open: the staff member's own organization may be on Free (3 Dec).
+    expect(freeGate("/admin")).toBeNull();
+    expect(freeGate("/admin/plans")).toBeNull();
+    expect(freeGate("/administrator")).toBe("/catch-up");
   });
 
   it("coming back: all caught up, the same sitting, or While you were away", () => {

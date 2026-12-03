@@ -16,12 +16,15 @@ export function opensMissedFirst(path: string): boolean {
  * Pure: no dashboard for Free (board "The Free flow, screen by screen", 12, approved 2 Dec). Where
  * a Free Owner's app page goes instead, every time: Your plan → the plan picker (its query kept,
  * e.g. ?start=solo); Settings → Account stays (number, password, delete); everything else →
- * "What's waiting". Null: the page opens.
+ * "What's waiting". Staff pages (/admin) always open. Null: the page opens.
  */
 export function freeGate(path: string): string | null {
   const url = new URL(path || "/", "http://waggle.local");
   const p = url.pathname.replace(/\/$/, "") || "/";
   if (p === "/settings/account" || p.startsWith("/settings/account/")) return null;
+  // Staff pages (3 Dec): a staff member's own organization can be on Free; each Staff page checks
+  // the staff role itself, so they always open.
+  if (p === "/admin" || p.startsWith("/admin/")) return null;
   if (p === "/plan") return `/connect-more${url.search}`;
   return "/catch-up";
 }
