@@ -344,6 +344,18 @@ export async function applyStripeEvent(db: ServiceClient, event: Stripe.Event): 
       if (!orgId) return "ignored: no organization";
       return addTopUp(db, orgId, s.id, false);
     }
+    case "checkout.session.expired": {
+      // Funnel drop-off alerts (4 Dec): a plan checkout left unpaid. Stored only; the watcher
+      // reads the audit row.
+      const s = event.data.object;
+      const orgId = s.metadata?.organization_id;
+      if (s.metadata?.kind !== "plan" || !orgId) return "ignored";
+      await auditOrg(db, orgId, "billing.checkout_expired", "system", {
+        sessionId: s.id,
+        plan: s.metadata.plan ?? null,
+      });
+      return "checkout expired stored";
+    }
     case "invoice.created": {
       // Usage at cost (18 Nov): a renewal invoice in draft gets this cycle's pay-per-use, added
       // by the jobs route before Stripe finalizes it (about an hour).

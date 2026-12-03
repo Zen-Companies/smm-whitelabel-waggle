@@ -1108,6 +1108,86 @@ export type Database = {
         }
         Relationships: []
       }
+      funnel_alerts: {
+        Row: {
+          attempts: number
+          created_at: string
+          id: string
+          kind: string
+          last_error: string | null
+          organization_id: string | null
+          payload: Json
+          sent_at: string | null
+          status: string
+          subject_key: string
+          tenant_id: string | null
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          created_at?: string
+          id?: string
+          kind: string
+          last_error?: string | null
+          organization_id?: string | null
+          payload?: Json
+          sent_at?: string | null
+          status?: string
+          subject_key: string
+          tenant_id?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          attempts?: number
+          created_at?: string
+          id?: string
+          kind?: string
+          last_error?: string | null
+          organization_id?: string | null
+          payload?: Json
+          sent_at?: string | null
+          status?: string
+          subject_key?: string
+          tenant_id?: string | null
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "funnel_alerts_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "funnel_alerts_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      funnel_watch_state: {
+        Row: {
+          key: string
+          updated_at: string
+          value: Json
+        }
+        ComputedFields: never
+        Insert: {
+          key: string
+          updated_at?: string
+          value: Json
+        }
+        Update: {
+          key?: string
+          updated_at?: string
+          value?: Json
+        }
+        Relationships: []
+      }
       inbox_reads: {
         Row: {
           group_key: string

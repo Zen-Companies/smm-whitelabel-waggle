@@ -173,6 +173,45 @@ describe("CRM events from Stripe (30 Nov)", () => {
   });
 });
 
+describe("checkout.session.expired (funnel alerts, 4 Dec)", () => {
+  const expired = (metadata: Record<string, string>) =>
+    ({
+      id: "evt_exp",
+      type: "checkout.session.expired",
+      data: { object: { id: "cs_1", metadata } },
+    }) as unknown as Stripe.Event;
+
+  it("stores an expired plan checkout as an audit row and does nothing else", async () => {
+    writeAudit.mockClear();
+    const { client } = fakeDb({});
+    const result = await applyStripeEvent(
+      client,
+      expired({ kind: "plan", organization_id: "org-1", plan: "solo" }),
+    );
+    expect(result).toBe("checkout expired stored");
+    expect(writeAudit).toHaveBeenCalledTimes(1);
+    expect(writeAudit).toHaveBeenCalledWith(
+      client,
+      expect.objectContaining({
+        tenantId: "brand-1",
+        action: "billing.checkout_expired",
+        details: expect.objectContaining({ sessionId: "cs_1", plan: "solo", orgId: "org-1" }),
+      }),
+    );
+  });
+
+  it("ignores an expired top-up checkout", async () => {
+    writeAudit.mockClear();
+    const { client } = fakeDb({});
+    const result = await applyStripeEvent(
+      client,
+      expired({ kind: "top_up", organization_id: "org-1" }),
+    );
+    expect(result).toBe("ignored");
+    expect(writeAudit).not.toHaveBeenCalled();
+  });
+});
+
 describe("paidFields (no Free plan, 30 Nov)", () => {
   const now = new Date("2026-12-10T12:00:00Z");
   it("marks the first payment once, and never moves it", () => {
