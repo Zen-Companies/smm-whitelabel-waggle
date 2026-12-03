@@ -407,6 +407,11 @@ export type Database = {
           comments_read: number
           dm_access_missing: boolean
           handle: string | null
+          own_post_comments: number | null
+          own_post_likes: number | null
+          own_post_times: string[] | null
+          own_posts_checked_at: string | null
+          own_posts_count: number | null
           read_at: string | null
           over_cap: number
           platform: string | null
@@ -448,6 +453,11 @@ export type Database = {
           comments_read?: number
           dm_access_missing?: boolean
           handle?: string | null
+          own_post_comments?: number | null
+          own_post_likes?: number | null
+          own_post_times?: string[] | null
+          own_posts_checked_at?: string | null
+          own_posts_count?: number | null
           read_at?: string | null
           over_cap?: number
           platform?: string | null
@@ -488,6 +498,11 @@ export type Database = {
           comments_read?: number
           dm_access_missing?: boolean
           handle?: string | null
+          own_post_comments?: number | null
+          own_post_likes?: number | null
+          own_post_times?: string[] | null
+          own_posts_checked_at?: string | null
+          own_posts_count?: number | null
           read_at?: string | null
           over_cap?: number
           platform?: string | null
@@ -3150,6 +3165,9 @@ export type Database = {
           purge_after: string | null
           purge_tried_at: string | null
           purged_at: string | null
+          read_answers: Json
+          read_path: string | null
+          read_path_at: string | null
           replies_paused: boolean
           setup_passed_at: string | null
           setup_done_at: string | null
@@ -3194,6 +3212,9 @@ export type Database = {
           purge_after?: string | null
           purge_tried_at?: string | null
           purged_at?: string | null
+          read_answers?: Json
+          read_path?: string | null
+          read_path_at?: string | null
           replies_paused?: boolean
           setup_passed_at?: string | null
           setup_done_at?: string | null
@@ -3237,6 +3258,9 @@ export type Database = {
           purge_after?: string | null
           purge_tried_at?: string | null
           purged_at?: string | null
+          read_answers?: Json
+          read_path?: string | null
+          read_path_at?: string | null
           replies_paused?: boolean
           setup_passed_at?: string | null
           setup_done_at?: string | null
