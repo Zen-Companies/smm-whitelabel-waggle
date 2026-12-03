@@ -497,6 +497,7 @@ const AUDIT_TITLES: Record<string, string> = {
   [STAFF_AUDIT.resentConfirm]: "sent the confirm email again",
   "billing.checkout_started": "Stripe checkout opened",
   "billing.checkout_returned": "Came back from Stripe checkout",
+  "billing.checkout_expired": "Left Stripe checkout without paying (it expired)",
 };
 
 /**

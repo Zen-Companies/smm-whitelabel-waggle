@@ -86,7 +86,9 @@ export function upsertBody(locationId: string, input: GhlContactInput) {
     ...(input.name ? { name: input.name } : {}),
     ...(input.companyName ? { companyName: input.companyName } : {}),
     ...(input.phone ? { phone: input.phone } : {}),
-    ...(input.phone && input.smsDnd ? { dndSettings: { sms: input.smsDnd } } : {}),
+    // HighLevel's channel keys are capitalised ("SMS"): lowercase `sms` was refused with 422
+    // "dndSettings.property sms should not exist" (production, 2-3 Dec).
+    ...(input.phone && input.smsDnd ? { dndSettings: { SMS: input.smsDnd } } : {}),
     customFields: Object.entries(input.fields).map(([key, value]) => ({
       key,
       fieldValue: value,
@@ -133,13 +135,24 @@ export function createGhlClient(config: GhlConfig, doFetch: typeof fetch = fetch
 
   return {
     async upsertContact(input) {
-      const data = (await call(
-        "POST",
-        "/contacts/upsert",
-        upsertBody(config.locationId, input),
-      )) as {
-        contact?: { id?: unknown };
-      };
+      let data: { contact?: { id?: unknown } };
+      try {
+        data = (await call("POST", "/contacts/upsert", upsertBody(config.locationId, input))) as {
+          contact?: { id?: unknown };
+        };
+      } catch (err) {
+        // A refused SMS setting never loses the event (3 Dec): send it again without it, so the
+        // contact, its fields and the workflow still happen. Anything else fails as before.
+        if (!(err instanceof GhlError) || err.status !== 422 || !/dndSettings/i.test(err.message)) {
+          throw err;
+        }
+        if (!input.smsDnd) throw err;
+        data = (await call(
+          "POST",
+          "/contacts/upsert",
+          upsertBody(config.locationId, { ...input, smsDnd: null }),
+        )) as { contact?: { id?: unknown } };
+      }
       const id = data.contact?.id;
       if (typeof id !== "string" || !id) {
         throw new GhlError("HighLevel upsert returned no contact id", 502);
