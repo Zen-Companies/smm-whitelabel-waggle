@@ -349,6 +349,24 @@ describe("assembleOwnerFacts", () => {
     expect(assembleOwnerFacts(noOrgRow)[0]).toMatchObject({ organizationId: ORG, tenantId: T });
   });
 
+  it("an owner whose brands moved out of their older, now empty, personal organization", () => {
+    // The tenant_members trigger makes a personal organization first; brands can then move to
+    // another organization the owner owns, leaving the personal one empty.
+    const PERSONAL = "77777777-7777-4777-8777-777777777777";
+    const rows = owner();
+    rows.orgOwners = [
+      { organization_id: ORG, user_id: U, created_at: "2026-12-04T10:05:00Z" },
+      { organization_id: PERSONAL, user_id: U, created_at: "2026-12-04T10:00:00Z" },
+    ];
+    rows.tenants = [tenant({ is_test: true })];
+    expect(assembleOwnerFacts(rows)[0]).toMatchObject({
+      organizationId: ORG,
+      tenantId: T,
+      business: "Harbour Bean",
+      isInternal: true,
+    });
+  });
+
   it("one row per owner, newest sign-up first, using the earliest signup_done", () => {
     const V = "77777777-7777-4777-8777-777777777777";
     const rows = empty();

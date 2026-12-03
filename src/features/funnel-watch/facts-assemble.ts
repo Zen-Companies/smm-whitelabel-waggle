@@ -195,11 +195,17 @@ export function assembleOwnerFacts(rows: OwnerFactRows): OwnerFacts[] {
   const out: OwnerFacts[] = [];
   for (const [userId, signedUp] of signedUpAt) {
     // The business: their organization's first live one, else the first they own outright.
+    // Their organization is the oldest one they own that holds a business: the personal one the
+    // tenant_members trigger makes first can be left empty when brands move to another.
     const ownTenants = (tenantOwnersBy.get(userId) ?? []).flatMap(
       (m) => tenantOf.get(m.tenant_id) ?? [],
     );
-    let organizationId =
-      orgOwnersBy.get(userId)?.[0]?.organization_id ?? ownTenants[0]?.organization_id ?? null;
+    const ownedOrgs = orgOwnersBy.get(userId) ?? [];
+    let organizationId: string | null =
+      ownedOrgs.find((o) => tenantsByOrg.has(o.organization_id))?.organization_id ??
+      ownTenants[0]?.organization_id ??
+      ownedOrgs[0]?.organization_id ??
+      null;
     const candidates = organizationId ? (tenantsByOrg.get(organizationId) ?? []) : ownTenants;
     const tenant =
       [...candidates].sort(
