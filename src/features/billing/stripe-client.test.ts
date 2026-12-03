@@ -43,20 +43,19 @@ describe("syncing plan products to Stripe", () => {
     });
   });
 
-  it("says what Waggle does and what the plan includes (3 Dec)", () => {
-    const solo = { ...PLANS.solo, name: "Solo", accounts: 3, replies: 300 };
+  it("says what Waggle does and what the plan includes, set apart with dots (3 Dec)", () => {
+    const solo = { ...PLANS.solo, accounts: 3, replies: 300 };
     expect(planProductDescription(solo)).toBe(
-      "Waggle answers your Instagram, Facebook and TikTok comments and DMs for you. Solo: 3 platforms (then $10 each), about 300 AI replies a month, and Worker Bee replies on its own once you trust it. Cancel any time in Your plan.",
+      "Answers your Instagram, Facebook and TikTok comments and DMs for you · 3 platforms (then $10 each) · About 300 AI replies a month · Worker Bee replies on its own once you trust it · Cancel any time",
     );
     const team = {
       ...PLANS.business,
-      name: "Team",
       accounts: 6,
       replies: 750,
       features: { ...PLANS.business.features, team: true, leadsFlagged: true, autoReply: true },
     };
     expect(planProductDescription(team)).toBe(
-      "Waggle answers your Instagram, Facebook and TikTok comments and DMs for you and your team. Team: 6 platforms (then $10 each), about 750 AI replies a month, team members with their own logins, leads and complaints flagged, and Worker Bee replies on its own once you trust it. Cancel any time in Your plan.",
+      "Answers your Instagram, Facebook and TikTok comments and DMs for you and your team · 6 platforms (then $10 each) · About 750 AI replies a month · Your team, each with their own login · Leads and complaints flagged · Worker Bee replies on its own once you trust it · Cancel any time",
     );
   });
 
