@@ -90,12 +90,21 @@ function accountFields(s: CrmSnapshot): Partial<Record<CrmAccountField, string>>
 /** `read_answers` only (quiet accounts, 4 Dec): the reading questions' answers and the path. */
 function readFields(s: CrmSnapshot): Partial<Record<CrmReadField, string>> {
   if (s.event !== "read_answers") return {};
+  return crmReadFields(s.details);
+}
+
+/**
+ * Pure: the waggle_read_* fields from a `read_answers` event's details. Sent fields only (no
+ * trigger tag): one event per tap would otherwise start Walter's workflow up to 4 times.
+ */
+export function crmReadFields(details: unknown): Record<CrmReadField, string> {
+  const d = (details && typeof details === "object" ? details : {}) as Record<string, unknown>;
   return {
-    waggle_read_want: text(s.details.want),
-    waggle_read_want_state: text(s.details.want_state),
-    waggle_read_often: text(s.details.often),
-    waggle_read_reach: text(s.details.reach),
-    waggle_read_path: text(s.details.path),
+    waggle_read_want: text(d.want),
+    waggle_read_want_state: text(d.want_state),
+    waggle_read_often: text(d.often),
+    waggle_read_reach: text(d.reach),
+    waggle_read_path: text(d.path),
   };
 }
 

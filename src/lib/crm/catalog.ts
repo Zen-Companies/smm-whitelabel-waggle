@@ -41,7 +41,7 @@ export const CRM_EVENTS = {
   checkout_abandoned:
     "A plan checkout was opened and left until Stripe expired it (24 hours, no card): details.free_month. Once per checkout (3 Dec)",
   read_answers:
-    "Worker Bee's 3 questions while the 30-day read runs (4 Dec): each answer, skip or guess as it's saved, with the path picked after the read. Fields + the trigger tag (waggle_read_*). Once per question and answer",
+    "Worker Bee's 3 questions while the 30-day read runs (4 Dec): each answer, skip or guess as it's saved, with the path picked after the read. Fields only (waggle_read_*), no trigger tag, no workflow. Once per question and answer",
   account_deleted:
     "The account is going away: the owner closes the organization, our team offboards its last business, or a login deletes itself. Fields + waggle_deleted_on (when the data is fully removed). Sent even after the login or organization is gone",
 } as const;
@@ -57,6 +57,7 @@ export const CRM_NOTE_ONLY: ReadonlySet<CrmEvent> = new Set<CrmEvent>(["feedback
 export const CRM_FIELDS_ONLY: ReadonlySet<CrmEvent> = new Set<CrmEvent>([
   "referral_link",
   "phone_saved",
+  "read_answers",
 ]);
 
 /** Extra tags an event adds next to the trigger tag (18 Nov: Walter's workflow starts on the trigger). */

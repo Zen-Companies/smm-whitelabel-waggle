@@ -206,3 +206,16 @@ describe("read_answers fields (quiet accounts, 4 Dec)", () => {
     expect(Object.keys(crmFields(base)).some((k) => k.startsWith("waggle_read_"))).toBe(false);
   });
 });
+
+describe("read_answers is sent as fields only (4 Dec)", () => {
+  it("reads the answers from the event's details", async () => {
+    const { crmReadFields } = await import("./fields");
+    expect(crmReadFields({ want: "brand", want_state: "guessed", path: "quiet" })).toEqual({
+      waggle_read_want: "brand",
+      waggle_read_want_state: "guessed",
+      waggle_read_often: "",
+      waggle_read_reach: "",
+      waggle_read_path: "quiet",
+    });
+  });
+});
