@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayStrip, dayTip, marksScale, stripTicks } from "./day-strip";
+import { dayStrip, dayTip, marksScale, postDays, stripTicks } from "./day-strip";
 
 const now = new Date("2026-11-21T10:00:00Z");
 
@@ -70,5 +70,24 @@ describe("dayTip", () => {
     );
     expect(dayTip({ dms: 1, comments: 3, noReply: 0 }, 29, at)).toBe("Today · 1 DM · 3 comments");
     expect(dayTip({ dms: 0, comments: 0, noReply: 0 }, 0, at)).toBe("Fri 23 Oct · nothing came in");
+  });
+});
+
+describe("postDays", () => {
+  it("puts the page's own posts on the same 30 days, today last", () => {
+    const days = postDays(
+      [
+        "2026-11-21T08:00:00Z",
+        "2026-11-21T01:00:00Z",
+        "2026-10-23T12:00:00Z",
+        "2026-10-01T00:00:00Z",
+        "x",
+      ],
+      now,
+    );
+    expect(days).toHaveLength(30);
+    expect(days[29]).toBe(2);
+    expect(days[0]).toBe(1);
+    expect(days.reduce((a, b) => a + b, 0)).toBe(3);
   });
 });

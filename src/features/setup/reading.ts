@@ -23,11 +23,22 @@ export interface SetupTile {
  * sorted, so it reads "–" and "known when sorted" until then.
  */
 export function readingTiles(p: CatchUpProgress): SetupTile[] {
-  return readingCounters(p).map((c) =>
+  const tiles: SetupTile[] = readingCounters(p).map((c) =>
     c.key === "waiting" && stillCounting(p.phase, "waiting")
       ? { key: c.key, value: "–", label: "still waiting", note: "known when sorted", tone: "plain" }
       : { ...c, tone: "plain" },
   );
+  // Quiet accounts (4 Dec): "1 post you made", once the page's own posts are listed.
+  if (typeof p.postsFound === "number") {
+    tiles.unshift({
+      key: "posts",
+      value: formatCount(p.postsFound),
+      label: p.postsFound === 1 ? "post you made" : "posts you made",
+      note: null,
+      tone: "plain",
+    });
+  }
+  return tiles;
 }
 
 /** Once read: comments, messages and no reply (red only when some got none). */

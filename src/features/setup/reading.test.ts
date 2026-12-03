@@ -38,6 +38,13 @@ describe("readingTiles", () => {
     expect(tiles[2].value).toBe("5");
     expect(tiles[2].note).toBeNull();
   });
+
+  it("leads with the page's own posts once they're listed (quiet accounts, 4 Dec)", () => {
+    expect(readingTiles(progress({ postsFound: null })).map((t) => t.key)).not.toContain("posts");
+    const tiles = readingTiles(progress({ postsFound: 1 }));
+    expect(tiles[0]).toMatchObject({ key: "posts", value: "1", label: "post you made" });
+    expect(readingTiles(progress({ postsFound: 2 }))[0].label).toBe("posts you made");
+  });
 });
 
 describe("readTiles", () => {

@@ -14,6 +14,7 @@ import {
 import { isPlatformPaused } from "@/lib/social/zernio";
 import type { ServiceClient } from "@/lib/supabase/service";
 import { missedToClassify } from "./missed-topics";
+import { addOwnPosts, emptyOwnPosts, OWN_POSTS_MAX_PAGES, OWN_POSTS_PAGE } from "./own-posts";
 import { readPostComments } from "./read";
 import { SORT_CAP } from "./reveal-data";
 import {
@@ -31,6 +32,7 @@ import {
   underSortCap,
 } from "./reveal-rules";
 import {
+  CATCH_UP_MAX_ATTEMPTS,
   catchUpWindows,
   commentToDraft,
   DM_RESWEEP_AFTER_MS,
@@ -67,7 +69,7 @@ interface Deps {
 /** A run holding a catch-up longer than this is assumed dead; another may take it. */
 const LOCK_MS = 2 * 60 * 1000;
 /** Give up on a catch-up that keeps failing (the owner still has webhooks from now on). */
-const MAX_ATTEMPTS = 5;
+const MAX_ATTEMPTS = CATCH_UP_MAX_ATTEMPTS;
 const POSTS_PAGE = 25;
 const CONVERSATIONS = 100;
 const MESSAGES_PER_CONVERSATION = 50;
@@ -162,10 +164,11 @@ type CatchUpRow = {
   capped: boolean;
   response_messages: number;
   response_answered: number;
+  own_posts_checked_at: string | null;
 };
 
 const ROW_COLUMNS =
-  "id, tenant_id, social_account_id, created_at, stage, attempts, posts_cursor, post_offset, dm_offset, comments_created, dms_created, posts_read, comments_read, comments_found, praise_and_tags, over_cap, capped, response_messages, response_answered";
+  "id, tenant_id, social_account_id, created_at, stage, attempts, posts_cursor, post_offset, dm_offset, comments_created, dms_created, posts_read, comments_read, comments_found, praise_and_tags, over_cap, capped, response_messages, response_answered, own_posts_checked_at";
 
 type Account = {
   id: string;
@@ -241,6 +244,8 @@ export async function runCatchUps(
       Sentry.captureException(err, { extra: { catchUpId: row.id } });
       const attempts = row.attempts + 1;
       if (attempts >= MAX_ATTEMPTS) {
+        // The attempts are kept, so the screens can tell a read that gave up (quiet accounts).
+        row.attempts = attempts;
         await finish(db, row, account, now, "gave_up");
       } else {
         await save(db, row.id, { attempts, next_run_at: later(now, attempts * 5 * 60_000) });
@@ -263,6 +268,11 @@ async function runStages(
   const dms = pullsPastDms(account.platform);
   const more = () => !deps.shouldContinue || deps.shouldContinue();
   let stage = row.stage as CatchUpStage;
+
+  // Quiet accounts (4 Dec): the page's own posts, once, before the comments.
+  if (!row.own_posts_checked_at) {
+    await readOwnPosts(deps, row, account, windows.commentsSince, now);
+  }
 
   while (stage !== "done") {
     let finished: boolean;
@@ -309,6 +319,56 @@ async function runStages(
   }
   await finish(db, row, account, now, "done");
   return true;
+}
+
+/**
+ * Quiet accounts (board approved 4 Dec): how many posts the page made in the last 30 days, when,
+ * and their likes and comments (Zernio's account posts, docs.zernio.com/accounts/get-account-posts).
+ * Never fails the read: a failed listing leaves the count unknown (null) and is reported by ids
+ * only; it isn't asked again.
+ */
+async function readOwnPosts(
+  deps: Deps,
+  row: CatchUpRow,
+  account: Account,
+  since: Date,
+  now: Date,
+): Promise<void> {
+  const { db } = deps;
+  let found: ReturnType<typeof emptyOwnPosts> | null = emptyOwnPosts();
+  try {
+    let cursor: string | null = null;
+    for (let page = 0; page < OWN_POSTS_MAX_PAGES; page += 1) {
+      const listed = await deps.social().listAccountPosts({
+        accountId: account.zernio_account_id,
+        cursor,
+        limit: OWN_POSTS_PAGE,
+      });
+      const added = addOwnPosts(found, listed.posts, since);
+      found = added.summary;
+      cursor = listed.nextCursor;
+      if (added.older || !cursor) break;
+    }
+  } catch (err) {
+    if (isPlatformPaused(err)) throw err;
+    Sentry.captureException(err, {
+      extra: { catchUpId: row.id, accountId: account.id, step: "own_posts" },
+    });
+    found = null;
+  }
+  row.own_posts_checked_at = now.toISOString();
+  await save(
+    db,
+    row.id,
+    {
+      own_posts_checked_at: row.own_posts_checked_at,
+      own_posts_count: found?.count ?? null,
+      own_post_times: found?.times ?? null,
+      own_post_likes: found?.likes ?? null,
+      own_post_comments: found?.comments ?? null,
+    },
+    { keepLock: true },
+  );
 }
 
 async function pullComments(
@@ -704,7 +764,7 @@ async function finish(
   await save(db, row.id, {
     stage: "done",
     finished_at: now.toISOString(),
-    ...(outcome === "gave_up" ? { read_at: now.toISOString() } : {}),
+    ...(outcome === "gave_up" ? { read_at: now.toISOString(), attempts: row.attempts } : {}),
   });
   const { count } = await db
     .from("missed_messages")
@@ -769,6 +829,11 @@ async function save(
     read_at?: string;
     response_messages?: number;
     response_answered?: number;
+    own_posts_checked_at?: string;
+    own_posts_count?: number | null;
+    own_post_times?: string[] | null;
+    own_post_likes?: number | null;
+    own_post_comments?: number | null;
   },
   opts: { keepLock?: boolean } = {},
 ): Promise<void> {

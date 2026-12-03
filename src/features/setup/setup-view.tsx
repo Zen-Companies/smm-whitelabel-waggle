@@ -30,6 +30,14 @@ import { PlatformMark } from "@/components/app/platform-mark";
 import { ConnectingScreen } from "./connecting-screen";
 import { ConnectProblemBox } from "./connect-step-parts";
 import type { ConnectProblem } from "./first-connect";
+import * as Sentry from "@sentry/nextjs";
+import { quietPathEnabled } from "@/lib/flags/quiet-path";
+import type { ServiceClient } from "@/lib/supabase/service";
+import { postDays } from "./day-strip";
+import { wantTag } from "./quiet-path";
+import type { QuietScreen } from "./quiet-view";
+import { ensureReadPath, loadReadState, type ReadState } from "./read-answers";
+import type { SetupData } from "./setup-data";
 
 // Setup steps 2 and 3 (Walter's flow, one screen at a time; boards approved 20 Nov), on the
 // first-connect engine. Step 1 (Connect) is /welcome.
@@ -155,12 +163,20 @@ export async function SetupView({
         </SetupFrame>
       );
     }
+    // Quiet accounts (board approved 4 Dec): Worker Bee's questions while Waggle reads, the path
+    // saved once the read is done, and, behind QUIET_PATH_ENABLED, "Your page is quiet".
+    const read = await quietRead(db, {
+      tenantId: tenant.id,
+      organizationId: tenant.organizationId,
+      d,
+      now,
+    });
     return (
       <SetupFrame
         step={2}
         done={done}
         wayOut={!onFree}
-        wide={onFree && can(tenant.role, "replies.approve")}
+        wide={onFree && can(tenant.role, "replies.approve") && !read.quiet}
         combs={cardFirst ? combsFilled("reading") : null}
       >
         {/* Around the story: the reading goes on whichever scene shows. */}
@@ -206,6 +222,8 @@ export async function SetupView({
                 : null
             }
             atResults={requested === "wanted" || requested === "replies"}
+            questions={read.questions}
+            quiet={read.quiet}
           />
         </ReadingProvider>
       </SetupFrame>
@@ -263,4 +281,54 @@ export async function SetupView({
 
   // Every screen opens as step 2's story or step 3's chat (old ones included).
   redirect("/setup");
+}
+
+/**
+ * Quiet accounts, part 1: what step 2 needs for the questions and the quiet screen. A fresh read
+ * only (not one read before). Never breaks the page: a failure leaves today's screens (ids only
+ * to Sentry).
+ */
+async function quietRead(
+  db: ServiceClient,
+  input: { tenantId: string; organizationId: string; d: SetupData; now: Date },
+): Promise<{ questions: { answers: ReadState["answers"] } | null; quiet: QuietScreen | null }> {
+  const { d, now } = input;
+  const p = d.progress;
+  if (!p || d.readBefore) return { questions: null, quiet: null };
+  try {
+    const state = await loadReadState(db, input.tenantId);
+    const questions = { answers: state.answers };
+    if (p.phase === "reading") return { questions, quiet: null };
+    const messages = p.commentsFound + p.messagesFound;
+    const postsFound = p.postsFound ?? null;
+    const path = await ensureReadPath(
+      db,
+      { tenantId: input.tenantId, organizationId: input.organizationId, actor: "system" },
+      { messages, postsFound, readOk: !p.readFailed },
+      now,
+    );
+    if (path === "busy" || !quietPathEnabled()) return { questions, quiet: null };
+    const { tag, guessed } = wantTag(state.answers, {
+      postsFound,
+      messagesFound: messages,
+      followers: null,
+    });
+    return {
+      questions,
+      quiet: {
+        path,
+        tag,
+        guessed,
+        brandName: d.namePending ? null : d.brandName,
+        postsFound,
+        postDays: postDays(p.postTimes ?? [], now),
+        messageDays: d.strip.map((day) => day.dms + day.comments),
+        messages,
+        waiting: p.waiting,
+      },
+    };
+  } catch (err) {
+    Sentry.captureException(err, { extra: { tenantId: input.tenantId, step: "quiet_read" } });
+    return { questions: null, quiet: null };
+  }
 }

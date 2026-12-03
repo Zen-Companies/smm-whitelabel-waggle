@@ -855,6 +855,22 @@ export interface ProviderLog {
   createdAt: string;
 }
 
+/**
+ * A post on the account itself (docs.zernio.com/accounts/get-account-posts). The docs mark every
+ * field optional ("absent fields are omitted"), so all but the id may be null here.
+ */
+export interface AccountPost {
+  id: string;
+  message: string | null;
+  createdTime: string | null;
+  permalink: string | null;
+  /** Thumbnail or media URL (links from the platform expire). */
+  picture: string | null;
+  mediaType: string | null;
+  commentCount: number | null;
+  likeCount: number | null;
+}
+
 export interface SocialProvider {
   /** A 409 for the same externalId returns the existing profile with `alreadyExisted: true`. */
   createProfile(input: {
@@ -1651,6 +1667,15 @@ export interface SocialProvider {
       limit?: number;
     } & CallOptions,
   ): Promise<{ comments: ProviderComment[]; nextCursor: string | null }>;
+  /**
+   * Quiet accounts (approved 4 Dec): one page of the posts on the account itself, newest first,
+   * read live from the platform, including posts not made through Zernio
+   * (`GET /v1/accounts/{accountId}/posts`; docs.zernio.com/accounts/get-account-posts, read 4 Dec).
+   * `limit` up to 100 (25 by default); `nextCursor` is null on the last page.
+   */
+  listAccountPosts(
+    input: { accountId: string; cursor?: string | null; limit?: number } & CallOptions,
+  ): Promise<{ posts: AccountPost[]; nextCursor: string | null }>;
   /**
    * First-connect catch-up: an account's DM conversations, most recently updated first, one page
    * of up to 100 (`GET /v1/inbox/conversations`; Zernio has no further pages for this call).

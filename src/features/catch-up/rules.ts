@@ -7,6 +7,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Comments from the last 30 days get a draft. */
 export const CATCH_UP_COMMENTS_MS = 30 * DAY_MS;
+/** A catch-up that failed this many times in a row gives up (job.ts); its read counts as failed. */
+export const CATCH_UP_MAX_ATTEMPTS = 5;
 /**
  * Posts are listed by when they were created (Zernio's `since`), so a recent comment on an older
  * post needs a longer post window. Comments themselves are still held to 30 days.

@@ -4,10 +4,12 @@ import Link from "next/link";
 import { useFormStatus } from "react-dom";
 import { Clock, Lock, MessageCircle, Pause, Play, Plus, Star } from "lucide-react";
 import {
+  useCallback,
   useEffect,
   useMemo,
   useReducer,
   useRef,
+  useState,
   useSyncExternalStore,
   type ReactNode,
   type RefObject,
@@ -33,6 +35,10 @@ import { WaggleHandles } from "./waggle-handles";
 import { messagesSoFar } from "./card-first";
 import { Combs } from "./combs";
 import { PRIMARY, ScreenButton, ScreenTitle } from "./setup-frame";
+import { resultsGate, withAnswer, type ReadAnswers, type ReadQuestionKey } from "./quiet-path";
+import { ReadQuestions } from "./read-questions";
+import { saveReadAnswerAction, settleReadAnswersAction } from "./read-answer-actions";
+import { QuietView, type QuietScreen } from "./quiet-view";
 import {
   answerableLine,
   bandDelays,
@@ -105,6 +111,16 @@ export interface Step2StoryProps {
    * "Skip, add another account". `waiting`: what can still be answered.
    */
   freeAsk?: { waiting: number } | null;
+  /**
+   * Quiet accounts (board A, approved 4 Dec): Worker Bee's 3 questions while Waggle reads, with
+   * what's saved so far. Null where there's no fresh read (read before, nothing to read).
+   */
+  questions?: { answers: ReadAnswers } | null;
+  /**
+   * Quiet accounts, step 1 (behind QUIET_PATH_ENABLED): "Your page is quiet" replaces the results
+   * when the read found fewer than 5 messages. Null: today's results.
+   */
+  quiet?: QuietScreen | null;
 }
 
 const REDUCE = "(prefers-reduced-motion: reduce)";
@@ -127,21 +143,86 @@ export function Step2Story(props: Step2StoryProps) {
     () => false,
   );
 
-  const scenes = useMemo(() => storyScenes(storyFactsOf(props, reading)), [props, reading]);
   const [state, dispatch] = useReducer(storyStep, undefined, () =>
     startStory(storyScenes(storyFactsOf(props, reading)), props.atResults),
   );
-  const shown: Scene = reduced ? "results" : currentScene(scenes, state.at);
+
+  // Quiet accounts (board A, 4 Dec): the questions, saved as tapped, and when the results may show.
+  // Only for a read that was still going when the page opened (its reading scene plays).
+  const [asking] = useState(
+    () =>
+      !!props.questions &&
+      !props.atResults &&
+      storyScenes(storyFactsOf(props, reading)).includes("reading"),
+  );
+  const [answers, setAnswers] = useState<ReadAnswers>(props.questions?.answers ?? {});
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [clock, setClock] = useState(() => Date.now());
+  const gate = asking
+    ? resultsGate({
+        readDone: !reading,
+        startedAt: p?.startedAt ?? null,
+        now: clock,
+        answers,
+        answering: saving,
+      })
+    : reading
+      ? "reading"
+      : "results";
+  // The 45 s wait is counted while the read is done and the gate still holds.
+  const waiting = asking && !reading && gate === "reading";
+  useEffect(() => {
+    if (!waiting) return;
+    const id = setInterval(() => setClock(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [waiting]);
+
+  // The reading scene stays while the gate holds, also once the read itself is done.
+  const holdReading = reading || (asking && gate !== "results");
+  const scenes = useMemo(() => storyScenes(storyFactsOf(props, holdReading)), [props, holdReading]);
+
+  const onAnswer = useCallback(
+    async (question: ReadQuestionKey, value: string | null) => {
+      const before = answers;
+      setFailed(false);
+      setSaving(true);
+      setAnswers(withAnswer(before, { question, value }, new Date()));
+      const r = await saveReadAnswerAction({ question, value });
+      if (r.ok) {
+        setAnswers(r.answers);
+      } else {
+        setAnswers(before);
+        setFailed(true);
+      }
+      setClock(Date.now());
+      setSaving(false);
+    },
+    [answers],
+  );
+
+  // Reduced motion skips the reading scene, except while Worker Bee is asking.
+  const shown: Scene =
+    reduced && !(asking && gate !== "results") ? "results" : currentScene(scenes, state.at);
   const running = shown !== "results" && !state.paused;
 
   useEffect(() => {
     if (!running) return;
     const id = setInterval(
-      () => dispatch({ type: "tick", ms: TICK_MS, scenes, holding: reading }),
+      () => dispatch({ type: "tick", ms: TICK_MS, scenes, holding: gate !== "results" }),
       TICK_MS,
     );
     return () => clearInterval(id);
-  }, [running, scenes, reading]);
+  }, [running, scenes, gate]);
+
+  // The results show: "want most" not answered is saved as Waggle's guess, once.
+  const settled = useRef(false);
+  const settle = !!props.questions && shown === "results" && !reading;
+  useEffect(() => {
+    if (!settle || settled.current) return;
+    settled.current = true;
+    void settleReadAnswersAction();
+  }, [settle]);
 
   const strip =
     reading && p ? (
@@ -191,6 +272,16 @@ export function Step2Story(props: Step2StoryProps) {
               <ReadingHive bubbles={props.bubbles} found={p} still={reduced} />
             )}
             {strip}
+            {asking && (
+              <ReadQuestions
+                answers={answers}
+                saving={saving}
+                failed={failed}
+                ready={gate === "ready"}
+                onAnswer={(q, v) => void onAnswer(q, v)}
+                onSeeResults={() => dispatch({ type: "skip" })}
+              />
+            )}
           </div>
         </div>
       ) : (
@@ -211,6 +302,24 @@ function Results({
   strip: ReactNode;
   reading: boolean;
 }) {
+  if (props.quiet && !props.readBefore && props.progress) {
+    return (
+      <QuietView
+        screen={props.quiet}
+        skip={
+          props.freeAsk ? (
+            <Link href="/connect-more" className={`${SKIP} no-underline`}>
+              Skip
+            </Link>
+          ) : (
+            <ScreenButton to={props.into3} className={SKIP}>
+              Skip
+            </ScreenButton>
+          )
+        }
+      />
+    );
+  }
   if (props.readBefore || !props.progress) {
     return (
       <>
@@ -678,6 +787,9 @@ function Chips({ props, bare = false }: { props: Step2StoryProps; bare?: boolean
     </div>
   );
 }
+
+const SKIP =
+  "border-line bg-surface hover:border-honey inline-flex min-h-11 items-center justify-center rounded-xl border px-4 text-sm font-semibold";
 
 function SkipButton() {
   const { pending } = useFormStatus();

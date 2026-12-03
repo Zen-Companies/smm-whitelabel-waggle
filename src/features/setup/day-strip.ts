@@ -91,3 +91,20 @@ export function dayTip(day: StripDay, index: number, now: Date): string {
   ].filter((p): p is string => p !== null);
   return [when, ...(parts.length ? parts : ["nothing came in"])].join(" · ");
 }
+
+/**
+ * Quiet accounts (board, 4 Dec): the page's own posts by day on the same 30 days as dayStrip
+ * (index 0 is 29 days ago, 29 is today), for "Your last 30 days": your posts vs messages.
+ */
+export function postDays(times: readonly string[], now: Date): number[] {
+  const days = Array.from({ length: STRIP_DAYS }, () => 0);
+  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  for (const time of times) {
+    const t = Date.parse(time);
+    if (Number.isNaN(t)) continue;
+    const ago = Math.floor((today + DAY_MS - 1 - t) / DAY_MS);
+    if (ago < 0 || ago >= STRIP_DAYS) continue;
+    days[STRIP_DAYS - 1 - ago] += 1;
+  }
+  return days;
+}
