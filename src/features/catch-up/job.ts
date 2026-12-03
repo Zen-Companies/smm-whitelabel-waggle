@@ -32,6 +32,7 @@ import {
   underSortCap,
 } from "./reveal-rules";
 import {
+  CATCH_UP_MAX_ATTEMPTS,
   catchUpWindows,
   commentToDraft,
   DM_RESWEEP_AFTER_MS,
@@ -68,7 +69,7 @@ interface Deps {
 /** A run holding a catch-up longer than this is assumed dead; another may take it. */
 const LOCK_MS = 2 * 60 * 1000;
 /** Give up on a catch-up that keeps failing (the owner still has webhooks from now on). */
-const MAX_ATTEMPTS = 5;
+const MAX_ATTEMPTS = CATCH_UP_MAX_ATTEMPTS;
 const POSTS_PAGE = 25;
 const CONVERSATIONS = 100;
 const MESSAGES_PER_CONVERSATION = 50;
@@ -243,6 +244,8 @@ export async function runCatchUps(
       Sentry.captureException(err, { extra: { catchUpId: row.id } });
       const attempts = row.attempts + 1;
       if (attempts >= MAX_ATTEMPTS) {
+        // The attempts are kept, so the screens can tell a read that gave up (quiet accounts).
+        row.attempts = attempts;
         await finish(db, row, account, now, "gave_up");
       } else {
         await save(db, row.id, { attempts, next_run_at: later(now, attempts * 5 * 60_000) });
@@ -761,7 +764,7 @@ async function finish(
   await save(db, row.id, {
     stage: "done",
     finished_at: now.toISOString(),
-    ...(outcome === "gave_up" ? { read_at: now.toISOString() } : {}),
+    ...(outcome === "gave_up" ? { read_at: now.toISOString(), attempts: row.attempts } : {}),
   });
   const { count } = await db
     .from("missed_messages")

@@ -2,6 +2,7 @@ import "server-only";
 import type { Json } from "@/lib/supabase/database.types";
 import type { ServiceClient } from "@/lib/supabase/service";
 import { unansweredTopQuestions, waitingForTopQuestions } from "./busy-rules";
+import { CATCH_UP_MAX_ATTEMPTS } from "./rules";
 import {
   authorHandle,
   catchUpPhase,
@@ -54,6 +55,8 @@ export interface CatchUpProgress {
   postComments?: number | null;
   /** When the read started (ISO): the results wait about 45 s after it. */
   startedAt?: string;
+  /** The read gave up after failing again and again (quiet accounts: the "new" path). */
+  readFailed?: boolean;
 }
 
 export interface PriceItem {
@@ -253,6 +256,7 @@ type CatchUpRow = {
   own_post_times: string[] | null;
   own_post_likes: number | null;
   own_post_comments: number | null;
+  attempts: number;
 };
 
 /** The brand's newest catch-up (one per connected Instagram/Facebook account). */
@@ -260,7 +264,7 @@ async function latestCatchUp(db: ServiceClient, tenantId: string): Promise<Catch
   const { data, error } = await db
     .from("catch_ups")
     .select(
-      "id, social_account_id, stage, platform, handle, comments_found, praise_and_tags, capped, dm_access_missing, sorted_at, top_questions, created_at, top_questions_final_at, top_questions_notice_dismissed_at, own_posts_count, own_post_times, own_post_likes, own_post_comments",
+      "id, social_account_id, stage, platform, handle, comments_found, praise_and_tags, capped, dm_access_missing, sorted_at, top_questions, created_at, top_questions_final_at, top_questions_notice_dismissed_at, own_posts_count, own_post_times, own_post_likes, own_post_comments, attempts",
     )
     .eq("tenant_id", tenantId)
     .order("created_at", { ascending: false })
@@ -313,6 +317,7 @@ async function progressOf(db: ServiceClient, row: CatchUpRow, now: Date): Promis
     postLikes: row.own_post_likes,
     postComments: row.own_post_comments,
     startedAt: new Date(row.created_at).toISOString(),
+    readFailed: row.stage === "done" && row.attempts >= CATCH_UP_MAX_ATTEMPTS,
   };
 }
 
