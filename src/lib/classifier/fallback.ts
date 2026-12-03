@@ -21,14 +21,16 @@ export class FallbackClassifier implements Classifier {
 
   async classify(input: ClassifyInput, options: ClassifyOptions = {}): Promise<Classification> {
     let fallbackReason: FallbackReason;
+    let fallbackStatus: number | undefined;
     try {
       return await this.withTimeout(input, options.signal);
     } catch (error) {
       if (options.signal?.aborted) throw error;
       fallbackReason = error instanceof ClassifierError ? error.kind : "error";
+      fallbackStatus = error instanceof ClassifierError ? error.status : undefined;
     }
     const result = await this.fallback.classify(input, options);
-    return { ...result, fallbackReason };
+    return { ...result, fallbackReason, ...(fallbackStatus ? { fallbackStatus } : {}) };
   }
 
   private async withTimeout(input: ClassifyInput, outer?: AbortSignal): Promise<Classification> {

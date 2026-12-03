@@ -92,7 +92,14 @@ async function escalationReasonOf(db: ServiceClient, itemId: string, status: str
     .maybeSingle();
   const d = (data?.details ?? {}) as Record<string, unknown>;
   const pick = (v: unknown) => (typeof v === "string" ? v : null);
-  if (d.reason === "fail") return "retries_exhausted";
+  // Which step failed (3 Dec): reading, writing the reply, or sending it.
+  if (d.reason === "fail") {
+    return d.step === "new"
+      ? "read_failed"
+      : d.step === "classified"
+        ? "draft_failed"
+        : "retries_exhausted";
+  }
   if (d.reason === "delivery_failed") return "delivery_failed";
   return pick(d.policyReason) ?? pick(d.sendReason) ?? null;
 }

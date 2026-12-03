@@ -133,9 +133,13 @@ export const CLOSING_SOON_MS = 3 * 60 * 60 * 1000;
  * closes within 3 hours moves up to Needs you now.
  */
 export function priorityGroup(
-  row: { rank: number; dmWindowClosesAt: string | null },
+  row: { rank: number; dmWindowClosesAt: string | null; status?: string },
   now: Date,
 ): PriorityGroup {
+  // Waggle is still on it (4 Dec): kept on top, so it's easy to find while it's read.
+  if (row.status === "new" || row.status === "classified" || row.status === "drafted") {
+    return "now";
+  }
   if (row.rank === 1) return "now";
   if (row.dmWindowClosesAt) {
     const left = Date.parse(row.dmWindowClosesAt) - now.getTime();
@@ -151,7 +155,13 @@ const ORDER: Record<PriorityGroup, number> = { now: 0, ready: 1, also: 2 };
  * first inside each; Newest: by the latest message only.
  */
 export function orderConversations<
-  T extends { rank: number; dmWindowClosesAt: string | null; latestAt: string; groupKey: string },
+  T extends {
+    rank: number;
+    dmWindowClosesAt: string | null;
+    latestAt: string;
+    groupKey: string;
+    status?: string;
+  },
 >(rows: readonly T[], sort: InboxSort, now: Date): (T & { group: PriorityGroup })[] {
   const withGroup = rows.map((r) => ({ ...r, group: priorityGroup(r, now) }));
   return withGroup.sort((a, b) => {

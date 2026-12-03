@@ -25,6 +25,8 @@ describe("nextStatus", () => {
     ["escalated", "redraft", "classified"],
     ["awaiting_approval", "redraft", "classified"],
     ["failed", "handle", "handled"],
+    // "Try again" (4 Dec): back to the start, for a message Waggle couldn't read or answer.
+    ["failed", "retry", "new"],
     ["paused", "resume", "new"],
   ])("%s --%s--> %s (TDD §6)", (from, event, to) => {
     expect(nextStatus(from, event)).toBe(to);

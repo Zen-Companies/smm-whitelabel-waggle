@@ -85,7 +85,13 @@ describe("FallbackClassifier", () => {
       classifier(async () => llmResult),
       { timeoutMs: 1000 },
     );
-    await expect(fc.classify(input)).resolves.toEqual({ ...llmResult, fallbackReason: reason });
+    // Jev's own HTTP status is kept when it answered with one (3 Dec: a 401 is a wrong key).
+    const status = error instanceof ClassifierError ? error.status : undefined;
+    await expect(fc.classify(input)).resolves.toEqual({
+      ...llmResult,
+      fallbackReason: reason,
+      ...(status ? { fallbackStatus: status } : {}),
+    });
   });
 
   it("propagates a fallback failure so the job step retries", async () => {
