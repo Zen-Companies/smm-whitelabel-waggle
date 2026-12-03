@@ -29,13 +29,25 @@ function planName(plan: string): string {
   return plan.charAt(0).toUpperCase() + plan.slice(1);
 }
 
-/** Whole minutes under an hour, whole hours under 48 h, else whole days. */
-function sinceSignup(signedUpAt: string, now: Date): string {
-  const minutes = Math.max(0, Math.floor((now.getTime() - Date.parse(signedUpAt)) / 60_000));
+function span(ms: number): string {
+  const minutes = Math.max(0, Math.floor(ms / 60_000));
   if (minutes < 60) return `${minutes} min`;
   const hours = Math.floor(minutes / 60);
   if (hours < 48) return `${hours} h`;
   return `${Math.floor(hours / 24)} d`;
+}
+
+/**
+ * "signed up N before" the drop-off moment (whole min under 60, h under 48, else d). A
+ * never_connected drop-off fires at the sign-up itself (gap 0), so it says "N ago" from `now`.
+ * Empty when a time does not parse.
+ */
+function signupClause(d: DropOff, now: Date): string {
+  const signed = Date.parse(d.facts.signedUpAt);
+  const at = Date.parse(d.at);
+  if (Number.isNaN(signed) || Number.isNaN(at)) return "";
+  if (d.kind === "never_connected") return ` · signed up ${span(now.getTime() - signed)} ago`;
+  return ` · signed up ${span(at - signed)} before`;
 }
 
 /** The latest step the owner reached. */
@@ -55,9 +67,7 @@ export function formatAlert(d: DropOff, appUrl: string, now: Date): string {
   ];
   if (f.source !== null) {
     const ad = f.source.utmContent ? ` ad ${f.source.utmContent}` : "";
-    lines.push(
-      `Came from: ${f.source.utmSource ?? "unknown"}${ad} · signed up ${sinceSignup(f.signedUpAt, now)} before`,
-    );
+    lines.push(`Came from: ${f.source.utmSource ?? "unknown"}${ad}${signupClause(d, now)}`);
   }
   lines.push(`Last step: ${lastStep(f)}`);
   if (f.missedCount !== null) lines.push(`Scan found: ${f.missedCount} missed messages`);

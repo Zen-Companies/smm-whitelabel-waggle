@@ -79,13 +79,38 @@ describe("formatAlert", () => {
     expect(out).not.toContain("Stripe:");
   });
 
-  it("formats the signup gap in min, h or d", () => {
+  it("formats the signup gap in min, h or d, measured to the drop-off moment", () => {
     const line = (m: number): string =>
       formatAlert(dropOff("left_checkout", facts({ signedUpAt: ago(m) })), APP, NOW).split("\n")[1];
     expect(line(59)).toContain("signed up 59 min before");
     expect(line(300)).toContain("signed up 5 h before");
     expect(line(47 * 60)).toContain("signed up 47 h before");
     expect(line(3 * 24 * 60)).toContain("signed up 3 d before");
+  });
+
+  it("ignores now when measuring the gap to the drop-off", () => {
+    const later = new Date(NOW.getTime() + 10 * 60 * 60_000);
+    const out = formatAlert(dropOff("left_checkout"), APP, later);
+    expect(out.split("\n")[1]).toBe("Came from: meta ad hottake_nephew · signed up 2 min before");
+  });
+
+  it("says 'ago' from now for never_connected, where the gap would be 0", () => {
+    const f = facts({
+      signedUpAt: ago(75),
+      connectStartedAt: null,
+      scanFinishedAt: null,
+      missedCount: null,
+    });
+    const d: DropOff = { ...dropOff("never_connected", f), at: f.signedUpAt };
+    expect(formatAlert(d, APP, NOW).split("\n")[1]).toBe(
+      "Came from: meta ad hottake_nephew · signed up 1 h ago",
+    );
+  });
+
+  it("leaves out the signed-up clause when a time does not parse", () => {
+    const out = formatAlert(dropOff("left_checkout", facts({ signedUpAt: "nonsense" })), APP, NOW);
+    expect(out.split("\n")[1]).toBe("Came from: meta ad hottake_nephew");
+    expect(out).not.toContain("NaN");
   });
 
   it("names the latest step reached", () => {
