@@ -316,3 +316,19 @@ export function MissedAnswerLoading() {
     </Shell>
   );
 }
+
+/**
+ * What "What you missed" has waiting, for the checkout page (3 Dec): how many messages, on the
+ * platform connected first. Null before anything is connected.
+ */
+export async function waitingSummary(
+  tenantId: string,
+): Promise<{ count: number; platform: string } | null> {
+  const db = getServiceClient();
+  const [queue, places] = await Promise.all([
+    loadAnswerQueue(db, tenantId, new Date()),
+    loadMorePlaces(db, tenantId),
+  ]);
+  if (!places.connected) return null;
+  return { count: queue.length, platform: places.connected };
+}

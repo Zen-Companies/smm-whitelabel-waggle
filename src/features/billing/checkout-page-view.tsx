@@ -1,0 +1,168 @@
+import Link from "next/link";
+import { BeeBody } from "@/components/app/bee";
+import { Mark } from "@/components/app/brand";
+import { PlatformMark } from "@/components/app/platform-mark";
+import { platformLabel } from "@/lib/social/platforms";
+import { getServiceClient } from "@/lib/supabase/service";
+import { viewerTimeZone } from "@/lib/time/viewer-zone";
+import { checkoutPageHref, type CheckoutPageParams } from "./checkout-page-link";
+import { CheckoutPageForm } from "./checkout-page-form";
+import { firstChargeAt } from "./first-charge";
+import {
+  checkoutAllowed,
+  EXTRAS,
+  planBullets,
+  startTrialLabel,
+  TRIAL,
+  workerBeeFirst,
+  type PaidPlanId,
+} from "./plans";
+import { activeSeasonal } from "./promotions";
+import { loadPromotions } from "./promotions-store";
+import { chargeDay } from "./trial-reminder";
+import { loadPlans } from "./usage";
+
+/**
+ * /checkout (board "Embedded checkout", approved 3 Dec): the free month paid for on our own page.
+ * Our side: the business, "Your first month is free" (the running promotion's label above it),
+ * what they're waiting on, what the plan includes and the promises; Stripe's form beside it
+ * (below it on a phone, the key lines first so the form is reached fast).
+ */
+export async function CheckoutPageView({
+  orgId,
+  page,
+  businessName,
+  waiting,
+}: {
+  orgId: string;
+  page: CheckoutPageParams;
+  businessName: string | null;
+  /** What "What you missed" has waiting, on the platform connected first (null: nothing known). */
+  waiting: { count: number; platform: string } | null;
+}) {
+  const db = getServiceClient();
+  const now = new Date();
+  const [plans, promotions, zone] = await Promise.all([
+    loadPlans(db),
+    loadPromotions(),
+    viewerTimeZone(),
+  ]);
+  const plan = plans[page.plan];
+  const promo = activeSeasonal(now, promotions);
+  // A running promotion's longer free days, never fewer than the usual month.
+  const days = Math.max(TRIAL.days, promo?.trialDays ?? 0);
+  const firstCharge = chargeDay(firstChargeAt({ start: now, freeDays: days }), zone);
+  const free = days === 30 ? "Your first month is free" : `Your first ${days} days are free`;
+  const other: PaidPlanId | null =
+    page.plan === "solo" && checkoutAllowed(plans.business)
+      ? "business"
+      : page.plan !== "solo" && checkoutAllowed(plans.solo)
+        ? "solo"
+        : null;
+  const lines = workerBeeFirst(planBullets(plan)).filter(
+    (b) => !/^1 business|^Unlimited businesses/.test(b),
+  );
+  const price = `$${plan.monthlyUsd}`;
+  const summary = (
+    <div className="flex flex-col gap-1.5">
+      {promo && (
+        <span className="bg-honey text-ink self-start rounded-full px-2.5 py-0.5 text-xs font-bold tracking-wide uppercase">
+          {promo.bar.label || promo.name}
+        </span>
+      )}
+      <h1 className="font-display m-0 text-[28px] leading-tight font-semibold md:text-[34px]">
+        {free}
+      </h1>
+      <p className="text-ink-2 m-0 text-[15px]">
+        <b className="text-ink font-semibold">$0 today</b> · then {price} a month from {firstCharge}{" "}
+        · {plan.name}
+      </p>
+    </div>
+  );
+  return (
+    <main className="mx-auto grid w-full max-w-[1040px] gap-8 px-4 py-6 md:grid-cols-[minmax(0,1fr)_minmax(0,440px)] md:gap-12 md:px-8 md:py-10">
+      <section className="flex min-w-0 flex-col gap-5" aria-label="Your plan">
+        <div className="flex items-center gap-2.5">
+          <Mark size={30} />
+          {businessName && <span className="text-ink-2 text-sm font-medium">{businessName}</span>}
+        </div>
+        {summary}
+        {waiting &&
+          (waiting.count > 0 ? (
+            <p className="border-honey-border bg-honey-tint m-0 flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-sm">
+              <PlatformMark platform={waiting.platform} size={22} />
+              <span>
+                <b className="font-semibold">
+                  {waiting.count} message{waiting.count === 1 ? "" : "s"} waiting
+                </b>{" "}
+                on {platformLabel(waiting.platform)}
+              </span>
+            </p>
+          ) : (
+            <p className="text-ink-2 m-0 flex items-center gap-2.5 text-sm">
+              <svg width="22" height="15" viewBox="0 0 24 16" aria-hidden>
+                <BeeBody flutter={false} />
+              </svg>
+              Worker Bee is watching your {platformLabel(waiting.platform)}
+            </p>
+          ))}
+        {/* What's included: open on a computer, folded on a phone so the form is reached fast. */}
+        <details className="group md:open:block" open>
+          <summary className="text-ink cursor-pointer list-none text-sm font-semibold md:pointer-events-none">
+            What you get <span className="text-ink-3 md:hidden">▾</span>
+          </summary>
+          <ul className="m-0 mt-2.5 flex list-none flex-col gap-2 p-0 text-[14.5px]">
+            {lines.map((b) => (
+              <li key={b} className="flex items-start gap-2">
+                <span aria-hidden className="text-honey">
+                  ⬢
+                </span>
+                <span>{b}</span>
+              </li>
+            ))}
+            <li className="flex items-start gap-2">
+              <span aria-hidden className="text-honey">
+                ⬢
+              </span>
+              <span>Cancel any time in Your plan</span>
+            </li>
+          </ul>
+        </details>
+        <ul className="text-ink-2 m-0 flex list-none flex-col gap-1.5 p-0 text-[13px]">
+          <li>✓ We email you 3 days before your first charge.</li>
+          <li>✓ Cancel before {firstCharge} and you won&apos;t pay a thing.</li>
+          <li>
+            ✓ We check your card with a $1 hold, released right away. Prepaid cards aren&apos;t
+            accepted.
+          </li>
+          <li>✓ Your card details go straight to Stripe, never to Waggle.</li>
+        </ul>
+        {other && (
+          <Link
+            href={checkoutPageHref({ ...page, plan: other })}
+            className="text-ink-2 hover:text-ink self-start text-sm font-medium underline"
+          >
+            Want {plans[other].name} instead? ${plans[other].monthlyUsd} a month,{" "}
+            {plans[other].accounts} platforms (then ${EXTRAS.accountUsd} each)
+          </Link>
+        )}
+      </section>
+      <section
+        className="border-line bg-surface flex h-fit flex-col gap-4 rounded-2xl border p-4 md:p-6"
+        aria-label="Pay with Stripe"
+      >
+        <CheckoutPageForm
+          orgId={orgId}
+          plan={page.plan}
+          interval={page.interval}
+          ok={page.returnTo}
+          no={page.cancelPath}
+          label={startTrialLabel(days)}
+        />
+        <Link href={page.cancelPath} className="text-ink-2 hover:text-ink self-center text-sm">
+          Not now, back to Waggle
+        </Link>
+      </section>
+    </main>
+  );
+}
