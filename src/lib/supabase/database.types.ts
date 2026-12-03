@@ -3150,6 +3150,8 @@ export type Database = {
           business_profile_updated_at: string | null
           confidence_threshold: number
           created_at: string
+          first_free_post_at: string | null
+          first_post_id: string | null
           health_checked_at: string | null
           id: string
           is_test: boolean
@@ -3197,6 +3199,8 @@ export type Database = {
           business_profile_updated_at?: string | null
           confidence_threshold?: number
           created_at?: string
+          first_free_post_at?: string | null
+          first_post_id?: string | null
           health_checked_at?: string | null
           id?: string
           is_test?: boolean
@@ -3243,6 +3247,8 @@ export type Database = {
           business_profile_updated_at?: string | null
           confidence_threshold?: number
           created_at?: string
+          first_free_post_at?: string | null
+          first_post_id?: string | null
           health_checked_at?: string | null
           id?: string
           is_test?: boolean
@@ -3279,6 +3285,13 @@ export type Database = {
           zernio_profile_id?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "tenants_first_post_id_fkey"
+            columns: ["first_post_id"]
+            isOneToOne: false
+            referencedRelation: "posts"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "tenants_organization_id_fkey"
             columns: ["organization_id"]
