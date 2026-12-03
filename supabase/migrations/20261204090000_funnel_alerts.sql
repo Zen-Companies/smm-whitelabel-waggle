@@ -3,7 +3,8 @@
 -- either table through the Data API: RLS is on with no policies.
 --
 -- subject_key already includes the kind (`${kind}:${organizationId ?? userId}`), so a unique
--- subject_key means at most one alert per owner per kind, ever.
+-- subject_key means at most one alert per owner per kind, ever. A row whose post failed 5 times
+-- becomes 'failed' and is not retried.
 
 create table public.funnel_alerts (
   id uuid primary key default gen_random_uuid(),
@@ -12,7 +13,7 @@ create table public.funnel_alerts (
   organization_id uuid references public.organizations (id) on delete set null,
   tenant_id uuid references public.tenants (id) on delete set null,
   user_id uuid references auth.users (id) on delete set null,
-  status text not null default 'queued' check (status in ('queued', 'sent', 'rolled_up')),
+  status text not null default 'queued' check (status in ('queued', 'sent', 'rolled_up', 'failed')),
   payload jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now(),
   sent_at timestamptz,

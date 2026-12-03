@@ -224,10 +224,12 @@ export async function POST(request: Request): Promise<Response> {
 
     // Funnel drop-off alerts (4 Dec): owners who stalled get one Roam alert each (production only:
     // off unless FUNNEL_ALERTS=on and ROAM_API_KEY is set), at most 10 an hour, then one roll-up.
+    // No one to post to counts as off, so a missing ROAM_ALERT_USER_IDS never fails every post.
+    const roamAlertUserIds = (process.env.ROAM_ALERT_USER_IDS ?? "").split(",").filter(Boolean);
     const funnelAlerts = await sweepFunnelAlerts({
       db,
-      roam: roamClientFromEnv(),
-      target: { userIds: (process.env.ROAM_ALERT_USER_IDS ?? "").split(",").filter(Boolean) },
+      roam: roamAlertUserIds.length > 0 ? roamClientFromEnv() : null,
+      target: { userIds: roamAlertUserIds },
       appUrl: process.env.APP_URL ?? "",
       shouldContinue: () => deadline.remainingMs() > 15_000,
     }).catch((e: unknown) => {

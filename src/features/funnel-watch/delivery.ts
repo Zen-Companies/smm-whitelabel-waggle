@@ -5,6 +5,8 @@
 
 export const FLOOD_LIMIT_PER_HOUR = 10;
 export const FLOOD_WINDOW_MS = 60 * 60_000;
+/** A row whose post failed this many times stops being retried (status 'failed'). */
+export const MAX_POST_ATTEMPTS = 5;
 
 export interface DeliveryPlan<T> {
   /** Posted one by one, oldest first. */
@@ -28,4 +30,23 @@ export function planDelivery<T>(input: {
   const rollupThisHour =
     input.rollupAt !== null && input.now.getTime() - input.rollupAt.getTime() < FLOOD_WINDOW_MS;
   return { post, rollUp: left.length > 0 && !rollupThisHour ? left : [] };
+}
+
+/**
+ * The roll-up goes out whenever rows are left for it, even if some posts failed this run; only a
+ * run that stopped early (out of time) skips it, since its planned posts never got their turn.
+ */
+export function shouldRollUp(input: { rollUpCount: number; stoppedEarly: boolean }): boolean {
+  return input.rollUpCount > 0 && !input.stoppedEarly;
+}
+
+/** One key per clock hour: a retried roll-up in the same hour reuses it. */
+export function rollupKey(now: Date): string {
+  return `funnel-rollup:${now.toISOString().slice(0, 13)}`;
+}
+
+/** A failed post: one more attempt counted, and after MAX_POST_ATTEMPTS the row stops retrying. */
+export function afterFailedPost(attempts: number): { attempts: number; status: "queued" | "failed" } {
+  const next = attempts + 1;
+  return { attempts: next, status: next >= MAX_POST_ATTEMPTS ? "failed" : "queued" };
 }

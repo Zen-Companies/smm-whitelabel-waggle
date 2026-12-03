@@ -34,7 +34,7 @@ describe("funnel_alerts", () => {
     expect(data).toEqual([{ status: "queued" }]);
   });
 
-  it("only knows queued, sent and rolled_up as a status", async () => {
+  it("only knows queued, sent, rolled_up and failed as a status", async () => {
     const { error } = await db
       .from("funnel_alerts")
       .update({ status: "bogus" })

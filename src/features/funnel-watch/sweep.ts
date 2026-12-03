@@ -1,8 +1,15 @@
 import "server-only";
+import * as Sentry from "@sentry/nextjs";
 import { writeAudit } from "@/lib/audit";
 import type { RoamClient, RoamTarget } from "@/lib/roam";
 import type { ServiceClient } from "@/lib/supabase/service";
-import { FLOOD_WINDOW_MS, planDelivery } from "./delivery";
+import {
+  afterFailedPost,
+  FLOOD_WINDOW_MS,
+  planDelivery,
+  rollupKey,
+  shouldRollUp,
+} from "./delivery";
 import { DROP_OFF_KINDS, detectDropOffs, type DropOffKind } from "./detect";
 import { loadOwnerFacts } from "./facts";
 import { formatAlert, formatRollup } from "./format";
@@ -12,7 +19,7 @@ import { formatAlert, formatRollup } from "./format";
 // guard. Roam may ignore idempotencyKey, so the outbox is the only dedupe: a row is posted until
 // it is marked sent. Ids and kinds in logs and audit rows only, never message text (rule 10).
 
-export { FLOOD_LIMIT_PER_HOUR } from "./delivery";
+export { FLOOD_LIMIT_PER_HOUR, MAX_POST_ATTEMPTS } from "./delivery";
 
 export interface FunnelSweepDeps {
   db: ServiceClient;
@@ -150,6 +157,7 @@ async function deliverQueued(
   });
 
   let stopped = false;
+  let lastError: string | null = null;
   for (const row of plan.post) {
     if (!deps.shouldContinue()) {
       stopped = true;
@@ -161,9 +169,10 @@ async function deliverQueued(
       await roam.post(target, text, row.id);
     } catch (e) {
       out.failed++;
+      lastError = errorText(e);
       const { error: failError } = await db
         .from("funnel_alerts")
-        .update({ attempts: row.attempts + 1, last_error: errorText(e) })
+        .update({ ...afterFailedPost(row.attempts), last_error: lastError })
         .eq("id", row.id);
       if (failError) throw new Error(`funnel-watch: recording a failure failed: ${failError.message}`);
       continue;
@@ -176,31 +185,53 @@ async function deliverQueued(
     out.sent++;
   }
 
-  // The roll-up only covers a real flood: every planned post went out and rows are still left.
-  if (stopped || out.failed > 0 || plan.rollUp.length === 0 || !deps.shouldContinue()) return out;
+  if (!stopped && plan.rollUp.length > 0 && !deps.shouldContinue()) stopped = true;
+  if (shouldRollUp({ rollUpCount: plan.rollUp.length, stoppedEarly: stopped })) {
+    await postRollup(deps, plan.rollUp, now, out);
+  }
+  if (out.failed > 0) {
+    // Ids and statuses only, never the alert text (rule 10).
+    Sentry.captureMessage(`funnel alerts: ${out.failed} posts failed`, {
+      level: "warning",
+      extra: { failed: out.failed, lastStatus: lastError },
+    });
+  }
+  return out;
+}
 
+/**
+ * One roll-up for the rows past the hour's limit. rollup_at is written first, so a crash or a
+ * retry can never post a second roll-up this hour; if the post fails, that hour's roll-up is
+ * lost and the rows stay queued for normal delivery.
+ */
+async function postRollup(
+  deps: FunnelSweepDeps & { roam: RoamClient },
+  rows: readonly QueuedRow[],
+  now: Date,
+  out: { rolledUp: number; failed: number },
+): Promise<void> {
+  const { db, roam, target } = deps;
   const counts: Partial<Record<DropOffKind, number>> = {};
-  for (const row of plan.rollUp) {
+  for (const row of rows) {
     if (isKind(row.kind)) counts[row.kind] = (counts[row.kind] ?? 0) + 1;
   }
+  await writeStateAt(db, ROLLUP_AT, now);
   try {
-    await roam.post(target, formatRollup(counts), `funnel-rollup:${now.toISOString()}`);
+    await roam.post(target, formatRollup(counts), rollupKey(now));
   } catch {
     out.failed++;
-    return out;
+    return;
   }
-  const { error: rollError } = await db
+  const { error } = await db
     .from("funnel_alerts")
     .update({ status: "rolled_up" })
     .in(
       "id",
-      plan.rollUp.map((r) => r.id),
+      rows.map((r) => r.id),
     )
     .eq("status", "queued");
-  if (rollError) throw new Error(`funnel-watch: marking the roll-up failed: ${rollError.message}`);
-  await writeStateAt(db, ROLLUP_AT, now);
-  out.rolledUp = plan.rollUp.length;
-  return out;
+  if (error) throw new Error(`funnel-watch: marking the roll-up failed: ${error.message}`);
+  out.rolledUp = rows.length;
 }
 
 export async function sweepFunnelAlerts(deps: FunnelSweepDeps): Promise<FunnelSweepSummary> {

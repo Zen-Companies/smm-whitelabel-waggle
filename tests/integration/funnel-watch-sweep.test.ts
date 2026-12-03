@@ -16,19 +16,50 @@ const tenantIds: string[] = [];
 const orgIds: string[] = [];
 let savedState: { key: string; value: Json }[] = [];
 
-function fakeRoam(opts: { failFirst?: boolean } = {}) {
+function fakeRoam(opts: { failFirst?: boolean; fail?: (text: string) => boolean } = {}) {
   const calls: { text: string; key: string }[] = [];
   let failNext = opts.failFirst ?? false;
   const client: RoamClient = {
     async post(_target, text, idempotencyKey) {
       calls.push({ text, key: idempotencyKey });
-      if (failNext) {
+      if (failNext || opts.fail?.(text)) {
         failNext = false;
         throw new Error("Roam chat.post failed: HTTP 503");
       }
     },
   };
   return { client, calls };
+}
+
+/** n queued rows straight into the outbox, oldest first; their subject keys share `prefix`. */
+async function queueRows(prefix: string, n: number, kind = "never_connected", attempts = 0) {
+  const { error } = await db.from("funnel_alerts").insert(
+    Array.from({ length: n }, (_, i) => ({
+      kind,
+      subject_key: `${prefix}-${i}`,
+      payload: { text: `${prefix} alert ${i}` },
+      attempts,
+      created_at: new Date(base.getTime() + i * 1_000).toISOString(),
+    })),
+  );
+  if (error) throw error;
+}
+
+const statusesOf = async (prefix: string) =>
+  Object.fromEntries(
+    (
+      (await db.from("funnel_alerts").select("subject_key, status").like("subject_key", `${prefix}-%`))
+        .data ?? []
+    ).map((r) => [r.subject_key, r.status]),
+  );
+
+/** Moves every sent alert and the last roll-up out of the flood window. */
+async function clearFloodWindow() {
+  await db
+    .from("funnel_alerts")
+    .update({ sent_at: new Date(later.getTime() - 2 * 60 * 60_000).toISOString() })
+    .eq("status", "sent");
+  await setState("rollup_at", null);
 }
 
 const deps = (roam: RoamClient | null, now = later): FunnelSweepDeps => ({
@@ -156,10 +187,7 @@ describe("sweepFunnelAlerts", () => {
 
   it("13 queued: 10 posts, then one roll-up, and the other 3 become rolled_up", async () => {
     // The two alerts above went out over an hour before this run.
-    await db
-      .from("funnel_alerts")
-      .update({ sent_at: new Date(later.getTime() - 2 * 60 * 60_000).toISOString() })
-      .eq("status", "sent");
+    await clearFloodWindow();
     const prefix = `it-flood-${crypto.randomUUID()}`;
     const kinds = ["never_connected", "quit_setup"] as const;
     const { error } = await db.from("funnel_alerts").insert(
@@ -196,6 +224,66 @@ describe("sweepFunnelAlerts", () => {
       .eq("key", "rollup_at")
       .single();
     expect(state?.value).toEqual({ at: later.toISOString() });
+    expect(roam.calls[10].key).toBe(`funnel-rollup:${later.toISOString().slice(0, 13)}`);
+  });
+
+  it("a failed post doesn't block the roll-up", async () => {
+    await clearFloodWindow();
+    const prefix = `it-failroll-${crypto.randomUUID()}`;
+    await queueRows(prefix, 12);
+    const roam = fakeRoam({ fail: (t) => t === `${prefix} alert 0` });
+
+    const summary = await sweepFunnelAlerts(deps(roam.client));
+    expect(summary).toEqual({ queued: 0, sent: 9, rolledUp: 2, failed: 1 });
+    const statuses = await statusesOf(prefix);
+    expect(statuses[`${prefix}-0`]).toBe("queued");
+    expect(statuses[`${prefix}-10`]).toBe("rolled_up");
+    expect(statuses[`${prefix}-11`]).toBe("rolled_up");
+    await db.from("funnel_alerts").delete().like("subject_key", `${prefix}-%`);
+  });
+
+  it("a failed roll-up post is not retried that hour; its rows stay queued", async () => {
+    await clearFloodWindow();
+    const prefix = `it-rollfail-${crypto.randomUUID()}`;
+    await queueRows(prefix, 12);
+    const roam = fakeRoam({ fail: (t) => t.startsWith("10+ drop-offs") });
+
+    const first = await sweepFunnelAlerts(deps(roam.client));
+    expect(first).toEqual({ queued: 0, sent: 10, rolledUp: 0, failed: 1 });
+    const statuses = await statusesOf(prefix);
+    expect(statuses[`${prefix}-10`]).toBe("queued");
+    expect(statuses[`${prefix}-11`]).toBe("queued");
+    // rollup_at went down before the post, so the next run in the hour posts no second roll-up.
+    const { data: state } = await db
+      .from("funnel_watch_state")
+      .select("value")
+      .eq("key", "rollup_at")
+      .single();
+    expect(state?.value).toEqual({ at: later.toISOString() });
+
+    const second = await sweepFunnelAlerts(deps(roam.client, new Date(later.getTime() + 60_000)));
+    expect(second).toEqual({ queued: 0, sent: 0, rolledUp: 0, failed: 0 });
+    expect(roam.calls.filter((c) => c.text.startsWith("10+ drop-offs"))).toHaveLength(1);
+    await db.from("funnel_alerts").delete().like("subject_key", `${prefix}-%`);
+  });
+
+  it("the 5th failed attempt marks a row failed and it is not retried", async () => {
+    await clearFloodWindow();
+    const prefix = `it-giveup-${crypto.randomUUID()}`;
+    await queueRows(prefix, 1, "never_connected", 4);
+    const roam = fakeRoam({ fail: () => true });
+
+    expect(await sweepFunnelAlerts(deps(roam.client))).toMatchObject({ sent: 0, failed: 1 });
+    const { data: row } = await db
+      .from("funnel_alerts")
+      .select("status, attempts")
+      .eq("subject_key", `${prefix}-0`)
+      .single();
+    expect(row).toEqual({ status: "failed", attempts: 5 });
+
+    await sweepFunnelAlerts(deps(roam.client));
+    expect(roam.calls).toHaveLength(1);
+    await db.from("funnel_alerts").delete().like("subject_key", `${prefix}-%`);
   });
 
   it("first run with old drop-offs in the data: started_at is set and nothing is posted", async () => {
