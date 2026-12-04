@@ -3332,6 +3332,8 @@ export type Database = {
           setup_passed_at: string | null
           setup_done_at: string | null
           setup_screen: string | null
+          start_path: string | null
+          start_path_at: string | null
           setup_chat: Json
           setup_chat_log: Json | null
           ai_profile: Json | null
@@ -3383,6 +3385,8 @@ export type Database = {
           setup_passed_at?: string | null
           setup_done_at?: string | null
           setup_screen?: string | null
+          start_path?: string | null
+          start_path_at?: string | null
           setup_chat?: Json
           setup_chat_log?: Json | null
           ai_profile?: Json | null
@@ -3433,6 +3437,8 @@ export type Database = {
           setup_passed_at?: string | null
           setup_done_at?: string | null
           setup_screen?: string | null
+          start_path?: string | null
+          start_path_at?: string | null
           setup_chat?: Json
           setup_chat_log?: Json | null
           ai_profile?: Json | null
