@@ -31,6 +31,8 @@ import {
   type PagePhoto,
 } from "./first-post";
 import type { FirstPostScreen, LivePost } from "./first-post-data";
+import { postSavedPost, savedPostStatus } from "./next-posts-actions";
+import { SAVED_POST_USED } from "./next-posts";
 import type { WriteMode } from "./first-post-prompt";
 import {
   CHIP,
@@ -124,8 +126,26 @@ function put(url: string, file: File, onProgress: (pct: number) => void): Promis
   });
 }
 
-export function FirstPostFlow({ screen }: { screen: FirstPostScreen }) {
-  const [step, setStep] = useState<Step>(screen.posted ? "live" : "idea");
+/**
+ * A saved post from step 5, posted by hand (6b, Option A, approved 4 Dec): the same photo step
+ * (2b), preview and Post now, starting at the photo with Worker Bee's text.
+ */
+export interface SavedPostStart {
+  id: string;
+  title: string;
+  text: string;
+  /** It went out or is scheduled already: Post now is refused. */
+  used: boolean;
+}
+
+export function FirstPostFlow({
+  screen,
+  saved = null,
+}: {
+  screen: FirstPostScreen;
+  saved?: SavedPostStart | null;
+}) {
+  const [step, setStep] = useState<Step>(saved ? "photo" : screen.posted ? "live" : "idea");
   const [brandName, setBrandName] = useState(screen.brandName);
   const [facts, setFacts] = useState({
     namePending: screen.namePending,
@@ -133,7 +153,7 @@ export function FirstPostFlow({ screen }: { screen: FirstPostScreen }) {
     hasPlace: screen.hasPlace,
   });
   const [done, setDone] = useState<FactAsk[]>([]);
-  const [idea, setIdea] = useState("");
+  const [idea, setIdea] = useState(saved?.title ?? "");
   const [factValue, setFactValue] = useState("");
   const [kind, setKind] = useState<string | null>(null);
   const [kindWords, setKindWords] = useState("");
@@ -146,14 +166,20 @@ export function FirstPostFlow({ screen }: { screen: FirstPostScreen }) {
   const [media, setMedia] = useState<Media | null>(null);
   const [preview, setPreview] = useState<PreviewMedia | null>(null);
 
-  const [text, setText] = useState("");
+  const [text, setText] = useState(saved?.text ?? "");
   const [editing, setEditing] = useState(false);
   const [writeError, setWriteError] = useState<string | null>(null);
   // Without a card and the free post used: said before Post now, with the plan page.
   const [postError, setPostError] = useState<{ text: string; plan: boolean } | null>(
-    screen.freeUsed ? { text: FREE_POST_USED, plan: true } : null,
+    saved
+      ? saved.used
+        ? { text: SAVED_POST_USED, plan: true }
+        : null
+      : screen.freeUsed
+        ? { text: FREE_POST_USED, plan: true }
+        : null,
   );
-  const [live, setLive] = useState<LivePost | null>(screen.posted);
+  const [live, setLive] = useState<LivePost | null>(saved ? null : screen.posted);
   const [pending, start] = useTransition();
   const [busy, setBusy] = useState<"write" | "post" | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -189,14 +215,14 @@ export function FirstPostFlow({ screen }: { screen: FirstPostScreen }) {
         clearInterval(timer);
         return;
       }
-      firstPostStatus()
+      (saved ? savedPostStatus({ id: saved.id }) : firstPostStatus())
         .then((r) => {
           if (r.post) setLive(r.post);
         })
         .catch(() => undefined);
     }, POLL_MS);
     return () => clearInterval(timer);
-  }, [step, live]);
+  }, [step, live, saved]);
 
   // --- Step 2 ---------------------------------------------------------------------------------
 
@@ -380,6 +406,11 @@ export function FirstPostFlow({ screen }: { screen: FirstPostScreen }) {
         setPreview(null);
       }
       setMedia(m);
+      // A saved post keeps Worker Bee's text (step 5 wrote it); Write again is there.
+      if (saved) {
+        setStep("post");
+        return;
+      }
       setText("");
       setPostError(null);
       setStep("post");
@@ -392,7 +423,9 @@ export function FirstPostFlow({ screen }: { screen: FirstPostScreen }) {
     start(async () => {
       setBusy("post");
       setPostError(null);
-      const r = await postFirstPost({ text, media });
+      const r = saved
+        ? await postSavedPost({ id: saved.id, text, media })
+        : await postFirstPost({ text, media });
       setBusy(null);
       if (!r.ok) {
         setPostError({ text: r.error, plan: !!r.plan });
@@ -636,13 +669,22 @@ export function FirstPostFlow({ screen }: { screen: FirstPostScreen }) {
         {photoError && <ProblemBox>{photoError}</ProblemBox>}
         <FlowFooter
           back={
-            <button
-              type="button"
-              className={cn(QUIET, "hidden sm:inline-flex")}
-              onClick={() => setStep("idea")}
-            >
-              ← Back
-            </button>
+            saved ? (
+              <Link
+                href="/setup/waiting"
+                className={cn(QUIET, "hidden no-underline sm:inline-flex")}
+              >
+                ← Back
+              </Link>
+            ) : (
+              <button
+                type="button"
+                className={cn(QUIET, "hidden sm:inline-flex")}
+                onClick={() => setStep("idea")}
+              >
+                ← Back
+              </button>
+            )
           }
         >
           {!required && (
@@ -661,7 +703,7 @@ export function FirstPostFlow({ screen }: { screen: FirstPostScreen }) {
             disabled={pending || uploading !== null || (required && !chosen)}
             onClick={() => writeItForMe(false)}
           >
-            {busy === "write" ? "Getting your photo…" : "Write it for me"}
+            {busy === "write" ? "Getting your photo…" : saved ? "Next" : "Write it for me"}
           </button>
         </FlowFooter>
       </Shell>
@@ -818,7 +860,7 @@ export function FirstPostFlow({ screen }: { screen: FirstPostScreen }) {
                 <Check className="size-6" strokeWidth={3} />
               </span>
               <h1 className="font-display text-[22px] leading-tight font-semibold md:text-[26px]">
-                Your first post is live
+                {saved ? "Your post is live" : "Your first post is live"}
               </h1>
               <p className="text-ink-2 text-[14px]" role="status">
                 {isLive
@@ -862,17 +904,25 @@ export function FirstPostFlow({ screen }: { screen: FirstPostScreen }) {
           </div>
         )}
       </div>
-      <FlowFooter
-        back={
-          <Link href="/setup/waiting" className={`${QUIET} no-underline`}>
-            Done for now
+      {saved ? (
+        <FlowFooter>
+          <Link href="/setup/waiting" className={`${PRIMARY} no-underline`}>
+            Back to what’s waiting
           </Link>
-        }
-      >
-        <Link href="/setup/next-posts" className={`${PRIMARY} no-underline`}>
-          Plan my next posts
-        </Link>
-      </FlowFooter>
+        </FlowFooter>
+      ) : (
+        <FlowFooter
+          back={
+            <Link href="/setup/waiting" className={`${QUIET} no-underline`}>
+              Done for now
+            </Link>
+          }
+        >
+          <Link href="/setup/next-posts" className={`${PRIMARY} no-underline`}>
+            Plan my next posts
+          </Link>
+        </FlowFooter>
+      )}
     </Shell>
   );
 }

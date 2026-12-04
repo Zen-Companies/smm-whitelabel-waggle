@@ -1,16 +1,26 @@
 import { notFound } from "next/navigation";
-import { QuietSoon } from "@/features/setup";
+import { Suspense } from "react";
+import { SetupLoading } from "@/components/app/setup-loading";
+import { NextPostsPage } from "@/features/setup";
 import { quietPathEnabled } from "@/lib/flags/quiet-path";
 
 export const metadata = { title: "Your next posts" };
 
-/** "Plan my next posts" after the first post (part 3 builds it). Only with QUIET_PATH_ENABLED on. */
-export default function NextPostsPage() {
+/**
+ * Step 5 "Your next 3 posts are ready" (quiet accounts, board approved 4 Dec), from "Plan my next
+ * posts" after the first post. Only with QUIET_PATH_ENABLED on.
+ */
+export default function NextPosts() {
   if (!quietPathEnabled()) notFound();
   return (
-    <QuietSoon
-      title="Your next posts"
-      line="Planning your next posts with Waggle is coming next. Your first post is saved."
-    />
+    <Suspense
+      fallback={
+        <main className="mx-auto w-full max-w-[720px] px-4">
+          <SetupLoading />
+        </main>
+      }
+    >
+      <NextPostsPage />
+    </Suspense>
   );
 }
