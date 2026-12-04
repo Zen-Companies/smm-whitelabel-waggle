@@ -28,6 +28,7 @@ import { ChoiceCard, NothingToCatchUp, ScanLoader, ScanTop } from "./scan-view";
 import { dmsLanding, type StartPath } from "./start-path";
 import { skipSetupAnswers } from "./actions";
 import { MarkMissedSeen } from "./missed-seen";
+import { MissedDms } from "./missed-dms";
 import { ReadAgainCard } from "./read-again";
 import type { ReadAgain } from "./reading";
 import { BeeDivider } from "./bee-divider";
@@ -275,7 +276,23 @@ function Results({
     if (path === "engagement" && props.quiet) {
       return <QuietView screen={props.quiet} skip={<QuietSkip props={props} />} />;
     }
-    // DMs with 5 or more waiting: today's What you missed (part 2 restyles it), below.
+    // DMs with 5 or more waiting: Walter's 5 What you missed (combined onboarding, part 2).
+    if (path === "dms") {
+      return (
+        <MissedDms
+          firstName={props.firstName}
+          brandName={props.brandName}
+          platformId={p.platform}
+          platform={props.platform}
+          locked={props.locked}
+          dms={props.pastDms ? props.closeToday : props.dmsOpen}
+          comments={props.commentsOpen}
+          closeToday={props.pastDms}
+          more={props.more}
+          onFree={!!props.freeAsk}
+        />
+      );
+    }
   }
   if (props.quiet && !props.choice && !props.readBefore && props.progress) {
     return <QuietView screen={props.quiet} skip={<QuietSkip props={props} />} />;

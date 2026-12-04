@@ -180,6 +180,33 @@ export async function writeAnswer(itemId: string): Promise<ReplyResult> {
 }
 
 /**
+ * Combined onboarding, part 2 (Walter's 6a "Write again"): this message's reply written again
+ * through the draft pipeline (redraftNow: the pending draft is superseded, the draft and policy
+ * steps run again, same AI cap and reply limit). Only messages from the 30-day read can be.
+ */
+export async function writeAgainAnswer(itemId: string): Promise<ReplyResult> {
+  const id = z.uuid().safeParse(itemId);
+  if (!id.success) return { error: "Something went wrong. Please reload." };
+  const tenant = await getTenantFor("replies.approve");
+  if (!tenant) return { error: NOT_ALLOWED };
+  const out = await redraftPulledItem(id.data);
+  if (out.outcome === "queued") return { writing: true };
+  if (out.outcome === "not_waiting") return { error: "Waggle can’t write this one again here." };
+  if (out.outcome !== "drafted") return { needsYou: true };
+  const { data: draft } = await getServiceClient()
+    .from("drafts")
+    .select("id, body, needs_human")
+    .eq("item_id", id.data)
+    .eq("tenant_id", tenant.id)
+    .eq("status", "pending")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!draft || draft.needs_human) return { needsYou: true };
+  return { reply: { draftId: draft.id, body: draft.body } };
+}
+
+/**
  * Waggle didn't know: the owner's answer is saved to their business info (titled with the
  * customer's question) and Waggle writes the reply from it.
  */
