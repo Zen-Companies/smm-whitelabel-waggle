@@ -10,6 +10,7 @@ import type { ServiceClient } from "@/lib/supabase/service";
 import { validTimeZone } from "@/lib/time/zone";
 import { planForTenant } from "./next-posts-data";
 import { isReadPath, parseReadAnswers, wantTag } from "./quiet-path";
+import { ensureReadPath } from "./read-answers";
 import {
   RESULTS_EMAIL_WINDOW_MS,
   resultsEmailDecision,
@@ -218,6 +219,7 @@ export async function sendResultsEmails(deps: ResultsEmailDeps): Promise<Results
   if (!enabled) return summary;
   const { db } = deps;
   const now = deps.now ?? new Date();
+  await settleReadPaths(deps, now);
   let query = db
     .from("tenants")
     .select(
@@ -253,4 +255,52 @@ export async function sendResultsEmails(deps: ResultsEmailDeps): Promise<Results
     }
   }
   return summary;
+}
+
+/**
+ * A read that finished while nobody was looking (the owner closed the tab): its path is saved
+ * here, the same way the setup screen saves it, so the results email still goes to quiet owners
+ * (the email is for exactly them). First setups only: setup not done, read in the last day.
+ */
+async function settleReadPaths(deps: ResultsEmailDeps, now: Date): Promise<void> {
+  const { db } = deps;
+  const since = new Date(now.getTime() - RESULTS_EMAIL_WINDOW_MS).toISOString();
+  const { data: reads, error } = await db
+    .from("catch_ups")
+    .select("tenant_id")
+    .gte("created_at", since)
+    .order("created_at", { ascending: false })
+    .limit(100);
+  if (error) throw new Error(`results email: reading recent reads failed: ${error.message}`);
+  const ids = [...new Set((reads ?? []).map((r) => r.tenant_id))].filter(
+    (id) => !deps.tenantId || id === deps.tenantId,
+  );
+  if (!ids.length) return;
+  const { data: tenants } = await db
+    .from("tenants")
+    .select("id, organization_id")
+    .in("id", ids)
+    .is("read_path", null)
+    .is("setup_done_at", null)
+    .is("offboarded_at", null);
+  for (const t of tenants ?? []) {
+    if (!deps.shouldContinue()) return;
+    try {
+      if (!t.organization_id) continue;
+      const p = await loadCatchUpProgress(db, t.id, now);
+      if (!p || p.phase === "reading") continue;
+      await ensureReadPath(
+        db,
+        { tenantId: t.id, organizationId: t.organization_id, actor: "system" },
+        {
+          messages: p.commentsFound + p.messagesFound,
+          postsFound: p.postsFound ?? null,
+          readOk: !p.readFailed,
+        },
+        now,
+      );
+    } catch (e) {
+      Sentry.captureException(e, { extra: { tenantId: t.id, step: "results_email_path" } });
+    }
+  }
 }
