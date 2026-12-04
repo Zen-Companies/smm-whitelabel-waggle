@@ -17,19 +17,24 @@ import { quietPathEnabled } from "@/lib/flags/quiet-path";
 import { getLlmClientOrNull } from "@/lib/llm";
 import { getSocialProvider, resolveSocialProviderMode } from "@/lib/social";
 import { platformLabel } from "@/lib/social/platforms";
+import { textLimitFor } from "@/features/publishing/client";
 import type { Json } from "@/lib/supabase/database.types";
 import { getServiceClient, type ServiceClient } from "@/lib/supabase/service";
 import { chatSavedOf } from "./chat";
 import { fieldValue } from "./chat-fields";
 import { storeBusinessFact } from "./fact-store";
 import {
+  CONSENT_NEEDED,
   FREE_POST_USED,
   firstPostDestinations,
   freePostDecision,
   IDEA_MAX,
-  MEDIA_REQUIRED_LINE,
+  LISTED_POST_PLATFORMS,
+  mediaProblem,
   mediaRule,
+  needsConsentFor,
   pagePhotos,
+  pagePhotosShown,
   type PagePhoto,
 } from "./first-post";
 import { IDEA_DRAFTS, pageCaptions, type IdeaDraft } from "./first-post-ideas";
@@ -144,20 +149,29 @@ export async function skipFirstPostFact(input: unknown): Promise<void> {
 
 // --- Step 2: a photo or video ------------------------------------------------------------------------
 
+/**
+ * The account the first post goes to first (any platform since onboarding fix 2), with the rule
+ * for its photo or video across every destination.
+ */
 async function firstAccount(db: ServiceClient, tenant: { id: string; organizationId: string }) {
   const [accounts, noCard] = await Promise.all([
     loadConnected(db, tenant.id),
     orgOnFree(db, tenant.organizationId),
   ]);
-  const first = firstPostDestinations(accounts, true)[0];
+  const destinations = firstPostDestinations(accounts, noCard);
+  const first = destinations[0];
   if (!first) return null;
+  const rule = mediaRule(destinations.map((d) => d.platform));
+  const platforms = destinations.map((d) => d.platform);
   const { data } = await db
     .from("social_accounts")
     .select("zernio_account_id")
     .eq("id", first.id)
     .eq("tenant_id", tenant.id)
     .single();
-  return data ? { ...first, zernioAccountId: data.zernio_account_id, noCard } : null;
+  return data
+    ? { ...first, zernioAccountId: data.zernio_account_id, noCard, rule, platforms }
+    : null;
 }
 
 async function listPagePhotos(zernioAccountId: string): Promise<PagePhoto[]> {
@@ -169,13 +183,17 @@ async function listPagePhotos(zernioAccountId: string): Promise<PagePhoto[]> {
   return pagePhotos(posts);
 }
 
-/** "From your page": up to 6 photos from the page's recent posts (none when it can't list). */
+/**
+ * "From your page": up to 6 photos from the page's recent posts. None (and the box hidden) where
+ * the platform can't list its posts or the post needs a video (TikTok): pagePhotosShown.
+ */
 export async function loadPagePhotos(): Promise<{ photos: PagePhoto[] }> {
   const tenant = await tenantFor("posts.write");
   if (!tenant) return { photos: [] };
   try {
     const account = await firstAccount(getServiceClient(), tenant);
-    return { photos: account ? await listPagePhotos(account.zernioAccountId) : [] };
+    if (!account || !pagePhotosShown(account.platform, account.rule)) return { photos: [] };
+    return { photos: await listPagePhotos(account.zernioAccountId) };
   } catch (err) {
     Sentry.captureException(err, { extra: { tenantId: tenant.id, step: "first_post_photos" } });
     return { photos: [] };
@@ -196,9 +214,10 @@ export async function copyPagePhotoAction(
   const db = getServiceClient();
   try {
     const account = await firstAccount(db, tenant);
-    const photo = account
-      ? (await listPagePhotos(account.zernioAccountId)).find((p) => p.id === parsed.data.postId)
-      : null;
+    const photo =
+      account && pagePhotosShown(account.platform, account.rule)
+        ? (await listPagePhotos(account.zernioAccountId)).find((p) => p.id === parsed.data.postId)
+        : null;
     if (!photo) return { error: "That photo isn’t on your page any more. Pick another." };
     const copied = await copyPagePhoto(
       { social: getSocialProvider() },
@@ -232,6 +251,16 @@ export async function uploadFirstPostPhoto(
 
 // --- Step 2: Need an idea? ---------------------------------------------------------------------------
 
+/** The longest post every destination takes (Bluesky 300, LinkedIn 3,000; at most the composer's). */
+async function textMaxFor(db: ServiceClient, tenant: { id: string; organizationId: string }) {
+  try {
+    const account = await firstAccount(db, tenant);
+    return account ? textLimitFor(account.platforms, POST_TEXT_MAX) : POST_TEXT_MAX;
+  } catch {
+    return POST_TEXT_MAX;
+  }
+}
+
 const ideasSchema = z.object({
   more: z.boolean(),
   /** Titles already shown, so "Show 3 more" brings new ones. */
@@ -261,7 +290,9 @@ async function recentCaptions(
 ): Promise<string[]> {
   try {
     const account = await firstAccount(db, tenant);
-    if (!account) return [];
+    if (!account || !(LISTED_POST_PLATFORMS as readonly string[]).includes(account.platform)) {
+      return [];
+    }
     const { posts } = await getSocialProvider().listAccountPosts({
       accountId: account.zernioAccountId,
       limit: 25,
@@ -285,10 +316,11 @@ export async function firstPostIdeasAction(input: unknown): Promise<IdeasState> 
   const tenant = await tenantFor("posts.write");
   if (!tenant) return { ok: false, error: NOT_ALLOWED };
   const db = getServiceClient();
-  const [{ businessName, facts }, { data: t }, captions] = await Promise.all([
+  const [{ businessName, facts }, { data: t }, captions, maxLength] = await Promise.all([
     loadBusinessFacts(db, tenant.id),
     db.from("tenants").select("read_answers").eq("id", tenant.id).single(),
     recentCaptions(db, tenant),
+    textMaxFor(db, tenant),
   ]);
   const answers = parseReadAnswers(t?.read_answers);
   const { tag } = wantTag(answers, { postsFound: null, messagesFound: 0, followers: null });
@@ -304,7 +336,7 @@ export async function firstPostIdeasAction(input: unknown): Promise<IdeasState> 
       facts,
       captions,
       avoid: parsed.data.avoid,
-      maxLength: POST_TEXT_MAX,
+      maxLength,
     },
   );
   if (result.ok) return { ok: true, drafts: result.drafts };
@@ -346,9 +378,10 @@ export async function writeFirstPostAction(input: unknown): Promise<WriteState> 
   const tenant = await tenantFor("posts.write");
   if (!tenant) return { ok: false, error: NOT_ALLOWED };
   const db = getServiceClient();
-  const [{ businessName, facts }, { data: t }] = await Promise.all([
+  const [{ businessName, facts }, { data: t }, maxLength] = await Promise.all([
     loadBusinessFacts(db, tenant.id),
     db.from("tenants").select("read_answers").eq("id", tenant.id).single(),
+    textMaxFor(db, tenant),
   ]);
   const { tag } = wantTag(parseReadAnswers(t?.read_answers), {
     postsFound: null,
@@ -367,7 +400,7 @@ export async function writeFirstPostAction(input: unknown): Promise<WriteState> 
       current: parsed.data.current,
       hasPhoto: parsed.data.hasPhoto,
       facts,
-      maxLength: POST_TEXT_MAX,
+      maxLength,
     },
   );
   if (result.ok) return { ok: true, text: result.text };
@@ -391,6 +424,8 @@ const mediaSchema = z.object({
 const postSchema = z.object({
   text: z.string().trim().min(1).max(POST_TEXT_MAX),
   media: mediaSchema.nullable(),
+  /** TikTok: the owner ticked "I've checked this post and agree to publish it to TikTok". */
+  consent: z.boolean().optional(),
 });
 
 export type PostNowState =
@@ -399,6 +434,7 @@ export type PostNowState =
   | { ok: false; error: string; plan?: boolean };
 
 const TRY_AGAIN = "The post couldn’t go out. Try again.";
+const NO_ACCOUNT = "Connect an account first, and Waggle helps you write your first post.";
 
 /**
  * Post now: publishes at once to the platform they connected, through the normal posting path.
@@ -411,7 +447,7 @@ export async function postFirstPost(input: unknown): Promise<PostNowState> {
   const tenant = await tenantFor("posts.write");
   if (!tenant) return { ok: false, error: NOT_ALLOWED };
   const db = getServiceClient();
-  const { text, media } = parsed.data;
+  const { text, media, consent } = parsed.data;
 
   if (media) {
     const mock = resolveSocialProviderMode(process.env) === "mock";
@@ -429,12 +465,11 @@ export async function postFirstPost(input: unknown): Promise<PostNowState> {
     db.from("tenants").select("first_free_post_at, first_post_id").eq("id", tenant.id).single(),
   ]);
   const destinations = firstPostDestinations(accounts, noCard);
-  if (!destinations.length) {
-    return { ok: false, error: "Connect your Facebook or Instagram page first." };
-  }
-  if (mediaRule(destinations.map((d) => d.platform)) === "required" && !media) {
-    return { ok: false, error: MEDIA_REQUIRED_LINE };
-  }
+  if (!destinations.length) return { ok: false, error: NO_ACCOUNT };
+  const platforms = destinations.map((d) => d.platform);
+  const mediaLine = mediaProblem(platforms, media);
+  if (mediaLine) return { ok: false, error: mediaLine };
+  if (needsConsentFor(platforms) && !consent) return { ok: false, error: CONSENT_NEEDED };
   const before = t?.first_post_id ? await loadLivePost(db, tenant.id, t.first_post_id) : null;
   const claimedAt = t?.first_free_post_at ?? null;
   const decision = freePostDecision({
@@ -480,6 +515,7 @@ export async function postFirstPost(input: unknown): Promise<PostNowState> {
         content: text,
         accountIds: destinations.map((d) => d.id),
         scheduledFor: null,
+        tiktokConsent: consent === true,
         media: media
           ? [
               {
@@ -502,7 +538,9 @@ export async function postFirstPost(input: unknown): Promise<PostNowState> {
           ? (result.problems[0]?.message ?? TRY_AGAIN)
           : result.error === "account_disconnected"
             ? `Your ${platform} account is disconnected. Reconnect it, then try again.`
-            : TRY_AGAIN;
+            : result.error === "consent_required"
+              ? CONSENT_NEEDED
+              : TRY_AGAIN;
       return { ok: false, error };
     }
     if (result.outcome === "failed") {

@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   answerInputSchema,
   choosePath,
+  messagesOffShown,
+  messagesUnknown,
+  pathWaits,
   guessWant,
   nextQuestion,
   parseReadAnswers,
@@ -267,5 +270,42 @@ describe("the platforms on Waggle can help", () => {
   it("show as many as fit, then +N", () => {
     expect(marksRow(["a", "b", "c"], 5)).toEqual({ shown: ["a", "b", "c"], more: 0 });
     expect(marksRow(["a", "b", "c"], 2)).toEqual({ shown: ["a", "b"], more: 1 });
+  });
+});
+
+describe("messages kept private (onboarding fix 4)", () => {
+  const ig = {
+    platform: "instagram",
+    dmAccessMissing: true,
+    commentsFound: 2,
+    messagesFound: 0,
+  };
+
+  it("the messages are unknown while access is off and the owner hasn't chosen", () => {
+    expect(messagesUnknown(ig)).toBe(true);
+    expect(messagesUnknown({ ...ig, commentsOnly: true })).toBe(false);
+    expect(messagesUnknown({ ...ig, dmAccessMissing: false })).toBe(false);
+    // The same read reading them now.
+    expect(messagesUnknown({ ...ig, dmAccessMissing: false, messagesRereading: true })).toBe(true);
+    // Only Instagram's message access (the steps are Instagram's).
+    expect(messagesUnknown({ ...ig, platform: "facebook" })).toBe(false);
+  });
+
+  it("the sort waits instead of calling a busy inbox quiet on comments alone", () => {
+    expect(pathWaits({ messages: 2, messagesUnknown: true })).toBe(true);
+    expect(pathWaits({ messages: 0, messagesUnknown: true })).toBe(true);
+    // Busy on comments alone is safe.
+    expect(pathWaits({ messages: 5, messagesUnknown: true })).toBe(false);
+    expect(pathWaits({ messages: 2, messagesUnknown: false })).toBe(false);
+  });
+
+  it("shows We couldn't read your messages, not Your page is quiet", () => {
+    expect(messagesOffShown(ig)).toBe(true);
+    expect(messagesOffShown({ ...ig, commentsFound: 12 })).toBe(false);
+    expect(messagesOffShown({ ...ig, commentsOnly: true })).toBe(false);
+    // While the messages are being read, the reading screen shows instead.
+    expect(messagesOffShown({ ...ig, dmAccessMissing: false, messagesRereading: true })).toBe(
+      false,
+    );
   });
 });

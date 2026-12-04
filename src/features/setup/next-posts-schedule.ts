@@ -83,8 +83,9 @@ export async function scheduleSavedPosts(
   }
   const todo = posts.filter((p) => scheduleDecision({ ...p, paid: true }) === "schedule");
   if (!todo.length) return { outcome: "ran", ...none };
-  // The saved posts are words: Instagram needs a photo, so they go to Facebook.
-  const targets = scheduleTargets(accounts, false);
+  // The saved posts are words: they go where words alone may go (Facebook, LinkedIn…), never to
+  // Instagram or TikTok, which need a photo or video (onboarding fix 2). TikTok-only: no_account.
+  const targets = scheduleTargets(accounts, false, Math.max(...todo.map((p) => p.text.length)));
   if (!targets.length) return { outcome: "no_account", ...none };
 
   const times = moveForward({
@@ -186,7 +187,7 @@ const DUE_PER_RUN = 20;
  * plan is paid, should nobody have done it on the success page. Only businesses on a live paid
  * plan, newest saved posts first (next_posts_due); each business's unclaimed posts are marked
  * wanted, then scheduled (claimed per post, never twice). One that can't be scheduled (no
- * Facebook page: Instagram-only, TikTok-only) is marked skipped with the reason, so it never
+ * account that takes words alone: Instagram-only, TikTok-only) is marked skipped with the reason, so it never
  * holds the queue. Every decision is audited (ids only).
  */
 export async function scheduleWantedPosts(

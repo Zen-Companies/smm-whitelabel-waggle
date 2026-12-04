@@ -87,8 +87,8 @@ export function dayMonthIn(at: Date, timeZone: string): string {
   return `${Number(p.day)} ${MONTHS[Number(p.month) - 1] ?? ""}`;
 }
 
-/** The platforms the offer card shows, in order. */
-const OFFER_PLATFORMS = ["facebook", "instagram", "tiktok"] as const;
+/** The platforms the offer card shows, in order (LinkedIn when connected: onboarding fix 2). */
+const OFFER_PLATFORMS = ["facebook", "instagram", "tiktok", "linkedin"] as const;
 /** Offered to add ("+ Add", for the posts made next: these 3 are words only) when not connected. */
 const OFFER_ADD = ["instagram", "tiktok"] as const;
 

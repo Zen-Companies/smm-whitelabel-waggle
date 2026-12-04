@@ -404,6 +404,7 @@ export type Database = {
           account_key: string | null
           capped: boolean
           comments_found: number
+          comments_only_at: string | null
           comments_read: number
           dm_access_missing: boolean
           handle: string | null
@@ -436,12 +437,16 @@ export type Database = {
           facts_found_at: string | null
           dm_offset: number
           dms_created: number
+          dms_reread_at: string | null
           finished_at: string | null
           id: string
           locked_at: string | null
           next_run_at: string
           posts_cursor: string | null
+          reread: boolean
+          reread_of: string | null
           social_account_id: string | null
+          superseded_at: string | null
           stage: string
           tenant_id: string
         }
@@ -450,6 +455,7 @@ export type Database = {
           account_key?: string | null
           capped?: boolean
           comments_found?: number
+          comments_only_at?: string | null
           comments_read?: number
           dm_access_missing?: boolean
           handle?: string | null
@@ -482,12 +488,16 @@ export type Database = {
           facts_found_at?: string | null
           dm_offset?: number
           dms_created?: number
+          dms_reread_at?: string | null
           finished_at?: string | null
           id?: string
           locked_at?: string | null
           next_run_at?: string
           posts_cursor?: string | null
+          reread?: boolean
+          reread_of?: string | null
           social_account_id?: string | null
+          superseded_at?: string | null
           stage?: string
           tenant_id: string
         }
@@ -495,6 +505,7 @@ export type Database = {
           account_key?: string | null
           capped?: boolean
           comments_found?: number
+          comments_only_at?: string | null
           comments_read?: number
           dm_access_missing?: boolean
           handle?: string | null
@@ -527,12 +538,16 @@ export type Database = {
           facts_found_at?: string | null
           dm_offset?: number
           dms_created?: number
+          dms_reread_at?: string | null
           finished_at?: string | null
           id?: string
           locked_at?: string | null
           next_run_at?: string
           posts_cursor?: string | null
+          reread?: boolean
+          reread_of?: string | null
           social_account_id?: string | null
+          superseded_at?: string | null
           stage?: string
           tenant_id?: string
         }

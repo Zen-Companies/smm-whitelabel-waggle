@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useFormStatus } from "react-dom";
 import { Clock, Lock, MessageCircle, Pause, Play, Plus, Star } from "lucide-react";
 import {
@@ -28,6 +29,8 @@ import { ConnectSubmit } from "./connect-pending";
 import { ReadingPart, ReadingTiles, SmallStrip, useReading } from "./reading-part";
 import { skipSetupAnswers } from "./actions";
 import { MarkMissedSeen } from "./missed-seen";
+import { ReadAgainCard } from "./read-again";
+import type { ReadAgain } from "./reading";
 import { BeeDivider } from "./bee-divider";
 import { AddPlatformButton, MoreAccounts } from "./more-accounts";
 import { TrustBadge } from "./trust-badge";
@@ -35,7 +38,14 @@ import { WaggleHandles } from "./waggle-handles";
 import { messagesSoFar } from "./card-first";
 import { Combs } from "./combs";
 import { PRIMARY, ScreenButton, ScreenTitle } from "./setup-frame";
-import { resultsGate, withAnswer, type ReadAnswers, type ReadQuestionKey } from "./quiet-path";
+import {
+  messagesOffShown,
+  resultsGate,
+  withAnswer,
+  type ReadAnswers,
+  type ReadQuestionKey,
+} from "./quiet-path";
+import { MessagesOffView, MessagesReadingView } from "./messages-off";
 import { ReadQuestions, ReadyLine } from "./read-questions";
 import { saveReadAnswerAction, settleReadAnswersAction } from "./read-answer-actions";
 import { QuietView, type QuietScreen } from "./quiet-view";
@@ -80,6 +90,8 @@ export interface Step2StoryProps {
   handle: string;
   progress: CatchUpProgress | null;
   readBefore: string | null;
+  /** Onboarding fix 6: where it was read, and Read the last 30 days again. */
+  readAgain?: ReadAgain | null;
   pastDms: boolean;
   dmAccessMissing: boolean;
   locked: number;
@@ -224,12 +236,29 @@ export function Step2Story(props: Step2StoryProps) {
     void settleReadAnswersAction();
   }, [settle]);
 
+  // Onboarding fix 4: once the messages read is over, the server decides the sort: refresh once.
+  const router = useRouter();
+  const rereading = !!p?.messagesRereading;
+  const wasRereading = useRef(rereading);
+  useEffect(() => {
+    if (wasRereading.current && !rereading) router.refresh();
+    wasRereading.current = rereading;
+  }, [rereading, router]);
+
   const strip =
     reading && p ? (
       <ReadingPart initial={p} handle={props.handle} days={days} now={props.now} />
     ) : (
       <DayStripView days={days} now={props.now} />
     );
+
+  if (rereading && p) {
+    return (
+      <div className="flex flex-1 flex-col gap-3.5">
+        <MessagesReadingView progress={p} />
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-1 flex-col gap-3.5">
@@ -326,6 +355,10 @@ function Results({
   strip: ReactNode;
   reading: boolean;
 }) {
+  // Onboarding fix 4: Instagram kept the messages private: not "quiet" on comments alone.
+  if (!props.readBefore && props.progress && messagesOffShown(props.progress)) {
+    return <MessagesOffView />;
+  }
   if (props.quiet && !props.readBefore && props.progress) {
     return (
       <QuietView
@@ -355,10 +388,13 @@ function Results({
           }
           sub={
             props.readBefore
-              ? `${props.readBefore} was connected before, so its past messages aren’t read again. New messages land in your Inbox from now on.`
+              ? props.readAgain
+                ? `${props.readAgain.line} New messages land in your Inbox from now on.`
+                : `${props.readBefore} was connected before, so its past messages aren’t read again. New messages land in your Inbox from now on.`
               : `Waggle reads the last 30 days on Instagram and Facebook. New ${props.platform} messages land in your Inbox from now on.`
           }
         />
+        {props.readBefore && props.readAgain && <ReadAgainCard readAgain={props.readAgain} />}
         {props.freeAsk ? (
           <>
             <MoreAccounts platform={props.platform} more={props.more} />

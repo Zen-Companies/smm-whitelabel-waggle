@@ -57,6 +57,10 @@ export interface CatchUpProgress {
   startedAt?: string;
   /** The read gave up after failing again and again (quiet accounts: the "new" path). */
   readFailed?: boolean;
+  /** Onboarding fix 4: the owner chose "Carry on with comments only". */
+  commentsOnly?: boolean;
+  /** Onboarding fix 4: message access came on; the same read is reading the messages now. */
+  messagesRereading?: boolean;
 }
 
 export interface PriceItem {
@@ -257,6 +261,8 @@ type CatchUpRow = {
   own_post_likes: number | null;
   own_post_comments: number | null;
   attempts: number;
+  comments_only_at: string | null;
+  dms_reread_at: string | null;
 };
 
 /** The brand's newest catch-up (one per connected Instagram/Facebook account). */
@@ -264,7 +270,7 @@ async function latestCatchUp(db: ServiceClient, tenantId: string): Promise<Catch
   const { data, error } = await db
     .from("catch_ups")
     .select(
-      "id, social_account_id, stage, platform, handle, comments_found, praise_and_tags, capped, dm_access_missing, sorted_at, top_questions, created_at, top_questions_final_at, top_questions_notice_dismissed_at, own_posts_count, own_post_times, own_post_likes, own_post_comments, attempts",
+      "id, social_account_id, stage, platform, handle, comments_found, praise_and_tags, capped, dm_access_missing, sorted_at, top_questions, created_at, top_questions_final_at, top_questions_notice_dismissed_at, own_posts_count, own_post_times, own_post_likes, own_post_comments, attempts, comments_only_at, dms_reread_at",
     )
     .eq("tenant_id", tenantId)
     .order("created_at", { ascending: false })
@@ -318,6 +324,9 @@ async function progressOf(db: ServiceClient, row: CatchUpRow, now: Date): Promis
     postComments: row.own_post_comments,
     startedAt: new Date(row.created_at).toISOString(),
     readFailed: row.stage === "done" && row.attempts >= CATCH_UP_MAX_ATTEMPTS,
+    commentsOnly: row.comments_only_at !== null,
+    messagesRereading:
+      row.dms_reread_at !== null && (row.stage === "comments" || row.stage === "dms"),
   };
 }
 

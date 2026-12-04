@@ -28,15 +28,21 @@ import {
 } from "./first-post-actions";
 import {
   addOthersLine,
+  CONSENT_LINE,
+  destinationNames,
   EVERYWHERE_PLATFORMS,
   FREE_POST_USED,
   factToAsk,
   firstStep,
   IDEA_MAX,
-  MEDIA_REQUIRED_LINE,
   mediaGate,
-  mediaRule,
+  mediaNeed,
+  mediaNeedLine,
+  mediaTypesFor,
+  needsConsentFor,
+  pagePhotosShown,
   pickOneFile,
+  postButtonLabel,
   stepBefore,
   type FactAsk,
   type FirstPostStep,
@@ -220,6 +226,8 @@ export function FirstPostFlow({
         : null,
   );
   const [live, setLive] = useState<LivePost | null>(saved ? null : screen.posted);
+  // TikTok: the owner's consent on every post (the composer's tick).
+  const [consent, setConsent] = useState(false);
   const [pending, start] = useTransition();
   const [busy, setBusy] = useState<"write" | "photo" | "post" | null>(null);
   const ideaRef = useRef<HTMLTextAreaElement>(null);
@@ -227,11 +235,19 @@ export function FirstPostFlow({
   const platforms = screen.destinations.map((d) => d.platform);
   const first = screen.destinations[0];
   const platformName = first?.label ?? "Facebook";
-  const rule = mediaRule(platforms);
+  // Onboarding fix 2: the rule of the platform(s) they connected (TikTok: a video; Instagram: a
+  // photo or video; Facebook, LinkedIn: words alone or with a photo).
+  const need = mediaNeed(platforms);
+  const rule = need.rule;
+  const placeNames = destinationNames(platforms);
+  const showPagePhotos = pagePhotosShown(first?.platform, rule);
+  const consentNeeded = needsConsentFor(platforms);
+  const postLabel = postButtonLabel(platforms);
   const ask = saved ? null : factToAsk({ idea, tag: screen.tag, ...facts, done });
   const title = `What’s new at ${brandName.trim() || "your business"} this week?`;
   const imageMax = imageMaxBytesFor(platforms, POST_IMAGE_MAX_BYTES);
   const imageMb = Math.round(imageMax / 100_000) / 10;
+  const mediaKind: "image" | "video" | null = upload ? upload.kind : pagePick ? "image" : null;
   const mediaState: MediaState = upload
     ? upload.status === "ready"
       ? "ready"
@@ -244,7 +260,7 @@ export function FirstPostFlow({
 
   // 2: the page's photos, listed once when the writing page opens.
   useEffect(() => {
-    if (step !== "write" || photos !== null) return;
+    if (step !== "write" || photos !== null || !showPagePhotos) return;
     let on = true;
     loadPagePhotos()
       .then((r) => on && setPhotos(r.photos))
@@ -252,7 +268,7 @@ export function FirstPostFlow({
     return () => {
       on = false;
     };
-  }, [step, photos]);
+  }, [step, photos, showPagePhotos]);
 
   // 4: the post's link and status, asked now and then until it's settled (never blocks).
   useEffect(() => {
@@ -382,7 +398,10 @@ export function FirstPostFlow({
   const addFiles = (files: File[]) => {
     setPhotoError(null);
     setGateLine(null);
-    const one = pickOneFile(files, { image: POST_IMAGE_TYPES, video: POST_VIDEO_TYPES });
+    const one = pickOneFile(
+      files,
+      mediaTypesFor(rule, { image: POST_IMAGE_TYPES, video: POST_VIDEO_TYPES }),
+    );
     if ("error" in one) {
       setPhotoError(one.error);
       return;
@@ -504,18 +523,25 @@ export function FirstPostFlow({
    * Write it for me (the owner's line), Use this (an idea, as it is) or, for a saved post, Next:
    * the fact, then the photo rule, then on to Here's your post.
    */
-  const goOn = (draft: IdeaDraft | null) =>
+  const goOn = (draft: IdeaDraft | null, noMedia = false) =>
     start(async () => {
       setFactError(null);
       setPhotoError(null);
-      const gate = mediaGate({ rule, media: mediaState });
+      const gate = noMedia
+        ? ({ ok: true } as const)
+        : mediaGate({ rule, media: mediaState, kind: mediaKind, who: need.who });
       if (!gate.ok) {
         setGateLine(gate.line);
         return;
       }
       setGateLine(null);
       if (!saved && !(await factsReady())) return;
-      const r = await resolveMedia();
+      if (noMedia) {
+        dropUpload();
+        setPagePick(null);
+        setPreview(null);
+      }
+      const r = noMedia ? { media: null } : await resolveMedia();
       if ("error" in r) {
         setPhotoError(r.error);
         return;
@@ -547,8 +573,8 @@ export function FirstPostFlow({
       setBusy("post");
       setPostError(null);
       const r = saved
-        ? await postSavedPost({ id: saved.id, text, media })
-        : await postFirstPost({ text, media });
+        ? await postSavedPost({ id: saved.id, text, media, consent })
+        : await postFirstPost({ text, media, consent });
       setBusy(null);
       if (!r.ok) {
         setPostError({ text: r.error, plan: !!r.plan });
@@ -586,7 +612,7 @@ export function FirstPostFlow({
           Your first post
         </h1>
         <p className="text-ink-2 text-[14px]">
-          Connect your Facebook or Instagram page first, and Waggle helps you write your first post.
+          Connect an account first, and Waggle helps you write your first post.
         </p>
         <div>
           <Link href="/connect" className={`${PRIMARY} no-underline`}>
@@ -599,7 +625,8 @@ export function FirstPostFlow({
 
   if (step === "write") {
     const required = rule === "required";
-    const noPagePhotos = photos !== null && photos.length === 0;
+    const videoOnly = rule === "video";
+    const noPagePhotos = !showPagePhotos || (photos !== null && photos.length === 0);
     const working = pending || ideasBusy;
     const action = saved ? "Next" : picked ? "Use this" : "Write it for me";
     return (
@@ -608,6 +635,11 @@ export function FirstPostFlow({
           ← Back
         </Link>
         <div className="flex flex-col gap-1">
+          {!saved && (
+            <span className="text-ink-3 text-[13px] font-semibold">
+              Your first post on {placeNames}
+            </span>
+          )}
           <h1 className="font-display text-[22px] leading-tight font-semibold md:text-[26px]">
             {saved ? saved.title : title}
           </h1>
@@ -698,19 +730,24 @@ export function FirstPostFlow({
         <section className="flex flex-col gap-2" aria-labelledby="first-post-media">
           <div className="flex flex-col">
             <h2 id="first-post-media" className="text-[15px] font-semibold">
-              Add a photo or video
+              {videoOnly ? `${need.who} needs a video` : "Add a photo or video"}
             </h2>
             <p className="text-ink-3 text-[13px]">
-              {required
-                ? `${MEDIA_REQUIRED_LINE} Posts with a picture get seen more.`
-                : "Posts with a picture get seen more. You can post without one too."}
+              {videoOnly
+                ? "Upload one from your phone or computer."
+                : required
+                  ? `${mediaNeedLine(need)} Posts with a picture get seen more.`
+                  : "Posts with a picture get seen more. You can post without one too."}
             </p>
           </div>
           {/* The composer's inputs (Posts): one file here, photos and videos as Posts takes them. */}
           <input
             id="first-post-files"
             type="file"
-            accept={[...POST_IMAGE_TYPES, ...POST_VIDEO_TYPES].join(",")}
+            accept={(videoOnly
+              ? [...POST_VIDEO_TYPES]
+              : [...POST_IMAGE_TYPES, ...POST_VIDEO_TYPES]
+            ).join(",")}
             onChange={(e) => {
               addFiles([...(e.target.files ?? [])]);
               e.target.value = "";
@@ -760,8 +797,9 @@ export function FirstPostFlow({
                 onFiles={addFiles}
                 imageMb={imageMb}
                 max={1}
-                title="Add a photo or video"
+                title={videoOnly ? "Add a video" : "Add a photo or video"}
                 hint="Drop it here, or pick one."
+                videoOnly={videoOnly}
               />
             )}
             {!noPagePhotos && (
@@ -782,6 +820,17 @@ export function FirstPostFlow({
             <span className="text-ink-3 text-[12.5px]">
               Keep this page open; a large video can take a minute.
             </span>
+          )}
+          {/* Text alone is fine here (Facebook, LinkedIn): board "Fix 2", 1b. Never for TikTok. */}
+          {rule === "optional" && mediaState === "none" && (
+            <button
+              type="button"
+              className={cn(OUTLINE, "self-start")}
+              disabled={working || (saved ? !text.trim() : !picked && !idea.trim())}
+              onClick={() => goOn(picked, true)}
+            >
+              Skip, no photo
+            </button>
           )}
         </section>
         {gateLine && <ProblemBox>{gateLine}</ProblemBox>}
@@ -820,6 +869,9 @@ export function FirstPostFlow({
             <h1 className="font-display text-[22px] leading-tight font-semibold md:text-[26px]">
               Here’s your post
             </h1>
+            <span className="text-ink-3 text-[13px] font-semibold">
+              How it looks on {placeNames}
+            </span>
             {writing && !text ? (
               <div className="card flex items-center gap-2 p-4 text-[14px]" role="status">
                 <span aria-hidden>🐝</span> Worker Bee is writing your post…
@@ -880,7 +932,18 @@ export function FirstPostFlow({
               connected={screen.connected}
               noCard={screen.noCard}
             />
-            <p className="text-ink-3 text-[13px]">Nothing goes out until you tap Post now.</p>
+            {consentNeeded && (
+              <label className="flex items-start gap-3 text-sm">
+                <input
+                  type="checkbox"
+                  checked={consent}
+                  onChange={(e) => setConsent(e.target.checked)}
+                  className="mt-0.5 size-4"
+                />
+                <span>{CONSENT_LINE}</span>
+              </label>
+            )}
+            <p className="text-ink-3 text-[13px]">Nothing goes out until you tap {postLabel}.</p>
           </div>
         </div>
         {postError && (
@@ -901,10 +964,12 @@ export function FirstPostFlow({
           <button
             type="button"
             className={PRIMARY}
-            disabled={pending || !text.trim() || (postError?.plan ?? false)}
+            disabled={
+              pending || !text.trim() || (postError?.plan ?? false) || (consentNeeded && !consent)
+            }
             onClick={postNow}
           >
-            {busy === "post" ? "Posting…" : "Post now"}
+            {busy === "post" ? "Posting…" : postLabel}
           </button>
         </FlowFooter>
       </Shell>

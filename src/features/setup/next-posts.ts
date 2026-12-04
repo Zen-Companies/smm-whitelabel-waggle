@@ -4,7 +4,8 @@
 // one at a time, free. The words, the days as the screens say them, and the one-post-each rule.
 // Pure, tested; client-safe.
 
-import { FIRST_POST_PLATFORMS } from "./first-post";
+import { platformLabel, platformOf } from "@/lib/social/platforms";
+import { canFirstPost } from "./first-post";
 
 /** Worker Bee writes this many posts on step 5. */
 export const NEXT_POSTS = 3;
@@ -204,18 +205,63 @@ export function afterScheduleRun(
 }
 
 /**
- * Pure: the accounts the saved posts are scheduled on: every connected Facebook and Instagram
- * account, oldest first, but Instagram only with a photo or video (it needs one; the saved posts
- * are words). The board's "Scheduled on Facebook ✓".
+ * Pure: the accounts the saved posts are scheduled on: every connected account Waggle can post
+ * words to (Facebook, LinkedIn, Google Business…), oldest first; one that needs a photo or video
+ * (Instagram, TikTok) only with one (the saved posts are words). Onboarding fix 2: not only
+ * Facebook. A platform whose text limit is below the post's length is left out.
  */
 export function scheduleTargets<A extends { platform: string; createdAt: string }>(
   accounts: readonly A[],
   hasMedia: boolean,
+  textLength = 0,
 ): A[] {
   return accounts
-    .filter((a) => (FIRST_POST_PLATFORMS as readonly string[]).includes(a.platform))
-    .filter((a) => hasMedia || a.platform !== "instagram")
+    .filter((a) => canFirstPost(a.platform))
+    .filter((a) => hasMedia || takesWords(a.platform))
+    .filter((a) => (platformOf(a.platform)?.post?.textMax ?? 0) >= textLength)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+/** The platform takes a post of words alone (Facebook, LinkedIn; not Instagram or TikTok). */
+export function takesWords(platform: string): boolean {
+  const rules = platformOf(platform)?.post;
+  return !!rules && !rules.mediaRequired && !rules.videoOnly;
+}
+
+/**
+ * Pure: the saved posts can't go out on their own here: every connected account Waggle posts to
+ * needs a photo or video (TikTok-only, Instagram-only). The offer and What's waiting say
+ * "Add a video to each, then post" (TikTok) instead of scheduling them.
+ */
+export function savedPostsNeedMedia(connected: readonly string[]): boolean {
+  const postable = connected.filter(canFirstPost);
+  return postable.length > 0 && !postable.some(takesWords);
+}
+
+export interface MediaWords {
+  short: string;
+  long: string;
+  /** The button on each saved post: "Add video". */
+  button: string;
+}
+
+/**
+ * Pure: the words when the saved posts need a photo or video each (board "Fix 2", TikTok-only):
+ * short "Add a video to each, then post."; long adds why they don't go out on their own. Null
+ * when they can be scheduled as words.
+ */
+export function addMediaWords(connected: readonly string[]): MediaWords | null {
+  if (!savedPostsNeedMedia(connected)) return null;
+  const video = connected.find((p) => p === "tiktok" || p === "youtube");
+  const who = platformLabel(video ?? connected.find(canFirstPost) ?? "instagram");
+  const short = video
+    ? "Add a video to each, then post."
+    : "Add a photo or video to each, then post.";
+  return {
+    short,
+    long: `${short} ${who} needs one, so they don’t go out on their own.`,
+    button: video ? "Add video" : "Add a photo",
+  };
 }
 
 export const SAVED_POST_USED = "This post went out already. Each saved post goes out once.";

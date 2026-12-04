@@ -113,7 +113,7 @@ export function NextPostsFlow({ screen }: { screen: NextPostsScreen }) {
           {TITLE.replace(" are ready", "")}
         </h1>
         <p className="text-ink-2 text-[14px]">
-          Connect your Facebook or Instagram page first, and Worker Bee plans your next posts.
+          Connect an account first, and Worker Bee plans your next posts.
         </p>
         <div>
           <Link href="/connect" className={`${PRIMARY} no-underline`}>
@@ -168,6 +168,13 @@ export function NextPostsFlow({ screen }: { screen: NextPostsScreen }) {
   }
 
   const open = posts.filter((p) => !p.taken);
+  // Onboarding fix 2 (board "Fix 2", TikTok-only): each post needs a video, which Worker Bee
+  // can't make, so they aren't scheduled on their own: add one to each, then post.
+  if (screen.needsMedia) {
+    return (
+      <NeedsMedia posts={posts} words={screen.needsMedia} noCard={screen.noCard} error={error} />
+    );
+  }
   if (!screen.paid) {
     return (
       <FreeOffer
@@ -194,8 +201,8 @@ export function NextPostsFlow({ screen }: { screen: NextPostsScreen }) {
       <PostList posts={posts} />
       {open.length > 0 && (
         <p className="border-honey-border bg-honey-tint m-0 rounded-[18px] border p-4 text-[14px]">
-          <b className="font-semibold">Schedule these</b> and they go out on their own, on your
-          Facebook page.
+          <b className="font-semibold">Schedule these</b> and they go out on their own, on{" "}
+          {screen.scheduleOn || "Facebook"}.
         </p>
       )}
       {error && <ProblemBox>{error}</ProblemBox>}
@@ -239,6 +246,66 @@ function PostList({ posts, full = false }: { posts: SavedPostView[]; full?: bool
 }
 
 const NOT_NOW_HREF = "/setup/waiting";
+
+/** TikTok-only (onboarding fix 2): the posts with "Add video" each; Later; the free month. */
+function NeedsMedia({
+  posts,
+  words,
+  noCard,
+  error,
+}: {
+  posts: SavedPostView[];
+  words: NonNullable<NextPostsScreen["needsMedia"]>;
+  noCard: boolean;
+  error: string | null;
+}) {
+  return (
+    <Shell>
+      <div className="flex flex-col gap-1">
+        <h1 className="font-display text-[22px] leading-tight font-semibold md:text-[26px]">
+          {TITLE}
+        </h1>
+        <p className="text-ink-2 text-[14px]">
+          <span className="hidden sm:inline">{words.long}</span>
+          <span className="sm:hidden">{words.short}</span>
+        </p>
+      </div>
+      <ul className="m-0 flex list-none flex-col gap-2 p-0">
+        {posts.map((p) => (
+          <PostRow
+            key={p.id}
+            post={p}
+            end={
+              p.taken ? (
+                <span className="text-success inline-flex shrink-0 items-center gap-1 text-[13px] font-semibold">
+                  <Check className="size-4" aria-hidden />
+                  Posted
+                </span>
+              ) : (
+                <Link
+                  href={`/setup/first-post?saved=${p.id}`}
+                  className={cn(PRIMARY, "min-h-9 shrink-0 px-3 no-underline")}
+                >
+                  {words.button}
+                </Link>
+              )
+            }
+          />
+        ))}
+      </ul>
+      {error && <ProblemBox>{error}</ProblemBox>}
+      <FlowFooter
+        back={
+          <Link href={NOT_NOW_HREF} className={`${QUIET} no-underline`}>
+            Later
+          </Link>
+        }
+      >
+        {noCard ? <FreeMonthButton /> : null}
+      </FlowFooter>
+    </Shell>
+  );
+}
 
 /**
  * The no-card owner's step 5 (Option A): the posts, then the offer card with the button inside it

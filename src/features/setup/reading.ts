@@ -142,3 +142,17 @@ export function readStateOf(input: {
   if (a.readElsewhere) return "before";
   return input.now.getTime() - Date.parse(a.connectedAt) < STARTING_READ_MS ? "starting" : "none";
 }
+
+/** Onboarding fix 6: the "already read" screen's where, and the read-again choice. */
+export interface ReadAgain {
+  /** "@sunnysidebakes was read in FREEDOM10 on 24 Nov." */
+  line: string;
+  /**
+   * allowed: "Read the last 30 days again". wait: "You can read it again on <until>". auto: the
+   * earlier read gave up or its business is gone (it reads again on its own at the next connect;
+   * the button starts it now).
+   */
+  kind: "allowed" | "wait" | "auto";
+  /** "3 Jan" for wait. */
+  until: string | null;
+}

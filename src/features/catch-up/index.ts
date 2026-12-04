@@ -46,3 +46,17 @@ export type {
 // First connect screens (board approved 20 Nov).
 export { ReadingInbox } from "./reading-inbox";
 export { TopQuestionsNotice } from "./top-questions-notice";
+// Onboarding fix 6: read the last 30 days again.
+export { loadPastReads } from "./reread";
+export type { PastReadAt } from "./reread";
+export {
+  readWhere,
+  readWhereLine,
+  REREAD_EVERY_DAYS,
+  rereadDecision,
+  shortDate,
+} from "./reread-rules";
+export type { ReReadDecision } from "./reread-rules";
+// Onboarding fix 4: message access off, Check again and Carry on with comments only.
+export { carryOnWithComments, checkMessagesAgain } from "./messages-access";
+export type { MessagesCheck } from "./messages-access";
