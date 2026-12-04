@@ -71,11 +71,12 @@ export async function CheckoutPageView({
   );
   const price = `$${plan.monthlyUsd}`;
   // Combined onboarding (5 Dec): opened from Walter's plan page, in his words.
-  if (page.from === "dms") {
+  if (page.from === "dms" || page.from === "engagement") {
     return (
       <WalterCheckout
         orgId={orgId}
         page={page}
+        posts={page.from === "engagement" ? posts : null}
         planName={plan.name}
         monthlyUsd={plan.monthlyUsd}
         days={days}
@@ -213,6 +214,7 @@ function nextFrom(returnTo: string | null): string | null {
 function WalterCheckout({
   orgId,
   page,
+  posts,
   planName,
   monthlyUsd,
   days,
@@ -220,19 +222,23 @@ function WalterCheckout({
 }: {
   orgId: string;
   page: CheckoutPageParams;
+  /** Lane 3 (part 3, Q8): the saved posts this free month schedules. */
+  posts: { count: number; days: string } | null;
   planName: string;
   monthlyUsd: number;
   days: number;
   label: string;
 }) {
   const next = nextFrom(page.returnTo);
+  // Lane 3 (part 3): from the posts' plan page, in the engagement words.
+  const lane3 = page.from === "engagement";
   const free = days === 30 ? "FIRST MONTH FREE" : `FIRST ${days} DAYS FREE`;
   const after = days === 30 ? "After 30 days" : `After ${days} days`;
   return (
     <main className="mx-auto flex w-full max-w-[520px] flex-col gap-4 px-4 py-5 md:py-8">
       <div className="flex items-center justify-between gap-3">
         <Link
-          href="/connect-more?from=dms"
+          href={lane3 ? "/connect-more?from=next-posts" : "/connect-more?from=dms"}
           className="text-ink-2 hover:text-ink text-sm font-medium"
         >
           ← Back to plans
@@ -263,6 +269,14 @@ function WalterCheckout({
           </span>
         </div>
       </div>
+      {posts && posts.count > 0 && (
+        <p className="border-line bg-surface m-0 flex flex-col gap-0.5 rounded-xl border px-3.5 py-2.5 text-sm">
+          <b className="font-semibold">
+            {posts.count} post{posts.count === 1 ? "" : "s"} ready to schedule
+          </b>
+          <span className="text-ink-2">{posts.days}</span>
+        </p>
+      )}
       <section
         className="border-line bg-surface flex flex-col gap-4 rounded-2xl border p-4"
         aria-label="Pay with Stripe"
@@ -282,7 +296,11 @@ function WalterCheckout({
       <ul className="border-honey-border bg-honey-tint m-0 flex list-none flex-col gap-1.5 rounded-2xl border p-4 text-[13.5px]">
         <li>We email you 3 days before the first charge.</li>
         <li>Cancel any time in Your plan, in one tap.</li>
-        {next && <li>Next: connect {platformLabel(next)}. Waggle reads its last 30 days too.</li>}
+        {lane3
+          ? next && (
+              <li>Next: connect {platformLabel(next)}, so every post goes to both.</li>
+            )
+          : next && <li>Next: connect {platformLabel(next)}. Waggle reads its last 30 days too.</li>}
       </ul>
       <p className="text-ink-3 m-0 text-center text-[12px]">
         We check your card with a $1 hold, released right away. Prepaid cards aren&apos;t accepted.

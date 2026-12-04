@@ -46,3 +46,6 @@ export { NextAccountView } from "./next-account-view";
 export { ConnectedView } from "./connected-view";
 export { loadPriceTip } from "./price-tip";
 export { areInLine } from "./dms-path";
+
+// Combined onboarding, part 3 (approved 5 Dec): lane 3, Get more engagement, and the Free home.
+export { EngagementPlanView, engagementCheckoutHref } from "./engagement-plan-view";

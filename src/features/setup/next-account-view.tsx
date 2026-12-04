@@ -61,9 +61,15 @@ function ConnectForm({
 export async function NextAccountView({
   connect,
   fromCheckout,
+  posts = null,
 }: {
   connect: string | null;
   fromCheckout: boolean;
+  /**
+   * Lane 3's Q9 (part 3): "Your 3 posts are scheduled" under the green band; the words then say
+   * each account gets the same posts.
+   */
+  posts?: React.ReactNode;
 }) {
   const tenant = await getCurrentTenant();
   const db = getServiceClient();
@@ -118,13 +124,26 @@ export async function NextAccountView({
           </span>
         </div>
       )}
+      {posts}
       <div className="flex flex-col gap-1">
-        <h1 className="font-display text-[26px] leading-tight font-semibold">
+        <h1
+          className={cn(
+            "font-display leading-tight font-semibold",
+            posts ? "text-[21px]" : "text-[26px]",
+          )}
+        >
           Connect your next account
         </h1>
         <p className="text-ink-2 text-[14.5px]">
-          {paid ? `${roomLine(planName, room)} ` : ""}Waggle reads each one&apos;s last 30 days
-          {connected ? `, like it did for ${connected}` : ""}.
+          {paid ? `${roomLine(planName, room)} ` : ""}
+          {posts ? (
+            "Each one you add gets the same posts, written once."
+          ) : (
+            <>
+              Waggle reads each one&apos;s last 30 days
+              {connected ? `, like it did for ${connected}` : ""}.
+            </>
+          )}
         </p>
       </div>
       {canConnect && rows.length > 0 && (

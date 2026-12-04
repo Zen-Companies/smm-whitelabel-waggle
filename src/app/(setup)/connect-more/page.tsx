@@ -3,7 +3,13 @@ import { Suspense } from "react";
 import { LOADING_WORDS, PageLoading } from "@/components/app/page-loading";
 import { NEXT_POSTS_FROM, PromoPass, YourPlanSection } from "@/features/billing";
 import { can, listMyOrgs } from "@/features/orgs";
-import { DmsPlanView, FIRST_POST_FROM, PlatformsHook, WorkerBeeHook } from "@/features/setup";
+import {
+  DmsPlanView,
+  EngagementPlanView,
+  FIRST_POST_FROM,
+  PlatformsHook,
+  WorkerBeeHook,
+} from "@/features/setup";
 import { getCurrentTenant } from "@/features/tenants";
 import { parseStartParam } from "@/lib/checkout-link";
 import { quietPathEnabled } from "@/lib/flags/quiet-path";
@@ -73,6 +79,18 @@ async function Body({ searchParams }: { searchParams: SearchParams }) {
   const posts = quietPathEnabled() && params.from === NEXT_POSTS_FROM;
   const allPlans = params.all === "1";
   const fromPost = quietPathEnabled() && params.from === FIRST_POST_FROM;
+  // Combined onboarding, part 3 (approved 5 Dec): Walter's Q6 on lane 3; "See Team and Business
+  // plans" (?all=1) opens the full plan page below.
+  if (posts && !allPlans) {
+    await recordScreen(getServiceClient(), {
+      userId: tenant.userId,
+      screen: "plan",
+      part: "posts",
+      organizationId: tenant.organizationId,
+      tenantId: tenant.id,
+    });
+    return <EngagementPlanView tenantId={tenant.id} cancelled={params.checkout === "cancelled"} />;
+  }
   // Recorded by the page (audit, 3 Dec): moving here inside the app never re-runs the layout.
   await recordScreen(getServiceClient(), {
     userId: tenant.userId,
