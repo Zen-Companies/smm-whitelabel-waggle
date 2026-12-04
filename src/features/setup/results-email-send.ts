@@ -9,7 +9,7 @@ import { platformLabel } from "@/lib/social/platforms";
 import type { ServiceClient } from "@/lib/supabase/service";
 import { validTimeZone } from "@/lib/time/zone";
 import { planForTenant } from "./next-posts-data";
-import { isReadPath, parseReadAnswers, wantTag } from "./quiet-path";
+import { isReadPath, messagesUnknown, parseReadAnswers, wantTag } from "./quiet-path";
 import { ensureReadPath } from "./read-answers";
 import {
   FIRST_POST_PATH,
@@ -308,6 +308,8 @@ async function settleReadPaths(deps: ResultsEmailDeps, now: Date): Promise<void>
           messages: p.commentsFound + p.messagesFound,
           postsFound: p.postsFound ?? null,
           readOk: !p.readFailed,
+          // Onboarding fix 4: never "quiet" on comments alone; waits until the owner decides.
+          messagesUnknown: messagesUnknown(p),
         },
         now,
       );

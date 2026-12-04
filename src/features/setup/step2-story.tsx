@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useFormStatus } from "react-dom";
 import { Clock, Lock, MessageCircle, Pause, Play, Plus, Star } from "lucide-react";
 import {
@@ -37,7 +38,14 @@ import { WaggleHandles } from "./waggle-handles";
 import { messagesSoFar } from "./card-first";
 import { Combs } from "./combs";
 import { PRIMARY, ScreenButton, ScreenTitle } from "./setup-frame";
-import { resultsGate, withAnswer, type ReadAnswers, type ReadQuestionKey } from "./quiet-path";
+import {
+  messagesOffShown,
+  resultsGate,
+  withAnswer,
+  type ReadAnswers,
+  type ReadQuestionKey,
+} from "./quiet-path";
+import { MessagesOffView, MessagesReadingView } from "./messages-off";
 import { ReadQuestions, ReadyLine } from "./read-questions";
 import { saveReadAnswerAction, settleReadAnswersAction } from "./read-answer-actions";
 import { QuietView, type QuietScreen } from "./quiet-view";
@@ -228,12 +236,29 @@ export function Step2Story(props: Step2StoryProps) {
     void settleReadAnswersAction();
   }, [settle]);
 
+  // Onboarding fix 4: once the messages read is over, the server decides the sort: refresh once.
+  const router = useRouter();
+  const rereading = !!p?.messagesRereading;
+  const wasRereading = useRef(rereading);
+  useEffect(() => {
+    if (wasRereading.current && !rereading) router.refresh();
+    wasRereading.current = rereading;
+  }, [rereading, router]);
+
   const strip =
     reading && p ? (
       <ReadingPart initial={p} handle={props.handle} days={days} now={props.now} />
     ) : (
       <DayStripView days={days} now={props.now} />
     );
+
+  if (rereading && p) {
+    return (
+      <div className="flex flex-1 flex-col gap-3.5">
+        <MessagesReadingView progress={p} />
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-1 flex-col gap-3.5">
@@ -330,6 +355,10 @@ function Results({
   strip: ReactNode;
   reading: boolean;
 }) {
+  // Onboarding fix 4: Instagram kept the messages private: not "quiet" on comments alone.
+  if (!props.readBefore && props.progress && messagesOffShown(props.progress)) {
+    return <MessagesOffView />;
+  }
   if (props.quiet && !props.readBefore && props.progress) {
     return (
       <QuietView

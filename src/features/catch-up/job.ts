@@ -192,10 +192,11 @@ type CatchUpRow = {
   response_messages: number;
   response_answered: number;
   own_posts_checked_at: string | null;
+  dms_reread_at: string | null;
 };
 
 const ROW_COLUMNS =
-  "id, tenant_id, social_account_id, created_at, stage, attempts, posts_cursor, post_offset, dm_offset, comments_created, dms_created, posts_read, comments_read, comments_found, praise_and_tags, over_cap, capped, response_messages, response_answered, own_posts_checked_at";
+  "id, tenant_id, social_account_id, created_at, stage, attempts, posts_cursor, post_offset, dm_offset, comments_created, dms_created, posts_read, comments_read, comments_found, praise_and_tags, over_cap, capped, response_messages, response_answered, own_posts_checked_at, dms_reread_at";
 
 type Account = {
   id: string;
@@ -291,7 +292,9 @@ async function runStages(
   summary: { comments: number; dms: number; missed: number },
 ): Promise<boolean> {
   const { db } = deps;
-  const windows = catchUpWindows(new Date(row.created_at));
+  // Onboarding fix 4: message access came on after the read; its messages are the 30 days before
+  // the Check again (the same read carrying on).
+  const windows = catchUpWindows(new Date(row.dms_reread_at ?? row.created_at));
   const dms = pullsPastDms(account.platform);
   const more = () => !deps.shouldContinue || deps.shouldContinue();
   let stage = row.stage as CatchUpStage;

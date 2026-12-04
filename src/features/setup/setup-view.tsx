@@ -34,7 +34,7 @@ import * as Sentry from "@sentry/nextjs";
 import { quietPathEnabled } from "@/lib/flags/quiet-path";
 import type { ServiceClient } from "@/lib/supabase/service";
 import { postDays } from "./day-strip";
-import { wantTag } from "./quiet-path";
+import { messagesUnknown, wantTag } from "./quiet-path";
 import type { QuietScreen } from "./quiet-view";
 import { ensureReadPath, loadReadState, type ReadState } from "./read-answers";
 import type { SetupData } from "./setup-data";
@@ -305,10 +305,12 @@ async function quietRead(
     const path = await ensureReadPath(
       db,
       { tenantId: input.tenantId, organizationId: input.organizationId, actor: "system" },
-      { messages, postsFound, readOk: !p.readFailed },
+      { messages, postsFound, readOk: !p.readFailed, messagesUnknown: messagesUnknown(p) },
       now,
     );
-    if (path === "busy" || !quietPathEnabled()) return { questions, quiet: null };
+    // Onboarding fix 4: no path yet while Instagram keeps the messages private (step 2 shows "We
+    // couldn't read your messages") or the same read is reading them.
+    if (!path || path === "busy" || !quietPathEnabled()) return { questions, quiet: null };
     const { tag, guessed } = wantTag(state.answers, {
       postsFound,
       messagesFound: messages,
