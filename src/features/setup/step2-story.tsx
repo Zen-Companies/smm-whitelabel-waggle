@@ -211,8 +211,9 @@ export function Step2Story(props: Step2StoryProps) {
 
 /** "Your page is quiet"'s Skip: Free adds another account, others go on to step 3. */
 function QuietSkip({ props }: { props: Step2StoryProps }) {
+  // Part 3: Skip on Q1 opens Q1a "Pick up where you left off" (Free's home, /catch-up).
   return props.freeAsk ? (
-    <Link href="/connect-more" className={`${SKIP} no-underline`}>
+    <Link href="/catch-up" className={`${SKIP} no-underline`}>
       Skip
     </Link>
   ) : (

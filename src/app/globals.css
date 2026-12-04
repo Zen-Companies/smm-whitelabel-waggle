@@ -1449,3 +1449,37 @@ label:not(:has(:checked)) .choice-bee {
     opacity: 1;
   }
 }
+
+/* Combined onboarding, part 3 (Walter's Q4 "Your first post is live", approved 5 Dec): a short
+   fall of honey and ink confetti over the tick, once. Reduced motion: none. */
+.q4-confetti {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.q4-confetti i {
+  position: absolute;
+  top: -12px;
+  display: block;
+  width: 7px;
+  height: 11px;
+  border-radius: 1px;
+  opacity: 0;
+  animation: q4-fall 1.8s ease-in 1 both;
+}
+@keyframes q4-fall {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--dx, 0), 220px, 0) rotate(540deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .q4-confetti {
+    display: none;
+  }
+}

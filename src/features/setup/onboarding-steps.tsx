@@ -7,12 +7,15 @@ import { cn } from "cn";
 
 export function OnboardingSteps({
   current,
+  second = "See what you found",
   third = "First win",
 }: {
   current: 1 | 2 | 3;
+  /** Lane 3 (part 3): "Connect — What you found — First post". */
+  second?: string;
   third?: string;
 }) {
-  const labels = ["Connect", "See what you found", third];
+  const labels = ["Connect", second, third];
   return (
     <ol
       aria-label="Setup steps"
@@ -78,5 +81,46 @@ export function TrustBand({ children }: { children: React.ReactNode }) {
       </svg>
       <span>{children}</span>
     </p>
+  );
+}
+
+/** Walter's progress dots on lane 3 ("2 of 4"): one per screen, the current one wide in honey. */
+export function ProgressDots({ at, of }: { at: number; of: number }) {
+  return (
+    <span className="inline-flex items-center gap-1.5" role="img" aria-label={`${at} of ${of}`}>
+      {Array.from({ length: of }, (_, i) => (
+        <span
+          key={i}
+          aria-hidden
+          className={cn(
+            "h-1.5 rounded-full",
+            i + 1 === at ? "bg-honey w-5" : i + 1 < at ? "bg-ink w-1.5" : "bg-line-strong w-1.5",
+          )}
+        />
+      ))}
+    </span>
+  );
+}
+
+const CONFETTI_COLORS = ["#F5B700", "#C98A00", "#17140F", "#2E7D4F", "#FFD36B"];
+
+/** Q4's confetti: a short fall, once (CSS .q4-confetti; none with reduced motion). */
+export function Confetti() {
+  return (
+    <span aria-hidden className="q4-confetti">
+      {Array.from({ length: 28 }, (_, i) => (
+        <i
+          key={i}
+          style={
+            {
+              left: `${(i * 37) % 100}%`,
+              background: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
+              animationDelay: `${(i % 7) * 70}ms`,
+              "--dx": `${((i * 53) % 80) - 40}px`,
+            } as React.CSSProperties
+          }
+        />
+      ))}
+    </span>
   );
 }

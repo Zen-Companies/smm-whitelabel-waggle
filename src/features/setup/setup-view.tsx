@@ -37,6 +37,9 @@ import type { ServiceClient } from "@/lib/supabase/service";
 import { postDays } from "./day-strip";
 import { messagesUnknown, wantTag } from "./quiet-path";
 import type { QuietScreen } from "./quiet-view";
+import { loadAnswerQueue } from "./answer-queue";
+import { loadConnected } from "./first-post-data";
+import { waitingFinding } from "./engagement-path";
 import { ensureReadPath, loadReadState } from "./read-answers";
 import { isStartPath, type StartPath } from "./start-path";
 import type { SetupData } from "./setup-data";
@@ -339,6 +342,11 @@ async function quietRead(
       messagesFound: messages,
       followers: null,
     });
+    // Part 3 (Q1): what can still be answered now, and every place connected ("Only on …").
+    const [queue, accounts] = await Promise.all([
+      loadAnswerQueue(db, input.tenantId, now),
+      loadConnected(db, input.tenantId),
+    ]);
     return {
       choice,
       quiet: {
@@ -351,7 +359,14 @@ async function quietRead(
         postDays: postDays(p.postTimes ?? [], now),
         messageDays: d.strip.map((day) => day.dms + day.comments),
         messages,
-        waiting: p.waiting,
+        platformId: p.platform,
+        platform: d.platform,
+        handle: p.handle ? `@${p.handle.replace(/^@/, "")}` : null,
+        connected: [...new Set(accounts.map((a) => a.platform))],
+        waitingNow: waitingFinding(
+          queue.map((q) => ({ receivedAt: q.receivedAt, text: q.text, hasDraft: !!q.draft })),
+          now,
+        ),
       },
     };
   } catch (err) {
