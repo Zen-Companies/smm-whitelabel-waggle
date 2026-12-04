@@ -2,7 +2,13 @@
 // Waggle's answers (/setup, one screen at a time).
 export { SetupView } from "./setup-view";
 export { FirstPostPage } from "./first-post-page";
-export { QuietSoon } from "./quiet-soon";
+// Quiet accounts, part 3 (approved 4 Dec): step 5, What's waiting (6b) and "You're on Solo".
+export { NextPostsPage } from "./next-posts-page";
+export { WaitingPostsView } from "./waiting-posts";
+export { ScheduledView } from "./scheduled-view";
+export { GetKnownCard } from "./get-known-card";
+export { scheduleWantedPosts } from "./next-posts-schedule";
+export { nextPostsSummary } from "./next-posts-data";
 export { ReadyLine } from "./ready-line";
 export { WelcomeConnect } from "./welcome-connect";
 export { SetupStepper } from "./setup-frame";
