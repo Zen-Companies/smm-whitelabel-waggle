@@ -107,6 +107,12 @@ export type SmsConsentSource = (typeof SMS_CONSENT_SOURCES)[number];
 
 /** What the number is for (the agreed Dec 1 flow): under the field at sign-up, and on /phone. */
 export const PHONE_WHY = "We text you when a hot lead comes in or a platform disconnects.";
+/**
+ * Step 2, Where should we text you? (Walter's Phone screen, 5 Dec). His "Nothing else." is left
+ * out: the consent box also covers tips and offers.
+ */
+export const PHONE_STEP_WHY =
+  "We text you when a hot lead comes in, or if an account stops connecting.";
 export const PHONE_WHY_LONG =
   "When a hot lead comes in or a platform disconnects, we text you right away.";
 
