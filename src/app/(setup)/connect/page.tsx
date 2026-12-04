@@ -12,6 +12,8 @@ import {
 } from "@/features/ad-tracking";
 import { can, initialsOf, isOrgRole, respondToInvite, ROLE_LABEL } from "@/features/orgs";
 import { headers } from "next/headers";
+import { leaveSteps, parseHandoffPlatform, switchedLine } from "@/features/auth";
+import { platformLabel } from "@/lib/social/platforms";
 import { connectBanner, loadUnfinishedConnect, type UnfinishedConnect } from "@/features/accounts";
 import {
   freeAccountsFull,
@@ -201,6 +203,11 @@ async function Content({
     // Back from Stripe's success on Start my free month (card-first, 30 Nov): the celebration,
     // then Connect. Nothing connected yet (a connected business went on to setup above).
     const started = cardFirst && params.upgrade === "started" && params.checkout === "done";
+    // Fix 8: arrived from the one-time sign-in link the in-app card copied.
+    const switchedTo = parseHandoffPlatform(params.switched);
+    const switchedText = switchedTo
+      ? switchedLine(leaveSteps(device).browser, platformLabel(switchedTo))
+      : null;
     return (
       <>
         {keys && (
@@ -257,6 +264,7 @@ async function Content({
             unfinished={unfinished}
             invites={<InviteList invites={invites} email={user.email} />}
             email={user.email}
+            switched={switchedText}
           />
         )}
       </>

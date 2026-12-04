@@ -131,7 +131,10 @@ select is_empty(
                                 -- Free plan idle disconnect (20 Nov): per organization, server-only.
                                 'org_idle', 'first_morning_emails', 'email_opt_outs',
                                 -- Confirm later (hotfix 21 Nov): per login, server-written.
-                                'email_confirmations',
+                                -- Its confirm-and-open links (fix 1, 4 Dec): per login, server-only.
+                                'email_confirmations', 'email_confirm_links',
+                                -- Leaving an in-app browser (Fix 8, 4 Dec): a login's one-time hand-off.
+                                'sign_in_handoffs',
                                 -- Give a month, get a month (23 Nov): per organization, server-only.
                                 'referral_codes', 'referrals',
                                 -- Staff → Promotions (24 Nov): global, server-only.

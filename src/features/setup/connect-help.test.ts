@@ -52,6 +52,9 @@ describe("metaBlockedHere", () => {
     expect(metaBlockedHere({ kind: "instagram-personal" }, "Instagram")).toBe(true);
     expect(metaBlockedHere({ kind: "cancelled", platform: "facebook" }, "Instagram")).toBe(true);
     expect(metaBlockedHere({ kind: "cancelled", platform: "instagram" }, "Facebook")).toBe(true);
+    expect(metaBlockedHere({ kind: "didnt-connect", platform: "instagram" }, "Instagram")).toBe(
+      true,
+    );
   });
   it("leaves other problems and normal browsers alone", () => {
     expect(metaBlockedHere({ kind: "cancelled", platform: "tiktok" }, "Instagram")).toBe(false);

@@ -70,3 +70,22 @@ describe("signedInAway (sign-up dead end, 1 Dec)", () => {
     expect(signedInAway("/today", q(""))).toBeNull();
   });
 });
+
+it("confirm-and-open pages (fix 1) are followed; lookalikes aren't", () => {
+  expect(signInNext("/inbox")).toBe("/inbox");
+  expect(signInNext("/today")).toBe("/today");
+  const item = "/inbox/items/0d6f2c1a-3b4e-4f5a-9b8c-7d6e5f4a3b2c";
+  expect(signInNext(item)).toBe(item);
+  expect(signInNext("/inbox/items/x/../../settings/team")).toBe("/settings");
+  expect(signInNext("//evil.com/inbox")).toBe("/settings");
+});
+
+it("Fix 8: back to Connect after a used or expired sign-in link, exactly", () => {
+  expect(signInNext("/connect")).toBe("/connect");
+  expect(signInNext("/connect?switched=instagram")).toBe("/settings");
+  expect(signInNext("//evil.com/connect")).toBe("/settings");
+  expect(signInNext("https://evil.com/connect")).toBe("/settings");
+  expect(signedInAway("/login", new URLSearchParams("from=switch&next=%2Fconnect"))).toBe(
+    "/connect",
+  );
+});

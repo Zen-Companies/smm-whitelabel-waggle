@@ -3,8 +3,14 @@ import {
   addOthersLine,
   aboutFinding,
   factToAsk,
-  FIRST_POST_PLATFORMS,
+  canFirstPost,
   firstPostDestinations,
+  mediaNeed,
+  mediaProblem,
+  mediaTypesFor,
+  needsConsentFor,
+  pagePhotosShown,
+  postButtonLabel,
   firstStep,
   FIRST_POST_STEPS,
   freePostDecision,
@@ -133,20 +139,96 @@ describe("where the first post goes", () => {
     { id: "a3", platform: "tiktok", username: "tt", createdAt: "2026-11-01T00:00:00Z" },
   ];
 
-  it("only Facebook and Instagram", () => {
-    expect(FIRST_POST_PLATFORMS).toEqual(["facebook", "instagram"]);
+  it("any platform Waggle posts to (onboarding fix 2), not inbox-only ones", () => {
+    for (const p of ["facebook", "instagram", "tiktok", "linkedin", "googlebusiness"]) {
+      expect(canFirstPost(p)).toBe(true);
+    }
+    for (const p of ["whatsapp", "sms", "imap", "reddit", "twitter", "nope"]) {
+      expect(canFirstPost(p)).toBe(false);
+    }
   });
 
-  it("without a card: the platform they connected first, only", () => {
-    expect(firstPostDestinations(accounts, true).map((a) => a.id)).toEqual(["a1"]);
+  it("without a card: the platform they connected first, whatever it is", () => {
+    expect(firstPostDestinations(accounts, true).map((a) => a.id)).toEqual(["a3"]);
+    expect(firstPostDestinations([accounts[0], accounts[1]], true).map((a) => a.id)).toEqual([
+      "a1",
+    ]);
   });
 
-  it("paid: every connected Facebook and Instagram", () => {
+  it("TikTok-only and LinkedIn-only owners get a destination", () => {
+    expect(firstPostDestinations([accounts[2]], true).map((a) => a.platform)).toEqual(["tiktok"]);
+    const li = { id: "l1", platform: "linkedin", username: null, createdAt: "2026-12-03" };
+    expect(firstPostDestinations([li], true).map((a) => a.platform)).toEqual(["linkedin"]);
+  });
+
+  it("paid: every account Waggle posts to, leaving video-only ones out when others take a photo", () => {
     expect(firstPostDestinations(accounts, false).map((a) => a.id)).toEqual(["a1", "a2"]);
+    expect(firstPostDestinations([accounts[2]], false).map((a) => a.id)).toEqual(["a3"]);
   });
 
-  it("none when neither is connected", () => {
-    expect(firstPostDestinations([accounts[2]], true)).toEqual([]);
+  it("none when nothing Waggle posts to is connected", () => {
+    const wa = { id: "w", platform: "whatsapp", username: null, createdAt: "2026-12-01" };
+    expect(firstPostDestinations([wa], true)).toEqual([]);
+  });
+});
+
+describe("the photo or video, per platform (onboarding fix 2)", () => {
+  it("TikTok needs a video; Instagram a photo or video; LinkedIn and Facebook neither", () => {
+    expect(mediaNeed(["tiktok"])).toEqual({ rule: "video", who: "TikTok" });
+    expect(mediaNeed(["instagram"])).toEqual({ rule: "required", who: "Instagram" });
+    expect(mediaNeed(["linkedin"])).toEqual({ rule: "optional", who: null });
+    expect(mediaNeed(["facebook", "linkedin"]).rule).toBe("optional");
+    expect(mediaNeed(["facebook", "tiktok"]).rule).toBe("video");
+  });
+
+  it("TikTok refuses a photo or no file, with its words", () => {
+    expect(mediaGate({ rule: "video", media: "none", who: "TikTok" })).toEqual({
+      ok: false,
+      line: "TikTok needs a video.",
+    });
+    expect(mediaGate({ rule: "video", media: "ready", kind: "image", who: "TikTok" }).ok).toBe(
+      false,
+    );
+    expect(mediaGate({ rule: "video", media: "ready", kind: "video", who: "TikTok" })).toEqual({
+      ok: true,
+    });
+  });
+
+  it("the server says the same before posting", () => {
+    expect(mediaProblem(["tiktok"], null)).toBe("TikTok needs a video.");
+    expect(mediaProblem(["tiktok"], { type: "image" })).toBe("TikTok needs a video.");
+    expect(mediaProblem(["tiktok"], { type: "video" })).toBeNull();
+    expect(mediaProblem(["instagram"], null)).toBe("Instagram needs a photo or video.");
+    expect(mediaProblem(["linkedin"], null)).toBeNull();
+    expect(mediaProblem(["facebook"], { type: "image" })).toBeNull();
+  });
+
+  it("takes only videos when a video is needed, and says so for a photo", () => {
+    const types = { image: ["image/jpeg"], video: ["video/mp4"] } as const;
+    const only = mediaTypesFor("video", types);
+    expect(only.image).toEqual([]);
+    expect(pickOneFile([{ type: "image/jpeg" }], only)).toEqual({
+      error: "This post needs a video. Use an MP4, MOV or WebM video.",
+    });
+    expect(pickOneFile([{ type: "video/mp4" }], only)).toMatchObject({ kind: "video" });
+    expect(mediaTypesFor("optional", types)).toBe(types);
+  });
+
+  it("shows From your page only where the posts can be listed and a photo fits", () => {
+    expect(pagePhotosShown("facebook", "optional")).toBe(true);
+    expect(pagePhotosShown("instagram", "required")).toBe(true);
+    expect(pagePhotosShown("linkedin", "optional")).toBe(true);
+    expect(pagePhotosShown("tiktok", "video")).toBe(false);
+    expect(pagePhotosShown("googlebusiness", "optional")).toBe(false);
+    expect(pagePhotosShown(null, "optional")).toBe(false);
+  });
+
+  it("asks TikTok's consent, and names the button after the one platform", () => {
+    expect(needsConsentFor(["tiktok"])).toBe(true);
+    expect(needsConsentFor(["linkedin", "facebook"])).toBe(false);
+    expect(postButtonLabel(["tiktok"])).toBe("Post to TikTok");
+    expect(postButtonLabel(["linkedin"])).toBe("Post to LinkedIn");
+    expect(postButtonLabel(["facebook", "instagram"])).toBe("Post now");
   });
 });
 

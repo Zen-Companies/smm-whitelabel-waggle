@@ -1,4 +1,5 @@
 import { isSignupStartPath, isStartCheckoutPath } from "@/lib/checkout-link";
+import { safeConfirmNext } from "@/lib/email/confirm-next";
 
 /** Setup step 2 "What's new", exactly (no query): the results email's button lands here. */
 const FIRST_POST_NEXT = "/setup/first-post";
@@ -22,6 +23,10 @@ export function signInNext(next: FormDataEntryValue | null): string {
   if (isSignupStartPath(next)) return next;
   // Quiet accounts (4 Dec): the results email's "Write my first post" opens setup step 2.
   if (next === FIRST_POST_NEXT) return next;
+  // Fix 8 (4 Dec): back from a used or expired one-time link after switching browsers.
+  if (next === "/connect") return next;
+  // Onboarding fix 1 (4 Dec): a confirm-and-open link's page (an alert's message, Today).
+  if (safeConfirmNext(next)) return next;
   return "/settings";
 }
 

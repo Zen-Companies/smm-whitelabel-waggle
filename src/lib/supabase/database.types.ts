@@ -404,6 +404,7 @@ export type Database = {
           account_key: string | null
           capped: boolean
           comments_found: number
+          comments_only_at: string | null
           comments_read: number
           dm_access_missing: boolean
           handle: string | null
@@ -436,12 +437,16 @@ export type Database = {
           facts_found_at: string | null
           dm_offset: number
           dms_created: number
+          dms_reread_at: string | null
           finished_at: string | null
           id: string
           locked_at: string | null
           next_run_at: string
           posts_cursor: string | null
+          reread: boolean
+          reread_of: string | null
           social_account_id: string | null
+          superseded_at: string | null
           stage: string
           tenant_id: string
         }
@@ -450,6 +455,7 @@ export type Database = {
           account_key?: string | null
           capped?: boolean
           comments_found?: number
+          comments_only_at?: string | null
           comments_read?: number
           dm_access_missing?: boolean
           handle?: string | null
@@ -482,12 +488,16 @@ export type Database = {
           facts_found_at?: string | null
           dm_offset?: number
           dms_created?: number
+          dms_reread_at?: string | null
           finished_at?: string | null
           id?: string
           locked_at?: string | null
           next_run_at?: string
           posts_cursor?: string | null
+          reread?: boolean
+          reread_of?: string | null
           social_account_id?: string | null
+          superseded_at?: string | null
           stage?: string
           tenant_id: string
         }
@@ -495,6 +505,7 @@ export type Database = {
           account_key?: string | null
           capped?: boolean
           comments_found?: number
+          comments_only_at?: string | null
           comments_read?: number
           dm_access_missing?: boolean
           handle?: string | null
@@ -527,12 +538,16 @@ export type Database = {
           facts_found_at?: string | null
           dm_offset?: number
           dms_created?: number
+          dms_reread_at?: string | null
           finished_at?: string | null
           id?: string
           locked_at?: string | null
           next_run_at?: string
           posts_cursor?: string | null
+          reread?: boolean
+          reread_of?: string | null
           social_account_id?: string | null
+          superseded_at?: string | null
           stage?: string
           tenant_id?: string
         }
@@ -829,10 +844,35 @@ export type Database = {
           },
         ]
       }
+      email_confirm_links: {
+        Row: {
+          created_at: string
+          email: string
+          expires_at: string
+          token_hash: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          email: string
+          expires_at: string
+          token_hash: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          email?: string
+          expires_at?: string
+          token_hash?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       email_confirmations: {
         Row: {
           confirmed_at: string | null
           email: string
+          first_alert_sent_at: string | null
           sent_at: string
           token_hash: string
           user_id: string
@@ -840,6 +880,7 @@ export type Database = {
         Insert: {
           confirmed_at?: string | null
           email: string
+          first_alert_sent_at?: string | null
           sent_at?: string
           token_hash: string
           user_id: string
@@ -847,6 +888,7 @@ export type Database = {
         Update: {
           confirmed_at?: string | null
           email?: string
+          first_alert_sent_at?: string | null
           sent_at?: string
           token_hash?: string
           user_id?: string
@@ -2970,6 +3012,8 @@ export type Database = {
           planned_for: string
           position: number
           post_id: string | null
+          schedule_skip_reason: string | null
+          schedule_skipped_at: string | null
           schedule_wanted_at: string | null
           tenant_id: string
           time_zone: string
@@ -2988,6 +3032,8 @@ export type Database = {
           planned_for: string
           position: number
           post_id?: string | null
+          schedule_skip_reason?: string | null
+          schedule_skipped_at?: string | null
           schedule_wanted_at?: string | null
           tenant_id: string
           time_zone: string
@@ -3005,6 +3051,8 @@ export type Database = {
           planned_for?: string
           position?: number
           post_id?: string | null
+          schedule_skip_reason?: string | null
+          schedule_skipped_at?: string | null
           schedule_wanted_at?: string | null
           tenant_id?: string
           time_zone?: string
@@ -3023,6 +3071,44 @@ export type Database = {
             columns: ["tenant_id"]
             isOneToOne: false
             referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sign_in_handoffs: {
+        Row: {
+          created_at: string
+          expires_at: string
+          organization_id: string | null
+          platform: string
+          token_hash: string
+          used_at: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          expires_at: string
+          organization_id?: string | null
+          platform: string
+          token_hash: string
+          used_at?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          expires_at?: string
+          organization_id?: string | null
+          platform?: string
+          token_hash?: string
+          used_at?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sign_in_handoffs_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
             referencedColumns: ["id"]
           },
         ]
@@ -3822,6 +3908,13 @@ export type Database = {
           id: string
           similarity: number
           title: string
+        }[]
+      }
+      next_posts_due: {
+        Args: { p_limit: number; p_since: string }
+        Returns: {
+          organization_id: string
+          tenant_id: string
         }[]
       }
       offboard_tenant: { Args: { p_actor: string; p_tenant_id: string }; Returns: string }

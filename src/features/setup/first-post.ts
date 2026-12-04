@@ -4,7 +4,11 @@
 // the one missing fact asked just in time, the photo rules per platform, where the first post
 // goes, and the one free post without a card. Pure, tested; client-safe.
 
+import { platformLabel, platformOf } from "@/lib/social/platforms";
 import type { ReadTag } from "./quiet-path";
+
+const list = (names: readonly string[]) =>
+  names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 
 /** How long "What's new this week?" may be (one line, like the composer's "about"). */
 export const IDEA_MAX = 300;
@@ -78,9 +82,45 @@ export const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
 
 export const MEDIA_REQUIRED_LINE = "Instagram needs a photo or video.";
 
-/** Instagram posts need a photo or video; Facebook takes text alone. */
-export function mediaRule(platforms: readonly string[]): "required" | "optional" {
-  return platforms.includes("instagram") ? "required" : "optional";
+/**
+ * What the post's platforms need (onboarding fix 2, from the posting layer's rules in
+ * src/lib/social/platforms.ts): "video" when one takes videos only for the first post (TikTok,
+ * YouTube), "required" when one needs a photo or video (Instagram), else "optional" (Facebook,
+ * LinkedIn: text alone or with a photo). TikTok also takes photo carousels through the posting
+ * layer, but the first post asks for a video there (board "Fix 2", approved 4 Dec).
+ */
+export type MediaRule = "video" | "required" | "optional";
+
+/** Platforms the first post asks a video for. */
+export const VIDEO_FIRST_PLATFORMS = ["tiktok", "youtube"] as const;
+
+const isVideoFirst = (p: string) => (VIDEO_FIRST_PLATFORMS as readonly string[]).includes(p);
+
+export interface MediaNeed {
+  rule: MediaRule;
+  /** The platform that sets the rule ("TikTok", "Instagram"); null when optional. */
+  who: string | null;
+}
+
+/** Pure: the strictest need among the post's platforms. */
+export function mediaNeed(platforms: readonly string[]): MediaNeed {
+  const video = platforms.find(isVideoFirst);
+  if (video) return { rule: "video", who: platformLabel(video) };
+  const required = platforms.find((p) => platformOf(p)?.post?.mediaRequired);
+  if (required) return { rule: "required", who: platformLabel(required) };
+  return { rule: "optional", who: null };
+}
+
+/** Pure: the rule alone (the server's check). */
+export function mediaRule(platforms: readonly string[]): MediaRule {
+  return mediaNeed(platforms).rule;
+}
+
+/** "TikTok needs a video" (the heading), "Instagram needs a photo or video." (the line). */
+export function mediaNeedLine(need: MediaNeed): string | null {
+  if (need.rule === "video") return `${need.who} needs a video.`;
+  if (need.rule === "required") return `${need.who} needs a photo or video.`;
+  return null;
 }
 
 /** The photo or video picked for the post, as the writing page knows it. */
@@ -88,17 +128,46 @@ export type MediaState = "none" | "uploading" | "failed" | "ready";
 
 /** Pure: may the writing page go on, and if not, the line it says in place. */
 export function mediaGate(input: {
-  rule: "required" | "optional";
+  rule: MediaRule;
   media: MediaState;
+  /** What the picked file is (a page photo is an image). */
+  kind?: "image" | "video" | null;
+  /** Who sets the rule: "TikTok". Defaults to Instagram for "required". */
+  who?: string | null;
 }): { ok: true } | { ok: false; line: string } {
   if (input.media === "uploading") return { ok: false, line: "Wait for the upload to finish." };
   if (input.media === "failed") {
     return { ok: false, line: "That file didn’t upload. Remove it, or add another." };
   }
+  if (input.rule === "video" && (input.media === "none" || input.kind !== "video")) {
+    return { ok: false, line: `${input.who ?? "TikTok"} needs a video.` };
+  }
   if (input.media === "none" && input.rule === "required") {
-    return { ok: false, line: MEDIA_REQUIRED_LINE };
+    return {
+      ok: false,
+      line: input.who ? `${input.who} needs a photo or video.` : MEDIA_REQUIRED_LINE,
+    };
   }
   return { ok: true };
+}
+
+/** Pure (server): the post's media against the rule; null when it may go, else the line. */
+export function mediaProblem(
+  platforms: readonly string[],
+  media: { type: "image" | "video" } | null,
+): string | null {
+  const need = mediaNeed(platforms);
+  if (need.rule === "video" && media?.type !== "video") return mediaNeedLine(need);
+  if (need.rule === "required" && !media) return mediaNeedLine(need);
+  return null;
+}
+
+/** The file types the writing page takes for this rule: videos only for "video". */
+export function mediaTypesFor<T extends readonly string[], V extends readonly string[]>(
+  rule: MediaRule,
+  types: { image: T; video: V },
+): { image: readonly string[]; video: V } {
+  return rule === "video" ? { image: [], video: types.video } : types;
 }
 
 /**
@@ -113,11 +182,16 @@ export function pickOneFile<F extends { type: string }>(
     (f) =>
       types.image.includes(f.type) || types.video.includes(f.type) || f.type.startsWith("video/"),
   );
+  // Videos only (TikTok's first post): a photo is said, not silently skipped.
+  if (!types.image.length && files.length && files.every((f) => f.type.startsWith("image/"))) {
+    return { error: "This post needs a video. Use an MP4, MOV or WebM video." };
+  }
   const first = usable[0];
   if (!first)
     return {
-      error:
-        "That file can’t be posted. Use a JPG, PNG or WebP photo, or an MP4, MOV or WebM video.",
+      error: types.image.length
+        ? "That file can’t be posted. Use a JPG, PNG or WebP photo, or an MP4, MOV or WebM video."
+        : "That file can’t be posted. Use an MP4, MOV or WebM video.",
     };
   return {
     file: first,
@@ -128,6 +202,34 @@ export function pickOneFile<F extends { type: string }>(
         : null,
   };
 }
+
+/**
+ * "From your page" is shown only where the account's own posts can be listed
+ * (docs.zernio.com/accounts/get-account-posts, read 4 Dec: Facebook, Instagram, LinkedIn and
+ * others; 400 "platform does not support posts listing" elsewhere) and the post takes a photo.
+ * Not TikTok: its first post needs a video, and a listed TikTok's picture is only a thumbnail.
+ */
+export const PAGE_PHOTO_PLATFORMS = ["facebook", "instagram", "linkedin"] as const;
+
+/** Pure: show "From your page" for this platform with this rule. */
+export function pagePhotosShown(platform: string | null | undefined, rule: MediaRule): boolean {
+  if (!platform || rule === "video") return false;
+  return (PAGE_PHOTO_PLATFORMS as readonly string[]).includes(platform);
+}
+
+/**
+ * Platforms whose own posts can be listed (the same docs page), for the idea drafts' themes.
+ * TikTok lists only its newest page; that's enough here.
+ */
+export const LISTED_POST_PLATFORMS = [
+  "facebook",
+  "instagram",
+  "linkedin",
+  "tiktok",
+  "youtube",
+  "bluesky",
+  "pinterest",
+] as const;
 
 /** "From your page": up to this many photos from the page's recent posts. */
 export const PAGE_PHOTOS_MAX = 6;
@@ -158,7 +260,17 @@ export function pagePhotos(
 
 // --- Where it goes, and the free post ---------------------------------------------------------------
 
-/** The quiet path reads Facebook and Instagram pages; the first post goes there. */
+/**
+ * Onboarding fix 2 (board "Fix 2", approved 4 Dec): the first post goes to the platform they
+ * connected, whatever it is, as long as Waggle can post there (the posting layer has rules for
+ * it and it isn't "soon"). Facebook and Instagram, as before, plus TikTok, LinkedIn and the rest.
+ */
+export function canFirstPost(platform: string): boolean {
+  const p = platformOf(platform);
+  return !!p?.post && p.kind !== "soon" && p.connect !== "none";
+}
+
+/** The platforms the quiet path started with; kept for the offer's order. */
 export const FIRST_POST_PLATFORMS = ["facebook", "instagram"] as const;
 
 export interface ConnectedAccount {
@@ -170,17 +282,34 @@ export interface ConnectedAccount {
 
 /**
  * Pure: the accounts the first post goes to, oldest connect first. Without a card it's the one
- * platform they connected (the first, should there be more); paid owners post to every connected
- * Facebook and Instagram account.
+ * platform they connected, whatever it is (the first, should there be more): the one free post.
+ * Paid owners post to every connected account Waggle can post to, except the video-only ones
+ * (TikTok, YouTube) when there's also one that takes a photo or words: one post can't suit both,
+ * and those are posted to from Posts. With only video-only accounts, those.
  */
 export function firstPostDestinations<A extends ConnectedAccount>(
   accounts: readonly A[],
   noCard: boolean,
 ): A[] {
   const ok = accounts
-    .filter((a) => (FIRST_POST_PLATFORMS as readonly string[]).includes(a.platform))
+    .filter((a) => canFirstPost(a.platform))
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  return noCard ? ok.slice(0, 1) : ok;
+  if (noCard) return ok.slice(0, 1);
+  const others = ok.filter((a) => !isVideoFirst(a.platform));
+  return others.length ? others : ok;
+}
+
+/** "Your first post on TikTok": the destinations' names ("Facebook and Instagram"). */
+export function destinationNames(platforms: readonly string[]): string {
+  return list([...new Set(platforms)].map(platformLabel));
+}
+
+/**
+ * Pure: the words on the post button: "Post to TikTok" for one platform, "Post now" for more.
+ */
+export function postButtonLabel(platforms: readonly string[]): string {
+  const one = [...new Set(platforms)];
+  return one.length === 1 ? `Post to ${platformLabel(one[0])}` : "Post now";
 }
 
 /** A post status that never went out: the free post can be used again. */
@@ -201,6 +330,16 @@ export function freePostDecision(input: {
   return "used";
 }
 
+/** TikTok asks the owner's consent on every post (the composer's tick, the same words). */
+export const CONSENT_LINE =
+  "I’ve checked this post and agree to publish it to TikTok. It posts publicly.";
+export const CONSENT_NEEDED = "Tick the box to agree to publish it to TikTok first.";
+
+/** Pure: a destination needs the consent tick (the posting layer's consentRequired: TikTok). */
+export function needsConsentFor(platforms: readonly string[]): boolean {
+  return platforms.some((p) => platformOf(p)?.post?.consentRequired === true);
+}
+
 export const FREE_POST_USED =
   "Your free post is used. Pick a plan to post again, and to every account at once.";
 
@@ -214,9 +353,6 @@ const EVERYWHERE = [
 ] as const;
 
 export const EVERYWHERE_PLATFORMS = EVERYWHERE.map((e) => e.platform);
-
-const list = (names: readonly string[]) =>
-  names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 
 /** "Add Instagram, TikTok and Google Business Profile, and your next post goes to all of them…" */
 export function addOthersLine(connected: readonly string[]): string {

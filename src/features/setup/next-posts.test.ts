@@ -7,8 +7,12 @@ import {
   hoursRange,
   hoursWords,
   savedPostDecision,
+  afterScheduleRun,
+  paidForScheduling,
   scheduleDecision,
   scheduleTargets,
+  savedPostsNeedMedia,
+  addMediaWords,
   weekdayOf,
   whenWords,
 } from "./next-posts";
@@ -221,14 +225,52 @@ describe("scheduling on payment, once", () => {
     ).toBe("schedule");
   });
 
-  it("goes to Facebook, and to Instagram only with a photo", () => {
+  it("a post the owner cancelled in Posts is done, never scheduled again (fix 5)", () => {
+    expect(
+      scheduleDecision({ claimedAt: "x", claim: "schedule", postStatus: "cancelled", paid: true }),
+    ).toBe("done");
+    expect(
+      scheduleDecision({ claimedAt: "x", claim: "post_now", postStatus: "cancelled", paid: true }),
+    ).toBe("done");
+  });
+
+  it("goes where words alone may go; Instagram and TikTok only with media", () => {
     const accounts = [
       { id: "ig", platform: "instagram", createdAt: "2026-12-01" },
       { id: "fb", platform: "facebook", createdAt: "2026-12-02" },
       { id: "tt", platform: "tiktok", createdAt: "2026-11-01" },
+      { id: "li", platform: "linkedin", createdAt: "2026-12-03" },
     ];
-    expect(scheduleTargets(accounts, false).map((a) => a.id)).toEqual(["fb"]);
-    expect(scheduleTargets(accounts, true).map((a) => a.id)).toEqual(["ig", "fb"]);
+    expect(scheduleTargets(accounts, false).map((a) => a.id)).toEqual(["fb", "li"]);
+    expect(scheduleTargets(accounts, true).map((a) => a.id)).toEqual(["tt", "ig", "fb", "li"]);
+  });
+
+  it("TikTok-only: nowhere to schedule words (fix 5 skips it with a reason)", () => {
+    const tt = [{ id: "tt", platform: "tiktok", createdAt: "2026-11-01" }];
+    expect(scheduleTargets(tt, false)).toEqual([]);
+    expect(afterScheduleRun("no_account")).toEqual({ action: "skip", reason: "no_text_platform" });
+  });
+
+  it("leaves out a platform whose text limit is below the post's length", () => {
+    const accounts = [
+      { id: "bs", platform: "bluesky", createdAt: "2026-12-01" },
+      { id: "fb", platform: "facebook", createdAt: "2026-12-02" },
+    ];
+    expect(scheduleTargets(accounts, false, 900).map((a) => a.id)).toEqual(["fb"]);
+    expect(scheduleTargets(accounts, false, 200).map((a) => a.id)).toEqual(["bs", "fb"]);
+  });
+
+  it("TikTok-only owners add a video to each; LinkedIn ones are scheduled like Facebook", () => {
+    expect(savedPostsNeedMedia(["tiktok"])).toBe(true);
+    expect(addMediaWords(["tiktok"])).toEqual({
+      short: "Add a video to each, then post.",
+      long: "Add a video to each, then post. TikTok needs one, so they don’t go out on their own.",
+      button: "Add video",
+    });
+    expect(addMediaWords(["instagram"])?.short).toBe("Add a photo or video to each, then post.");
+    expect(addMediaWords(["linkedin"])).toBeNull();
+    expect(addMediaWords(["tiktok", "facebook"])).toBeNull();
+    expect(addMediaWords([])).toBeNull();
   });
 });
 
@@ -244,5 +286,42 @@ describe("Today's get-known card for busy owners", () => {
     expect(getKnownCardDue({ ...due, path: "quiet" })).toBe(false);
     expect(getKnownCardDue({ ...due, setupDone: false })).toBe(false);
     expect(getKnownCardDue({ ...due, firstPostId: "p1" })).toBe(false);
+  });
+});
+
+describe("fix 5: scheduled however the owner pays", () => {
+  const paid = ["solo", "business", "team"];
+  const bill = (over: Partial<Parameters<typeof paidForScheduling>[0] & object> = {}) => ({
+    status: "active",
+    plan: "solo",
+    first_paid_at: "2026-12-01T00:00:00Z",
+    card_checked_at: "2026-12-01T00:00:00Z",
+    ...over,
+  });
+  it("a live paid plan, from anywhere (plan page, menu, HighLevel, promotion)", () => {
+    expect(paidForScheduling(bill(), paid)).toBe("paid");
+    expect(paidForScheduling(bill({ plan: "team" }), paid)).toBe("paid");
+    expect(paidForScheduling(bill({ status: "past_due" }), paid)).toBe("paid");
+    expect(paidForScheduling(bill({ status: "trialing", first_paid_at: null }), paid)).toBe("paid");
+  });
+  it("a free month waits for its card check; a refused card has no plan", () => {
+    expect(paidForScheduling(bill({ status: "trialing", card_checked_at: null }), paid)).toBe(
+      "card",
+    );
+    // A refused card cancels the free month: no status, no plan.
+    expect(paidForScheduling(bill({ status: null, plan: null }), paid)).toBe("not_paid");
+  });
+  it("not on Free, no bill, an ended plan, or a free month whose first charge failed", () => {
+    expect(paidForScheduling(null, paid)).toBe("not_paid");
+    expect(paidForScheduling(bill({ plan: "free" }), paid)).toBe("not_paid");
+    expect(paidForScheduling(bill({ status: "canceled" }), paid)).toBe("not_paid");
+    expect(paidForScheduling(bill({ status: "past_due", first_paid_at: null }), paid)).toBe(
+      "not_paid",
+    );
+  });
+  it("a business with nowhere to post words is skipped so it never holds the queue", () => {
+    expect(afterScheduleRun("no_account")).toEqual({ action: "skip", reason: "no_text_platform" });
+    expect(afterScheduleRun("ran")).toEqual({ action: "keep" });
+    expect(afterScheduleRun("not_paid")).toEqual({ action: "keep" });
   });
 });

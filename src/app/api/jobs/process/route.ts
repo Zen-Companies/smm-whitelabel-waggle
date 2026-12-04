@@ -236,8 +236,8 @@ export async function POST(request: Request): Promise<Response> {
       return { error: true };
     });
 
-    // Quiet accounts (4 Dec): setup's saved posts, wanted on a schedule from "Start my free month",
-    // scheduled once the stored plan is paid (should the owner leave before the success page).
+    // Quiet accounts (4 Dec): setup's saved posts, scheduled once the stored plan is paid, however
+    // the owner paid (onboarding fix 5), should nobody do it on the success page first.
     const nextPosts = await scheduleWantedPosts({
       db,
       social: getSocialProvider,

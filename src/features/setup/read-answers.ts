@@ -6,6 +6,7 @@ import type { Json } from "@/lib/supabase/database.types";
 import type { ServiceClient } from "@/lib/supabase/service";
 import {
   choosePath,
+  pathWaits,
   isReadPath,
   parseReadAnswers,
   withAnswer,
@@ -102,11 +103,22 @@ export async function settleReadAnswers(
 export async function ensureReadPath(
   db: ServiceClient,
   who: Who,
-  facts: { messages: number; postsFound: number | null; readOk: boolean },
+  facts: {
+    messages: number;
+    postsFound: number | null;
+    readOk: boolean;
+    /** Onboarding fix 4: the messages aren't known yet (access off, or being read). */
+    messagesUnknown?: boolean;
+  },
   now: Date = new Date(),
-): Promise<ReadPath> {
+): Promise<ReadPath | null> {
   const state = await loadReadState(db, who.tenantId);
   if (state.path) return state.path;
+  // Never "quiet" on comments alone while the messages are unknown: nothing is saved yet (so the
+  // results email, which goes only to a saved quiet or new path, waits too).
+  if (pathWaits({ messages: facts.messages, messagesUnknown: !!facts.messagesUnknown })) {
+    return null;
+  }
   const { path } = choosePath({ ...facts, want: null });
   // Only the first one is kept (two tabs at once both land on it).
   const { data, error } = await db

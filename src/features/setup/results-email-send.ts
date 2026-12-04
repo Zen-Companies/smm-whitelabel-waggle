@@ -2,16 +2,17 @@ import "server-only";
 import * as Sentry from "@sentry/nextjs";
 import { loadCatchUpProgress } from "@/features/catch-up";
 import { writeAudit } from "@/lib/audit";
-import { unconfirmedUserIds } from "@/lib/email/confirmations";
+import { createConfirmOpenLink, unconfirmedUserIds } from "@/lib/email/confirmations";
 import type { Mailer } from "@/lib/email/mailer";
 import { quietPathEnabled } from "@/lib/flags/quiet-path";
 import { platformLabel } from "@/lib/social/platforms";
 import type { ServiceClient } from "@/lib/supabase/service";
 import { validTimeZone } from "@/lib/time/zone";
 import { planForTenant } from "./next-posts-data";
-import { isReadPath, parseReadAnswers, wantTag } from "./quiet-path";
+import { isReadPath, messagesUnknown, parseReadAnswers, wantTag } from "./quiet-path";
 import { ensureReadPath } from "./read-answers";
 import {
+  FIRST_POST_PATH,
   RESULTS_EMAIL_WINDOW_MS,
   resultsEmailDecision,
   resultsEmailFor,
@@ -42,7 +43,6 @@ export interface ResultsEmailDeps {
 export interface ResultsEmailSummary {
   sent: number;
   skipped: number;
-  waiting: number;
   failed: number;
 }
 
@@ -92,7 +92,7 @@ async function handleTenant(
   deps: ResultsEmailDeps,
   t: TenantRow,
   now: Date,
-): Promise<"sent" | "skipped" | "waiting"> {
+): Promise<"sent" | "skipped"> {
   const { db } = deps;
   const path = isReadPath(t.read_path) ? t.read_path : null;
   if (!path || path === "busy" || !t.organization_id) {
@@ -130,7 +130,6 @@ async function handleTenant(
     unconfirmed,
     optedOut: new Set((optedOut ?? []).map((o) => o.user_id)),
   });
-  if (reach.wait) return "waiting";
   if (!reach.to.length) {
     await settleSkipped(db, t.id, reach.reason, now);
     return "skipped";
@@ -155,6 +154,17 @@ async function handleTenant(
       () => null,
     );
     for (const owner of reach.to) {
+      // Onboarding fix 1: an Owner who hasn't confirmed gets it too; the button confirms the
+      // address and opens step 2. Confirmed Owners keep the plain sign-in link.
+      const buttonHref = owner.confirmed
+        ? null
+        : await createConfirmOpenLink(db, {
+            userId: owner.userId,
+            email: owner.email,
+            next: FIRST_POST_PATH,
+            appUrl: deps.appUrl,
+            now,
+          });
       const email = resultsEmailFor(path, {
         firstName: owner.firstName,
         businessName: t.name_pending ? null : t.name,
@@ -167,6 +177,7 @@ async function handleTenant(
         tag,
         bestTimes,
         appUrl: deps.appUrl,
+        buttonHref,
       });
       if (!email) continue;
       await deps.mailer.send({
@@ -201,6 +212,7 @@ async function handleTenant(
       path,
       tag,
       recipients: reach.to.length,
+      unconfirmedRecipients: reach.to.filter((o) => !o.confirmed).map((o) => o.userId),
       postsFound,
       messages,
       waiting: progress.waiting,
@@ -214,7 +226,7 @@ async function handleTenant(
  * yet. Nothing at all while QUIET_PATH_ENABLED is off.
  */
 export async function sendResultsEmails(deps: ResultsEmailDeps): Promise<ResultsEmailSummary> {
-  const summary: ResultsEmailSummary = { sent: 0, skipped: 0, waiting: 0, failed: 0 };
+  const summary: ResultsEmailSummary = { sent: 0, skipped: 0, failed: 0 };
   const enabled = deps.enabled ?? quietPathEnabled();
   if (!enabled) return summary;
   const { db } = deps;
@@ -296,6 +308,8 @@ async function settleReadPaths(deps: ResultsEmailDeps, now: Date): Promise<void>
           messages: p.commentsFound + p.messagesFound,
           postsFound: p.postsFound ?? null,
           readOk: !p.readFailed,
+          // Onboarding fix 4: never "quiet" on comments alone; waits until the owner decides.
+          messagesUnknown: messagesUnknown(p),
         },
         now,
       );

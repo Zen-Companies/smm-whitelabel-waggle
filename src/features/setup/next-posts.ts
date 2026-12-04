@@ -4,7 +4,8 @@
 // one at a time, free. The words, the days as the screens say them, and the one-post-each rule.
 // Pure, tested; client-safe.
 
-import { FIRST_POST_PLATFORMS } from "./first-post";
+import { platformLabel, platformOf } from "@/lib/social/platforms";
+import { canFirstPost } from "./first-post";
 
 /** Worker Bee writes this many posts on step 5. */
 export const NEXT_POSTS = 3;
@@ -146,28 +147,121 @@ export function savedPostDecision(
 
 /**
  * Pure: on payment, schedule this saved post? "schedule": the plan is paid and the post hasn't
- * gone out or been scheduled. "done": already taken (never twice). "not_paid": wait.
+ * gone out or been scheduled. "done": already taken (never twice), or the post it became was
+ * cancelled in Posts (the owner's choice; onboarding fix 5: opening /setup/scheduled never brings
+ * it back). A post the platform refused ("failed") may be scheduled again. "not_paid": wait.
  */
 export function scheduleDecision(
   input: SavedPostState & { paid: boolean },
 ): "schedule" | "done" | "not_paid" {
-  if (savedPostTaken(input)) return "done";
+  if (savedPostTaken(input) || ownerCancelled(input)) return "done";
   return input.paid ? "schedule" : "not_paid";
 }
 
+/** The saved post became a post the owner cancelled in Posts. */
+export function ownerCancelled(p: SavedPostState): boolean {
+  return !!p.claimedAt && p.postStatus === "cancelled";
+}
+
+/** Why the jobs route stops looking at a business's saved posts (setup_post_ideas). */
+export type ScheduleSkipReason = "no_text_platform" | "refused" | "cancelled";
+
+export interface PaidBill {
+  status: string | null;
+  plan: string | null;
+  first_paid_at: string | null;
+  card_checked_at: string | null;
+}
+
 /**
- * Pure: the accounts the saved posts are scheduled on: every connected Facebook and Instagram
- * account, oldest first, but Instagram only with a photo or video (it needs one; the saved posts
- * are words). The board's "Scheduled on Facebook ✓".
+ * Pure (onboarding fix 5): whether the jobs route schedules a business's saved posts now, however
+ * the owner paid. The same paid check as the success page (a live paid plan), plus: a free month
+ * waits until its card passed the check ("card"), and a free month whose first charge failed
+ * (past due, never paid) is locked, so nothing is scheduled. next_posts_due() selects the same.
+ */
+export function paidForScheduling(
+  bill: PaidBill | null,
+  paidPlanIds: readonly string[],
+): "paid" | "card" | "not_paid" {
+  if (!bill?.status || !bill.plan || !paidPlanIds.includes(bill.plan)) return "not_paid";
+  if (!["trialing", "active", "past_due"].includes(bill.status)) return "not_paid";
+  if (bill.status === "past_due" && !bill.first_paid_at) return "not_paid";
+  if (bill.status === "trialing" && !bill.card_checked_at) return "card";
+  return "paid";
+}
+
+/**
+ * Pure (onboarding fix 5): what the jobs route does with a business after trying to schedule.
+ * "skip": mark its unclaimed saved posts skipped with the reason, so it never holds the queue
+ * (Instagram-only or TikTok-only: the saved posts are words, nowhere to post them). "keep": look
+ * again next run (not paid after all, or scheduled / claimed already).
+ */
+export function afterScheduleRun(
+  outcome: "not_paid" | "no_account" | "ran",
+): { action: "skip"; reason: ScheduleSkipReason } | { action: "keep" } {
+  return outcome === "no_account"
+    ? { action: "skip", reason: "no_text_platform" }
+    : { action: "keep" };
+}
+
+/**
+ * Pure: the accounts the saved posts are scheduled on: every connected account Waggle can post
+ * words to (Facebook, LinkedIn, Google Business…), oldest first; one that needs a photo or video
+ * (Instagram, TikTok) only with one (the saved posts are words). Onboarding fix 2: not only
+ * Facebook. A platform whose text limit is below the post's length is left out.
  */
 export function scheduleTargets<A extends { platform: string; createdAt: string }>(
   accounts: readonly A[],
   hasMedia: boolean,
+  textLength = 0,
 ): A[] {
   return accounts
-    .filter((a) => (FIRST_POST_PLATFORMS as readonly string[]).includes(a.platform))
-    .filter((a) => hasMedia || a.platform !== "instagram")
+    .filter((a) => canFirstPost(a.platform))
+    .filter((a) => hasMedia || takesWords(a.platform))
+    .filter((a) => (platformOf(a.platform)?.post?.textMax ?? 0) >= textLength)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+/** The platform takes a post of words alone (Facebook, LinkedIn; not Instagram or TikTok). */
+export function takesWords(platform: string): boolean {
+  const rules = platformOf(platform)?.post;
+  return !!rules && !rules.mediaRequired && !rules.videoOnly;
+}
+
+/**
+ * Pure: the saved posts can't go out on their own here: every connected account Waggle posts to
+ * needs a photo or video (TikTok-only, Instagram-only). The offer and What's waiting say
+ * "Add a video to each, then post" (TikTok) instead of scheduling them.
+ */
+export function savedPostsNeedMedia(connected: readonly string[]): boolean {
+  const postable = connected.filter(canFirstPost);
+  return postable.length > 0 && !postable.some(takesWords);
+}
+
+export interface MediaWords {
+  short: string;
+  long: string;
+  /** The button on each saved post: "Add video". */
+  button: string;
+}
+
+/**
+ * Pure: the words when the saved posts need a photo or video each (board "Fix 2", TikTok-only):
+ * short "Add a video to each, then post."; long adds why they don't go out on their own. Null
+ * when they can be scheduled as words.
+ */
+export function addMediaWords(connected: readonly string[]): MediaWords | null {
+  if (!savedPostsNeedMedia(connected)) return null;
+  const video = connected.find((p) => p === "tiktok" || p === "youtube");
+  const who = platformLabel(video ?? connected.find(canFirstPost) ?? "instagram");
+  const short = video
+    ? "Add a video to each, then post."
+    : "Add a photo or video to each, then post.";
+  return {
+    short,
+    long: `${short} ${who} needs one, so they don’t go out on their own.`,
+    button: video ? "Add video" : "Add a photo",
+  };
 }
 
 export const SAVED_POST_USED = "This post went out already. Each saved post goes out once.";

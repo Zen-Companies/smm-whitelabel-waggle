@@ -218,6 +218,45 @@ export function choosePath(input: {
   return { path: "quiet", tag };
 }
 
+/**
+ * Onboarding fix 4 (board "Fix 4", approved 4 Dec): the read doesn't know the messages: Instagram
+ * kept them private and the owner hasn't chosen "Carry on with comments only", or access came on
+ * and the same read is reading them now.
+ */
+export function messagesUnknown(p: {
+  platform: string;
+  dmAccessMissing: boolean;
+  commentsOnly?: boolean;
+  messagesRereading?: boolean;
+}): boolean {
+  if (p.messagesRereading) return true;
+  return p.platform === "instagram" && p.dmAccessMissing && !p.commentsOnly;
+}
+
+/**
+ * Pure: the sort waits (no busy, quiet or new yet) while the messages are unknown and the comments
+ * alone don't make the page busy: a busy inbox must never be called quiet on comments alone.
+ */
+export function pathWaits(input: { messages: number; messagesUnknown: boolean }): boolean {
+  return input.messagesUnknown && input.messages < QUIET_LINE;
+}
+
+/** Pure: show "We couldn't read your messages" (Instagram, access off, not decided yet). */
+export function messagesOffShown(p: {
+  platform: string;
+  dmAccessMissing: boolean;
+  commentsOnly?: boolean;
+  messagesRereading?: boolean;
+  commentsFound: number;
+  messagesFound: number;
+}): boolean {
+  return (
+    !p.messagesRereading &&
+    messagesUnknown(p) &&
+    pathWaits({ messages: p.commentsFound + p.messagesFound, messagesUnknown: true })
+  );
+}
+
 // --- When the results show ---------------------------------------------------------------------
 
 /** Results wait until about this long after the read started (board, A). */

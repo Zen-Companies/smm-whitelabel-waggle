@@ -19,7 +19,7 @@ import { getSocialProvider, resolveSocialProviderMode } from "@/lib/social";
 import { platformLabel } from "@/lib/social/platforms";
 import { getServiceClient } from "@/lib/supabase/service";
 import { viewerTimeZone } from "@/lib/time/viewer-zone";
-import { firstPostDestinations, MEDIA_REQUIRED_LINE, mediaRule } from "./first-post";
+import { CONSENT_NEEDED, firstPostDestinations, mediaProblem, needsConsentFor } from "./first-post";
 import { loadBusinessFacts, loadConnected, loadLivePost, type LivePost } from "./first-post-data";
 import { hoursWords, NEXT_POSTS, SAVED_POST_USED, savedPostDecision } from "./next-posts";
 import {
@@ -177,7 +177,9 @@ export async function scheduleNextPostsNow(): Promise<{ error?: string }> {
     { tenantId: tenant.id, organizationId: tenant.organizationId, actor: tenant.userId },
   );
   if (r.outcome === "not_paid") return { error: "Start your free month to schedule them." };
-  if (r.outcome === "no_account") return { error: "Connect your Facebook page first." };
+  if (r.outcome === "no_account") {
+    return { error: "These need a photo or video each. Add one, then post them one at a time." };
+  }
   redirect("/setup/scheduled");
 }
 
@@ -195,6 +197,8 @@ const postSchema = z.object({
   id: z.string().uuid(),
   text: z.string().trim().min(1).max(POST_TEXT_MAX),
   media: mediaSchema.nullable(),
+  /** TikTok: the owner ticked "I've checked this post and agree to publish it to TikTok". */
+  consent: z.boolean().optional(),
 });
 
 export type SavedPostNowState =
@@ -205,8 +209,8 @@ export type SavedPostNowState =
 const TRY_AGAIN = "The post couldn’t go out. Try again.";
 
 /**
- * Post now on a saved post: at once, to the platform they connected (every Facebook and Instagram
- * account on a plan), through the normal posting path. Without a card each saved post is free
+ * Post now on a saved post: at once, to the platform they connected (on a plan, every account the
+ * first post goes to; onboarding fix 2: TikTok with a video, LinkedIn with words), through the normal posting path. Without a card each saved post is free
  * once: claimed on its row before sending (only while unclaimed, so two taps can't both send) and
  * given back when it clearly didn't go out. Nothing else becomes free.
  */
@@ -216,7 +220,7 @@ export async function postSavedPost(input: unknown): Promise<SavedPostNowState> 
   const tenant = await tenantFor("posts.write");
   if (!tenant) return { ok: false, error: NOT_ALLOWED };
   const db = getServiceClient();
-  const { id, text, media } = parsed.data;
+  const { id, text, media, consent } = parsed.data;
 
   if (media) {
     const mock = resolveSocialProviderMode(process.env) === "mock";
@@ -236,12 +240,12 @@ export async function postSavedPost(input: unknown): Promise<SavedPostNowState> 
   const post = saved.find((p) => p.id === id);
   if (!post) return { ok: false, error: "That post isn’t saved any more." };
   const destinations = firstPostDestinations(accounts, noCard);
-  if (!destinations.length) {
-    return { ok: false, error: "Connect your Facebook or Instagram page first." };
-  }
-  if (mediaRule(destinations.map((d) => d.platform)) === "required" && !media) {
-    return { ok: false, error: MEDIA_REQUIRED_LINE };
-  }
+  if (!destinations.length) return { ok: false, error: "Connect an account first." };
+  const platforms = destinations.map((d) => d.platform);
+  // Onboarding fix 2: TikTok needs a video, Instagram a photo or video; words alone elsewhere.
+  const mediaLine = mediaProblem(platforms, media);
+  if (mediaLine) return { ok: false, error: mediaLine };
+  if (needsConsentFor(platforms) && !consent) return { ok: false, error: CONSENT_NEEDED };
   const refuse = async (reason: string) => {
     await writeAudit(db, {
       tenantId: tenant.id,
@@ -281,6 +285,7 @@ export async function postSavedPost(input: unknown): Promise<SavedPostNowState> 
         content: text,
         accountIds: destinations.map((d) => d.id),
         scheduledFor: null,
+        tiktokConsent: consent === true,
         media: media
           ? [
               {
@@ -303,7 +308,9 @@ export async function postSavedPost(input: unknown): Promise<SavedPostNowState> 
           ? (result.problems[0]?.message ?? TRY_AGAIN)
           : result.error === "account_disconnected"
             ? `Your ${platform} account is disconnected. Reconnect it, then try again.`
-            : TRY_AGAIN;
+            : result.error === "consent_required"
+              ? CONSENT_NEEDED
+              : TRY_AGAIN;
       return { ok: false, error };
     }
     await db.from("setup_post_ideas").update({ post_id: result.postId }).eq("id", id);

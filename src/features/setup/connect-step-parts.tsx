@@ -6,10 +6,11 @@ import { connectAccount, ConnectTrouble } from "@/features/accounts";
 import { platformLabel } from "@/lib/social/platforms";
 import { connectFirstAccount } from "./actions";
 import { ConnectSubmit } from "./connect-pending";
-import type { ConnectProblem } from "./first-connect";
+import { didntConnectTitle, type ConnectProblem } from "./first-connect";
 import { switchSteps } from "./connect-help";
 import { PRIMARY, QUIET } from "./setup-frame";
 import { OkLine, PROGRESS_SAVED, StepRow } from "@/features/auth";
+import { HelpButton } from "@/features/feedback";
 
 // Setup step 1's states around leaving for a sign-in (board "Setup, start to finish", approved
 // 23 Nov): "Before you connect", what came back wrong, and Free with its account used.
@@ -112,25 +113,135 @@ export function FreeFullCard({
   );
 }
 
+/** Setup's way out, in a problem box: /today, or /catch-up on Free (no dashboard, 2 Dec). */
+function FinishLaterLink({ href }: { href: string }) {
+  return (
+    <Link href={href} className={QUIET}>
+      Finish later
+    </Link>
+  );
+}
+
+function GetHelp({ still = true }: { still?: boolean }) {
+  return (
+    <p className="text-ink-2 text-sm">
+      {still ? "Still stuck? " : ""}
+      <HelpButton className="action-link font-semibold">Get help</HelpButton>
+    </p>
+  );
+}
+
+/** Try again: the same connect, started over (a server form; client screens get it as a node). */
+export function TryAgain({
+  platform,
+  hasBrand,
+  children = "Try again",
+}: {
+  platform: string;
+  hasBrand: boolean;
+  children?: string;
+}) {
+  const label = platformLabel(platform);
+  return (
+    <ConnectForm platform={platform} hasBrand={hasBrand}>
+      <ConnectSubmit platform={label} className={PRIMARY}>
+        {children}
+      </ConnectSubmit>
+    </ConnectForm>
+  );
+}
+
 /**
- * What came back from the sign-in, in place: a personal Instagram (switch it, try again, or pick
- * another), a cancelled sign-in (try again), or the connect banner's words.
+ * What came back from the sign-in, in place (Fix 3b, approved 4 Dec): a personal Instagram (switch
+ * it, try again, or pick another), a cancelled sign-in, a platform's "didn't connect" with its plain
+ * reason, Facebook's two "no Page" cases, or our own connect banner's words. Every one has a way on.
+ * `finishHref` is setup's way out: /today, or /catch-up on Free.
  */
 export function ConnectProblemBox({
   problem,
   hasBrand,
+  finishHref = "/today",
 }: {
   problem: Exclude<ConnectProblem, { kind: "free-full" }>;
   hasBrand: boolean;
+  finishHref?: string;
 }) {
   if (problem.kind === "message") {
     return (
-      <p
-        role="alert"
-        className="border-danger-border bg-danger-soft text-danger rounded-xl border p-4 text-sm"
-      >
-        {problem.text}
-      </p>
+      <section role="alert" className="card flex flex-col gap-3 p-5">
+        <p className="text-ink text-sm">{problem.text}</p>
+        <span className="flex flex-wrap items-center justify-end gap-3">
+          <FinishLaterLink href={finishHref} />
+          {problem.platform ? (
+            <TryAgain platform={problem.platform} hasBrand={hasBrand} />
+          ) : (
+            <Link href="/connect" className={PRIMARY}>
+              Try again
+            </Link>
+          )}
+        </span>
+      </section>
+    );
+  }
+  if (problem.kind === "didnt-connect") {
+    return (
+      <section role="alert" className="card flex flex-col gap-3 p-5">
+        <h2 className="font-display text-[20px] font-semibold">
+          {didntConnectTitle(problem.platform, problem.reason)}
+        </h2>
+        <p className="text-ink-2 text-sm">{problem.body}</p>
+        <GetHelp />
+        <span className="flex flex-wrap items-center justify-end gap-3">
+          {problem.reason ? (
+            <Link href="/connect" className={QUIET}>
+              Connect another platform
+            </Link>
+          ) : (
+            <FinishLaterLink href={finishHref} />
+          )}
+          <TryAgain platform={problem.platform} hasBrand={hasBrand} />
+        </span>
+      </section>
+    );
+  }
+  if (problem.kind === "facebook-no-page" && problem.why === "not-admin") {
+    return (
+      <section role="alert" className="card flex flex-col gap-3 p-5">
+        <h2 className="font-display text-[20px] font-semibold">
+          You&apos;re not an admin of that Page
+        </h2>
+        <p className="text-ink-2 text-sm">
+          Ask its admin to add you in the Page&apos;s settings, or connect Instagram instead.
+        </p>
+        <span className="flex flex-wrap items-center justify-end gap-3">
+          <Link href="/connect" className={QUIET}>
+            Connect another platform
+          </Link>
+          <TryAgain platform="instagram" hasBrand={hasBrand}>
+            Connect Instagram
+          </TryAgain>
+        </span>
+      </section>
+    );
+  }
+  if (problem.kind === "facebook-no-page" && problem.why === "declined") {
+    return (
+      <section role="alert" className="card flex flex-col gap-3 p-5">
+        <h2 className="font-display text-[20px] font-semibold">
+          Tick your Page when Facebook asks
+        </h2>
+        <p className="text-ink-2 text-sm">
+          In the Facebook window, tap <b>Edit previous settings</b> and tick your business Page.
+        </p>
+        <span className="flex flex-wrap items-center justify-end gap-3">
+          <Link href="/connect" className={QUIET}>
+            Another platform
+          </Link>
+          <TryAgain platform="facebook" hasBrand={hasBrand}>
+            Try Facebook again
+          </TryAgain>
+        </span>
+      </section>
     );
   }
   if (problem.kind === "facebook-no-page") {
@@ -142,11 +253,9 @@ export function ConnectProblemBox({
           Page yet? Create one at facebook.com/pages/create first.
         </p>
         <span className="flex flex-wrap items-center gap-3">
-          <ConnectForm platform="facebook" hasBrand={hasBrand} className="contents">
-            <ConnectSubmit platform="Facebook" className={PRIMARY}>
-              Try Facebook again
-            </ConnectSubmit>
-          </ConnectForm>
+          <TryAgain platform="facebook" hasBrand={hasBrand}>
+            Try Facebook again
+          </TryAgain>
           <Link href="/connect" className={QUIET}>
             Connect something else
           </Link>
@@ -159,11 +268,9 @@ export function ConnectProblemBox({
     return (
       <section role="alert" className="card flex flex-col gap-3 p-5">
         <h2 className="font-display text-[20px] font-semibold">{label} sign-in was cancelled</h2>
-        <ConnectForm platform={problem.platform} hasBrand={hasBrand} className="self-start">
-          <ConnectSubmit platform={label} className={PRIMARY}>
-            Try again
-          </ConnectSubmit>
-        </ConnectForm>
+        <span className="self-start">
+          <TryAgain platform={problem.platform} hasBrand={hasBrand} />
+        </span>
       </section>
     );
   }

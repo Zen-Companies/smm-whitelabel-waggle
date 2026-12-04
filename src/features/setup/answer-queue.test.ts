@@ -89,9 +89,11 @@ describe("answering what's waiting (Free flow, 1 Dec)", () => {
   it("Facebook with no Page has its own fix (1 Dec)", () => {
     expect(connectProblem({ error: "no_facebook_pages", platform: "facebook" }, "x")).toEqual({
       kind: "facebook-no-page",
+      why: "unknown",
     });
     expect(connectProblem({ error: "x", error_reason: "no_pages_granted" }, "x")).toEqual({
       kind: "facebook-no-page",
+      why: "unknown",
     });
   });
 });

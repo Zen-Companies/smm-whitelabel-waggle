@@ -15,6 +15,7 @@ import { afterSignupPath } from "@/lib/checkout-link";
 import { ORG_COOKIE } from "@/features/orgs";
 import { BRAND_COOKIE } from "./brand-pick";
 import { PASSWORD_MIN } from "./password";
+import { isAlreadyRegistered } from "./existing-login";
 import { getTenantFor, NOT_ALLOWED } from "./current-tenant";
 import { recordSignupPlan, setupTenantForUser } from "./server";
 import { emailConfirmState, RESEND_AFTER_MS, sendEmailConfirmation } from "./email-confirm";
@@ -24,6 +25,8 @@ import { countryOf, normalizePhone } from "@/lib/phone";
 export interface AuthFormState {
   error?: string;
   message?: string;
+  /** Fix 9: the email already has a login; the form shows the three ways in under the field. */
+  existing?: boolean;
 }
 
 // T54: a login is just a person. The business comes in as a brand on /welcome.
@@ -70,7 +73,12 @@ export async function signUp(_prev: AuthFormState, formData: FormData): Promise<
       emailRedirectTo: `${process.env.APP_URL}/auth/confirm`,
     },
   });
-  if (error) return { error: error.message };
+  if (error) {
+    // Fix 9: Supabase's "User already registered" becomes the three ways in (as the invite
+    // sign-up does). It says no more than Supabase's answer already did.
+    if (isAlreadyRegistered(error)) return { existing: true };
+    return { error: error.message };
+  }
 
   // With email confirmation on, an existing address comes back as a placeholder user with no
   // identities: nothing to set up. Otherwise the personal organization is made now, and again

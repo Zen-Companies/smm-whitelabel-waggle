@@ -20,7 +20,7 @@ const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** The posts part, on /setup/waiting and on top of today's What's waiting. Null: nothing to show. */
 export function WaitingPostsBlock({ screen }: { screen: WaitingPostsScreen }) {
-  const { first, posts, platformName, noCard } = screen;
+  const { first, posts, platformName, noCard, needsMedia } = screen;
   if (!first && !posts.length) return null;
   const open = posts.filter((p) => p.mayPost);
   return (
@@ -50,9 +50,11 @@ export function WaitingPostsBlock({ screen }: { screen: WaitingPostsScreen }) {
             <h2 className="text-[15px] font-semibold">Your {posts.length} posts are saved</h2>
             {open.length > 0 && (
               <p className="text-ink-2 m-0 text-[13.5px]">
-                {noCard
-                  ? `Post them one at a time to ${platformName}. Free, no card.`
-                  : "Post them one at a time, or schedule them."}
+                {needsMedia
+                  ? needsMedia.short
+                  : noCard
+                    ? `Post them one at a time to ${platformName}. Free, no card.`
+                    : "Post them one at a time, or schedule them."}
               </p>
             )}
           </div>
@@ -67,7 +69,7 @@ export function WaitingPostsBlock({ screen }: { screen: WaitingPostsScreen }) {
                       href={`/setup/first-post?saved=${p.id}`}
                       className={cn(PRIMARY, "min-h-9 shrink-0 px-3 no-underline")}
                     >
-                      Post now
+                      {needsMedia?.button ?? "Post now"}
                     </Link>
                   ) : (
                     <span className="text-success inline-flex shrink-0 items-center gap-1 text-[13px] font-semibold">
@@ -90,7 +92,7 @@ export function WaitingPostsBlock({ screen }: { screen: WaitingPostsScreen }) {
               <FreeMonthButton label="Start your free month" />
             </div>
           )}
-          {!noCard && open.length > 0 && (
+          {!noCard && !needsMedia && open.length > 0 && (
             <Link href="/setup/next-posts" className="text-ink-2 self-start text-sm underline">
               Schedule them
             </Link>

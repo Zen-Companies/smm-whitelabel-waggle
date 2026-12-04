@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { BeeBody } from "@/components/app/bee";
@@ -10,12 +11,15 @@ import { ScreenTitle } from "./setup-frame";
 // Setup step 1, back from the sign-in (board "Setup, start to finish", approved 23 Nov): the bee
 // flies from the platform to Waggle while the account arrives. It checks by itself (every 3 s and
 // when the tab comes back) and opens step 2 once connected. After a minute it says so, with Check
-// again; it stops asking after 10 minutes until Check again. A sign-in that ended says so with
+// again; after 2 minutes (Fix 3b, 4 Dec) Try again, Connect another platform and Get help join
+// Check again while it keeps checking; it stops asking after 10 minutes until Check again. A sign-in that ended says so with
 // Reload; three failed checks in a row say Waggle can't check, with Check again. Once connected it
 // stops asking and opens step 2 once.
 
 const EVERY_MS = 3_000;
 const SLOW_MS = 60_000;
+/** Fix 3b: a way forward instead of waiting. */
+const STUCK_MS = 2 * 60_000;
 const STOP_MS = 10 * 60_000;
 /** After this long the check may ask Zernio directly, in case the webhook got lost. */
 const RECONCILE_AFTER_MS = 20_000;
@@ -27,9 +31,22 @@ type Trouble = null | "signedOut" | "offline";
 
 const FLIGHT = "M0,20 L160,20";
 
-export function ConnectingScreen({ label, mark }: { label: string; mark: ReactNode }) {
+export function ConnectingScreen({
+  label,
+  mark,
+  retry = null,
+  help = null,
+}: {
+  label: string;
+  mark: ReactNode;
+  /** Try again (the connect form, from the server) shown after 2 minutes. */
+  retry?: ReactNode;
+  /** Get help (opens the help panel in place) shown after 2 minutes. */
+  help?: ReactNode;
+}) {
   const router = useRouter();
   const [slow, setSlow] = useState(false);
+  const [stuck, setStuck] = useState(false);
   const [round, setRound] = useState(0);
   const [trouble, setTrouble] = useState<Trouble>(null);
   const started = useRef(0);
@@ -93,12 +110,17 @@ export function ConnectingScreen({ label, mark }: { label: string; mark: ReactNo
       () => setSlow(true),
       Math.max(0, SLOW_MS - (Date.now() - started.current)),
     );
+    const stuckTimer = window.setTimeout(
+      () => setStuck(true),
+      Math.max(0, STUCK_MS - (Date.now() - started.current)),
+    );
     const stop = window.setTimeout(() => window.clearInterval(id), STOP_MS);
     return () => {
       window.clearInterval(id);
       if (timer.current === id) timer.current = null;
       window.removeEventListener("focus", onFocus);
       window.clearTimeout(slowTimer);
+      window.clearTimeout(stuckTimer);
       window.clearTimeout(stop);
     };
   }, [check, round]);
@@ -165,6 +187,23 @@ export function ConnectingScreen({ label, mark }: { label: string; mark: ReactNo
           <Button type="button" variant="secondary" onClick={again} className="self-start">
             Check again
           </Button>
+        </>
+      ) : stuck ? (
+        <>
+          <ScreenTitle
+            title={`Still connecting ${label}`}
+            sub={`It's taking longer than usual. ${label} may still be finishing on its side.`}
+          />
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="button" variant="secondary" onClick={again}>
+              Check again
+            </Button>
+            {retry}
+            <Link href="/connect" className="action-link text-sm">
+              Connect another platform
+            </Link>
+          </div>
+          {help && <p className="text-ink-2 text-sm">Still stuck? {help}: we reply by email.</p>}
         </>
       ) : slow ? (
         <>

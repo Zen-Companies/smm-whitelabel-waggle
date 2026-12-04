@@ -39,6 +39,7 @@ import {
   SwitchedConnect,
 } from "./connect-step-parts";
 import type { ConnectProblem } from "./first-connect";
+import { SwitchedLine } from "./switched-line";
 import { InAppGate } from "./in-app-gate";
 import { combsFilled } from "./card-first";
 import { SetupCombs } from "./combs";
@@ -196,7 +197,10 @@ export function WelcomeConnect({
   unfinished = null,
   invites,
   email,
+  switched = null,
 }: {
+  /** Fix 8: "You're in Safari now. Connect Instagram.", once, after the one-time sign-in link. */
+  switched?: string | null;
   /** Started the free month with a card: the honeycomb on top (card-first, 30 Nov). */
   cardFirst?: boolean;
   firstName: string;
@@ -356,8 +360,13 @@ export function WelcomeConnect({
         {/* Any app's browser (27 Nov): tries Safari or Chrome once, then a note for apps that
             don't break the connect (the breakers get the card below, from the server). */}
         <InAppGuard where="connect" record={recordInAppSwitch} />
+        {switched && !inApp && <SwitchedLine text={switched} />}
         {problem && problem.kind !== "free-full" && !metaProblemInApp && (
-          <ConnectProblemBox problem={problem} hasBrand={hasBrand} />
+          <ConnectProblemBox
+            problem={problem}
+            hasBrand={hasBrand}
+            finishHref={free ? "/catch-up" : "/today"}
+          />
         )}
         {free && (free.full || problem?.kind === "free-full") ? (
           <FreeFullCard accounts={free.accounts} soloAccounts={free.soloAccounts} />

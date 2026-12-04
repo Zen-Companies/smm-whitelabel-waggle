@@ -13,15 +13,18 @@ import {
 import { wallClockIn, zoneOffsetMinutes } from "@/features/publishing";
 import { platformLabel } from "@/lib/social/platforms";
 import type { ServiceClient } from "@/lib/supabase/service";
-import { firstPostDestinations } from "./first-post";
+import { destinationNames, firstPostDestinations } from "./first-post";
 import { loadConnected, loadLivePost, type LivePost } from "./first-post-data";
 import {
   clockWords,
   dayParts,
   daysList,
+  addMediaWords,
   hoursWords,
+  type MediaWords,
   savedPostDecision,
   savedPostTaken,
+  scheduleTargets,
   type PlanTime,
 } from "./next-posts";
 import { dayMonthIn, offerPlatforms, offerSchedule, type OfferPlatform } from "./next-posts-offer";
@@ -142,8 +145,15 @@ export interface NextPostsScreen {
   hours: { long: string; short: string };
   /** "Free for a month, then $49 a month." */
   priceLine: string;
-  /** Can post (a Facebook or Instagram page is connected). */
+  /** Can post (an account Waggle posts to is connected). */
   connected: boolean;
+  /**
+   * Onboarding fix 2: every connected account needs a photo or video (TikTok-only): the posts
+   * aren't scheduled on their own; the line says what to do ("Add a video to each, then post.").
+   */
+  needsMedia: MediaWords | null;
+  /** Where "Schedule these" sends them: "Facebook and LinkedIn" (accounts that take words). */
+  scheduleOn: string;
   /** The free-month offer card (board RQuietOffer, Option A). */
   offer: {
     /** "Every Wednesday at 8 PM, starting 9 Dec". */
@@ -182,6 +192,8 @@ export async function loadNextPostsScreen(
     hours: hoursWords(posts, posts[0]?.bestHours ?? false),
     priceLine: `${free}, then $${plans.solo.monthlyUsd} a month. Cancel any time.`,
     connected: firstPostDestinations(accounts, true).length > 0,
+    needsMedia: addMediaWords(accounts.map((a) => a.platform)),
+    scheduleOn: destinationNames(scheduleTargets(accounts, false).map((a) => a.platform)),
     offer: {
       schedule: offerSchedule(posts),
       platforms: offerPlatforms(
@@ -212,6 +224,8 @@ export interface WaitingPostsScreen {
   first: LivePost | null;
   platformName: string;
   noCard: boolean;
+  /** Onboarding fix 2: TikTok-only: "Add a video to each, then post." (else null). */
+  needsMedia: MediaWords | null;
   posts: (SavedPostView & { mayPost: boolean })[];
 }
 
@@ -232,6 +246,7 @@ export async function loadWaitingPosts(
     first: first && first.status !== "failed" && first.status !== "cancelled" ? first : null,
     platformName: to ? platformLabel(to.platform) : "Facebook",
     noCard,
+    needsMedia: addMediaWords(accounts.map((a) => a.platform)),
     posts: posts.map((p) => ({
       ...savedPostView(p),
       mayPost: savedPostDecision({ ...p, onFree: noCard }) !== "used",

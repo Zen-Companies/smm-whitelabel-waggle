@@ -28,13 +28,14 @@ import { Step2Story } from "./step2-story";
 import { SetupFrame } from "./setup-shell";
 import { PlatformMark } from "@/components/app/platform-mark";
 import { ConnectingScreen } from "./connecting-screen";
-import { ConnectProblemBox } from "./connect-step-parts";
+import { ConnectProblemBox, TryAgain } from "./connect-step-parts";
+import { HelpButton } from "@/features/feedback";
 import type { ConnectProblem } from "./first-connect";
 import * as Sentry from "@sentry/nextjs";
 import { quietPathEnabled } from "@/lib/flags/quiet-path";
 import type { ServiceClient } from "@/lib/supabase/service";
 import { postDays } from "./day-strip";
-import { wantTag } from "./quiet-path";
+import { messagesUnknown, wantTag } from "./quiet-path";
 import type { QuietScreen } from "./quiet-view";
 import { ensureReadPath, loadReadState, type ReadState } from "./read-answers";
 import type { SetupData } from "./setup-data";
@@ -103,11 +104,17 @@ export async function SetupView({
       <SetupFrame step={1} done={done} wayOut={!onFree}>
         {/* Free's "accounts used" only comes back to /welcome, never here. */}
         {problem && problem.kind !== "free-full" ? (
-          <ConnectProblemBox problem={problem} hasBrand />
+          <ConnectProblemBox
+            problem={problem}
+            hasBrand
+            finishHref={onFree ? "/catch-up" : "/today"}
+          />
         ) : (
           <ConnectingScreen
             label={platformLabel(platform)}
             mark={<PlatformMark platform={platform} size={44} />}
+            retry={platform ? <TryAgain platform={platform} hasBrand /> : null}
+            help={<HelpButton className="action-link font-semibold">Get help</HelpButton>}
           />
         )}
       </SetupFrame>
@@ -188,6 +195,7 @@ export async function SetupView({
             handle={handle}
             progress={p}
             readBefore={d.readBefore}
+            readAgain={d.readAgain}
             pastDms={!!p && pullsPastDms(p.platform)}
             dmAccessMissing={p?.dmAccessMissing ?? false}
             locked={d.missed.lostDms}
@@ -304,10 +312,12 @@ async function quietRead(
     const path = await ensureReadPath(
       db,
       { tenantId: input.tenantId, organizationId: input.organizationId, actor: "system" },
-      { messages, postsFound, readOk: !p.readFailed },
+      { messages, postsFound, readOk: !p.readFailed, messagesUnknown: messagesUnknown(p) },
       now,
     );
-    if (path === "busy" || !quietPathEnabled()) return { questions, quiet: null };
+    // Onboarding fix 4: no path yet while Instagram keeps the messages private (step 2 shows "We
+    // couldn't read your messages") or the same read is reading them.
+    if (!path || path === "busy" || !quietPathEnabled()) return { questions, quiet: null };
     const { tag, guessed } = wantTag(state.answers, {
       postsFound,
       messagesFound: messages,
