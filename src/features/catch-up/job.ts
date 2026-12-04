@@ -16,6 +16,8 @@ import type { ServiceClient } from "@/lib/supabase/service";
 import { missedToClassify } from "./missed-topics";
 import { addOwnPosts, emptyOwnPosts, OWN_POSTS_MAX_PAGES, OWN_POSTS_PAGE } from "./own-posts";
 import { readPostComments } from "./read";
+import { loadPastReads } from "./reread";
+import { rereadDecision } from "./reread-rules";
 import { SORT_CAP } from "./reveal-data";
 import {
   addTally,
@@ -78,9 +80,11 @@ const POST_CAPTION_MAX = 300;
 
 /**
  * Asks for a catch-up of a newly connected account. Returns false when the platform has nothing
- * to pull, or the real account (platform + handle, or Zernio's account id) already had one: only
- * one per account, ever, even after its Waggle row was deleted and connected again (20 Nov), so
- * the AI work is never repeated. A reconnect keeps the 24-hour backfill.
+ * to pull, or the real account (platform + handle, or Zernio's account id) already had one: one
+ * read per account, so the AI work isn't repeated (20 Nov). Onboarding fix 6: it reads again on
+ * its own when the earlier read gave up or its business is gone, and with `reread: "owner"` (the
+ * owner tapped "Read the last 30 days again") once every 30 days (rereadDecision). A read again
+ * supersedes the earlier ones (kept for history). A reconnect keeps the 24-hour backfill.
  */
 export async function startCatchUp(
   db: ServiceClient,
@@ -90,6 +94,10 @@ export async function startCatchUp(
     platform: string;
     zernioAccountId: string;
     username: string | null;
+    /** The owner asked to read it again (the caller checked the role and the AI cap). */
+    reread?: "owner";
+    actor?: string;
+    now?: Date;
   },
 ): Promise<boolean> {
   const stage = firstStage({
@@ -97,24 +105,30 @@ export async function startCatchUp(
     dms: pullsPastDms(input.platform),
   });
   if (!stage) return false;
+  const now = input.now ?? new Date();
   const keys = catchUpAccountKeys(input);
-  const [byKey, byId, byRow] = await Promise.all([
-    db.from("catch_ups").select("id").in("account_key", keys.all).limit(1),
-    db
-      .from("catch_ups")
-      .select("id")
-      .eq("zernio_account_id", input.zernioAccountId)
-      .eq("platform", input.platform)
-      .limit(1),
+  const [byRow, past] = await Promise.all([
     db.from("catch_ups").select("id").eq("social_account_id", input.socialAccountId).limit(1),
+    loadPastReads(db, { ...input, exceptSocialAccountId: input.socialAccountId }),
   ]);
-  for (const r of [byKey, byId, byRow]) {
-    if (r.error) throw new Error(`catch_ups lookup failed: ${r.error.message}`);
-  }
+  if (byRow.error) throw new Error(`catch_ups lookup failed: ${byRow.error.message}`);
   // This Waggle row already has one (a repeated connect event): it is running.
   if ((byRow.data ?? []).length > 0) return true;
-  // The same real account had one before (deleted and connected again): never twice.
-  if ((byKey.data ?? []).length > 0 || (byId.data ?? []).length > 0) return false;
+
+  // The same real account was read before (deleted and connected again, or another business).
+  const decision = rereadDecision(past, now);
+  if (decision.kind !== "first") {
+    const ok = input.reread === "owner" ? decision.kind !== "wait" : decision.kind === "auto";
+    if (!ok) return false;
+    const open = past.map((p) => p.id);
+    const { error: supErr } = await db
+      .from("catch_ups")
+      .update({ superseded_at: now.toISOString() })
+      .in("id", open)
+      .is("superseded_at", null);
+    if (supErr) throw new Error(`catch_ups supersede failed: ${supErr.message}`);
+  }
+  const rereadOf = decision.kind === "first" ? null : decision.latestId;
 
   const { data, error } = await db
     .from("catch_ups")
@@ -126,21 +140,34 @@ export async function startCatchUp(
       account_key: keys.primary,
       zernio_account_id: input.zernioAccountId,
       handle: input.username,
+      reread: rereadOf !== null,
+      reread_of: rereadOf,
     })
     .select("id");
   // A concurrent connect of the same account already started it.
   if (error?.code === "23505") return true;
   if (error) throw new Error(`catch_ups insert failed: ${error.message}`);
+  const catchUpId = data[0]?.id ?? null;
   await writeAudit(db, {
     tenantId: input.tenantId,
     action: "catch_up_started",
-    actor: "system",
-    details: {
-      accountId: input.socialAccountId,
-      platform: input.platform,
-      catchUpId: data[0]?.id ?? null,
-    },
+    actor: input.actor ?? "system",
+    details: { accountId: input.socialAccountId, platform: input.platform, catchUpId },
   });
+  if (rereadOf) {
+    await writeAudit(db, {
+      tenantId: input.tenantId,
+      action: "catch_up_reread",
+      actor: input.actor ?? "system",
+      details: {
+        accountId: input.socialAccountId,
+        platform: input.platform,
+        catchUpId,
+        previousCatchUpId: rereadOf,
+        how: decision.kind === "auto" ? "auto" : "owner",
+      },
+    });
+  }
   return true;
 }
 

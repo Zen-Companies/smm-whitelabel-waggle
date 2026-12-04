@@ -441,7 +441,10 @@ export type Database = {
           locked_at: string | null
           next_run_at: string
           posts_cursor: string | null
+          reread: boolean
+          reread_of: string | null
           social_account_id: string | null
+          superseded_at: string | null
           stage: string
           tenant_id: string
         }
@@ -487,7 +490,10 @@ export type Database = {
           locked_at?: string | null
           next_run_at?: string
           posts_cursor?: string | null
+          reread?: boolean
+          reread_of?: string | null
           social_account_id?: string | null
+          superseded_at?: string | null
           stage?: string
           tenant_id: string
         }
@@ -532,7 +538,10 @@ export type Database = {
           locked_at?: string | null
           next_run_at?: string
           posts_cursor?: string | null
+          reread?: boolean
+          reread_of?: string | null
           social_account_id?: string | null
+          superseded_at?: string | null
           stage?: string
           tenant_id?: string
         }

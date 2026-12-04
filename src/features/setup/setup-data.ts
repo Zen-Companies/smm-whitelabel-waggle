@@ -9,9 +9,14 @@ import {
 } from "@/features/billing";
 import {
   authorHandle,
-  catchUpAccountKeys,
   CLOSED_STATUSES,
   loadCatchUpProgress,
+  loadPastReads,
+  readWhere,
+  readWhereLine,
+  rereadDecision,
+  shortDate,
+  type PastReadAt,
   pullsPastDms,
   responseScore,
   type CatchUpProgress,
@@ -40,7 +45,7 @@ import {
 } from "./topics";
 import { uncheckedFactsByDraft } from "./unchecked-facts";
 import { dayStrip, type StripDay, type StripItem } from "./day-strip";
-import { readStateOf, type ReadState } from "./reading";
+import { readStateOf, type ReadAgain, type ReadState } from "./reading";
 
 // Everything steps 2 and 3 of setup show, for one brand, from the first-connect engine
 // (src/features/catch-up: the newest catch-up's pulled items, their drafts, missed_messages).
@@ -95,6 +100,8 @@ export interface SetupData {
   progress: CatchUpProgress | null;
   /** A connected account that was read before (so no read now): "@sunnyside", else null. */
   readBefore: string | null;
+  /** Onboarding fix 6: where it was read, and whether the owner may read it again. */
+  readAgain: ReadAgain | null;
   /** Connected moments ago and its read is on its way (no catch-up row yet): show reading. */
   startingRead: boolean;
   /** The platform Waggle read ("Instagram"). */
@@ -209,6 +216,29 @@ export function flowFactsOf(d: SetupData): FlowFacts {
   };
 }
 
+/** Pure-ish: the read-again facts for the screen, from the account's earlier reads. */
+function readAgainOf(
+  who: string,
+  past: readonly PastReadAt[],
+  viewer: { tenantId: string; organizationId: string },
+  now: Date,
+): ReadAgain | null {
+  const decision = rereadDecision(past, now);
+  if (decision.kind === "first") return null;
+  const latest = past.find((p) => p.id === decision.latestId);
+  if (!latest) return null;
+  return {
+    line: readWhereLine({
+      who,
+      where: readWhere(latest, viewer),
+      at: latest.createdAt,
+      reread: latest.reread,
+    }),
+    kind: decision.kind,
+    until: decision.kind === "wait" ? shortDate(decision.until) : null,
+  };
+}
+
 export async function loadSetupData(
   db: ServiceClient,
   input: { tenantId: string; organizationId: string; now?: Date },
@@ -250,6 +280,9 @@ export async function loadSetupData(
         ? `@${read.account.username.replace(/^@/, "")}`
         : platformLabel(read.account.platform)
       : null;
+  const readAgain = readBefore
+    ? readAgainOf(readBefore, read.past, { tenantId, organizationId: input.organizationId }, now)
+    : null;
 
   const { data: cu } = progress
     ? await db
@@ -471,6 +504,7 @@ export async function loadSetupData(
     connectedPlatforms: [...connectedPlatforms].map((p) => platformLabel(p)),
     progress,
     readBefore,
+    readAgain,
     startingRead: read.state === "starting",
     platform: platformLabel(progress?.platform ?? [...connectedPlatforms][0] ?? "instagram"),
     missed: {
@@ -551,44 +585,61 @@ const isReadable = (platform: string) => hasLiveComments(platform) || pullsPastD
 /**
  * Where the brand's read stands (readStateOf), from catch-up history: a readable account counts
  * as read before only when a catch-up of the same real account (its account_key, or Zernio's
- * account id) belongs to another Waggle account row, in this brand or another.
+ * account id) belongs to another Waggle account row, in this brand or another. `past`: those
+ * earlier reads (onboarding fix 6: where, when, and whether it may be read again).
  */
 async function readStateFor(
   db: ServiceClient,
   input: { hasCatchUp: boolean; accounts: readonly AccountRow[]; now: Date },
-): Promise<{ state: ReadState; account: AccountRow | null }> {
-  if (input.hasCatchUp) return { state: "read", account: null };
-  let found: { state: ReadState; account: AccountRow | null } = { state: "none", account: null };
+): Promise<{ state: ReadState; account: AccountRow | null; past: PastReadAt[] }> {
+  if (input.hasCatchUp) return { state: "read", account: null, past: [] };
+  let found: { state: ReadState; account: AccountRow | null; past: PastReadAt[] } = {
+    state: "none",
+    account: null,
+    past: [],
+  };
   for (const a of input.accounts.filter((x) => isReadable(x.platform))) {
-    const keys = catchUpAccountKeys({
+    const past = await loadPastReads(db, {
       platform: a.platform,
       username: a.username,
       zernioAccountId: a.zernio_account_id,
+      exceptSocialAccountId: a.id,
     });
-    const [byKey, byId] = await Promise.all([
-      db.from("catch_ups").select("social_account_id").in("account_key", keys.all).limit(5),
-      db
-        .from("catch_ups")
-        .select("social_account_id")
-        .eq("zernio_account_id", a.zernio_account_id)
-        .eq("platform", a.platform)
-        .limit(5),
-    ]);
-    for (const r of [byKey, byId]) {
-      if (r.error) throw new Error(`catch_ups history lookup failed: ${r.error.message}`);
-    }
-    const readElsewhere = [...(byKey.data ?? []), ...(byId.data ?? [])].some(
-      (c) => c.social_account_id !== a.id,
-    );
     const state = readStateOf({
       hasCatchUp: false,
-      account: { readElsewhere, connectedAt: a.created_at },
+      account: { readElsewhere: past.length > 0, connectedAt: a.created_at },
       now: input.now,
     });
-    if (state === "before") return { state, account: a };
-    if (state === "starting") found = { state, account: a };
+    if (state === "before") return { state, account: a, past };
+    if (state === "starting") found = { state, account: a, past: [] };
   }
   return found;
+}
+
+/** Onboarding fix 6: the brand's account that was read before, for "Read the last 30 days again". */
+export async function loadReadBeforeAccount(
+  db: ServiceClient,
+  tenantId: string,
+  now = new Date(),
+): Promise<{ account: AccountRow; past: PastReadAt[] } | null> {
+  const [{ data: accounts, error }, { data: cu, error: cuError }] = await Promise.all([
+    db
+      .from("social_accounts")
+      .select("id, platform, username, zernio_account_id, created_at")
+      .eq("tenant_id", tenantId)
+      .eq("status", "active"),
+    db.from("catch_ups").select("id").eq("tenant_id", tenantId).limit(1),
+  ]);
+  if (error) throw new Error(`setup accounts lookup failed: ${error.message}`);
+  if (cuError) throw new Error(`setup catch_ups lookup failed: ${cuError.message}`);
+  const read = await readStateFor(db, {
+    hasCatchUp: (cu ?? []).length > 0,
+    accounts: accounts ?? [],
+    now,
+  });
+  return read.state === "before" && read.account
+    ? { account: read.account, past: read.past }
+    : null;
 }
 
 /**

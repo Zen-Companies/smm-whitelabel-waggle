@@ -188,6 +188,7 @@ export async function SetupView({
             handle={handle}
             progress={p}
             readBefore={d.readBefore}
+            readAgain={d.readAgain}
             pastDms={!!p && pullsPastDms(p.platform)}
             dmAccessMissing={p?.dmAccessMissing ?? false}
             locked={d.missed.lostDms}

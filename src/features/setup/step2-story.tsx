@@ -28,6 +28,8 @@ import { ConnectSubmit } from "./connect-pending";
 import { ReadingPart, ReadingTiles, SmallStrip, useReading } from "./reading-part";
 import { skipSetupAnswers } from "./actions";
 import { MarkMissedSeen } from "./missed-seen";
+import { ReadAgainCard } from "./read-again";
+import type { ReadAgain } from "./reading";
 import { BeeDivider } from "./bee-divider";
 import { AddPlatformButton, MoreAccounts } from "./more-accounts";
 import { TrustBadge } from "./trust-badge";
@@ -80,6 +82,8 @@ export interface Step2StoryProps {
   handle: string;
   progress: CatchUpProgress | null;
   readBefore: string | null;
+  /** Onboarding fix 6: where it was read, and Read the last 30 days again. */
+  readAgain?: ReadAgain | null;
   pastDms: boolean;
   dmAccessMissing: boolean;
   locked: number;
@@ -355,10 +359,13 @@ function Results({
           }
           sub={
             props.readBefore
-              ? `${props.readBefore} was connected before, so its past messages aren’t read again. New messages land in your Inbox from now on.`
+              ? props.readAgain
+                ? `${props.readAgain.line} New messages land in your Inbox from now on.`
+                : `${props.readBefore} was connected before, so its past messages aren’t read again. New messages land in your Inbox from now on.`
               : `Waggle reads the last 30 days on Instagram and Facebook. New ${props.platform} messages land in your Inbox from now on.`
           }
         />
+        {props.readBefore && props.readAgain && <ReadAgainCard readAgain={props.readAgain} />}
         {props.freeAsk ? (
           <>
             <MoreAccounts platform={props.platform} more={props.more} />
