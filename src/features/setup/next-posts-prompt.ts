@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { inventedNumbers } from "@/features/publishing";
+import { inventedNumbers } from "@/features/publishing/client";
 import { asMessageData } from "@/lib/llm/prompt-data";
 import type { BusinessFact } from "./first-post-prompt";
 import type { ReadTag } from "./quiet-path";
