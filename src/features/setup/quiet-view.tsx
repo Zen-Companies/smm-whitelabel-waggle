@@ -24,6 +24,11 @@ import { PRIMARY, StatRow } from "./setup-frame";
 
 export interface QuietScreen {
   path: "quiet" | "new";
+  /**
+   * Combined onboarding (5 Dec): a busy page whose owner picked "Get more engagement". Never
+   * called quiet: the title is "What Waggle found" (part 3 relayouts this screen).
+   */
+  busy?: boolean;
   tag: ReadTag;
   /** The tag is Waggle's guess (skipped or never answered): "Tailored for … · Change". */
   guessed: boolean;
@@ -82,7 +87,7 @@ export function QuietView({ screen, skip }: { screen: QuietScreen; skip: ReactNo
     <div className="mx-auto flex w-full max-w-[640px] flex-col gap-4">
       <div className="flex flex-col gap-1.5">
         <h1 className="font-display text-[22px] leading-tight font-semibold md:text-[26px]">
-          {copy.title}
+          {screen.busy ? "What Waggle found" : copy.title}
         </h1>
         <p className="text-ink-2 text-[14px]">{copy.line}</p>
         {guessed && !changing && (

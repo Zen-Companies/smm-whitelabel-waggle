@@ -1,0 +1,382 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState, useTransition, type ReactNode } from "react";
+import { Check, Heart, MessageCircle } from "lucide-react";
+import { cn } from "cn";
+import { BeeLoading } from "@/components/app/bee";
+import { PlatformMark } from "@/components/app/platform-mark";
+// Straight to the pure modules, not the catch-up barrel (it re-exports server-only code).
+import { phaseProgress } from "@/features/catch-up/first-connect-copy";
+import type { CatchUpProgress } from "@/features/catch-up/reveal-data";
+import { OnboardingSteps } from "./onboarding-steps";
+import { ReadingTiles, useReading } from "./reading-part";
+import { PRIMARY, QUIET } from "./setup-frame";
+import {
+  choiceCopy,
+  nothingCopy,
+  SCAN_LINE_MS,
+  scanLine,
+  type ChoiceLine,
+  type StartPath,
+} from "./start-path";
+import { pickStartPathAction } from "./start-path-actions";
+
+// Combined onboarding, part 1 (approved 5 Dec): Walter's Scan. While Waggle reads, the waggle-dance
+// loader "Reading your last 30 days on <Platform>" with his rotating lines and our number tiles
+// counting up; the bar follows the real read (never a fixed 4 s). Once the read is done, "Here's
+// what Waggle found" with the two choices, SUGGESTED from the data. 5a "Nothing to catch up on"
+// when DMs were picked with little waiting. No Worker Bee questions here any more.
+
+/** The top of every scan screen: the step bar (step 2) and "<mark> Facebook connected". */
+export function ScanTop({
+  platformId,
+  platform,
+  third,
+}: {
+  platformId: string;
+  platform: string;
+  third?: string;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <OnboardingSteps current={2} third={third} />
+      <span className="text-ink-2 inline-flex items-center gap-1.5 text-[13px] font-medium">
+        <PlatformMark platform={platformId} size={18} />
+        {platform} connected
+      </span>
+    </div>
+  );
+}
+
+/** The loader while Waggle reads, its numbers live from the ReadingProvider around step 2. */
+export function ScanLoader({
+  initial,
+  platform,
+  handle,
+}: {
+  initial: CatchUpProgress;
+  platform: string;
+  handle: string;
+}) {
+  const reading = useReading();
+  const p = reading?.progress ?? initial;
+  const health = reading?.health ?? "ok";
+  const [line, setLine] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => setLine((i) => i + 1), SCAN_LINE_MS);
+    return () => clearInterval(id);
+  }, []);
+  const pct = p.phase === "ready" ? 100 : phaseProgress(p.phase);
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-col items-center gap-3 pt-4 text-center" aria-live="polite">
+        <BeeLoading />
+        <h1 className="font-display text-[22px] leading-tight font-semibold md:text-[26px]">
+          Reading your last 30 days on {platform}
+        </h1>
+        <p key={line} className="part-in text-ink-2 text-[14px]">
+          {scanLine(line)}
+        </p>
+        <span
+          className="bg-line block h-1.5 w-[180px] overflow-hidden rounded-full"
+          role="progressbar"
+          aria-label="How far the read is"
+          aria-valuenow={pct}
+          aria-valuemin={0}
+          aria-valuemax={100}
+        >
+          <span
+            className="bg-honey block h-full transition-[width] duration-500 ease-out"
+            style={{ width: `${pct}%` }}
+          />
+        </span>
+        {health === "ok" ? (
+          <p className="text-ink-3 text-[13px]">
+            Usually under a minute. You can leave this screen.
+          </p>
+        ) : (
+          <div
+            role="status"
+            className="border-line bg-surface flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-xl border px-3 py-2.5 text-[13px]"
+          >
+            <span>
+              <b className="font-semibold">
+                {health === "offline"
+                  ? "Waggle can’t check how the reading is going"
+                  : "This is taking longer than usual"}
+              </b>{" "}
+              <span className="text-ink-2">
+                {health === "offline"
+                  ? "Your connection may have dropped. Nothing is lost."
+                  : "Waggle keeps reading in the background. You can leave this screen."}
+              </span>
+            </span>
+            <button type="button" className={QUIET} onClick={() => reading?.checkAgain()}>
+              Check again
+            </button>
+          </div>
+        )}
+      </div>
+      <ReadingTiles initial={p} />
+      <p className="text-ink-3 text-center text-[12.5px]">
+        {handle} is connected. Not the right account?{" "}
+        <Link href="/settings/accounts" className="link-inline">
+          Switch
+        </Link>
+      </p>
+    </div>
+  );
+}
+
+const STAT_TONE: Record<ChoiceLine["tone"], string> = {
+  plain: "text-ink",
+  danger: "text-danger",
+  honey: "text-honey-text",
+  success: "text-success",
+};
+
+function ChoiceButton({
+  path,
+  line,
+  suggested,
+  disabled,
+  onPick,
+}: {
+  path: StartPath;
+  line: ChoiceLine;
+  suggested: boolean;
+  disabled: boolean;
+  onPick: () => void;
+}) {
+  const Icon = path === "dms" ? MessageCircle : Heart;
+  return (
+    <button
+      type="button"
+      onClick={onPick}
+      disabled={disabled}
+      className={cn(
+        "relative flex w-full items-start gap-3 rounded-2xl border p-4 text-left transition-colors duration-150 disabled:opacity-70",
+        suggested
+          ? "border-honey bg-honey text-[#17140F]"
+          : "border-line bg-surface hover:border-honey",
+      )}
+    >
+      {suggested && (
+        <span className="absolute -top-2.5 right-4 rounded-full bg-[#17140F] px-2.5 py-0.5 text-[10.5px] font-bold tracking-[0.08em] text-[#F3EFE6]">
+          SUGGESTED
+        </span>
+      )}
+      <Icon className="mt-0.5 size-5 shrink-0" strokeWidth={1.75} aria-hidden />
+      <span className="flex min-w-0 flex-col gap-1">
+        <b className="text-[16px] font-semibold">
+          {path === "dms" ? "Get on top of my DMs" : "Get more engagement"}
+        </b>
+        <b className={cn("text-[14px] font-semibold", suggested ? "" : STAT_TONE[line.tone])}>
+          {line.stat}
+        </b>
+        <span className={cn("text-[13.5px]", suggested ? "text-[#17140F]/80" : "text-ink-2")}>
+          {line.body}
+        </span>
+      </span>
+    </button>
+  );
+}
+
+/**
+ * "Here's what Waggle found": the read's numbers and the two choices. A pick is saved on the
+ * business, then the page opens that path (router refresh by the action's revalidate).
+ */
+export function ChoiceCard({
+  progress,
+  platform,
+  brandName,
+  onPicked,
+}: {
+  progress: CatchUpProgress;
+  platform: string;
+  brandName: string | null;
+  onPicked: (path: StartPath) => void;
+}) {
+  const [pending, start] = useTransition();
+  const [failed, setFailed] = useState(false);
+  const copy = choiceCopy({
+    platform,
+    waiting: progress.waiting,
+    messages: progress.commentsFound + progress.messagesFound,
+    postsFound: progress.postsFound ?? null,
+    commentsOnly: !!progress.commentsOnly,
+  });
+  const suggested = copy.order[0];
+  const pick = (path: StartPath) =>
+    start(async () => {
+      setFailed(false);
+      const r = await pickStartPathAction({ path, from: "choice", suggested }).catch(() => ({
+        ok: false,
+      }));
+      if (!r.ok) {
+        setFailed(true);
+        return;
+      }
+      onPicked(path);
+    });
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="text-success inline-flex items-center gap-1.5 text-[13px] font-semibold">
+        <Check className="size-4" strokeWidth={2.4} aria-hidden />
+        Read done{brandName ? ` · ${brandName}` : ""}
+      </p>
+      <ReadingTiles initial={progress} />
+      <section
+        aria-labelledby="found-title"
+        className="border-line bg-surface flex flex-col gap-4 rounded-[18px] border p-4 shadow-[0_12px_32px_rgba(60,40,0,0.08)] md:p-5"
+      >
+        <div className="flex flex-col gap-1">
+          <h1
+            id="found-title"
+            className="font-display text-[22px] leading-tight font-semibold md:text-[24px]"
+          >
+            Here&apos;s what Waggle found
+          </h1>
+          <p className="text-ink-2 text-[14px]">{copy.sub}</p>
+        </div>
+        <div className="flex flex-col gap-4 pt-1">
+          {copy.order.map((path, i) => (
+            <ChoiceButton
+              key={path}
+              path={path}
+              line={path === "dms" ? copy.dms : copy.engagement}
+              suggested={i === 0}
+              disabled={pending}
+              onPick={() => pick(path)}
+            />
+          ))}
+        </div>
+        {failed && (
+          <p role="alert" className="text-danger text-sm">
+            Couldn&apos;t save your pick. Try again.
+          </p>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function Tick({ children }: { children: ReactNode }) {
+  return (
+    <li className="flex items-start gap-2 text-[13.5px]">
+      <Check className="text-success mt-0.5 size-4 shrink-0" strokeWidth={2.4} aria-hidden />
+      <span className="text-ink-2">{children}</span>
+    </li>
+  );
+}
+
+/**
+ * 5a "Nothing to catch up on" (Walter's DMQuiet): DMs picked with fewer than 5 waiting. Good news
+ * with the real numbers, why it's quiet, Waggle watching from now on, then Get more messages
+ * (the engagement path) or Go to my home.
+ */
+export function NothingToCatchUp({
+  progress,
+  platform,
+  homeHref,
+}: {
+  progress: CatchUpProgress;
+  platform: string;
+  homeHref: string;
+}) {
+  const [pending, start] = useTransition();
+  const [failed, setFailed] = useState(false);
+  const copy = nothingCopy({
+    messages: progress.commentsFound + progress.messagesFound,
+    waiting: progress.waiting,
+    postsFound: progress.postsFound ?? null,
+  });
+  const toEngagement = () =>
+    start(async () => {
+      setFailed(false);
+      const r = await pickStartPathAction({
+        path: "engagement",
+        from: "nothing",
+        suggested: null,
+      }).catch(() => ({ ok: false }));
+      if (!r.ok) setFailed(true);
+    });
+  return (
+    <div className="flex flex-1 flex-col gap-4">
+      <div className="flex flex-col gap-1.5">
+        <h1 className="font-display text-[24px] leading-tight font-semibold md:text-[28px]">
+          Nothing to catch up on
+        </h1>
+        <p className="text-ink-2 inline-flex items-center gap-1.5 text-[13.5px]">
+          <PlatformMark platform={progress.platform} size={18} />
+          Last 30 days on {platform}
+        </p>
+      </div>
+      <div
+        className={cn(
+          "flex flex-col gap-1 rounded-2xl border p-4",
+          copy.tone === "success"
+            ? "border-success/25 bg-success-soft"
+            : "border-line bg-surface",
+        )}
+      >
+        <p className="flex items-baseline gap-2">
+          <b
+            className={cn(
+              "font-display text-[40px] leading-none font-semibold",
+              copy.tone === "success" ? "text-success" : "text-ink",
+            )}
+          >
+            {copy.big}
+          </b>
+          <b className="text-[15px] font-semibold">{copy.stat}</b>
+        </p>
+        {copy.note && <p className="text-ink-2 text-[13.5px]">{copy.note}</p>}
+      </div>
+      <div className="border-line bg-surface flex flex-col gap-1.5 rounded-2xl border p-4">
+        <h2 className="text-[15px] font-semibold">Why it&apos;s this quiet</h2>
+        <p className="text-ink-2 text-[13.5px]">{copy.why}</p>
+        <button
+          type="button"
+          onClick={toEngagement}
+          disabled={pending}
+          className="action-link self-start text-[13.5px]"
+        >
+          See what Waggle found →
+        </button>
+      </div>
+      <div className="border-line bg-surface flex flex-col gap-2 rounded-2xl border p-4">
+        <h2 className="text-[15px] font-semibold">Waggle is watching from now on</h2>
+        <p className="text-ink-2 text-[13.5px]">When messages start coming in, you&apos;re ready.</p>
+        <ul className="flex flex-col gap-1.5">
+          <Tick>
+            <b className="text-ink font-semibold">One inbox.</b> Every new DM and comment lands in
+            one place.
+          </Tick>
+          <Tick>
+            <b className="text-ink font-semibold">A reply ready.</b> Waggle writes it before you
+            open it. You tap send.
+          </Tick>
+          <Tick>
+            <b className="text-ink font-semibold">A text when it matters.</b> We text you when a hot
+            lead comes in.
+          </Tick>
+        </ul>
+      </div>
+      {failed && (
+        <p role="alert" className="text-danger text-sm">
+          Couldn&apos;t save. Try again.
+        </p>
+      )}
+      <div className="border-line bg-page sticky bottom-0 z-10 -mx-4 mt-auto flex flex-col items-stretch gap-1 border-t px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))]">
+        <button type="button" onClick={toEngagement} disabled={pending} className={PRIMARY}>
+          {pending ? "Opening…" : "Get more messages"}
+        </button>
+        <Link href={homeHref} className={cn(QUIET, "justify-center no-underline")}>
+          Go to my home
+        </Link>
+      </div>
+    </div>
+  );
+}
