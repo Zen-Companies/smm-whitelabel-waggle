@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { LOADING_WORDS, PageLoading } from "@/components/app/page-loading";
 import { NEXT_POSTS_FROM, PromoPass, YourPlanSection } from "@/features/billing";
 import { can, listMyOrgs } from "@/features/orgs";
-import { PlatformsHook, WorkerBeeHook } from "@/features/setup";
+import { FIRST_POST_FROM, PlatformsHook, WorkerBeeHook } from "@/features/setup";
 import { getCurrentTenant } from "@/features/tenants";
 import { parseStartParam } from "@/lib/checkout-link";
 import { quietPathEnabled } from "@/lib/flags/quiet-path";
@@ -48,6 +48,7 @@ async function Body({ searchParams }: { searchParams: SearchParams }) {
   // alone, Team behind a quiet link. Everyone else's plan page is unchanged.
   const posts = quietPathEnabled() && params.from === NEXT_POSTS_FROM;
   const allPlans = params.all === "1";
+  const fromPost = quietPathEnabled() && params.from === FIRST_POST_FROM;
   // Recorded by the page (audit, 3 Dec): moving here inside the app never re-runs the layout.
   await recordScreen(getServiceClient(), {
     userId: tenant.userId,
@@ -59,11 +60,16 @@ async function Body({ searchParams }: { searchParams: SearchParams }) {
   return (
     <>
       {/* The way back sits on top (Febron, 2 Dec). */}
+      {/* From "+ Add" on the first post's preview (owner's feedback 4 Dec): back to that post. */}
       <Link
-        href={posts ? "/setup/next-posts" : "/catch-up"}
+        href={posts ? "/setup/next-posts" : fromPost ? "/setup/first-post" : "/catch-up"}
         className="text-ink-2 hover:text-ink self-start text-sm font-medium"
       >
-        {posts ? "← Back to your posts" : "← Back to what’s waiting"}
+        {posts
+          ? "← Back to your posts"
+          : fromPost
+            ? "← Back to your post"
+            : "← Back to what’s waiting"}
       </Link>
       {/* Two wordings by why they came (approved 2 Dec): ?why=ai from Worker Bee leads with it. */}
       {posts ? (

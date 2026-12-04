@@ -189,3 +189,11 @@ describe("one post, every account", () => {
     );
   });
 });
+
+describe("+ Add from the preview (owner's feedback 4 Dec)", () => {
+  it("without a card opens the plan page that comes back to the post", async () => {
+    const { addPlaceHref } = await import("./first-post");
+    expect(addPlaceHref("tiktok", true)).toBe("/connect-more?from=first-post&connect=tiktok");
+    expect(addPlaceHref("tiktok", false)).toBe("/settings/accounts");
+  });
+});

@@ -115,6 +115,44 @@ function saveIdeas(businessId: string, cache: IdeasCache) {
   }
 }
 
+/**
+ * The post on its preview, kept for the session (owner's feedback 4 Dec): "+ Add" opens the plan
+ * page, and its Back lands on the same preview with the same text and photo, not a blank page.
+ */
+interface KeptPost {
+  idea: string;
+  text: string;
+  media: Media | null;
+  preview: PreviewMedia | null;
+}
+const keptKey = (businessId: string) => `waggle.first-post-kept.${businessId}`;
+
+function readKept(businessId: string): KeptPost | null {
+  try {
+    const raw = sessionStorage.getItem(keptKey(businessId));
+    if (!raw) return null;
+    const v = JSON.parse(raw) as Partial<KeptPost>;
+    if (typeof v.text !== "string" || !v.text.trim()) return null;
+    return {
+      idea: typeof v.idea === "string" ? v.idea : "",
+      text: v.text,
+      media: v.media && typeof v.media.url === "string" ? v.media : null,
+      preview: v.preview && typeof v.preview.src === "string" ? v.preview : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeKept(businessId: string, kept: KeptPost | null) {
+  try {
+    if (kept) sessionStorage.setItem(keptKey(businessId), JSON.stringify(kept));
+    else sessionStorage.removeItem(keptKey(businessId));
+  } catch {
+    // Private mode or full: nothing kept.
+  }
+}
+
 let uploadSeq = 0;
 
 /**
@@ -515,9 +553,30 @@ export function FirstPostFlow({
         setPostError({ text: r.error, plan: !!r.plan });
         return;
       }
+      writeKept(screen.businessId, null);
       setLive(r.post);
       setStep("live");
     });
+
+  // Back from the plan page: the same preview (a new first post only; saved posts have their own).
+  // Read after the first paint: the server render has no session storage.
+  useEffect(() => {
+    if (saved || screen.posted) return;
+    const id = setTimeout(() => {
+      const kept = readKept(screen.businessId);
+      if (!kept) return;
+      setIdea(kept.idea);
+      setText(kept.text);
+      setMedia(kept.media);
+      setPreview(kept.preview);
+      setStep("post");
+    }, 0);
+    return () => clearTimeout(id);
+  }, [saved, screen.posted, screen.businessId]);
+  useEffect(() => {
+    if (saved || step !== "post" || !text.trim()) return;
+    writeKept(screen.businessId, { idea, text, media, preview });
+  }, [saved, step, idea, text, media, preview, screen.businessId]);
 
   if (!first) {
     return (
@@ -811,7 +870,11 @@ export function FirstPostFlow({
             </div>
           </div>
           <div className="flex min-w-0 flex-col gap-3 md:pt-10">
-            <WhereItGoes destinations={screen.destinations} connected={screen.connected} />
+            <WhereItGoes
+              destinations={screen.destinations}
+              connected={screen.connected}
+              noCard={screen.noCard}
+            />
             <p className="text-ink-3 text-[13px]">Nothing goes out until you tap Post now.</p>
           </div>
         </div>

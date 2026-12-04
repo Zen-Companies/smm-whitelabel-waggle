@@ -229,3 +229,16 @@ export function addOthersLine(connected: readonly string[]): string {
 export function otherPlaces(connected: readonly string[]): { platform: string; label: string }[] {
   return EVERYWHERE.filter((e) => !connected.includes(e.platform)).map((e) => ({ ...e }));
 }
+
+/** ?from= on the plan page when "+ Add" was tapped on the post's preview: Back returns to it. */
+export const FIRST_POST_FROM = "first-post";
+
+/**
+ * Pure: where "+ Add <platform>" on the preview goes. Without a card: the plan page, which
+ * connects that platform right after the card and whose Back returns to the post. With a plan:
+ * straight to connecting accounts.
+ */
+export function addPlaceHref(platform: string, noCard: boolean): string {
+  const p = encodeURIComponent(platform);
+  return noCard ? `/connect-more?from=${FIRST_POST_FROM}&connect=${p}` : "/settings/accounts";
+}

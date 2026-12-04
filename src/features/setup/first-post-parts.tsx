@@ -5,7 +5,13 @@ import type { ReactNode } from "react";
 import { Check } from "lucide-react";
 import { cn } from "cn";
 import { PlatformMark } from "@/components/app/platform-mark";
-import { FACT_PLACEHOLDER, FACT_QUESTION, otherPlaces, type FactAsk } from "./first-post";
+import {
+  FACT_PLACEHOLDER,
+  FACT_QUESTION,
+  otherPlaces,
+  type FactAsk,
+  addPlaceHref,
+} from "./first-post";
 import { BUSINESS_KINDS } from "./starter";
 
 // The first post's pieces (quiet accounts, part 2, board approved 4 Dec): the post as the platform
@@ -93,9 +99,12 @@ export function PostPreview({
 export function WhereItGoes({
   destinations,
   connected,
+  noCard,
 }: {
   destinations: { id: string; platform: string; label: string; username: string | null }[];
   connected: string[];
+  /** Without a card "+ Add" opens the plan page (Back returns here); else connecting. */
+  noCard: boolean;
 }) {
   const others = otherPlaces(connected);
   return (
@@ -123,7 +132,7 @@ export function WhereItGoes({
         {others.map((o) => (
           <li key={o.platform} className="hidden sm:block">
             <Link
-              href="/plan"
+              href={addPlaceHref(o.platform, noCard)}
               className="border-line text-ink-2 hover:border-ink flex min-h-12 items-center gap-2.5 rounded-xl border border-dashed px-3 no-underline"
             >
               <span className="opacity-70">
@@ -141,7 +150,7 @@ export function WhereItGoes({
           {others.map((o) => (
             <Link
               key={o.platform}
-              href="/plan"
+              href={addPlaceHref(o.platform, noCard)}
               aria-label={`Add ${o.label}`}
               className="border-line-strong text-ink inline-flex min-h-9 items-center gap-1.5 rounded-full border border-dashed px-2.5 text-[13px] font-semibold no-underline"
             >
