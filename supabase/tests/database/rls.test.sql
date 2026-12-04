@@ -133,6 +133,8 @@ select is_empty(
                                 -- Confirm later (hotfix 21 Nov): per login, server-written.
                                 -- Its confirm-and-open links (fix 1, 4 Dec): per login, server-only.
                                 'email_confirmations', 'email_confirm_links',
+                                -- Leaving an in-app browser (Fix 8, 4 Dec): a login's one-time hand-off.
+                                'sign_in_handoffs',
                                 -- Give a month, get a month (23 Nov): per organization, server-only.
                                 'referral_codes', 'referrals',
                                 -- Staff → Promotions (24 Nov): global, server-only.
