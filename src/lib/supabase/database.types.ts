@@ -3240,6 +3240,8 @@ export type Database = {
           read_answers: Json
           read_path: string | null
           read_path_at: string | null
+          results_email_at: string | null
+          results_email_state: string | null
           replies_paused: boolean
           setup_passed_at: string | null
           setup_done_at: string | null
@@ -3289,6 +3291,8 @@ export type Database = {
           read_answers?: Json
           read_path?: string | null
           read_path_at?: string | null
+          results_email_at?: string | null
+          results_email_state?: string | null
           replies_paused?: boolean
           setup_passed_at?: string | null
           setup_done_at?: string | null
@@ -3337,6 +3341,8 @@ export type Database = {
           read_answers?: Json
           read_path?: string | null
           read_path_at?: string | null
+          results_email_at?: string | null
+          results_email_state?: string | null
           replies_paused?: boolean
           setup_passed_at?: string | null
           setup_done_at?: string | null
