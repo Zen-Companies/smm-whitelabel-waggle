@@ -175,25 +175,33 @@ describe("resultsGate (when the results show)", () => {
 
   it("never before the read is done", () => {
     expect(gate({ readDone: false, answers: all, now: t(RESULTS_WAIT_MS * 3) })).toBe("reading");
+    expect(gate({ readDone: false, answers: {}, now: t(RESULTS_WAIT_MS * 3) })).toBe("reading");
   });
   it("never while a chip answer is being saved", () => {
-    expect(gate({ answering: true, answers: all })).toBe("reading");
+    expect(gate({ answering: true, answers: all })).toBe("ready");
+    expect(gate({ answering: true, answers: {}, now: t(RESULTS_WAIT_MS * 2) })).toBe("ready");
+    expect(gate({ answering: true, readDone: false, answers: all })).toBe("reading");
   });
   it("at once when all 3 are answered or skipped, even before 45 s", () => {
     expect(gate({ answers: all, now: t(5_000) })).toBe("results");
   });
-  it("a fast read waits until about 45 s", () => {
-    expect(gate({ answers: one, now: t(RESULTS_WAIT_MS - 1) })).toBe("reading");
-    expect(gate({ answers: {}, now: t(RESULTS_WAIT_MS - 1) })).toBe("reading");
+  it("once the read is done, the ready line shows at once (before 45 s)", () => {
+    expect(gate({ answers: {}, now: t(7_000) })).toBe("ready");
+    expect(gate({ answers: one, now: t(7_000) })).toBe("ready");
   });
-  it("after 45 s, on a question: the ready line instead of a jump", () => {
+  it("an owner who tapped an answer is never moved on by itself", () => {
     expect(gate({ answers: one, now: t(RESULTS_WAIT_MS) })).toBe("ready");
+    expect(gate({ answers: one, now: t(RESULTS_WAIT_MS * 10) })).toBe("ready");
+    const skipped = withAnswer({}, { question: "want", value: null }, at);
+    expect(gate({ answers: skipped, now: t(RESULTS_WAIT_MS * 10) })).toBe("ready");
   });
-  it("after 45 s, questions ignored: the results (Waggle guesses)", () => {
+  it("touched nothing: moves on at 45 s after the read started (Waggle guesses)", () => {
+    expect(gate({ answers: {}, now: t(RESULTS_WAIT_MS - 1) })).toBe("ready");
     expect(gate({ answers: {}, now: t(RESULTS_WAIT_MS) })).toBe("results");
   });
-  it("no start time known: no wait", () => {
+  it("no start time known: no wait for an owner who touched nothing", () => {
     expect(gate({ startedAt: null, answers: {} })).toBe("results");
+    expect(gate({ startedAt: null, answers: one })).toBe("ready");
   });
 });
 

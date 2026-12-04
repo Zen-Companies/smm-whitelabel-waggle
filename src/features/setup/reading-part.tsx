@@ -142,32 +142,46 @@ export function ReadingPart({
   handle,
   days: initialDays,
   now,
+  questionsFirst = false,
 }: {
   initial: CatchUpProgress;
   handle: string;
   days: StripDay[];
   /** ISO time the page was rendered (the strip's dates). */
   now: string;
+  /**
+   * Board "Reading screen: questions first" (4 Dec): the number tiles show above (ReadingTiles),
+   * so this part is the strip only, smaller, with its line under it.
+   */
+  questionsFirst?: boolean;
 }) {
   const reading = useContext(ReadingContext);
   const p = reading?.progress ?? initial;
   const days = reading?.days ?? initialDays;
   const health = reading?.health ?? "ok";
   const tiles = readingTiles(p);
+  const strip = (
+    <DayStripView
+      days={days}
+      now={now}
+      progress={health === "ok" && p.phase !== "ready" ? phaseProgress(p.phase) : undefined}
+    />
+  );
+  const connected = (
+    <p className={questionsFirst ? "text-ink-3 text-[12.5px]" : "text-ink-2 text-[13.5px]"}>
+      {handle} is connected. Not the right account?{" "}
+      <Link href="/settings/accounts" className="link-inline">
+        Switch
+      </Link>
+    </p>
+  );
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-ink-2 text-[13.5px]">
-        {handle} is connected. Not the right account?{" "}
-        <Link href="/settings/accounts" className="link-inline">
-          Switch
-        </Link>
-      </p>
-      <DayStripView
-        days={days}
-        now={now}
-        progress={health === "ok" && p.phase !== "ready" ? phaseProgress(p.phase) : undefined}
-      />
-      <StatRow stats={tiles} accent={statAccent(tiles)} label="What Waggle found" />
+      {!questionsFirst && connected}
+      {questionsFirst ? <SmallStrip>{strip}</SmallStrip> : strip}
+      {!questionsFirst && (
+        <StatRow stats={tiles} accent={statAccent(tiles)} label="What Waggle found" />
+      )}
       {health === "ok" ? (
         <span className="text-ink-3 text-[12.5px]">{phaseLine(p.phase, p.platform)}</span>
       ) : (
@@ -193,8 +207,24 @@ export function ReadingPart({
           </button>
         </div>
       )}
+      {questionsFirst && connected}
     </div>
   );
+}
+
+/** The 30-day strip, smaller, last on the reading screen (board "questions first", 4 Dec). */
+export function SmallStrip({ children }: { children: ReactNode }) {
+  return <div className="w-full max-w-[340px] opacity-90">{children}</div>;
+}
+
+/**
+ * The number tiles (posts you made, comments, messages, waiting): live while Waggle reads, kept
+ * once it's done. 2 per row on a phone, 4 on a computer.
+ */
+export function ReadingTiles({ initial }: { initial: CatchUpProgress }) {
+  const reading = useContext(ReadingContext);
+  const tiles = readingTiles(reading?.progress ?? initial);
+  return <StatRow stats={tiles} accent={statAccent(tiles)} label="What Waggle found" />;
 }
 
 /**

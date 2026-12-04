@@ -224,18 +224,19 @@ export function choosePath(input: {
 export const RESULTS_WAIT_MS = 45_000;
 
 /**
- * "reading": stay on the reading screen (with the questions). "ready": the read is done but the
- * owner is on a question: "✓ Your read is ready · See what Waggle found" in place, no jump.
- * "results": move on to the results.
+ * "reading": the read is still going (the questions and live numbers show). "ready": the read is
+ * done and the screen waits: "✓ Your read is ready · See what Waggle found" shows, also while
+ * questions remain. "results": move on to the results.
  */
 export type ResultsGate = "reading" | "ready" | "results";
 
 /**
- * Pure: the board's A notes. The read never waits for the questions; the results never show
- * before the read is done, nor while a chip answer is being saved. Once the read is done: all 3
- * answered or skipped shows the results at once; otherwise they wait until about 45 s after the
- * read started, and then an owner who is with the questions (tapped one) gets the "ready" line
- * instead of a jump, while one who ignored them moves on (Waggle guesses).
+ * Pure: board "Reading screen: questions first" (approved 4 Dec). The read never waits for the
+ * questions; the results never show before the read is done, nor while a chip answer is being
+ * saved. Once the read is done the ready line and its button show at once (the owner may move on
+ * any time). Answering all 3 moves on. An owner who tapped an answer is never moved on by itself:
+ * they use the button. One who touched nothing moves on about 45 s after the read started (Waggle
+ * guesses).
  */
 export function resultsGate(input: {
   readDone: boolean;
@@ -246,12 +247,13 @@ export function resultsGate(input: {
   /** A chip's answer is being saved right now. */
   answering: boolean;
 }): ResultsGate {
-  if (!input.readDone || input.answering) return "reading";
+  if (!input.readDone) return "reading";
+  if (input.answering) return "ready";
   if (questionsOver(input.answers)) return "results";
+  if (questionsTouched(input.answers)) return "ready";
   const started = input.startedAt ? Date.parse(input.startedAt) : Number.NaN;
   const waited = Number.isNaN(started) || input.now - started >= RESULTS_WAIT_MS;
-  if (!waited) return "reading";
-  return questionsTouched(input.answers) ? "ready" : "results";
+  return waited ? "results" : "ready";
 }
 
 // --- "Your page is quiet": the words -----------------------------------------------------------
