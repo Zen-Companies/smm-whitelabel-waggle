@@ -27,3 +27,17 @@ export { InAppCard } from "./in-app-card";
 export { InAppGuard } from "./in-app-guard";
 export type { RecordInAppSwitch } from "./in-app-guard";
 export { OkLine, PROGRESS_SAVED, StepPhone, StepRow } from "./step-drawings";
+export {
+  handoffLanding,
+  handoffPlatform,
+  handoffUrl,
+  handoffUsable,
+  HANDOFF_FAILED_PATH,
+  HANDOFF_TTL_MS,
+  HANDOFF_WINDOW_MS,
+  isHandoffToken,
+  mayMakeHandoff,
+  parseHandoffPlatform,
+  switchedLine,
+} from "./sign-in-handoff";
+export type { HandoffPlatform } from "./sign-in-handoff";

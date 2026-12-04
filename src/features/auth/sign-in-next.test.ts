@@ -79,3 +79,13 @@ it("confirm-and-open pages (fix 1) are followed; lookalikes aren't", () => {
   expect(signInNext("/inbox/items/x/../../settings/team")).toBe("/settings");
   expect(signInNext("//evil.com/inbox")).toBe("/settings");
 });
+
+it("Fix 8: back to Connect after a used or expired sign-in link, exactly", () => {
+  expect(signInNext("/connect")).toBe("/connect");
+  expect(signInNext("/connect?switched=instagram")).toBe("/settings");
+  expect(signInNext("//evil.com/connect")).toBe("/settings");
+  expect(signInNext("https://evil.com/connect")).toBe("/settings");
+  expect(signedInAway("/login", new URLSearchParams("from=switch&next=%2Fconnect"))).toBe(
+    "/connect",
+  );
+});

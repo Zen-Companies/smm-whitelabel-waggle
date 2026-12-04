@@ -46,12 +46,15 @@ export function AuthForm({
   error,
   plan,
   email,
+  switched = false,
 }: {
   mode: "signup" | "login";
   next?: string;
   error?: string;
   /** Sign in with the email filled in (Fix 9: "You already have a login" → Sign in). */
   email?: string;
+  /** Fix 8: a one-time sign-in link was used or expired after switching browsers. */
+  switched?: boolean;
   /**
    * Sign-up with a plan picked on the site (25 Nov): once the account exists, setup's first page
    * opens Checkout for it (Google too, through its `next`).
@@ -129,6 +132,11 @@ export function AuthForm({
                   : "Your socials, handled. Sign in to see what Waggle answered while you were away."}
               </p>
             </div>
+            {switched && (
+              <p role="status" className="banner mb-4">
+                You switched browsers. Sign in to carry on.
+              </p>
+            )}
             {error && LINK_ERRORS[error] && (
               <p role="alert" className="danger-box mb-4">
                 {LINK_ERRORS[error]}
@@ -142,6 +150,11 @@ export function AuthForm({
                     label={isSignup ? "Sign up with Google" : "Continue with Google"}
                     next={googleNext}
                   />
+                  {switched && (
+                    <p className="text-ink-3 mt-1.5 text-xs">
+                      Google works here: it was hidden in the app&apos;s browser.
+                    </p>
+                  )}
                 </div>
                 <OrDivider />
               </InAppGoogleGate>

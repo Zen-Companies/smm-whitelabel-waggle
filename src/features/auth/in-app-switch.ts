@@ -169,6 +169,8 @@ export function cardCopy(
   app: BreakerApp,
   device: Device,
   where: InAppWhere,
+  /** Fix 8 (4 Dec): at Connect the button copies a one-time sign-in link. */
+  signedIn = false,
 ): { title: string; body: string; footer: string; copyLabel: string } {
   const android = device === "android";
   const browser = browserFor(device);
@@ -178,6 +180,14 @@ export function cardCopy(
       app === "TikTok"
         ? "TikTok’s browser breaks the sign-in to your accounts."
         : `Instagram and Facebook can’t sign in inside ${app}’s app.`;
+    if (signedIn) {
+      return {
+        title: `Open Waggle in ${browser} to connect`,
+        body: `${why} You stay signed in.`,
+        footer: "The link works once, for 10 minutes.",
+        copyLabel: `Open Waggle in ${browser}`,
+      };
+    }
     return {
       title: `Open Waggle in ${browser} to connect`,
       body: `${why} ${android ? "One tap and you’re back." : "Two taps and you’re back."}`,
