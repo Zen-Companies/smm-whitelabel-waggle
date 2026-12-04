@@ -42,3 +42,5 @@ export { FIRST_POST_FROM } from "./first-post";
 // Combined onboarding, part 2 (approved 5 Dec): the DMs path, Walter's 6 → 11.
 export { DmsAnswerView } from "./dms-answer-view";
 export { DmsPlanView } from "./dms-plan-view";
+export { NextAccountView } from "./next-account-view";
+export { ConnectedView } from "./connected-view";

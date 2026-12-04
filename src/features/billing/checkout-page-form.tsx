@@ -28,6 +28,7 @@ export function CheckoutPageForm({
   ok,
   no,
   label,
+  declined = null,
 }: {
   orgId: string;
   plan: string;
@@ -36,6 +37,11 @@ export function CheckoutPageForm({
   no: string;
   /** "Start my free month" */
   label: string;
+  /**
+   * Walter's 9a (combined onboarding, 5 Dec): a card the bank refused shows his red band above
+   * the form, this line under it, and the button says "Try this card again". Null: as before.
+   */
+  declined?: { line: string } | null;
 }) {
   // One checkout per page open (each is recorded as checkout_opened).
   const clientSecret = useMemo(
@@ -72,7 +78,7 @@ export function CheckoutPageForm({
         },
       }}
     >
-      <PayForm label={label} />
+      <PayForm label={label} declined={declined} />
     </CheckoutElementsProvider>
   );
 }
@@ -100,10 +106,18 @@ function SecureByStripe() {
   );
 }
 
-function PayForm({ label }: { label: string }) {
+function PayForm({
+  label,
+  declined = null,
+}: {
+  label: string;
+  declined?: { line: string } | null;
+}) {
   const state = useCheckoutElements();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The bank said no (Stripe's paymentFailed): Walter's band, nothing was charged.
+  const [refused, setRefused] = useState(false);
   const [wallets, setWallets] = useState(false);
 
   if (state.type === "loading") {
@@ -133,11 +147,32 @@ function PayForm({ label }: { label: string }) {
         const result = await checkout.confirm();
         // Success leaves for the card check and the next page; an error stays here, in place.
         if (result.type === "error") {
-          setError(result.error.message);
+          const bankSaidNo = !!declined && result.error.code === "paymentFailed";
+          setRefused(bankSaidNo);
+          setError(bankSaidNo ? null : result.error.message);
           setBusy(false);
         }
       }}
     >
+      {refused && (
+        <div
+          role="alert"
+          className="border-danger-border bg-danger-soft flex items-start gap-3 rounded-xl border p-3.5"
+        >
+          <span
+            aria-hidden
+            className="bg-danger text-surface inline-flex size-6 shrink-0 items-center justify-center rounded-full text-sm font-bold"
+          >
+            !
+          </span>
+          <span className="flex flex-col gap-0.5">
+            <b className="text-danger text-[15px] font-semibold">Your bank said no to this card</b>
+            <span className="text-ink-2 text-[13.5px]">
+              Nothing was charged. Try another card, or check with your bank and try again.
+            </span>
+          </span>
+        </div>
+      )}
       {/* Apple Pay and Google Pay first (Febron, 3 Dec). */}
       <ExpressCheckoutElement
         onReady={(e) => setWallets(Object.values(e.availablePaymentMethods ?? {}).some(Boolean))}
@@ -155,8 +190,9 @@ function PayForm({ label }: { label: string }) {
         </div>
       )}
       <PaymentElement />
+      {refused && declined && <p className="text-ink-2 m-0 text-[13px]">{declined.line}</p>}
       <button type="submit" className={BUTTON} disabled={busy}>
-        {busy ? "Starting…" : label}
+        {busy ? "Starting…" : refused ? "Try this card again" : label}
       </button>
       {error && (
         <p role="alert" className="danger-box m-0">
