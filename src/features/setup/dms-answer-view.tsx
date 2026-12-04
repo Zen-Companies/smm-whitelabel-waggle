@@ -13,6 +13,7 @@ import { DmsAnswer, type KnownFact } from "./dms-answer";
 import { limitLine, nextPlatform, postsLine, teachLine } from "./dms-path";
 import { loadMorePlaces } from "./missed-view";
 import { loadWhatIKnow } from "./what-i-know";
+import { firstPostIsLive } from "./first-post-data";
 
 // Combined onboarding, part 2 (approved 5 Dec): /setup/answer, Walter's 6 → 7 on the DMs path.
 // What's waiting comes live from the Inbox (DMs past their 24 hours are left out: they can't be
@@ -22,7 +23,12 @@ function day(d: Date): string {
   return d.toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
 }
 
-export async function DmsAnswerView() {
+export async function DmsAnswerView({
+  from = "dms",
+}: {
+  /** Part 3: "engagement" is lane 3's B1–B3 (Q1's Start with the N waiting, Q4's Answer it). */
+  from?: "dms" | "engagement";
+} = {}) {
   const tenant = await getCurrentTenant();
   if (!can(tenant.role, "replies.approve")) {
     return (
@@ -42,6 +48,8 @@ export async function DmsAnswerView() {
     planLimitsOn(db),
     loadTenantAiSpend(db, tenant.id, now).catch(() => null),
   ]);
+  // Lane 3's B3 ticks "Your first post is live" only when it is.
+  const firstPostLive = from === "engagement" ? await firstPostIsLive(db, tenant.id) : false;
   if (!places.connected) redirect("/connect");
   const limit = limitsOn ? await loadReplyLimit(db, tenant.organizationId, now) : null;
   const facts: KnownFact[] = know.facts.map((f) => ({
@@ -73,6 +81,8 @@ export async function DmsAnswerView() {
       teachLine={teachLine(queue.map((q) => q.text))}
       next={next ? { platform: next, label: platformLabel(next) } : null}
       others={places.more.filter((m) => m.platform !== next)}
+      from={from}
+      firstPostLive={firstPostLive}
     />
   );
 }

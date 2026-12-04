@@ -28,6 +28,12 @@ import {
   sendLabel,
 } from "./dms-path";
 import { OnboardingSteps } from "./onboarding-steps";
+import {
+  LANE3_SECOND,
+  SEND_ONE,
+  waitedTitle,
+  waitingFinding,
+} from "./engagement-path";
 import { PRIMARY, QUIET } from "./setup-frame";
 
 // Combined onboarding, part 2 (approved 5 Dec, board RCombinedFlow1): Walter's 6 "Answer them",
@@ -65,7 +71,7 @@ type Screen =
       failed: number;
       startedAt: number;
     }
-  | { at: "done" };
+  | { at: "done"; sent: { item: QueueItem; body: string }[] };
 
 export function DmsAnswer({
   queue,
@@ -78,6 +84,8 @@ export function DmsAnswer({
   teachLine,
   next,
   others,
+  from = "dms",
+  firstPostLive = false,
 }: {
   queue: QueueItem[];
   /** The name of the platform connected first ("Facebook"). */
@@ -95,7 +103,15 @@ export function DmsAnswer({
   next: { platform: string; label: string } | null;
   /** Other places to add, for the logo buttons on 7. */
   others: { platform: string; label: string }[];
+  /**
+   * Part 3: "engagement" is Walter's B1–B3 on lane 3 (the waiting message(s) after or before the
+   * first post): "1 message has waited 3 days", B2 Sending, B3 "Reply sent · 2 fixes done today".
+   */
+  from?: "dms" | "engagement";
+  /** Lane 3: the first post is live (B3's checklist). */
+  firstPostLive?: boolean;
 }) {
+  const lane3 = from === "engagement";
   const [cards, setCards] = useState<Record<string, CardState>>(() =>
     Object.fromEntries(
       queue.map((q) => [
@@ -124,6 +140,12 @@ export function DmsAnswer({
 
   const open = queue.filter((q) => !gone.has(q.itemId));
   const visible = open.slice(0, shown);
+  // Lane 3's B1 title, from what's still open here.
+  const [now] = useState(() => new Date());
+  const waiting = waitingFinding(
+    open.map((q) => ({ receivedAt: q.receivedAt, text: "", hasDraft: !!cards[q.itemId]?.draft })),
+    now,
+  );
   const pick = open.filter((q) => ticked.has(q.itemId) && cards[q.itemId]?.draft);
 
   const patch = (id: string, p: Partial<CardState>) =>
@@ -139,8 +161,8 @@ export function DmsAnswer({
   };
 
   useEffect(() => {
-    void recordAnswerStep("answer_started", { waiting: queue.length, from: "dms_path" });
-  }, [queue.length]);
+    void recordAnswerStep("answer_started", { waiting: queue.length, from: `${from}_path` });
+  }, [queue.length, from]);
 
   const toggle = (id: string) =>
     setTicked((t) => {
@@ -211,10 +233,28 @@ export function DmsAnswer({
           setSentTotal((n) => n - back.length);
           if (back.length === screen.sent.length) setScreen({ at: "list" });
         }}
+        lane3={lane3}
         onContinue={() => {
-          void recordAnswerStep("answers_done", { sent: sentTotal, from: "dms_path" });
-          setScreen({ at: "done" });
+          void recordAnswerStep("answers_done", { sent: sentTotal, from: `${from}_path` });
+          setScreen({
+            at: "done",
+            sent: screen.sent
+              .filter((b) => gone.has(b.item.itemId))
+              .map((b) => ({ item: b.item, body: b.body })),
+          });
         }}
+      />
+    );
+  }
+
+  if (screen.at === "done" && lane3) {
+    return (
+      <Fixed
+        sent={screen.sent}
+        left={open.length}
+        platform={platform}
+        firstPostLive={firstPostLive}
+        onKeep={() => setScreen({ at: "list" })}
       />
     );
   }
@@ -236,20 +276,42 @@ export function DmsAnswer({
 
   return (
     <div className="mx-auto flex w-full max-w-[608px] flex-1 flex-col gap-4">
-      <OnboardingSteps current={3} third="Answer them" />
-      <div className="flex flex-col gap-1">
-        <span className="font-display text-honey-text text-[12.5px] font-bold tracking-[0.1em] uppercase">
-          {open.length} waiting · {platform}
-        </span>
-        <h1 className="font-display text-[24px] leading-tight font-semibold md:text-[28px]">
-          {open.length ? "Waggle wrote a reply for each" : "Nothing waiting now"}
-        </h1>
-        {open.length > 0 && (
-          <p className="text-ink-2 text-[14px]">
-            Tick the ones to send. Tap Edit to change the words.
-          </p>
-        )}
-      </div>
+      <OnboardingSteps
+        current={3}
+        second={lane3 ? LANE3_SECOND : undefined}
+        third="Answer them"
+      />
+      {lane3 ? (
+        <div className="flex flex-col gap-1">
+          <span className="font-display text-honey-text text-[12.5px] font-bold tracking-[0.1em] uppercase">
+            Next fix · your DMs
+          </span>
+          <h1 className="font-display text-[24px] leading-tight font-semibold md:text-[28px]">
+            {waiting ? waitedTitle(waiting) : "Nothing waiting now"}
+          </h1>
+          {open.length > 0 && (
+            <p className="text-ink-2 text-[14px]">
+              {open.length === 1
+                ? "Waggle wrote a reply. Check it, then send."
+                : "Waggle wrote a reply for each. Check them, then send."}
+            </p>
+          )}
+        </div>
+      ) : (
+        <div className="flex flex-col gap-1">
+          <span className="font-display text-honey-text text-[12.5px] font-bold tracking-[0.1em] uppercase">
+            {open.length} waiting · {platform}
+          </span>
+          <h1 className="font-display text-[24px] leading-tight font-semibold md:text-[28px]">
+            {open.length ? "Waggle wrote a reply for each" : "Nothing waiting now"}
+          </h1>
+          {open.length > 0 && (
+            <p className="text-ink-2 text-[14px]">
+              Tick the ones to send. Tap Edit to change the words.
+            </p>
+          )}
+        </div>
+      )}
       {limitNote && (
         <p
           role="status"
@@ -289,6 +351,14 @@ export function DmsAnswer({
           Every message has an answer. New ones land in your Inbox with a reply ready.
         </p>
       )}
+      {lane3 && open.length > 0 && open.length <= shown && (
+        <p className="border-success/25 bg-success-soft text-success m-0 flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-[13.5px]">
+          <Check className="size-4 shrink-0" strokeWidth={3} aria-hidden />
+          {open.length === 1
+            ? "That’s the only one. Everything else is answered."
+            : "That’s all of them. Everything else is answered."}
+        </p>
+      )}
 
       <div className="border-line bg-page sticky bottom-0 z-10 -mx-4 mt-auto flex flex-col items-stretch gap-1.5 border-t px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))]">
         {sendError && (
@@ -303,10 +373,14 @@ export function DmsAnswer({
             disabled={busy || pick.length === 0}
             onClick={send}
           >
-            {busy ? "Sending…" : sendLabel(pick.length)}
+            {busy ? "Sending…" : lane3 && pick.length === 1 ? SEND_ONE : sendLabel(pick.length)}
           </button>
         ) : (
-          <button type="button" className={PRIMARY} onClick={() => setScreen({ at: "done" })}>
+          <button
+            type="button"
+            className={PRIMARY}
+            onClick={() => setScreen({ at: "done", sent: [] })}
+          >
             Continue
           </button>
         )}
@@ -680,9 +754,11 @@ function Sending({
   undoMs,
   onUndone,
   onContinue,
+  lane3 = false,
 }: {
   screen: Extract<Screen, { at: "sending" }>;
   platform: string;
+  lane3?: boolean;
   undoMs: number;
   onUndone: (back: Extract<Screen, { at: "sending" }>["sent"]) => void;
   onContinue: () => void;
@@ -719,12 +795,18 @@ function Sending({
     });
   return (
     <div className="mx-auto flex w-full max-w-[608px] flex-1 flex-col gap-4">
-      <OnboardingSteps current={3} third="Answer them" />
+      <OnboardingSteps
+        current={3}
+        second={lane3 ? LANE3_SECOND : undefined}
+        third="Answer them"
+      />
       <div className="flex flex-col gap-1">
         <h1 className="font-display text-[24px] leading-tight font-semibold md:text-[28px]">
           {left > 0 ? "Sending" : "Sent"} {n === 1 ? "1 reply" : `${n} replies`}
         </h1>
-        <p className="text-ink-2 text-[14px]">They go out from your {platform}, in your words.</p>
+        <p className="text-ink-2 text-[14px]">
+          {n === 1 ? "It goes" : "They go"} out from your {platform}, in your words.
+        </p>
       </div>
       <ul className="flex flex-col gap-2.5">
         {live.map((s) => (
@@ -953,5 +1035,97 @@ function Row({
       )}
       {children}
     </li>
+  );
+}
+
+/**
+ * Walter's B3 on lane 3 (part 3): "Reply sent", what went out, and the two fixes done today (the
+ * first post, nothing waiting), then Plan my next posts (Q5). Only what's true is ticked.
+ */
+function Fixed({
+  sent,
+  left,
+  platform,
+  firstPostLive,
+  onKeep,
+}: {
+  sent: { item: QueueItem; body: string }[];
+  left: number;
+  platform: string;
+  firstPostLive: boolean;
+  onKeep: () => void;
+}) {
+  const n = sent.length;
+  const fixes = (firstPostLive ? 1 : 0) + (left === 0 ? 1 : 0);
+  return (
+    <div className="mx-auto flex w-full max-w-[608px] flex-1 flex-col gap-4">
+      <OnboardingSteps current={3} second={LANE3_SECOND} third="First post" />
+      <div className="flex flex-col items-center gap-2 pt-2 text-center">
+        <span className="bg-success-soft inline-flex size-16 items-center justify-center rounded-full">
+          <span className="bg-success text-surface inline-flex size-11 items-center justify-center rounded-full">
+            <Check className="size-6" strokeWidth={3} aria-hidden />
+          </span>
+        </span>
+        <h1 className="font-display text-[26px] leading-tight font-semibold">
+          {n === 0 ? "Nothing waiting now" : n === 1 ? "Reply sent" : `${n} replies sent`}
+        </h1>
+        <p className="text-ink-2 text-[14.5px]">
+          {n > 0 &&
+            `${n === 1 ? "Your customer has it" : "Your customers have them"} on ${platform}.`}
+          {left > 0 && (
+            <>
+              {" "}
+              {left} more {left === 1 ? "is" : "are"} still waiting.{" "}
+              <button type="button" onClick={onKeep} className="link-inline cursor-pointer">
+                Keep answering
+              </button>
+            </>
+          )}
+        </p>
+      </div>
+      {sent.slice(0, 3).map((s) => (
+        <div
+          key={s.item.itemId}
+          className="border-line bg-subtle flex flex-col gap-1 rounded-2xl border p-3.5"
+        >
+          <span className="text-ink-3 text-[12.5px]">
+            {s.item.author} · &ldquo;{s.item.text.trim() || "(a photo or a sticker)"}&rdquo;
+          </span>
+          <p className="m-0 text-[14px]">{s.body}</p>
+        </div>
+      ))}
+      <section className="border-honey-border bg-honey-tint flex flex-col gap-2 rounded-[18px] border p-4">
+        {fixes > 0 && (
+          <h2 className="font-display text-[17px] font-semibold">
+            {fixes === 2 ? "2 fixes done today" : "1 fix done today"}
+          </h2>
+        )}
+        {firstPostLive && (
+          <span className="inline-flex items-center gap-2 text-[14px]">
+            <Check className="text-success size-4" strokeWidth={3} aria-hidden />
+            Your first post is live
+          </span>
+        )}
+        {left === 0 && (
+          <span className="inline-flex items-center gap-2 text-[14px]">
+            <Check className="text-success size-4" strokeWidth={3} aria-hidden />
+            No messages waiting
+          </span>
+        )}
+        <p className="m-0 text-[14px]">
+          {firstPostLive
+            ? "Next: plan a few more posts. More posts bring more messages, and Waggle has a reply ready for each."
+            : "Next: your first post. More posts bring more messages, and Waggle has a reply ready for each."}
+        </p>
+      </section>
+      <div className="border-line bg-page sticky bottom-0 z-10 -mx-4 mt-auto flex justify-end border-t px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))]">
+        <Link
+          href={firstPostLive ? "/setup/next-posts" : "/setup/first-post"}
+          className={cn(PRIMARY, "no-underline")}
+        >
+          {firstPostLive ? "Plan my next posts" : "Write my first post"}
+        </Link>
+      </div>
+    </div>
   );
 }
