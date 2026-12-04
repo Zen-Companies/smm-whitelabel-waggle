@@ -388,6 +388,54 @@ describe("alerts", () => {
     [alert] = (await alertsFor("escalation")).filter((a) => a.item_id === id);
     expect(alert).toMatchObject({ status: "failed", attempts: 5 });
   });
+  it("an owner who hasn't confirmed gets the first alert with a confirm-and-open link, once (fix 1)", async () => {
+    await db.from("email_confirmations").upsert({
+      user_id: userId,
+      email: ownerEmail,
+      token_hash: "old-first",
+      sent_at: new Date(Date.now() - 60_000).toISOString(),
+      confirmed_at: null,
+      first_alert_sent_at: null,
+    });
+    try {
+      const id = await item();
+      await transitionItem(db, { itemId: id, from: "classified", event: "escalate" });
+      const before = sent.length;
+      await deliver();
+      const [alert] = (await alertsFor("escalation")).filter((a) => a.item_id === id);
+      expect(alert.status).toBe("sent");
+      const mine = sent.slice(before);
+      expect(mine).toHaveLength(1);
+      expect(mine[0].to).toEqual([ownerEmail]);
+      expect(mine[0].text).toContain(`/auth/email-confirmed/open?token=`);
+      expect(mine[0].text).toContain(encodeURIComponent(`/inbox/items/${id}`));
+      const { data: conf } = await db
+        .from("email_confirmations")
+        .select("first_alert_sent_at, confirmed_at")
+        .eq("user_id", userId)
+        .single();
+      expect(conf!.first_alert_sent_at).not.toBeNull();
+      expect(conf!.confirmed_at).toBeNull();
+      const { count } = await db
+        .from("audit_log")
+        .select("*", { count: "exact", head: true })
+        .eq("item_id", id)
+        .eq("action", "alert_sent_unconfirmed");
+      expect(count).toBe(1);
+
+      // The next alert waits for the confirm: no second email.
+      const id2 = await item();
+      await transitionItem(db, { itemId: id2, from: "classified", event: "escalate" });
+      const mid = sent.length;
+      await deliver();
+      const [second] = (await alertsFor("escalation")).filter((a) => a.item_id === id2);
+      expect(second).toMatchObject({ status: "pending", last_error: "owner_email_unconfirmed" });
+      expect(sent.length).toBe(mid);
+    } finally {
+      await db.from("email_confirmations").delete().eq("user_id", userId);
+      await db.from("email_confirm_links").delete().eq("user_id", userId);
+    }
+  });
   it("an owner who hasn't confirmed their email: the alert waits and they get one reminder, then it goes out once confirmed (1 Dec)", async () => {
     await db.from("email_confirmations").upsert({
       user_id: userId,
@@ -395,6 +443,8 @@ describe("alerts", () => {
       token_hash: "old",
       sent_at: new Date(Date.now() - 2 * 24 * 60 * 60_000).toISOString(),
       confirmed_at: null,
+      // Fix 1: their one first alert already went out; later ones wait.
+      first_alert_sent_at: new Date(Date.now() - 2 * 24 * 60 * 60_000).toISOString(),
     });
     try {
       const id = await item();

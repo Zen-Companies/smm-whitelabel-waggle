@@ -829,10 +829,35 @@ export type Database = {
           },
         ]
       }
+      email_confirm_links: {
+        Row: {
+          created_at: string
+          email: string
+          expires_at: string
+          token_hash: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          email: string
+          expires_at: string
+          token_hash: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          email?: string
+          expires_at?: string
+          token_hash?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       email_confirmations: {
         Row: {
           confirmed_at: string | null
           email: string
+          first_alert_sent_at: string | null
           sent_at: string
           token_hash: string
           user_id: string
@@ -840,6 +865,7 @@ export type Database = {
         Insert: {
           confirmed_at?: string | null
           email: string
+          first_alert_sent_at?: string | null
           sent_at?: string
           token_hash: string
           user_id: string
@@ -847,6 +873,7 @@ export type Database = {
         Update: {
           confirmed_at?: string | null
           email?: string
+          first_alert_sent_at?: string | null
           sent_at?: string
           token_hash?: string
           user_id?: string

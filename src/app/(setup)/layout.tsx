@@ -11,7 +11,7 @@ import { AccessGate, BillingHost } from "@/features/billing";
 import { touchActivity } from "@/features/crm";
 import { Feedback } from "@/features/feedback";
 import { can, listMyOrgs, loadPendingInvites, OrgMenu, PendingInvites } from "@/features/orgs";
-import { getOpenOrg, signOut } from "@/features/tenants";
+import { ConfirmEmailQuietLine, getOpenOrg, signOut } from "@/features/tenants";
 import { PATH_HEADER } from "@/lib/routes";
 import { getCurrentUser } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/service";
@@ -71,6 +71,13 @@ async function SetupGate({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** The quiet confirm line, except on What's waiting (/catch-up), which shows the full one. */
+async function SetupConfirmLine() {
+  const h = await headers();
+  if ((h.get(PATH_HEADER) ?? "").startsWith("/catch-up")) return null;
+  return <ConfirmEmailQuietLine />;
+}
+
 async function SetupFeedback() {
   const open = await getOpenOrg();
   return <Feedback orgId={open?.id ?? null} tenantId={null} />;
@@ -102,8 +109,12 @@ export default function SetupLayout({ children }: LayoutProps<"/">) {
           </form>
         </div>
       </header>
-      {/* Confirm later's line shows in the app only, once setup is done (21 Nov): during
-          onboarding "Wrong email?" led to Settings, which sends you back to setup. */}
+      {/* Confirm later's full line shows in the app, once setup is done (21 Nov): during
+          onboarding "Wrong email?" led to Settings, which sends you back to setup. Onboarding
+          fix 1 (4 Dec): here, a quiet line with Send again only (What's waiting has the full one). */}
+      <Suspense fallback={null}>
+        <SetupConfirmLine />
+      </Suspense>
       <Suspense fallback={null}>
         <SetupGate>{children}</SetupGate>
       </Suspense>

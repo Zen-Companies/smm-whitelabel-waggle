@@ -56,35 +56,35 @@ export interface ResultsRecipient {
   userId: string;
   email: string;
   firstName: string | null;
+  /** False: hasn't opened Waggle's confirm link yet; the button confirms and opens (fix 1). */
+  confirmed: boolean;
 }
 
 /**
- * Pure: the organization's Owners who can see this business, as the morning-after email picks
- * them: an address, confirmed (confirm later, 21 Nov), not opted out of check-in emails.
- * `wait`: nobody to send to only because an Owner hasn't confirmed yet (the job tries again
- * while the window lasts).
+ * Pure: the organization's Owners who can see this business, with an address and not opted out
+ * of check-in emails. Onboarding fix 1 (4 Dec, "the email confirms itself"): an Owner who hasn't
+ * confirmed gets it too (flagged, so their button confirms the address); nobody waits anymore.
  */
 export function resultsEmailRecipients(
   team: readonly TeamMember[],
   input: { tenantId: string; unconfirmed: ReadonlySet<string>; optedOut: ReadonlySet<string> },
-): { to: ResultsRecipient[]; wait: boolean; reason: "ok" | "no_owner" | "opted_out" } {
+): { to: ResultsRecipient[]; reason: "ok" | "no_owner" | "opted_out" } {
   const owners = team.filter(
     (m) =>
       m.role === "owner" &&
       !!m.email?.trim() &&
       (m.allBrands || m.tenantIds.includes(input.tenantId)),
   );
-  const wanting = owners.filter((m) => !input.optedOut.has(m.userId));
-  const to = wanting
-    .filter((m) => !input.unconfirmed.has(m.userId))
+  const to = owners
+    .filter((m) => !input.optedOut.has(m.userId))
     .map((m) => ({
       userId: m.userId,
       email: m.email!.trim(),
       firstName: m.fullName?.trim().split(/\s+/)[0] || null,
+      confirmed: !input.unconfirmed.has(m.userId),
     }));
-  if (to.length) return { to, wait: false, reason: "ok" };
-  if (wanting.length) return { to, wait: true, reason: "ok" };
-  return { to, wait: false, reason: owners.length ? "opted_out" : "no_owner" };
+  if (to.length) return { to, reason: "ok" };
+  return { to, reason: owners.length ? "opted_out" : "no_owner" };
 }
 
 // --- The email --------------------------------------------------------------------------------
@@ -108,6 +108,8 @@ export interface ResultsEmailInput {
   /** The next posts' days and times at the account's best hours; null: plain good hours. */
   bestTimes: readonly PlanTime[] | null;
   appUrl: string;
+  /** The main button's link when it isn't plain sign-in: a confirm-and-open link (fix 1). */
+  buttonHref?: string | null;
 }
 
 export interface ComposedEmail {
@@ -175,7 +177,7 @@ interface Body {
 function render(input: ResultsEmailInput, body: Body): ComposedEmail {
   const base = input.appUrl.replace(/\/$/, "");
   const button = {
-    href: `${base}/login?next=${encodeURIComponent(FIRST_POST_PATH)}`,
+    href: input.buttonHref || `${base}/login?next=${encodeURIComponent(FIRST_POST_PATH)}`,
     label: "Write my first post",
   };
   const answerUrl = `${base}/inbox`;

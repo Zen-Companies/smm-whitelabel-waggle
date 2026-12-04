@@ -74,10 +74,10 @@ describe("resultsEmailRecipients", () => {
       { tenantId, unconfirmed: none, optedOut: none },
     );
     expect(r.to).toEqual([
-      { userId: "u1", email: "sam@example.com", firstName: "Sam" },
-      { userId: "u5", email: "b@example.com", firstName: "Sam" },
+      { userId: "u1", email: "sam@example.com", firstName: "Sam", confirmed: true },
+      { userId: "u5", email: "b@example.com", firstName: "Sam", confirmed: true },
     ]);
-    expect(r.wait).toBe(false);
+    expect(r.reason).toBe("ok");
   });
 
   it("respects the check-in opt-out", () => {
@@ -86,16 +86,20 @@ describe("resultsEmailRecipients", () => {
       unconfirmed: none,
       optedOut: new Set(["u1"]),
     });
-    expect(r).toEqual({ to: [], wait: false, reason: "opted_out" });
+    expect(r).toEqual({ to: [], reason: "opted_out" });
   });
 
-  it("waits for an Owner who hasn't confirmed their email yet", () => {
-    const r = resultsEmailRecipients([member({})], {
+  it("goes to an Owner who hasn't confirmed too, flagged so the button confirms (fix 1)", () => {
+    const r = resultsEmailRecipients([member({}), member({ userId: "u2", email: "b@x.com" })], {
       tenantId,
       unconfirmed: new Set(["u1"]),
       optedOut: none,
     });
-    expect(r).toEqual({ to: [], wait: true, reason: "ok" });
+    expect(r.reason).toBe("ok");
+    expect(r.to.map((p) => [p.userId, p.confirmed])).toEqual([
+      ["u1", false],
+      ["u2", true],
+    ]);
   });
 
   it("no Owner at all", () => {
@@ -152,6 +156,15 @@ describe("the quiet email (board column 7)", () => {
     expect(e.html).toContain(href);
     // The login flow follows exactly this path (sign-in-next.test.ts).
     expect(FIRST_POST_PATH).toBe("/setup/first-post");
+  });
+
+  it("an Owner who hasn't confirmed gets the confirm-and-open link on the button (fix 1)", () => {
+    const link =
+      "https://app.gowaggle.ai/auth/email-confirmed/open?token=t&next=%2Fsetup%2Ffirst-post";
+    const e = quietResultsEmail(input({ buttonHref: link }));
+    expect(e.text).toContain(`Write my first post: ${link}`);
+    expect(e.html).toContain(link.replace(/&/g, "&amp;"));
+    expect(e.html).not.toContain("/login?next=");
   });
 
   it("step 1 follows the owner's tag; the tag's line from quiet-path", () => {
