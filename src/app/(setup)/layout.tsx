@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { Brand } from "@/components/app/brand";
 import { requirePhone } from "@/features/account";
+import { isStaffAdmin } from "@/features/staff";
 import { ConnectTrace, connectAccount } from "@/features/accounts";
 import { updateAutonomyMode, writeRepliesAfterUpgrade } from "@/features/approvals";
 import { AccessGate, BillingHost } from "@/features/billing";
@@ -44,7 +45,14 @@ async function SetupOffers() {
  * teammates see the locked card, invites above it.
  */
 async function SetupGate({ children }: { children: React.ReactNode }) {
-  const [open, h, user] = await Promise.all([getOpenOrg(), headers(), getCurrentUser()]);
+  const [open, h, user, admin] = await Promise.all([
+    getOpenOrg(),
+    headers(),
+    getCurrentUser(),
+    isStaffAdmin(),
+  ]);
+  // Waggle's admins skip the phone step and the no-plan gate (hotfix 4 Dec).
+  if (admin) return children;
   // New sign-ups give a mobile number first (approved 2 Dec; Google sign-ups on /phone).
   const phoneFirst = await requirePhone({
     userId: user.id,
