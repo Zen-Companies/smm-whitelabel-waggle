@@ -43,12 +43,16 @@ export function usableHere<T extends string>(ids: readonly T[], inApp: InApp | n
  * fail here again.
  */
 export function metaBlockedHere(
-  problem: { kind: string; platform?: string } | null,
+  problem: { kind: string; platform?: string | null } | null,
   inApp: InApp | null,
 ): boolean {
   if (!inApp || !problem) return false;
   if (problem.kind === "instagram-personal") return true;
-  return problem.kind === "cancelled" && blockedIn(inApp).has(problem.platform ?? "");
+  // A cancel or a "didn't connect" (Fix 3b): its Try again would fail here again.
+  return (
+    (problem.kind === "cancelled" || problem.kind === "didnt-connect") &&
+    blockedIn(inApp).has(problem.platform ?? "")
+  );
 }
 
 /** Pure: Instagram's and Facebook's switch steps (board "How to switch (30 sec)"). */

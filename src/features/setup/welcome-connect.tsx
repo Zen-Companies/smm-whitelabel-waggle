@@ -357,7 +357,11 @@ export function WelcomeConnect({
             don't break the connect (the breakers get the card below, from the server). */}
         <InAppGuard where="connect" record={recordInAppSwitch} />
         {problem && problem.kind !== "free-full" && !metaProblemInApp && (
-          <ConnectProblemBox problem={problem} hasBrand={hasBrand} />
+          <ConnectProblemBox
+            problem={problem}
+            hasBrand={hasBrand}
+            finishHref={free ? "/catch-up" : "/today"}
+          />
         )}
         {free && (free.full || problem?.kind === "free-full") ? (
           <FreeFullCard accounts={free.accounts} soloAccounts={free.soloAccounts} />

@@ -5,6 +5,8 @@ import {
   combineItemAnswers,
   commonForLabel,
   connectProblem,
+  connectReason,
+  didntConnectTitle,
   isInAppBrowser,
   kindQuestions,
   questionSeeds,
@@ -57,16 +59,52 @@ describe("connectProblem", () => {
   it("is nothing without an error", () => {
     expect(connectProblem({ step: "2", connecting: "instagram" }, null)).toBeNull();
   });
-  it("is the personal account fix for any failed Instagram connect", () => {
+  it("is the personal account fix only when Zernio says it's a personal account (Fix 3b)", () => {
+    expect(
+      connectProblem({ error: "personal_account_not_supported", platform: "instagram" }, "x"),
+    ).toEqual({ kind: "instagram-personal" });
+  });
+  it("gives other Instagram errors a plain reason, never the personal fix (Fix 3b)", () => {
+    const expired = connectProblem({ error: "invalid_state", platform: "instagram" }, "x");
+    expect(expired).toMatchObject({
+      kind: "didnt-connect",
+      platform: "instagram",
+      reason: "the sign-in link expired",
+    });
+    expect(connectProblem({ error: "payment_required", platform: "instagram" }, "x")).toMatchObject(
+      { kind: "didnt-connect", reason: "it's on our side" },
+    );
+    expect(
+      connectProblem({ error: "connection_failed", platform: "instagram" }, "x"),
+    ).toMatchObject({ kind: "didnt-connect", reason: "Instagram is busy, try in a minute" });
+    // A bare oauth_denied on Instagram: Instagram stopped the sign-in.
     expect(
       connectProblem(
-        { connecting: "instagram", error: "access_denied", platform: "instagram" },
+        { connecting: "instagram", error: "oauth_denied", platform: "instagram" },
         "x",
       ),
-    ).toEqual({ kind: "instagram-personal" });
-    expect(connectProblem({ connecting: "instagram", error: "whatever" }, "x")).toEqual({
-      kind: "instagram-personal",
+    ).toMatchObject({ kind: "didnt-connect", reason: "Instagram stopped the sign-in" });
+    // An unknown code: a plain generic sentence, no reason.
+    expect(
+      connectProblem(
+        { connecting: "instagram", error: "whatever", platform: "instagram", error_message: "Raw" },
+        "Couldn't connect Instagram: Raw",
+      ),
+    ).toEqual({
+      kind: "didnt-connect",
+      platform: "instagram",
+      reason: null,
+      body: "Something went wrong on Instagram's side. Nothing was saved, so you can try again now.",
     });
+  });
+  it("never passes Zernio's own words or name along", () => {
+    for (const error of ["invalid_state", "oauth_denied", "payment_required", "nope", "x_y"]) {
+      const p = connectProblem(
+        { error, platform: "tiktok", error_message: "Zernio said: raw" },
+        "Couldn't connect TikTok: Zernio said: raw",
+      );
+      expect(JSON.stringify(p)).not.toMatch(/zernio|raw/i);
+    }
   });
   it("is a cancelled sign-in when the owner declined (23 Nov)", () => {
     expect(
@@ -83,13 +121,44 @@ describe("connectProblem", () => {
         "x",
       ),
     ).toEqual({ kind: "cancelled", platform: "instagram" });
-    // A bare oauth_denied on Instagram keeps the likely cause, a personal account.
     expect(
       connectProblem(
-        { connecting: "instagram", error: "oauth_denied", platform: "instagram" },
+        { error: "oauth_denied", platform: "instagram", is_user_fixable: "true" },
         "x",
       ),
-    ).toEqual({ kind: "instagram-personal" });
+    ).toEqual({ kind: "cancelled", platform: "instagram" });
+  });
+  it("tells Facebook's no-Page cases apart (Fix 3b)", () => {
+    expect(
+      connectProblem(
+        {
+          error: "no_facebook_pages",
+          error_reason: "pages_permission_declined",
+          platform: "facebook",
+        },
+        "x",
+      ),
+    ).toEqual({ kind: "facebook-no-page", why: "declined" });
+    expect(
+      connectProblem(
+        {
+          error: "no_facebook_pages",
+          error_reason: "granted_pages_not_listed",
+          platform: "facebook",
+        },
+        "x",
+      ),
+    ).toEqual({ kind: "facebook-no-page", why: "not-admin" });
+    expect(
+      connectProblem(
+        { error: "no_facebook_pages", error_reason: "no_pages_granted", platform: "facebook" },
+        "x",
+      ),
+    ).toEqual({ kind: "facebook-no-page", why: "unknown" });
+    expect(connectProblem({ error: "no_facebook_pages", platform: "facebook" }, "x")).toEqual({
+      kind: "facebook-no-page",
+      why: "unknown",
+    });
   });
   it("is the Solo card when Free's accounts are used (23 Nov)", () => {
     expect(connectProblem({ connect_error: "free_full", platform: "tiktok" }, "x")).toEqual({
@@ -101,14 +170,39 @@ describe("connectProblem", () => {
       connectProblem({ connecting: "instagram", error: "code_already_redeemed" }, "x"),
     ).toBeNull();
   });
-  it("uses the banner's words otherwise", () => {
+  it("uses the banner's words for our own connect errors, with the platform for Try again", () => {
     expect(
-      connectProblem({ connecting: "facebook", error: "denied" }, "Couldn't connect Facebook."),
-    ).toEqual({ kind: "message", text: "Couldn't connect Facebook." });
-    expect(connectProblem({ connect_error: "expired" }, "That link expired.")).toEqual({
+      connectProblem({ connect_error: "expired", connecting: "tiktok" }, "That link expired."),
+    ).toEqual({ kind: "message", text: "That link expired.", platform: "tiktok" });
+  });
+  it("says it plainly when Zernio sent no platform", () => {
+    expect(connectProblem({ error: "internal_error" }, "x")).toMatchObject({
       kind: "message",
-      text: "That link expired.",
+      platform: null,
     });
+  });
+});
+
+describe("connectReason", () => {
+  it("is null for a code Zernio's docs don't list, so it reads as generic", () => {
+    expect(connectReason("brand_new_code", "Instagram")).toBeNull();
+  });
+  it("words each known code in the platform's name", () => {
+    expect(connectReason("missing_tiktok_permissions", "TikTok")?.body).toContain(
+      "TikTok's screen",
+    );
+    expect(connectReason("account_mismatch", "Facebook")?.reason).toBe(
+      "that's a different account",
+    );
+  });
+});
+
+describe("didntConnectTitle", () => {
+  it("adds the reason after a colon, or stands alone", () => {
+    expect(didntConnectTitle("instagram", "the sign-in link expired")).toBe(
+      "Instagram didn't connect: the sign-in link expired",
+    );
+    expect(didntConnectTitle("facebook", null)).toBe("Facebook didn't connect");
   });
 });
 
