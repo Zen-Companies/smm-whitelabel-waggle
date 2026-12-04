@@ -231,6 +231,16 @@ export async function orgOnFree(db: ServiceClient, orgId: string): Promise<boole
 }
 
 /**
+ * A paid plan is on: Solo, Team or Business, live (its free month counts). Read from the stored
+ * bill, so it's what Stripe's last stored event (or the checkout's return) said (quiet accounts,
+ * part 3: the saved posts are scheduled once this is true).
+ */
+export async function orgOnPaidPlan(db: ServiceClient, orgId: string): Promise<boolean> {
+  const bill = await loadBilling(db, orgId);
+  return !!bill && planIsLive(bill.status) && isPaidPlanId(bill.plan);
+}
+
+/**
  * For Connect, once the plan's accounts are all in use: which refusal shows. "free": Free's
  * upgrade pop-up (as before). "plan": the "accounts all in use" line (add an extra), in the free
  * month too (Jason, 30 Nov: the 4th account is an extra, nothing charged until the first bill).

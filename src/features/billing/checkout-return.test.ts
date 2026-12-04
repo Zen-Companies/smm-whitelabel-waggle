@@ -27,3 +27,13 @@ describe("the plan picker's Checkout ends (approved 2 Dec)", () => {
     expect(pickerReturns("../evil")).toEqual(pickerReturns(null));
   });
 });
+
+describe("from setup's 3 saved posts (quiet accounts, 4 Dec)", () => {
+  it("paying lands on You're on Solo with the posts scheduled; cancel goes back to the posts' plan page", () => {
+    expect(pickerReturns(null, "next-posts")).toEqual({
+      returnTo: "/setup/scheduled?",
+      cancelPath: "/connect-more?from=next-posts&checkout=cancelled",
+    });
+    expect(pickerReturns(null, "elsewhere")).toEqual(pickerReturns(null));
+  });
+});
