@@ -56,6 +56,7 @@ import {
   ProblemBox,
   WhereItGoes,
   type PreviewMedia,
+  TOP_BACK,
 } from "./first-post-parts";
 import { IdeaCards, PagePhotos } from "./first-post-write-parts";
 import { PRIMARY, QUIET } from "./setup-frame";
@@ -603,6 +604,9 @@ export function FirstPostFlow({
     const action = saved ? "Next" : picked ? "Use this" : "Write it for me";
     return (
       <Shell>
+        <Link href={saved ? "/setup/waiting" : "/setup"} className={TOP_BACK}>
+          ← Back
+        </Link>
         <div className="flex flex-col gap-1">
           <h1 className="font-display text-[22px] leading-tight font-semibold md:text-[26px]">
             {saved ? saved.title : title}
@@ -782,13 +786,7 @@ export function FirstPostFlow({
         </section>
         {gateLine && <ProblemBox>{gateLine}</ProblemBox>}
         {photoError && <ProblemBox>{photoError}</ProblemBox>}
-        <FlowFooter
-          back={
-            <Link href={saved ? "/setup/waiting" : "/setup"} className={`${QUIET} no-underline`}>
-              ← Back
-            </Link>
-          }
-        >
+        <FlowFooter>
           <button
             type="button"
             className={PRIMARY}
@@ -810,6 +808,13 @@ export function FirstPostFlow({
     const writing = busy === "write";
     return (
       <Shell wide>
+        <button
+          type="button"
+          className={TOP_BACK}
+          onClick={() => setStep(stepBefore("post") ?? "write")}
+        >
+          ← Back
+        </button>
         <div className="grid gap-5 md:grid-cols-[1.1fr_0.9fr]">
           <div className="flex min-w-0 flex-col gap-3">
             <h1 className="font-display text-[22px] leading-tight font-semibold md:text-[26px]">
@@ -892,17 +897,7 @@ export function FirstPostFlow({
             )}
           </ProblemBox>
         )}
-        <FlowFooter
-          back={
-            <button
-              type="button"
-              className={QUIET}
-              onClick={() => setStep(stepBefore("post") ?? "write")}
-            >
-              ← Back
-            </button>
-          }
-        >
+        <FlowFooter>
           <button
             type="button"
             className={PRIMARY}

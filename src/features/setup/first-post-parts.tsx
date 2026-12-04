@@ -257,12 +257,16 @@ export function FactCard({
 /** The bottom bar: ← Back on the left, the rest on the right; sticks to the bottom on a phone. */
 export function FlowFooter({ back, children }: { back?: ReactNode; children: ReactNode }) {
   return (
-    <div className="border-line bg-page sticky bottom-0 z-10 -mx-4 mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 border-t px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))] sm:static sm:mx-0 sm:border-t-0 sm:px-0">
+    // Stuck to the bottom on every screen (owner's feedback 4 Dec): Post now never needs a scroll.
+    <div className="border-line bg-page sticky bottom-0 z-10 -mx-4 mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 border-t px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))]">
       <span className="mr-auto">{back}</span>
       {children}
     </div>
   );
 }
+
+/** "← Back" on top of the page, like the plan page's (owner's feedback 4 Dec: one place for it). */
+export const TOP_BACK = "text-ink-2 hover:text-ink self-start text-sm font-medium no-underline";
 
 /** A problem said in place, with its fix (design.md §5). */
 export function ProblemBox({ children }: { children: ReactNode }) {
