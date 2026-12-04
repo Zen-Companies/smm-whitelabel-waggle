@@ -19,12 +19,7 @@ import { getSocialProvider, resolveSocialProviderMode } from "@/lib/social";
 import { platformLabel } from "@/lib/social/platforms";
 import { getServiceClient } from "@/lib/supabase/service";
 import { viewerTimeZone } from "@/lib/time/viewer-zone";
-import {
-  firstPostDestinations,
-  MEDIA_REQUIRED_LINE,
-  mediaRule,
-  VIDEO_MAX_SECONDS,
-} from "./first-post";
+import { firstPostDestinations, MEDIA_REQUIRED_LINE, mediaRule } from "./first-post";
 import { loadBusinessFacts, loadConnected, loadLivePost, type LivePost } from "./first-post-data";
 import { hoursWords, NEXT_POSTS, SAVED_POST_USED, savedPostDecision } from "./next-posts";
 import {
@@ -34,6 +29,7 @@ import {
   type SavedPost,
   type SavedPostView,
 } from "./next-posts-data";
+import { offerSchedule } from "./next-posts-offer";
 import { writeNextPosts, type NextPostsRunResult } from "./next-posts-run";
 import { scheduleSavedPosts } from "./next-posts-schedule";
 import { parseReadAnswers, wantTag } from "./quiet-path";
@@ -52,13 +48,20 @@ async function tenantFor(ability: "posts.write" | "billing.view") {
 // --- Step 5: Worker Bee writes the 3 posts ------------------------------------------------------------
 
 export type NextPostsState =
-  | { ok: true; posts: SavedPostView[]; hours: { long: string; short: string } }
+  | {
+      ok: true;
+      posts: SavedPostView[];
+      hours: { long: string; short: string };
+      /** The offer's schedule line ("Every Wednesday at 8 PM, starting 9 Dec"). */
+      schedule: string;
+    }
   | { ok: false; error: string };
 
 const shown = (saved: SavedPost[]): NextPostsState => ({
   ok: true,
   posts: saved.map(savedPostView),
   hours: hoursWords(saved, saved[0]?.bestHours ?? false),
+  schedule: offerSchedule(saved),
 });
 
 const WRITE_ERRORS: Record<Exclude<NextPostsRunResult, { ok: true }>["reason"], string> = {
@@ -223,9 +226,6 @@ export async function postSavedPost(input: unknown): Promise<SavedPostNowState> 
         ? isUploadedVideoUrl(media.url, opts)
         : isUploadedImageUrl(media.url, opts);
     if (!ours) return { ok: false, error: "Add the photo or video again." };
-    if (media.type === "video" && media.seconds != null && media.seconds > VIDEO_MAX_SECONDS) {
-      return { ok: false, error: "Use a video up to 1 minute." };
-    }
   }
 
   const [saved, accounts, noCard] = await Promise.all([

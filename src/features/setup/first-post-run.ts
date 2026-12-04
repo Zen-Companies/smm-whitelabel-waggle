@@ -6,6 +6,7 @@ import { loadTenantAiSpend } from "@/lib/llm/spend";
 import type { ServiceClient } from "@/lib/supabase/service";
 import {
   checkFirstPost,
+  FIRST_POST_AI_ACTIONS,
   FIRST_POST_PROMPT_VERSION,
   FIRST_POSTS_PER_HOUR,
   firstPostOutputSchema,
@@ -38,7 +39,7 @@ export async function writeFirstPost(
       .from("audit_log")
       .select("id", { count: "exact", head: true })
       .eq("tenant_id", input.tenantId)
-      .eq("action", "first_post_written")
+      .in("action", FIRST_POST_AI_ACTIONS)
       .gte("created_at", since),
     loadTenantAiSpend(db, input.tenantId, now),
   ]);

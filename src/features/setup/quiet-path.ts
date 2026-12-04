@@ -4,6 +4,7 @@
 // picks the words. Pure, tested; client-safe.
 
 import { z } from "zod";
+import { PLATFORM_IDS, PLATFORMS } from "@/lib/social/platforms";
 
 export const READ_QUESTION_KEYS = ["want", "often", "reach"] as const;
 export type ReadQuestionKey = (typeof READ_QUESTION_KEYS)[number];
@@ -223,18 +224,19 @@ export function choosePath(input: {
 export const RESULTS_WAIT_MS = 45_000;
 
 /**
- * "reading": stay on the reading screen (with the questions). "ready": the read is done but the
- * owner is on a question: "✓ Your read is ready · See what Waggle found" in place, no jump.
- * "results": move on to the results.
+ * "reading": the read is still going (the questions and live numbers show). "ready": the read is
+ * done and the screen waits: "✓ Your read is ready · See what Waggle found" shows, also while
+ * questions remain. "results": move on to the results.
  */
 export type ResultsGate = "reading" | "ready" | "results";
 
 /**
- * Pure: the board's A notes. The read never waits for the questions; the results never show
- * before the read is done, nor while a chip answer is being saved. Once the read is done: all 3
- * answered or skipped shows the results at once; otherwise they wait until about 45 s after the
- * read started, and then an owner who is with the questions (tapped one) gets the "ready" line
- * instead of a jump, while one who ignored them moves on (Waggle guesses).
+ * Pure: board "Reading screen: questions first" (approved 4 Dec). The read never waits for the
+ * questions; the results never show before the read is done, nor while a chip answer is being
+ * saved. Once the read is done the ready line and its button show at once (the owner may move on
+ * any time). Answering all 3 moves on. An owner who tapped an answer is never moved on by itself:
+ * they use the button. One who touched nothing moves on about 45 s after the read started (Waggle
+ * guesses).
  */
 export function resultsGate(input: {
   readDone: boolean;
@@ -245,12 +247,13 @@ export function resultsGate(input: {
   /** A chip's answer is being saved right now. */
   answering: boolean;
 }): ResultsGate {
-  if (!input.readDone || input.answering) return "reading";
+  if (!input.readDone) return "reading";
+  if (input.answering) return "ready";
   if (questionsOver(input.answers)) return "results";
+  if (questionsTouched(input.answers)) return "ready";
   const started = input.startedAt ? Date.parse(input.startedAt) : Number.NaN;
   const waited = Number.isNaN(started) || input.now - started >= RESULTS_WAIT_MS;
-  if (!waited) return "reading";
-  return questionsTouched(input.answers) ? "ready" : "results";
+  return waited ? "results" : "ready";
 }
 
 // --- "Your page is quiet": the words -----------------------------------------------------------
@@ -307,17 +310,57 @@ export function postedLine(postsFound: number | null): string | null {
   return `You posted ${plural(postsFound, "time", "times")} in 30 days.`;
 }
 
-/** Under the strip: "2 posts you made · 3 comments, messages · 1 waiting". */
-export function stripSummary(input: {
+/**
+ * Under the strip, as stats (owner's feedback, 4 Dec): "2 posts you made", "3 comments, messages",
+ * "1 waiting". The posts stand out in honey when they were counted, else what's waiting.
+ */
+export function quietStats(input: {
   postsFound: number | null;
   messages: number;
   waiting: number;
-}): string {
-  return [
-    input.postsFound === null ? null : plural(input.postsFound, "post you made", "posts you made"),
-    `${input.messages} ${input.messages === 1 ? "comment or message" : "comments, messages"}`,
-    `${input.waiting} waiting`,
-  ]
-    .filter((p): p is string => p !== null)
-    .join(" · ");
+}): {
+  stats: { key: string; value: string; label: string }[];
+  accent: string;
+} {
+  const stats = [
+    ...(input.postsFound === null
+      ? []
+      : [
+          {
+            key: "posts",
+            value: String(input.postsFound),
+            label: input.postsFound === 1 ? "post you made" : "posts you made",
+          },
+        ]),
+    {
+      key: "messages",
+      value: String(input.messages),
+      label: input.messages === 1 ? "comment or message" : "comments, messages",
+    },
+    { key: "waiting", value: String(input.waiting), label: "waiting" },
+  ];
+  return { stats, accent: input.postsFound === null ? "waiting" : "posts" };
+}
+
+/** How a platform can be connected for posting today (not "setup" steps still to build). */
+const POSTING_CONNECTS: readonly string[] = ["oauth", "password", "code"];
+
+/**
+ * "Waggle can help you get people talking" (owner's feedback, 4 Dec): every platform Waggle posts
+ * to today, in the platform list's order (Instagram and Facebook first).
+ */
+export const POSTING_PLATFORMS: readonly string[] = PLATFORM_IDS.filter(
+  (id) =>
+    PLATFORMS[id].post !== null &&
+    PLATFORMS[id].kind !== "soon" &&
+    POSTING_CONNECTS.includes(PLATFORMS[id].connect),
+);
+
+/** Pure: the marks a row shows, at most `max`, and how many more ("+N"; 0 for none). */
+export function marksRow(
+  platforms: readonly string[],
+  max: number,
+): { shown: string[]; more: number } {
+  const shown = platforms.slice(0, Math.max(0, max));
+  return { shown, more: platforms.length - shown.length };
 }

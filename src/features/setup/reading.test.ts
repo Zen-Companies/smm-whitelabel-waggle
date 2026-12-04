@@ -5,6 +5,7 @@ import {
   READING_STALL_MS,
   readingHealth,
   readingTiles,
+  statAccent,
   readStateOf,
   readTiles,
   STARTING_READ_MS,
@@ -145,5 +146,17 @@ describe("readStateOf", () => {
   });
   it("is none without a readable account", () => {
     expect(readStateOf({ hasCatchUp: false, account: null, now })).toBe("none");
+  });
+});
+
+describe("statAccent", () => {
+  it("puts the page's own posts in honey when they were counted", () => {
+    expect(statAccent(readingTiles(progress({ postsFound: 2 })))).toBe("posts");
+  });
+  it("else what's waiting, once it's known", () => {
+    expect(statAccent(readingTiles(progress({ postsFound: null })))).toBeNull();
+    expect(
+      statAccent(readingTiles(progress({ postsFound: null, phase: "ready", waiting: 3 }))),
+    ).toBe("waiting");
   });
 });

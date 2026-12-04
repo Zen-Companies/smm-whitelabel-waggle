@@ -6,36 +6,49 @@ import { Check } from "lucide-react";
 import { cn } from "cn";
 import { PlatformMark } from "@/components/app/platform-mark";
 import {
+  imageMaxBytesFor,
+  MediaDropZone,
+  MediaStrip,
+  POST_IMAGE_MAX_BYTES,
+  POST_IMAGE_TYPES,
+  POST_VIDEO_TYPES,
+  uploadVideoFile,
+  type StripItem,
+} from "@/features/publishing/client";
+import {
+  firstPostIdeasAction,
   firstPostStatus,
   copyPagePhotoAction,
   loadPagePhotos,
   postFirstPost,
-  prepareFirstPostVideo,
   saveFirstPostFact,
   skipFirstPostFact,
   uploadFirstPostPhoto,
   writeFirstPostAction,
 } from "./first-post-actions";
 import {
-  ACCEPT,
   addOthersLine,
   EVERYWHERE_PLATFORMS,
   FREE_POST_USED,
   factToAsk,
-  ideaChips,
+  firstStep,
   IDEA_MAX,
   MEDIA_REQUIRED_LINE,
-  mediaProblem,
+  mediaGate,
   mediaRule,
+  pickOneFile,
+  stepBefore,
   type FactAsk,
+  type FirstPostStep,
+  type MediaState,
   type PagePhoto,
 } from "./first-post";
 import type { FirstPostScreen, LivePost } from "./first-post-data";
+import { MORE_IDEAS_MAX, type IdeaDraft } from "./first-post-ideas";
 import { postSavedPost, savedPostStatus } from "./next-posts-actions";
 import { SAVED_POST_USED } from "./next-posts";
 import type { WriteMode } from "./first-post-prompt";
 import {
-  CHIP,
   FactCard,
   FlowFooter,
   OUTLINE,
@@ -43,28 +56,23 @@ import {
   ProblemBox,
   WhereItGoes,
   type PreviewMedia,
+  TOP_BACK,
 } from "./first-post-parts";
+import { IdeaCards, PagePhotos } from "./first-post-write-parts";
 import { PRIMARY, QUIET } from "./setup-frame";
 
-// Quiet accounts, part 2 (board "Quiet accounts: the whole flow", approved 4 Dec), at
-// /setup/first-post: 2 "What's new at <business> this week?" → Next → 2b "Add a photo or video" →
-// Write it for me → 3 "Here's your post" → Post now → 4 "Your first post is live". One screen at a
-// time, computer and phone. Nothing goes out until Post now; feedback in place, never a toast.
+// Quiet accounts, part 2 (board "Quiet accounts: the whole flow", approved 4 Dec; owner's staging
+// feedback 4 Dec), at /setup/first-post: 2 "What's new at <business> this week?" (the line, Need an
+// idea? with 3 ready posts, and the photo or video, one page) → Write it for me (or Use this) →
+// 3 "Here's your post" → Post now → 4 "Your first post is live". Computer and phone. Nothing goes
+// out until Post now; feedback in place, never a toast.
 
-type Step = "idea" | "photo" | "post" | "live";
-
-/** The photo or video going with the post: uploaded (ours already) or picked from the page. */
-type Chosen =
-  | {
-      from: "upload";
-      url: string;
-      type: "image" | "video";
-      preview: string;
-      seconds: number | null;
-      width: number | null;
-      height: number | null;
-    }
-  | { from: "page"; id: string; picture: string };
+/** The photo or video uploaded here, as the composer's strip shows it. */
+interface Upload extends StripItem {
+  url: string | null;
+  width: number | null;
+  height: number | null;
+}
 
 interface Media {
   url: string;
@@ -78,57 +86,79 @@ const SETTLED = ["published", "partial", "failed", "cancelled"];
 const POLL_MS = 4_000;
 const POLL_TRIES = 30;
 
-function readVideo(
-  file: File,
-): Promise<{ seconds: number | null; width: number | null; height: number | null }> {
-  return new Promise((resolve) => {
-    const url = URL.createObjectURL(file);
-    const el = document.createElement("video");
-    el.preload = "metadata";
-    el.muted = true;
-    const done = (v: { seconds: number | null; width: number | null; height: number | null }) => {
-      URL.revokeObjectURL(url);
-      resolve(v);
-    };
-    el.onloadedmetadata = () =>
-      done({
-        seconds: Number.isFinite(el.duration) ? el.duration : null,
-        width: el.videoWidth || null,
-        height: el.videoHeight || null,
-      });
-    el.onerror = () => done({ seconds: null, width: null, height: null });
-    el.src = url;
-  });
+/** The page's idea drafts, kept for the session so a click never asks Worker Bee again. */
+interface IdeasCache {
+  drafts: IdeaDraft[];
+  more: number;
+}
+const ideasKey = (businessId: string) => `waggle.first-post-ideas.${businessId}`;
+
+function readIdeas(businessId: string): IdeasCache | null {
+  try {
+    const raw = sessionStorage.getItem(ideasKey(businessId));
+    if (!raw) return null;
+    const v = JSON.parse(raw) as Partial<IdeasCache>;
+    if (!Array.isArray(v.drafts) || typeof v.more !== "number") return null;
+    const drafts = v.drafts.filter(
+      (d): d is IdeaDraft => typeof d?.title === "string" && typeof d?.text === "string",
+    );
+    return drafts.length ? { drafts, more: v.more } : null;
+  } catch {
+    return null;
+  }
 }
 
-function readPhoto(src: string): Promise<{ width: number | null; height: number | null }> {
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () =>
-      resolve({ width: img.naturalWidth || null, height: img.naturalHeight || null });
-    img.onerror = () => resolve({ width: null, height: null });
-    img.src = src;
-  });
-}
-
-/** PUT to the upload link with progress (fetch can't report upload progress). */
-function put(url: string, file: File, onProgress: (pct: number) => void): Promise<boolean> {
-  return new Promise((resolve) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open("PUT", url);
-    xhr.setRequestHeader("Content-Type", file.type);
-    xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100));
-    };
-    xhr.onload = () => resolve(xhr.status >= 200 && xhr.status < 300);
-    xhr.onerror = () => resolve(false);
-    xhr.send(file);
-  });
+function saveIdeas(businessId: string, cache: IdeasCache) {
+  try {
+    sessionStorage.setItem(ideasKey(businessId), JSON.stringify(cache));
+  } catch {
+    // Private mode or full: the page still has them.
+  }
 }
 
 /**
- * A saved post from step 5, posted by hand (6b, Option A, approved 4 Dec): the same photo step
- * (2b), preview and Post now, starting at the photo with Worker Bee's text.
+ * The post on its preview, kept for the session (owner's feedback 4 Dec): "+ Add" opens the plan
+ * page, and its Back lands on the same preview with the same text and photo, not a blank page.
+ */
+interface KeptPost {
+  idea: string;
+  text: string;
+  media: Media | null;
+  preview: PreviewMedia | null;
+}
+const keptKey = (businessId: string) => `waggle.first-post-kept.${businessId}`;
+
+function readKept(businessId: string): KeptPost | null {
+  try {
+    const raw = sessionStorage.getItem(keptKey(businessId));
+    if (!raw) return null;
+    const v = JSON.parse(raw) as Partial<KeptPost>;
+    if (typeof v.text !== "string" || !v.text.trim()) return null;
+    return {
+      idea: typeof v.idea === "string" ? v.idea : "",
+      text: v.text,
+      media: v.media && typeof v.media.url === "string" ? v.media : null,
+      preview: v.preview && typeof v.preview.src === "string" ? v.preview : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeKept(businessId: string, kept: KeptPost | null) {
+  try {
+    if (kept) sessionStorage.setItem(keptKey(businessId), JSON.stringify(kept));
+    else sessionStorage.removeItem(keptKey(businessId));
+  } catch {
+    // Private mode or full: nothing kept.
+  }
+}
+
+let uploadSeq = 0;
+
+/**
+ * A saved post from step 5, posted by hand (6b, Option A, approved 4 Dec): the same writing page
+ * with Worker Bee's text in the box and the photo area, then the preview and Post now.
  */
 export interface SavedPostStart {
   id: string;
@@ -145,7 +175,9 @@ export function FirstPostFlow({
   screen: FirstPostScreen;
   saved?: SavedPostStart | null;
 }) {
-  const [step, setStep] = useState<Step>(saved ? "photo" : screen.posted ? "live" : "idea");
+  const [step, setStep] = useState<FirstPostStep>(
+    firstStep({ saved: !!saved, posted: !!screen.posted }),
+  );
   const [brandName, setBrandName] = useState(screen.brandName);
   const [facts, setFacts] = useState({
     namePending: screen.namePending,
@@ -159,12 +191,20 @@ export function FirstPostFlow({
   const [kindWords, setKindWords] = useState("");
   const [factError, setFactError] = useState<string | null>(null);
 
+  const [drafts, setDrafts] = useState<IdeaDraft[] | null>(null);
+  const [moreAsked, setMoreAsked] = useState(0);
+  const [ideasBusy, setIdeasBusy] = useState(false);
+  const [ideasError, setIdeasError] = useState<string | null>(null);
+  const [picked, setPicked] = useState<IdeaDraft | null>(null);
+
   const [photos, setPhotos] = useState<PagePhoto[] | null>(null);
-  const [chosen, setChosen] = useState<Chosen | null>(null);
-  const [uploading, setUploading] = useState<number | null>(null);
+  const [upload, setUpload] = useState<Upload | null>(null);
+  const [pagePick, setPagePick] = useState<PagePhoto | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
+  const [gateLine, setGateLine] = useState<string | null>(null);
   const [media, setMedia] = useState<Media | null>(null);
   const [preview, setPreview] = useState<PreviewMedia | null>(null);
+  const uploadKey = useRef<string | null>(null);
 
   const [text, setText] = useState(saved?.text ?? "");
   const [editing, setEditing] = useState(false);
@@ -181,20 +221,30 @@ export function FirstPostFlow({
   );
   const [live, setLive] = useState<LivePost | null>(saved ? null : screen.posted);
   const [pending, start] = useTransition();
-  const [busy, setBusy] = useState<"write" | "post" | null>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState<"write" | "photo" | "post" | null>(null);
   const ideaRef = useRef<HTMLTextAreaElement>(null);
 
   const platforms = screen.destinations.map((d) => d.platform);
   const first = screen.destinations[0];
   const platformName = first?.label ?? "Facebook";
   const rule = mediaRule(platforms);
-  const ask = factToAsk({ idea, tag: screen.tag, ...facts, done });
+  const ask = saved ? null : factToAsk({ idea, tag: screen.tag, ...facts, done });
   const title = `What’s new at ${brandName.trim() || "your business"} this week?`;
+  const imageMax = imageMaxBytesFor(platforms, POST_IMAGE_MAX_BYTES);
+  const imageMb = Math.round(imageMax / 100_000) / 10;
+  const mediaState: MediaState = upload
+    ? upload.status === "ready"
+      ? "ready"
+      : upload.status === "uploading"
+        ? "uploading"
+        : "failed"
+    : pagePick
+      ? "ready"
+      : "none";
 
-  // 2b: the page's photos, listed once when the step opens.
+  // 2: the page's photos, listed once when the writing page opens.
   useEffect(() => {
-    if (step !== "photo" || photos !== null) return;
+    if (step !== "write" || photos !== null) return;
     let on = true;
     loadPagePhotos()
       .then((r) => on && setPhotos(r.photos))
@@ -224,7 +274,7 @@ export function FirstPostFlow({
     return () => clearInterval(timer);
   }, [step, live, saved]);
 
-  // --- Step 2 ---------------------------------------------------------------------------------
+  // --- Step 2: the missing fact -------------------------------------------------------------------
 
   const settleFact = async (): Promise<boolean> => {
     if (!ask) return true;
@@ -264,22 +314,20 @@ export function FirstPostFlow({
     return true;
   };
 
-  const next = () =>
-    start(async () => {
-      setFactError(null);
-      if (!(await settleFact())) return;
-      // Another fact still needed (the kind after the name): asked before moving on.
-      const still = factToAsk({
-        idea,
-        tag: screen.tag,
-        namePending: ask === "name" ? false : facts.namePending,
-        kindKnown: ask === "kind" ? true : facts.kindKnown,
-        hasPlace: ask === "place" ? true : facts.hasPlace,
-        done: ask ? [...done, ask] : done,
-      });
-      if (still && still !== ask) return;
-      setStep("photo");
+  /** The fact settled, and no other one still needed (the kind after the name). */
+  const factsReady = async (): Promise<boolean> => {
+    if (!ask) return true;
+    if (!(await settleFact())) return false;
+    const still = factToAsk({
+      idea,
+      tag: screen.tag,
+      namePending: ask === "name" ? false : facts.namePending,
+      kindKnown: ask === "kind" ? true : facts.kindKnown,
+      hasPlace: ask === "place" ? true : facts.hasPlace,
+      done: [...done, ask],
     });
+    return !still || still === ask;
+  };
 
   const skipFact = () => {
     if (!ask) return;
@@ -289,75 +337,148 @@ export function FirstPostFlow({
     void skipFirstPostFact({ ask });
   };
 
-  const pickChip = (s: string) => {
-    setIdea((v) => (v.trim() ? v : s));
-    requestAnimationFrame(() => {
-      const el = ideaRef.current;
-      if (!el) return;
-      el.focus();
-      el.setSelectionRange(el.value.length, el.value.length);
-    });
+  // --- Step 2: Need an idea? ----------------------------------------------------------------------
+
+  const askIdeas = async (more: boolean) => {
+    setIdeasError(null);
+    if (!more) {
+      const cached = readIdeas(screen.businessId);
+      if (cached) {
+        setDrafts(cached.drafts);
+        setMoreAsked(cached.more);
+        return;
+      }
+    }
+    setIdeasBusy(true);
+    const r = await firstPostIdeasAction({
+      more,
+      avoid: more && drafts ? drafts.map((d) => d.title.slice(0, 80)) : [],
+    }).catch(() => ({
+      ok: false as const,
+      error: "Worker Bee couldn’t come up with ideas just now. Try again, or type your own line.",
+    }));
+    setIdeasBusy(false);
+    if (!r.ok) {
+      setIdeasError(r.error);
+      if ("own" in r && r.own) ideaRef.current?.focus();
+      return;
+    }
+    // Show 3 more adds them under the first ones.
+    const nextMore = more ? moreAsked + 1 : moreAsked;
+    const all = more && drafts ? [...drafts, ...r.drafts] : r.drafts;
+    setDrafts(all);
+    setMoreAsked(nextMore);
+    saveIdeas(screen.businessId, { drafts: all, more: nextMore });
   };
 
-  // --- Step 2b ---------------------------------------------------------------------------------
+  // --- Step 2: the photo or video (the composer's uploader, one file) ------------------------------
 
-  const onFile = async (file: File) => {
+  const dropUpload = () => {
+    if (upload?.src?.startsWith("blob:")) URL.revokeObjectURL(upload.src);
+    uploadKey.current = null;
+    setUpload(null);
+  };
+
+  const addFiles = (files: File[]) => {
     setPhotoError(null);
-    const isVideo = file.type.startsWith("video/");
-    const meta = isVideo ? await readVideo(file) : null;
-    const problem = mediaProblem({ type: file.type, size: file.size, seconds: meta?.seconds });
-    if (problem) {
-      setPhotoError(problem);
+    setGateLine(null);
+    const one = pickOneFile(files, { image: POST_IMAGE_TYPES, video: POST_VIDEO_TYPES });
+    if ("error" in one) {
+      setPhotoError(one.error);
       return;
     }
-    const local = URL.createObjectURL(file);
-    setUploading(0);
-    if (isVideo) {
-      const link = await prepareFirstPostVideo({
-        type: file.type,
-        size: file.size,
-        seconds: meta?.seconds ?? null,
-      });
-      if ("error" in link) {
-        setUploading(null);
-        setPhotoError(link.error);
-        return;
-      }
-      const ok = await put(link.uploadUrl, file, setUploading);
-      setUploading(null);
-      if (!ok) {
-        setPhotoError("The video couldn’t be uploaded. Try again.");
-        return;
-      }
-      setChosen({
-        from: "upload",
-        url: link.publicUrl,
-        type: "video",
-        preview: local,
-        seconds: meta?.seconds ?? null,
-        width: meta?.width ?? null,
-        height: meta?.height ?? null,
-      });
-      return;
-    }
-    const size = await readPhoto(local);
-    const fd = new FormData();
-    fd.set("file", file);
-    for (const p of platforms) fd.append("platforms", p);
-    const r = await uploadFirstPostPhoto(fd);
-    setUploading(null);
-    if ("error" in r) {
-      setPhotoError(r.error);
-      return;
-    }
-    setChosen({
-      from: "upload",
-      url: r.url,
-      type: "image",
-      preview: local,
+    if (one.note) setPhotoError(one.note);
+    dropUpload();
+    setPagePick(null);
+    const { file, kind: fileKind } = one;
+    const key = `u${(uploadSeq += 1)}`;
+    uploadKey.current = key;
+    const src = fileKind === "image" ? URL.createObjectURL(file) : null;
+    setUpload({
+      key,
+      kind: fileKind,
+      src,
+      name: file.name,
+      status: "uploading",
+      progress: 0,
+      error: null,
       seconds: null,
-      ...size,
+      url: null,
+      width: null,
+      height: null,
     });
+    const patch = (p: Partial<Upload>) =>
+      setUpload((u) => (u && u.key === key ? { ...u, ...p } : u));
+    if (fileKind === "image" && src) {
+      const img = new Image();
+      img.onload = () =>
+        patch({ width: img.naturalWidth || null, height: img.naturalHeight || null });
+      img.src = src;
+      void (async () => {
+        const fd = new FormData();
+        fd.set("file", file);
+        for (const p of platforms) fd.append("platforms", p);
+        const r = await uploadFirstPostPhoto(fd).catch(() => ({
+          error: "The image couldn't be uploaded. Try again.",
+        }));
+        if (uploadKey.current !== key) return;
+        patch(
+          "error" in r
+            ? { status: "error", error: r.error }
+            : { status: "ready", url: r.url, progress: 100 },
+        );
+      })();
+      return;
+    }
+    void (async () => {
+      const r = await uploadVideoFile(
+        file,
+        (progress) => patch({ progress }),
+        () => uploadKey.current === key,
+      );
+      if (uploadKey.current !== key) return;
+      patch(
+        "error" in r
+          ? { status: "error", error: r.error || "The video couldn't be uploaded. Try again." }
+          : {
+              status: "ready",
+              url: r.url,
+              progress: 100,
+              seconds: r.seconds,
+              width: r.width,
+              height: r.height,
+            },
+      );
+    })();
+  };
+
+  /** The photo or video going with the post, ready to send (a page photo is copied first). */
+  const resolveMedia = async (): Promise<{ media: Media | null } | { error: string }> => {
+    if (upload?.status === "ready" && upload.url) {
+      setPreview({
+        src: upload.kind === "video" ? upload.url : (upload.src ?? upload.url),
+        type: upload.kind,
+      });
+      return {
+        media: {
+          url: upload.url,
+          type: upload.kind,
+          seconds: upload.seconds,
+          width: upload.width,
+          height: upload.height,
+        },
+      };
+    }
+    if (pagePick) {
+      setBusy("photo");
+      const r = await copyPagePhotoAction({ postId: pagePick.id });
+      setBusy(null);
+      if ("error" in r) return { error: r.error };
+      setPreview({ src: pagePick.picture, type: "image" });
+      return { media: { url: r.url, type: "image", seconds: null, width: null, height: null } };
+    }
+    setPreview(null);
+    return { media: null };
   };
 
   const write = (mode: WriteMode, withMedia: Media | null, current: string) =>
@@ -379,43 +500,45 @@ export function FirstPostFlow({
       }
     });
 
-  const writeItForMe = (skipPhoto: boolean) =>
+  /**
+   * Write it for me (the owner's line), Use this (an idea, as it is) or, for a saved post, Next:
+   * the fact, then the photo rule, then on to Here's your post.
+   */
+  const goOn = (draft: IdeaDraft | null) =>
     start(async () => {
+      setFactError(null);
       setPhotoError(null);
-      let m: Media | null = null;
-      if (!skipPhoto && chosen?.from === "upload") {
-        m = {
-          url: chosen.url,
-          type: chosen.type,
-          seconds: chosen.seconds,
-          width: chosen.width,
-          height: chosen.height,
-        };
-        setPreview({ src: chosen.preview, type: chosen.type });
-      } else if (!skipPhoto && chosen?.from === "page") {
-        setBusy("write");
-        const r = await copyPagePhotoAction({ postId: chosen.id });
-        setBusy(null);
-        if ("error" in r) {
-          setPhotoError(r.error);
-          return;
-        }
-        m = { url: r.url, type: "image", seconds: null, width: null, height: null };
-        setPreview({ src: chosen.picture, type: "image" });
-      } else {
-        setPreview(null);
+      const gate = mediaGate({ rule, media: mediaState });
+      if (!gate.ok) {
+        setGateLine(gate.line);
+        return;
       }
-      setMedia(m);
-      // A saved post keeps Worker Bee's text (step 5 wrote it); Write again is there.
-      if (saved) {
-        setStep("post");
+      setGateLine(null);
+      if (!saved && !(await factsReady())) return;
+      const r = await resolveMedia();
+      if ("error" in r) {
+        setPhotoError(r.error);
+        return;
+      }
+      setMedia(r.media);
+      setPostError((e) => (e?.plan ? e : null));
+      setEditing(false);
+      setWriteError(null);
+      setStep("post");
+      if (saved) return;
+      if (draft) {
+        if (!idea.trim()) setIdea(draft.title);
+        setText(draft.text);
         return;
       }
       setText("");
-      setPostError(null);
-      setStep("post");
-      write("write", m, "");
+      write("write", r.media, "");
     });
+
+  const pickDraft = (d: IdeaDraft) => {
+    setPicked(d);
+    goOn(d);
+  };
 
   // --- Step 3 ---------------------------------------------------------------------------------
 
@@ -431,9 +554,30 @@ export function FirstPostFlow({
         setPostError({ text: r.error, plan: !!r.plan });
         return;
       }
+      writeKept(screen.businessId, null);
       setLive(r.post);
       setStep("live");
     });
+
+  // Back from the plan page: the same preview (a new first post only; saved posts have their own).
+  // Read after the first paint: the server render has no session storage.
+  useEffect(() => {
+    if (saved || screen.posted) return;
+    const id = setTimeout(() => {
+      const kept = readKept(screen.businessId);
+      if (!kept) return;
+      setIdea(kept.idea);
+      setText(kept.text);
+      setMedia(kept.media);
+      setPreview(kept.preview);
+      setStep("post");
+    }, 0);
+    return () => clearTimeout(id);
+  }, [saved, screen.posted, screen.businessId]);
+  useEffect(() => {
+    if (saved || step !== "post" || !text.trim()) return;
+    writeKept(screen.businessId, { idea, text, media, preview });
+  }, [saved, step, idea, text, media, preview, screen.businessId]);
 
   if (!first) {
     return (
@@ -453,257 +597,207 @@ export function FirstPostFlow({
     );
   }
 
-  if (step === "idea") {
-    return (
-      <Shell narrow>
-        <div className="flex flex-col gap-1">
-          <h1 className="font-display text-[22px] leading-tight font-semibold md:text-[26px]">
-            {title}
-          </h1>
-          <p className="text-ink-2 text-[14px]">One line is enough. Waggle turns it into a post.</p>
-        </div>
-        <label htmlFor="first-post-idea" className="sr-only">
-          {title}
-        </label>
-        <textarea
-          id="first-post-idea"
-          ref={ideaRef}
-          value={idea}
-          maxLength={IDEA_MAX}
-          rows={2}
-          onChange={(e) => setIdea(e.target.value)}
-          placeholder="Lemon loaf is back Friday, 7 AM"
-          className="border-line bg-surface min-h-[76px] rounded-xl border px-3 py-2.5 text-[15px]"
-        />
-        <div className="flex flex-col gap-2">
-          <span className="text-ink-3 text-[13px]">Need an idea?</span>
-          <div className="flex flex-wrap gap-2">
-            {ideaChips(screen.tag).map((c) => (
-              <button
-                key={c.label}
-                type="button"
-                className={CHIP}
-                onClick={() => pickChip(c.start)}
-              >
-                <span aria-hidden>{c.emoji}</span>
-                {c.label}
-              </button>
-            ))}
-          </div>
-        </div>
-        {ask && (
-          <FactCard
-            key={ask}
-            ask={ask}
-            value={factValue}
-            onValue={setFactValue}
-            kind={kind}
-            kindWords={kindWords}
-            onKind={setKind}
-            onKindWords={setKindWords}
-            onSkip={skipFact}
-            saving={pending}
-            error={factError}
-          />
-        )}
-        <FlowFooter
-          back={
-            <Link href="/setup" className={`${QUIET} no-underline`}>
-              ← Back
-            </Link>
-          }
-        >
-          <button
-            type="button"
-            className={PRIMARY}
-            disabled={pending || !idea.trim()}
-            onClick={next}
-          >
-            {pending ? "Saving…" : "Next"}
-          </button>
-        </FlowFooter>
-      </Shell>
-    );
-  }
-
-  if (step === "photo") {
+  if (step === "write") {
     const required = rule === "required";
     const noPagePhotos = photos !== null && photos.length === 0;
+    const working = pending || ideasBusy;
+    const action = saved ? "Next" : picked ? "Use this" : "Write it for me";
     return (
       <Shell>
+        <Link href={saved ? "/setup/waiting" : "/setup"} className={TOP_BACK}>
+          ← Back
+        </Link>
         <div className="flex flex-col gap-1">
           <h1 className="font-display text-[22px] leading-tight font-semibold md:text-[26px]">
-            Add a photo or video
+            {saved ? saved.title : title}
           </h1>
           <p className="text-ink-2 text-[14px]">
-            Posts with a picture get seen more.
-            <span className="hidden sm:inline"> One is enough.</span>
+            {saved
+              ? "Worker Bee wrote it. Change anything, add a photo or video, then see how it looks."
+              : "One line is enough. Waggle turns it into a post."}
           </p>
         </div>
-        <div className={cn("grid gap-3", !noPagePhotos && "sm:grid-cols-2")}>
-          <div
-            className={cn(
-              "card flex flex-col items-center justify-center gap-2 border-dashed p-4 text-center sm:min-h-[220px]",
-              chosen?.from === "upload" && "border-honey border-solid",
-            )}
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => {
-              e.preventDefault();
-              const f = e.dataTransfer.files?.[0];
-              if (f) void onFile(f);
-            }}
-          >
-            {chosen?.from === "upload" ? (
-              <>
-                {chosen.type === "video" ? (
-                  <video
-                    src={chosen.preview}
-                    className="max-h-[160px] rounded-xl"
-                    muted
-                    playsInline
-                    controls
-                  />
-                ) : (
-                  // eslint-disable-next-line @next/next/no-img-element -- the owner's own photo
-                  <img src={chosen.preview} alt="" className="max-h-[160px] rounded-xl" />
-                )}
-                <span className="text-success inline-flex items-center gap-1 text-[13px] font-semibold">
-                  <Check className="size-4" aria-hidden /> Added
-                </span>
-                <button type="button" className={OUTLINE} onClick={() => fileRef.current?.click()}>
-                  Choose another
-                </button>
-              </>
-            ) : (
-              <>
-                <span aria-hidden className="hidden text-[26px] sm:block">
-                  📷
-                </span>
-                <b className="hidden text-[14px] font-semibold sm:block">Upload a photo or video</b>
-                <span className="text-ink-3 hidden text-[13px] sm:block">Drag it here, or</span>
+        {saved ? (
+          <>
+            <label htmlFor="first-post-text" className="sr-only">
+              Your post
+            </label>
+            <textarea
+              id="first-post-text"
+              value={text}
+              maxLength={2200}
+              rows={5}
+              onChange={(e) => setText(e.target.value)}
+              className="border-line bg-surface rounded-xl border px-3 py-2.5 text-[15px]"
+            />
+          </>
+        ) : (
+          <>
+            <label htmlFor="first-post-idea" className="sr-only">
+              {title}
+            </label>
+            <textarea
+              id="first-post-idea"
+              ref={ideaRef}
+              value={idea}
+              maxLength={IDEA_MAX}
+              rows={2}
+              onChange={(e) => {
+                setIdea(e.target.value);
+                setPicked(null);
+              }}
+              placeholder="Lemon loaf is back Friday, 7 AM"
+              className="border-line bg-surface min-h-[76px] rounded-xl border px-3 py-2.5 text-[15px]"
+            />
+            {drafts === null && !ideasBusy ? (
+              <div className="flex flex-col gap-1.5">
                 <button
                   type="button"
-                  className={cn(OUTLINE, "w-full justify-start sm:w-auto sm:justify-center")}
-                  disabled={uploading !== null}
-                  onClick={() => fileRef.current?.click()}
+                  className={cn(OUTLINE, "self-start")}
+                  disabled={working}
+                  onClick={() => void askIdeas(false)}
                 >
-                  {uploading !== null ? (
-                    `Uploading… ${uploading}%`
-                  ) : (
-                    <>
-                      <span className="sm:hidden">📷 Take or choose a photo</span>
-                      <span className="hidden sm:inline">Choose a file</span>
-                    </>
-                  )}
+                  <span aria-hidden>🐝</span> Need an idea?
                 </button>
-                <span className="text-ink-3 text-[12px]">JPG, PNG, MP4 · up to 1 minute</span>
-              </>
-            )}
-            <input
-              ref={fileRef}
-              type="file"
-              accept={ACCEPT}
-              className="sr-only"
-              tabIndex={-1}
-              aria-label="Upload a photo or video"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                e.target.value = "";
-                if (f) void onFile(f);
-              }}
-            />
-          </div>
-          {!noPagePhotos && (
-            <section className="card flex flex-col gap-2 p-4" aria-label="From your page">
-              <h2 className="text-[14px] font-semibold">From your page</h2>
-              <p className="text-ink-3 hidden text-[13px] sm:block">
-                Photos from your last posts on {platformName}
-              </p>
-              {photos === null ? (
-                <div className="grid grid-cols-3 gap-2" aria-busy>
-                  {Array.from({ length: 6 }, (_, i) => (
-                    <span key={i} className="skeleton aspect-square rounded-lg" />
-                  ))}
-                </div>
-              ) : (
-                <ul className="grid grid-cols-3 gap-2">
-                  {photos.map((p) => {
-                    const on = chosen?.from === "page" && chosen.id === p.id;
-                    return (
-                      <li key={p.id}>
-                        <button
-                          type="button"
-                          aria-pressed={on}
-                          aria-label={`Photo from your page${on ? ", chosen" : ""}`}
-                          onClick={() =>
-                            setChosen(on ? null : { from: "page", id: p.id, picture: p.picture })
-                          }
-                          className={cn(
-                            "bg-subtle relative block aspect-square w-full overflow-hidden rounded-lg",
-                            on && "ring-honey ring-[3px]",
-                          )}
-                        >
-                          {/* eslint-disable-next-line @next/next/no-img-element -- the page's own photo */}
-                          <img src={p.picture} alt="" className="size-full object-cover" />
-                          {on && (
-                            <span
-                              aria-hidden
-                              className="bg-honey text-ink absolute top-1 right-1 flex size-5 items-center justify-center rounded-full"
-                            >
-                              <Check className="size-3" strokeWidth={3} />
-                            </span>
-                          )}
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-              {chosen?.from === "page" && (
-                <p className="text-ink-3 text-[12.5px]">{chosenLine(photos, chosen.id)}</p>
-              )}
-            </section>
-          )}
-        </div>
-        {required && !chosen && <p className="text-ink-2 text-[13.5px]">{MEDIA_REQUIRED_LINE}</p>}
-        {photoError && <ProblemBox>{photoError}</ProblemBox>}
-        <FlowFooter
-          back={
-            saved ? (
-              <Link
-                href="/setup/waiting"
-                className={cn(QUIET, "hidden no-underline sm:inline-flex")}
-              >
-                ← Back
-              </Link>
+                {ideasError && (
+                  <p role="alert" className="text-danger text-[13.5px]">
+                    {ideasError}
+                  </p>
+                )}
+              </div>
             ) : (
-              <button
-                type="button"
-                className={cn(QUIET, "hidden sm:inline-flex")}
-                onClick={() => setStep("idea")}
-              >
-                ← Back
-              </button>
-            )
-          }
-        >
-          {!required && (
-            <button
-              type="button"
-              className={QUIET}
-              disabled={pending || uploading !== null}
-              onClick={() => writeItForMe(true)}
-            >
-              Skip, no photo
-            </button>
+              <IdeaCards
+                drafts={drafts}
+                loading={ideasBusy}
+                error={ideasError}
+                picked={picked}
+                canMore={moreAsked < MORE_IDEAS_MAX}
+                disabled={working}
+                onUse={pickDraft}
+                onMore={() => void askIdeas(true)}
+              />
+            )}
+            {ask && (
+              <FactCard
+                key={ask}
+                ask={ask}
+                value={factValue}
+                onValue={setFactValue}
+                kind={kind}
+                kindWords={kindWords}
+                onKind={setKind}
+                onKindWords={setKindWords}
+                onSkip={skipFact}
+                saving={pending}
+                error={factError}
+              />
+            )}
+          </>
+        )}
+
+        <section className="flex flex-col gap-2" aria-labelledby="first-post-media">
+          <div className="flex flex-col">
+            <h2 id="first-post-media" className="text-[15px] font-semibold">
+              Add a photo or video
+            </h2>
+            <p className="text-ink-3 text-[13px]">
+              {required
+                ? `${MEDIA_REQUIRED_LINE} Posts with a picture get seen more.`
+                : "Posts with a picture get seen more. You can post without one too."}
+            </p>
+          </div>
+          {/* The composer's inputs (Posts): one file here, photos and videos as Posts takes them. */}
+          <input
+            id="first-post-files"
+            type="file"
+            accept={[...POST_IMAGE_TYPES, ...POST_VIDEO_TYPES].join(",")}
+            onChange={(e) => {
+              addFiles([...(e.target.files ?? [])]);
+              e.target.value = "";
+            }}
+            className="sr-only"
+            tabIndex={-1}
+          />
+          <input
+            id="first-post-image"
+            type="file"
+            accept={POST_IMAGE_TYPES.join(",")}
+            onChange={(e) => {
+              addFiles([...(e.target.files ?? [])]);
+              e.target.value = "";
+            }}
+            className="sr-only"
+          />
+          <input
+            id="first-post-video"
+            type="file"
+            accept={POST_VIDEO_TYPES.join(",")}
+            onChange={(e) => {
+              addFiles([...(e.target.files ?? [])]);
+              e.target.value = "";
+            }}
+            className="sr-only"
+          />
+          <div className={cn("grid gap-3", !noPagePhotos && "sm:grid-cols-2")}>
+            {upload ? (
+              <div className="card p-4">
+                <MediaStrip
+                  items={[upload]}
+                  addFor="first-post-files"
+                  max={1}
+                  help="Tap × to take it off and add another."
+                  disabled={busy === "photo"}
+                  onRemove={dropUpload}
+                  onMove={() => undefined}
+                  onTap={() => undefined}
+                  onDropFiles={addFiles}
+                />
+              </div>
+            ) : (
+              <MediaDropZone
+                imageFor="first-post-image"
+                videoFor="first-post-video"
+                onFiles={addFiles}
+                imageMb={imageMb}
+                max={1}
+                title="Add a photo or video"
+                hint="Drop it here, or pick one."
+              />
+            )}
+            {!noPagePhotos && (
+              <PagePhotos
+                photos={photos}
+                chosenId={pagePick?.id ?? null}
+                platformName={platformName}
+                onPick={(p) => {
+                  setPhotoError(null);
+                  setGateLine(null);
+                  if (p) dropUpload();
+                  setPagePick(p);
+                }}
+              />
+            )}
+          </div>
+          {mediaState === "uploading" && (
+            <span className="text-ink-3 text-[12.5px]">
+              Keep this page open; a large video can take a minute.
+            </span>
           )}
+        </section>
+        {gateLine && <ProblemBox>{gateLine}</ProblemBox>}
+        {photoError && <ProblemBox>{photoError}</ProblemBox>}
+        <FlowFooter>
           <button
             type="button"
             className={PRIMARY}
-            disabled={pending || uploading !== null || (required && !chosen)}
-            onClick={() => writeItForMe(false)}
+            disabled={
+              working ||
+              mediaState === "uploading" ||
+              (saved ? !text.trim() : !picked && !idea.trim())
+            }
+            onClick={() => goOn(picked)}
           >
-            {busy === "write" ? "Getting your photo…" : saved ? "Next" : "Write it for me"}
+            {busy === "photo" ? "Getting your photo…" : pending ? "Saving…" : action}
           </button>
         </FlowFooter>
       </Shell>
@@ -714,6 +808,13 @@ export function FirstPostFlow({
     const writing = busy === "write";
     return (
       <Shell wide>
+        <button
+          type="button"
+          className={TOP_BACK}
+          onClick={() => setStep(stepBefore("post") ?? "write")}
+        >
+          ← Back
+        </button>
         <div className="grid gap-5 md:grid-cols-[1.1fr_0.9fr]">
           <div className="flex min-w-0 flex-col gap-3">
             <h1 className="font-display text-[22px] leading-tight font-semibold md:text-[26px]">
@@ -774,7 +875,11 @@ export function FirstPostFlow({
             </div>
           </div>
           <div className="flex min-w-0 flex-col gap-3 md:pt-10">
-            <WhereItGoes destinations={screen.destinations} connected={screen.connected} />
+            <WhereItGoes
+              destinations={screen.destinations}
+              connected={screen.connected}
+              noCard={screen.noCard}
+            />
             <p className="text-ink-3 text-[13px]">Nothing goes out until you tap Post now.</p>
           </div>
         </div>
@@ -792,13 +897,7 @@ export function FirstPostFlow({
             )}
           </ProblemBox>
         )}
-        <FlowFooter
-          back={
-            <button type="button" className={QUIET} onClick={() => setStep("photo")}>
-              ← Back
-            </button>
-          }
-        >
+        <FlowFooter>
           <button
             type="button"
             className={PRIMARY}
@@ -925,14 +1024,6 @@ export function FirstPostFlow({
       )}
     </Shell>
   );
-}
-
-/** "1 chosen · from 12 Nov" under the page's photos. */
-function chosenLine(photos: PagePhoto[] | null, id: string): string {
-  const at = photos?.find((p) => p.id === id)?.createdTime;
-  const day = at ? new Date(at) : null;
-  if (!day || Number.isNaN(day.getTime())) return "1 chosen";
-  return `1 chosen · from ${day.toLocaleDateString(undefined, { day: "numeric", month: "short" })}`;
 }
 
 function Shell({

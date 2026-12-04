@@ -36,3 +36,5 @@ export {
 export { PlatformsHook, WorkerBeeHook } from "./platforms-hook";
 export { NewPlatformView } from "./new-platform-view";
 export { freeGate } from "./missed-visit";
+
+export { FIRST_POST_FROM } from "./first-post";

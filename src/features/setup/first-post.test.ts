@@ -5,29 +5,30 @@ import {
   factToAsk,
   FIRST_POST_PLATFORMS,
   firstPostDestinations,
+  firstStep,
+  FIRST_POST_STEPS,
   freePostDecision,
-  ideaChips,
-  mediaProblem,
+  MEDIA_REQUIRED_LINE,
+  mediaGate,
   mediaRule,
   pagePhotos,
-  VIDEO_MAX_SECONDS,
+  pickOneFile,
+  stepBefore,
 } from "./first-post";
 
-describe("idea chips", () => {
-  it("follow the tag (the board's words table)", () => {
-    expect(ideaChips("engagement").map((c) => c.label)).toEqual([
-      "Ask a question",
-      "This or that?",
-      "A customer favourite",
-    ]);
-    expect(ideaChips("brand").map((c) => c.label)).toEqual([
-      "Behind the scenes",
-      "Meet the team",
-      "Our story",
-    ]);
+describe("the steps (the line and the photo on one page)", () => {
+  it("are write, post, live: no separate photo step", () => {
+    expect(FIRST_POST_STEPS).toEqual(["write", "post", "live"]);
   });
-  it("replies uses the engagement ones", () => {
-    expect(ideaChips("replies")).toEqual(ideaChips("engagement"));
+  it("open on the writing page, a saved post too; a sent first post opens live", () => {
+    expect(firstStep({ saved: false, posted: false })).toBe("write");
+    expect(firstStep({ saved: true, posted: true })).toBe("write");
+    expect(firstStep({ saved: false, posted: true })).toBe("live");
+  });
+  it("go back from the post to the writing page, and leave from the writing page", () => {
+    expect(stepBefore("post")).toBe("write");
+    expect(stepBefore("write")).toBeNull();
+    expect(stepBefore("live")).toBeNull();
   });
 });
 
@@ -77,20 +78,30 @@ describe("photo or video, per platform", () => {
     expect(mediaRule(["facebook", "instagram"])).toBe("required");
   });
 
-  it("takes JPG, PNG and MP4 up to 1 minute", () => {
-    expect(mediaProblem({ type: "image/jpeg", size: 1000 })).toBeNull();
-    expect(mediaProblem({ type: "image/png", size: 1000 })).toBeNull();
-    expect(mediaProblem({ type: "video/mp4", size: 1000, seconds: 59 })).toBeNull();
-    expect(mediaProblem({ type: "video/mp4", size: 1000, seconds: VIDEO_MAX_SECONDS + 1 })).toBe(
-      "Use a video up to 1 minute.",
-    );
-    expect(mediaProblem({ type: "image/gif", size: 1000 })).toBe(
-      "Use a JPG or PNG photo, or an MP4 video.",
-    );
-    expect(mediaProblem({ type: "image/jpeg", size: 6 * 1024 * 1024 })).toBe(
-      "Use a photo under 5 MB.",
-    );
-    expect(mediaProblem({ type: "video/mp4", size: 0 })).toBe("That file is empty.");
+  it("holds the page until the photo is there and uploaded", () => {
+    expect(mediaGate({ rule: "required", media: "none" })).toEqual({
+      ok: false,
+      line: MEDIA_REQUIRED_LINE,
+    });
+    expect(mediaGate({ rule: "optional", media: "none" })).toEqual({ ok: true });
+    expect(mediaGate({ rule: "required", media: "ready" })).toEqual({ ok: true });
+    expect(mediaGate({ rule: "optional", media: "uploading" })).toEqual({
+      ok: false,
+      line: "Wait for the upload to finish.",
+    });
+    expect(mediaGate({ rule: "optional", media: "failed" }).ok).toBe(false);
+  });
+
+  it("takes one file, by the composer's types", () => {
+    const types = { image: ["image/jpeg", "image/png", "image/webp"], video: ["video/mp4"] };
+    const jpg = { type: "image/jpeg", name: "a" };
+    const mov = { type: "video/quicktime", name: "b" };
+    expect(pickOneFile([jpg], types)).toEqual({ file: jpg, kind: "image", note: null });
+    expect(pickOneFile([mov], types)).toMatchObject({ file: mov, kind: "video" });
+    const two = pickOneFile([{ type: "image/gif", name: "g" }, jpg, mov], types);
+    expect(two).toMatchObject({ file: jpg, kind: "image" });
+    expect("note" in two && two.note).toContain("one photo or video");
+    expect(pickOneFile([{ type: "image/gif", name: "g" }], types)).toHaveProperty("error");
   });
 
   it("picks up to 6 photos from the page's recent posts", () => {
@@ -176,5 +187,13 @@ describe("one post, every account", () => {
     expect(addOthersLine(["instagram"])).toBe(
       "Add Facebook, TikTok and Google Business Profile, and your next post goes to all of them at once.",
     );
+  });
+});
+
+describe("+ Add from the preview (owner's feedback 4 Dec)", () => {
+  it("without a card opens the plan page that comes back to the post", async () => {
+    const { addPlaceHref } = await import("./first-post");
+    expect(addPlaceHref("tiktok", true)).toBe("/connect-more?from=first-post&connect=tiktok");
+    expect(addPlaceHref("tiktok", false)).toBe("/settings/accounts");
   });
 });

@@ -135,31 +135,59 @@ export function ScreenTitle({ title, sub }: { title: string; sub?: ReactNode }) 
   );
 }
 
-/** One number on step 2 (reading counters, the 30-day tiles): one style everywhere; red is lost. */
-export function Tile({
-  value,
+/**
+ * The read's numbers as stand-alone stats (owner's staging feedback, 4 Dec: "N posts you made",
+ * comments, messages and waiting are the key data): a big Outfit number per tile, its label under
+ * it, two to a row on a phone and all in one row on a computer. The `accent` one is honey.
+ */
+export function StatRow({
+  stats,
+  accent,
   label,
-  note,
-  tone = "lost",
 }: {
-  value: string;
+  stats: {
+    key: string;
+    value: string;
+    label: string;
+    note?: string | null;
+    tone?: "lost" | "plain";
+  }[];
+  accent: string | null;
+  /** The row's name for screen readers. */
   label: string;
-  /** Under the label while the number can still change: "still counting…". */
-  note?: string | null;
-  tone?: "lost" | "plain";
 }) {
   return (
-    <div className="card flex min-w-0 flex-1 flex-col gap-0.5 px-3 py-2.5">
-      <b
-        className={cn(
-          "font-display text-[24px] leading-none font-semibold tabular-nums",
-          tone === "lost" && "text-danger",
-        )}
-      >
-        {value}
-      </b>
-      <span className="text-ink-2 text-[12.5px] leading-snug">{label}</span>
-      {note && <span className="text-ink-3 text-[11.5px] italic">{note}</span>}
-    </div>
+    <ul
+      aria-label={label}
+      aria-live="polite"
+      className={cn(
+        "grid grid-cols-2 gap-2",
+        stats.length >= 4 ? "sm:grid-cols-4" : stats.length === 3 ? "sm:grid-cols-3" : "",
+      )}
+    >
+      {stats.map((s) => {
+        const on = s.key === accent;
+        return (
+          <li
+            key={s.key}
+            className={cn(
+              "flex min-w-0 flex-col gap-1 rounded-2xl border px-3.5 py-3",
+              on ? "border-honey-border bg-honey-tint" : "border-line bg-surface",
+            )}
+          >
+            <b
+              className={cn(
+                "font-display text-[34px] leading-none font-semibold tabular-nums md:text-[40px]",
+                s.tone === "lost" ? "text-danger" : on ? "text-honey-text" : "text-ink",
+              )}
+            >
+              {s.value}
+            </b>
+            <span className="text-ink-2 text-[13.5px] leading-snug font-medium">{s.label}</span>
+            {s.note && <span className="text-ink-3 text-[12px] italic">{s.note}</span>}
+          </li>
+        );
+      })}
+    </ul>
   );
 }

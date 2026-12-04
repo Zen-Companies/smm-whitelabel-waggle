@@ -8,7 +8,6 @@ import {
   isUploadedImageUrl,
   isUploadedVideoUrl,
   POST_TEXT_MAX,
-  prepareVideoUpload,
   uploadPostPhoto,
 } from "@/features/publishing";
 import { BRAND_NAME_MAX, getTenantFor, NOT_ALLOWED } from "@/features/tenants";
@@ -29,12 +28,12 @@ import {
   freePostDecision,
   IDEA_MAX,
   MEDIA_REQUIRED_LINE,
-  mediaProblem,
   mediaRule,
   pagePhotos,
-  VIDEO_MAX_SECONDS,
   type PagePhoto,
 } from "./first-post";
+import { IDEA_DRAFTS, pageCaptions, type IdeaDraft } from "./first-post-ideas";
+import { writeIdeaDrafts, type IdeasRunResult } from "./first-post-ideas-run";
 import { loadBusinessFacts, loadConnected, loadLivePost, type LivePost } from "./first-post-data";
 import { WRITE_MODES } from "./first-post-prompt";
 import { writeFirstPost, type FirstPostRunResult } from "./first-post-run";
@@ -143,7 +142,7 @@ export async function skipFirstPostFact(input: unknown): Promise<void> {
   });
 }
 
-// --- Step 2b: a photo or video --------------------------------------------------------------------
+// --- Step 2: a photo or video ------------------------------------------------------------------------
 
 async function firstAccount(db: ServiceClient, tenant: { id: string; organizationId: string }) {
   const [accounts, noCard] = await Promise.all([
@@ -220,34 +219,100 @@ export async function copyPagePhotoAction(
   }
 }
 
-/** Upload a photo (the Posts uploader's path), JPG or PNG under 5 MB. */
+/**
+ * Upload a photo through the Posts uploader (its types and size limits per platform). Videos go
+ * the composer's way too: straight to storage from the browser (prepareVideoUpload).
+ */
 export async function uploadFirstPostPhoto(
   formData: FormData,
 ): Promise<{ url: string } | { error: string }> {
   if (!quietPathEnabled()) return { error: OFF };
-  const file = formData.get("file");
-  if (!(file instanceof File)) return { error: "Pick the photo again." };
-  const problem = mediaProblem({ type: file.type, size: file.size });
-  if (problem) return { error: problem };
   return uploadPostPhoto(formData);
 }
 
-/** An upload link for a video (the Posts uploader's path): MP4, up to 1 minute. */
-export async function prepareFirstPostVideo(
-  input: unknown,
-): Promise<{ uploadUrl: string; publicUrl: string } | { error: string }> {
-  if (!quietPathEnabled()) return { error: OFF };
-  const parsed = z
-    .object({
-      type: z.string().max(100),
-      size: z.number().int().nonnegative(),
-      seconds: z.number().nonnegative().nullable(),
-    })
-    .safeParse(input);
-  if (!parsed.success) return { error: "Pick the video again." };
-  const problem = mediaProblem(parsed.data);
-  if (problem) return { error: problem };
-  return prepareVideoUpload({ type: parsed.data.type, size: parsed.data.size });
+// --- Step 2: Need an idea? ---------------------------------------------------------------------------
+
+const ideasSchema = z.object({
+  more: z.boolean(),
+  /** Titles already shown, so "Show 3 more" brings new ones. */
+  avoid: z.array(z.string().trim().min(1).max(80)).max(IDEA_DRAFTS * 2),
+});
+
+export type IdeasState =
+  | { ok: true; drafts: IdeaDraft[] }
+  /** `own`: Worker Bee can't suggest (the AI cap): the owner types their own line. */
+  | { ok: false; error: string; own?: boolean };
+
+const IDEA_ERRORS: Record<Exclude<IdeasRunResult, { ok: true }>["reason"], string> = {
+  ai_cap_reached:
+    "This month’s AI allowance is used up, so Worker Bee can’t suggest posts. Type your own line above.",
+  hourly_limit:
+    "That’s a lot of tries this hour. Type your own line, or try again in a little while.",
+  not_set_up: "Worker Bee can’t suggest posts right now. Type your own line above.",
+  invented:
+    "Worker Bee’s ideas mentioned prices or offers you didn’t give, so they were dropped. Try again.",
+  failed: "Worker Bee couldn’t come up with ideas just now. Try again, or type your own line.",
+};
+
+/** The page's last captions, for the drafts' themes (none when it can't list). Never logged. */
+async function recentCaptions(
+  db: ServiceClient,
+  tenant: { id: string; organizationId: string },
+): Promise<string[]> {
+  try {
+    const account = await firstAccount(db, tenant);
+    if (!account) return [];
+    const { posts } = await getSocialProvider().listAccountPosts({
+      accountId: account.zernioAccountId,
+      limit: 25,
+      signal: AbortSignal.timeout(15_000),
+    });
+    return pageCaptions(posts);
+  } catch (err) {
+    Sentry.captureException(err, { extra: { tenantId: tenant.id, step: "first_post_captions" } });
+    return [];
+  }
+}
+
+/**
+ * Need an idea?: Worker Bee's 3 ready-to-post drafts for this business, from its facts, the tag,
+ * who they want to reach and the page's recent captions. One AI call, under the AI cap and the
+ * first post's hourly limit; the page keeps them (Show 3 more asks once more).
+ */
+export async function firstPostIdeasAction(input: unknown): Promise<IdeasState> {
+  const parsed = ideasSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Try again." };
+  const tenant = await tenantFor("posts.write");
+  if (!tenant) return { ok: false, error: NOT_ALLOWED };
+  const db = getServiceClient();
+  const [{ businessName, facts }, { data: t }, captions] = await Promise.all([
+    loadBusinessFacts(db, tenant.id),
+    db.from("tenants").select("read_answers").eq("id", tenant.id).single(),
+    recentCaptions(db, tenant),
+  ]);
+  const answers = parseReadAnswers(t?.read_answers);
+  const { tag } = wantTag(answers, { postsFound: null, messagesFound: 0, followers: null });
+  const result = await writeIdeaDrafts(
+    { db, llm: getLlmClientOrNull() },
+    {
+      tenantId: tenant.id,
+      actor: tenant.userId,
+      more: parsed.data.more,
+      businessName,
+      tag,
+      reach: answers.reach?.value ?? null,
+      facts,
+      captions,
+      avoid: parsed.data.avoid,
+      maxLength: POST_TEXT_MAX,
+    },
+  );
+  if (result.ok) return { ok: true, drafts: result.drafts };
+  return {
+    ok: false,
+    error: IDEA_ERRORS[result.reason],
+    ...(result.reason === "ai_cap_reached" || result.reason === "not_set_up" ? { own: true } : {}),
+  };
 }
 
 // --- Step 3: Worker Bee writes it -------------------------------------------------------------------
@@ -356,9 +421,6 @@ export async function postFirstPost(input: unknown): Promise<PostNowState> {
         ? isUploadedVideoUrl(media.url, opts)
         : isUploadedImageUrl(media.url, opts);
     if (!ours) return { ok: false, error: "Add the photo or video again." };
-    if (media.type === "video" && media.seconds != null && media.seconds > VIDEO_MAX_SECONDS) {
-      return { ok: false, error: "Use a video up to 1 minute." };
-    }
   }
 
   const [accounts, noCard, { data: t }] = await Promise.all([

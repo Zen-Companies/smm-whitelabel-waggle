@@ -1,12 +1,10 @@
 "use client";
 
-import { Camera, Check, ChevronDown, Film } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import { cn } from "cn";
-import { EmptyCell } from "@/components/app/empty-spot";
-import { StateLabel } from "@/components/app/state-mark";
 import { PlatformMark } from "@/components/app/platform-mark";
 import { Button } from "@/components/ui/button";
 import { platformLabel } from "@/lib/social/platforms";
@@ -50,6 +48,7 @@ import { RepeatFields } from "./repeat-fields";
 import { repeatChoiceProblem, type RepeatEnds, type RepeatEvery } from "./repeat-rule";
 import { GoogleFields } from "./google-fields";
 import { googleProblems } from "./google-post";
+import { MediaDropZone } from "./media-drop";
 import { MediaStrip, type StripItem } from "./media-strip";
 import { clock12, dayKeyIn, fromWallClock, wallClockIn } from "./post-time";
 import {
@@ -343,7 +342,6 @@ function ComposeFields({
     })),
   );
   const live = useRef(new Set(items.map((i) => i.key)));
-  const [dragging, setDragging] = useState(false);
   const [dropError, setDropError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
@@ -1037,42 +1035,14 @@ function ComposeFields({
                   onDropFiles={addFiles}
                 />
               ) : (
-                <div
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    setDragging(true);
-                  }}
-                  onDragLeave={() => setDragging(false)}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    setDragging(false);
-                    addFiles([...(e.dataTransfer.files ?? [])]);
-                  }}
-                  className={cn(
-                    "flex flex-col items-center gap-2.5 rounded-2xl border-[1.5px] border-dashed px-3.5 py-5 text-center transition-colors",
-                    dragging ? "border-honey bg-honey-tint" : "border-line-strong bg-honey-tint/40",
-                  )}
-                >
-                  <EmptyCell size={34} />
-                  <b className="text-[15px] font-semibold">Add photos or videos</b>
-                  <span className="text-ink-2 text-[13px]">
-                    Drop them here, or pick. Several make a carousel.
-                  </span>
-                  <div className="flex flex-wrap items-center justify-center gap-2">
-                    <label
-                      htmlFor="post-image"
-                      className="border-line-strong bg-surface hover:bg-subtle inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border px-3.5 text-sm font-semibold"
-                    >
-                      <Camera className="size-[18px]" strokeWidth={1.8} aria-hidden />
-                      Photos
-                    </label>
-                    <label
-                      htmlFor="post-video"
-                      className="border-line-strong bg-surface hover:bg-subtle inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border px-3.5 text-sm font-semibold"
-                    >
-                      <Film className="size-[18px]" strokeWidth={1.8} aria-hidden />
-                      Video
-                    </label>
+                <MediaDropZone
+                  imageFor="post-image"
+                  videoFor="post-video"
+                  onFiles={addFiles}
+                  imageMb={imageMb}
+                  max={CAROUSEL_MAX}
+                  soon
+                  extra={
                     <OneDrivePicker
                       disabled={pending}
                       showSoon={false}
@@ -1114,15 +1084,8 @@ function ComposeFields({
                         }
                       }}
                     />
-                  </div>
-                  <span className="text-ink-3 text-xs">
-                    Photos: JPG, PNG or WebP, up to {imageMb} MB · Videos: MP4, MOV or WebM · Up to{" "}
-                    {CAROUSEL_MAX} in one post
-                  </span>
-                  <StateLabel state="soon" className="text-[13px]">
-                    Google Drive, coming soon
-                  </StateLabel>
-                </div>
+                  }
+                />
               )}
               {uploading && (
                 <span className="meta">

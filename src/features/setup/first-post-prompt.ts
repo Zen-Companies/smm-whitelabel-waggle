@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { inventedNumbers } from "@/features/publishing";
+import { inventedNumbers } from "@/features/publishing/client";
 import { asMessageData } from "@/lib/llm/prompt-data";
 import type { ReadTag } from "./quiet-path";
 
@@ -13,8 +13,10 @@ import type { ReadTag } from "./quiet-path";
 /** Recorded with each run (audit `first_post_written`); bump it when the prompt changes. */
 export const FIRST_POST_PROMPT_VERSION = "2026-12-04.1";
 
-/** Posts Worker Bee writes per business per hour (each is one AI call). */
+/** Worker Bee's AI calls for the first post per business per hour (writes and idea drafts). */
 export const FIRST_POSTS_PER_HOUR = 20;
+/** The audit actions that count toward it: the writes and step 2's "Need an idea?" drafts. */
+export const FIRST_POST_AI_ACTIONS = ["first_post_written", "first_post_ideas_written"];
 
 /** write: from the line. again: ↻ Write again (a new take). shorter: Shorter. */
 export const WRITE_MODES = ["write", "again", "shorter"] as const;

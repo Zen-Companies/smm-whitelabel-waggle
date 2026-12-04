@@ -25,7 +25,7 @@ import type { StripDay } from "./day-strip";
 import { DayStripView } from "./day-strip-view";
 import type { SetupScreen } from "./flow";
 import { ConnectSubmit } from "./connect-pending";
-import { ReadingPart, useReading } from "./reading-part";
+import { ReadingPart, ReadingTiles, SmallStrip, useReading } from "./reading-part";
 import { skipSetupAnswers } from "./actions";
 import { MarkMissedSeen } from "./missed-seen";
 import { BeeDivider } from "./bee-divider";
@@ -36,7 +36,7 @@ import { messagesSoFar } from "./card-first";
 import { Combs } from "./combs";
 import { PRIMARY, ScreenButton, ScreenTitle } from "./setup-frame";
 import { resultsGate, withAnswer, type ReadAnswers, type ReadQuestionKey } from "./quiet-path";
-import { ReadQuestions } from "./read-questions";
+import { ReadQuestions, ReadyLine } from "./read-questions";
 import { saveReadAnswerAction, settleReadAnswersAction } from "./read-answer-actions";
 import { QuietView, type QuietScreen } from "./quiet-view";
 import {
@@ -170,8 +170,8 @@ export function Step2Story(props: Step2StoryProps) {
     : reading
       ? "reading"
       : "results";
-  // The 45 s wait is counted while the read is done and the gate still holds.
-  const waiting = asking && !reading && gate === "reading";
+  // The 45 s wait (owners who touch nothing) is counted while the read is done and the screen waits.
+  const waiting = asking && !reading && gate === "ready";
   useEffect(() => {
     if (!waiting) return;
     const id = setInterval(() => setClock(Date.now()), 1000);
@@ -268,19 +268,43 @@ export function Step2Story(props: Step2StoryProps) {
               title={reading ? "Reading your last 30 days…" : "Waggle read your last 30 days"}
               sub={reading ? "About two minutes." : undefined}
             />
-            {props.bubbles && reading && p && (
-              <ReadingHive bubbles={props.bubbles} found={p} still={reduced} />
-            )}
-            {strip}
-            {asking && (
-              <ReadQuestions
-                answers={answers}
-                saving={saving}
-                failed={failed}
-                ready={gate === "ready"}
-                onAnswer={(q, v) => void onAnswer(q, v)}
-                onSeeResults={() => dispatch({ type: "skip" })}
-              />
+            {asking && p ? (
+              // Board "Reading screen: questions first" (approved 4 Dec): Worker Bee's card right
+              // under the title, the numbers (live, kept after), then once the read is done the
+              // ready line and the way on, and the 30-day strip last, smaller.
+              <>
+                <ReadQuestions
+                  answers={answers}
+                  saving={saving}
+                  failed={failed}
+                  onAnswer={(q, v) => void onAnswer(q, v)}
+                />
+                <ReadingTiles initial={p} />
+                {gate === "ready" && <ReadyLine onSeeResults={() => dispatch({ type: "skip" })} />}
+                {props.bubbles && reading && (
+                  <ReadingHive bubbles={props.bubbles} found={p} still={reduced} />
+                )}
+                {reading ? (
+                  <ReadingPart
+                    initial={p}
+                    handle={props.handle}
+                    days={days}
+                    now={props.now}
+                    questionsFirst
+                  />
+                ) : (
+                  <SmallStrip>
+                    <DayStripView days={days} now={props.now} />
+                  </SmallStrip>
+                )}
+              </>
+            ) : (
+              <>
+                {props.bubbles && reading && p && (
+                  <ReadingHive bubbles={props.bubbles} found={p} still={reduced} />
+                )}
+                {strip}
+              </>
             )}
           </div>
         </div>

@@ -11,7 +11,9 @@ import {
   READ_QUESTIONS,
   RESULTS_WAIT_MS,
   resultsGate,
-  stripSummary,
+  marksRow,
+  POSTING_PLATFORMS,
+  quietStats,
   wantTag,
   withAnswer,
   withGuessedWant,
@@ -173,25 +175,33 @@ describe("resultsGate (when the results show)", () => {
 
   it("never before the read is done", () => {
     expect(gate({ readDone: false, answers: all, now: t(RESULTS_WAIT_MS * 3) })).toBe("reading");
+    expect(gate({ readDone: false, answers: {}, now: t(RESULTS_WAIT_MS * 3) })).toBe("reading");
   });
   it("never while a chip answer is being saved", () => {
-    expect(gate({ answering: true, answers: all })).toBe("reading");
+    expect(gate({ answering: true, answers: all })).toBe("ready");
+    expect(gate({ answering: true, answers: {}, now: t(RESULTS_WAIT_MS * 2) })).toBe("ready");
+    expect(gate({ answering: true, readDone: false, answers: all })).toBe("reading");
   });
   it("at once when all 3 are answered or skipped, even before 45 s", () => {
     expect(gate({ answers: all, now: t(5_000) })).toBe("results");
   });
-  it("a fast read waits until about 45 s", () => {
-    expect(gate({ answers: one, now: t(RESULTS_WAIT_MS - 1) })).toBe("reading");
-    expect(gate({ answers: {}, now: t(RESULTS_WAIT_MS - 1) })).toBe("reading");
+  it("once the read is done, the ready line shows at once (before 45 s)", () => {
+    expect(gate({ answers: {}, now: t(7_000) })).toBe("ready");
+    expect(gate({ answers: one, now: t(7_000) })).toBe("ready");
   });
-  it("after 45 s, on a question: the ready line instead of a jump", () => {
+  it("an owner who tapped an answer is never moved on by itself", () => {
     expect(gate({ answers: one, now: t(RESULTS_WAIT_MS) })).toBe("ready");
+    expect(gate({ answers: one, now: t(RESULTS_WAIT_MS * 10) })).toBe("ready");
+    const skipped = withAnswer({}, { question: "want", value: null }, at);
+    expect(gate({ answers: skipped, now: t(RESULTS_WAIT_MS * 10) })).toBe("ready");
   });
-  it("after 45 s, questions ignored: the results (Waggle guesses)", () => {
+  it("touched nothing: moves on at 45 s after the read started (Waggle guesses)", () => {
+    expect(gate({ answers: {}, now: t(RESULTS_WAIT_MS - 1) })).toBe("ready");
     expect(gate({ answers: {}, now: t(RESULTS_WAIT_MS) })).toBe("results");
   });
-  it("no start time known: no wait", () => {
+  it("no start time known: no wait for an owner who touched nothing", () => {
     expect(gate({ startedAt: null, answers: {} })).toBe("results");
+    expect(gate({ startedAt: null, answers: one })).toBe("ready");
   });
 });
 
@@ -226,11 +236,36 @@ describe("the quiet screen's words", () => {
     expect(postedLine(1)).toBe("You posted 1 time in 30 days.");
     expect(postedLine(0)).toBe("You didn’t post in the last 30 days.");
     expect(postedLine(null)).toBeNull();
-    expect(stripSummary({ postsFound: 2, messages: 3, waiting: 1 })).toBe(
-      "2 posts you made · 3 comments, messages · 1 waiting",
-    );
-    expect(stripSummary({ postsFound: null, messages: 1, waiting: 0 })).toBe(
-      "1 comment or message · 0 waiting",
-    );
+    expect(quietStats({ postsFound: 2, messages: 3, waiting: 1 })).toEqual({
+      stats: [
+        { key: "posts", value: "2", label: "posts you made" },
+        { key: "messages", value: "3", label: "comments, messages" },
+        { key: "waiting", value: "1", label: "waiting" },
+      ],
+      accent: "posts",
+    });
+    const unknown = quietStats({ postsFound: null, messages: 1, waiting: 0 });
+    expect(unknown.stats.map((x) => `${x.value} ${x.label}`)).toEqual([
+      "1 comment or message",
+      "0 waiting",
+    ]);
+    expect(unknown.accent).toBe("waiting");
+  });
+});
+
+describe("the platforms on Waggle can help", () => {
+  it("are every platform Waggle posts to today, Instagram and Facebook first", () => {
+    expect(POSTING_PLATFORMS.slice(0, 2)).toEqual(["instagram", "facebook"]);
+    expect(POSTING_PLATFORMS).toContain("tiktok");
+    expect(POSTING_PLATFORMS).toContain("googlebusiness");
+    expect(POSTING_PLATFORMS.length).toBeGreaterThan(4);
+    // Not connectable for posts yet, or no feed.
+    for (const p of ["twitter", "discord", "whatsapp", "reddit", "sms"]) {
+      expect(POSTING_PLATFORMS).not.toContain(p);
+    }
+  });
+  it("show as many as fit, then +N", () => {
+    expect(marksRow(["a", "b", "c"], 5)).toEqual({ shown: ["a", "b", "c"], more: 0 });
+    expect(marksRow(["a", "b", "c"], 2)).toEqual({ shown: ["a", "b"], more: 1 });
   });
 });

@@ -5,8 +5,16 @@ import { useState, useTransition, type ReactNode } from "react";
 import { Check } from "lucide-react";
 import { PlatformMark } from "@/components/app/platform-mark";
 import { saveReadAnswerAction } from "./read-answer-actions";
-import { postedLine, quietCopy, READ_QUESTIONS, stripSummary, type ReadTag } from "./quiet-path";
-import { PRIMARY } from "./setup-frame";
+import {
+  marksRow,
+  POSTING_PLATFORMS,
+  postedLine,
+  quietCopy,
+  quietStats,
+  READ_QUESTIONS,
+  type ReadTag,
+} from "./quiet-path";
+import { PRIMARY, StatRow } from "./setup-frame";
 
 // Quiet accounts, step 1 (board "1 · Your page is quiet", approved 4 Dec): replaces "What you
 // missed" when the read found fewer than 5 messages (behind QUIET_PATH_ENABLED). The title and
@@ -36,14 +44,16 @@ const WHY = [
   { n: 3, title: "You go quiet", sub: "You show up less, fewer messages" },
 ] as const;
 
+// The same four on a computer and a phone (owner's feedback, 4 Dec).
 const HELPS = [
-  { long: "Writes posts for you from one line", short: "Writes posts for you", phone: true },
-  { long: "Best hours to post, from your followers", short: "Best hours to post", phone: true },
-  { long: "Never go quiet: next posts ready each week", short: null, phone: false },
-  { long: "One post, everywhere you’re connected", short: null, phone: false },
+  "Writes posts for you from one line",
+  "Best hours to post, from your followers",
+  "Never go quiet: next posts ready each week",
+  "One post, everywhere you’re connected",
 ] as const;
 
-const MARKS = ["facebook", "instagram", "tiktok", "googlebusiness"] as const;
+/** Every platform Waggle posts to; the row wraps on a phone, "+N" past this many. */
+const MARKS = marksRow(POSTING_PLATFORMS, 12);
 
 export function QuietView({ screen, skip }: { screen: QuietScreen; skip: ReactNode }) {
   const [tag, setTag] = useState<ReadTag>(screen.tag);
@@ -117,7 +127,7 @@ export function QuietView({ screen, skip }: { screen: QuietScreen; skip: ReactNo
         <PostsStrip
           posts={screen.postDays}
           messages={screen.messageDays}
-          summary={stripSummary({
+          stats={quietStats({
             postsFound: screen.postsFound,
             messages: screen.messages,
             waiting: screen.waiting,
@@ -154,24 +164,20 @@ export function QuietView({ screen, skip }: { screen: QuietScreen; skip: ReactNo
       </section>
 
       <section className="border-honey-border bg-honey-tint flex flex-col gap-3 rounded-[18px] border p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-[15px] font-semibold">{copy.helpTitle}</h2>
-          <span className="flex items-center gap-1" aria-hidden>
-            {MARKS.map((m) => (
-              <PlatformMark key={m} platform={m} size={22} />
-            ))}
-            <span className="text-ink-3 hidden text-xs font-semibold sm:inline">+</span>
-          </span>
-        </div>
+        <h2 className="text-[15px] font-semibold">{copy.helpTitle}</h2>
+        <span className="flex flex-wrap items-center gap-1.5" aria-hidden>
+          {MARKS.shown.map((m) => (
+            <PlatformMark key={m} platform={m} size={24} />
+          ))}
+          {MARKS.more > 0 && (
+            <span className="text-ink-3 text-xs font-semibold">+{MARKS.more}</span>
+          )}
+        </span>
         <ul className="grid gap-1.5 sm:grid-cols-2">
           {HELPS.map((h) => (
-            <li
-              key={h.long}
-              className={`items-center gap-2 text-[13.5px] ${h.phone ? "flex" : "hidden sm:flex"}`}
-            >
-              <Check className="text-honey-text size-4 shrink-0" aria-hidden />
-              <span className="hidden sm:inline">{h.long}</span>
-              <span className="sm:hidden">{h.short ?? h.long}</span>
+            <li key={h} className="flex items-start gap-2 text-[13.5px]">
+              <Check className="text-honey-text mt-0.5 size-4 shrink-0" aria-hidden />
+              <span>{h}</span>
             </li>
           ))}
         </ul>
@@ -197,18 +203,18 @@ export function QuietView({ screen, skip }: { screen: QuietScreen; skip: ReactNo
 function PostsStrip({
   posts,
   messages,
-  summary,
+  stats,
 }: {
   posts: number[];
   messages: number[];
-  summary: string;
+  stats: ReturnType<typeof quietStats>;
 }) {
   return (
     <section className="card flex flex-col gap-2.5 p-4" aria-label="Your last 30 days">
       <h2 className="text-[15px] font-semibold">Your last 30 days</h2>
       <StripRow label="Your posts" phoneLabel="Posts" days={posts} tone="bg-honey" />
       <StripRow label="Messages" phoneLabel="Messages" days={messages} tone="bg-[#3B6FB6]" />
-      <p className="text-ink-3 text-[12.5px] tabular-nums">{summary}</p>
+      <StatRow stats={stats.stats} accent={stats.accent} label="Your last 30 days, in numbers" />
     </section>
   );
 }
