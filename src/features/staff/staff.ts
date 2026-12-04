@@ -51,3 +51,21 @@ export async function requirePermission(permission: Permission) {
 export async function hasPermission(permission: Permission): Promise<boolean> {
   return (await currentStaffAccess()).permissions.has(permission);
 }
+
+/** Pure: the staff role that skips the no-plan and onboarding gates (hotfix 4 Dec). */
+export function bypassesGates(role: StaffRole | null): boolean {
+  return role === "admin";
+}
+
+/**
+ * Waggle's own admins use the app whatever their own organization's plan or setup state (hotfix
+ * 4 Dec): no phone step, no card page, no "What's waiting" redirect, no locked screen. Never
+ * throws; any lookup problem means "no bypass" (the gates apply as before).
+ */
+export async function isStaffAdmin(): Promise<boolean> {
+  try {
+    return bypassesGates((await currentStaffAccess()).role);
+  } catch {
+    return false;
+  }
+}
