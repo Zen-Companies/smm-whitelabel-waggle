@@ -39,6 +39,7 @@ import {
   buildBusinessProfiles,
   buildProfileAfterConnect,
   scheduleWantedPosts,
+  sendResultsEmails,
 } from "@/features/setup";
 import { getClassifier } from "@/lib/classifier";
 import { createDeadline } from "@/lib/jobs";
@@ -356,6 +357,18 @@ export async function POST(request: Request): Promise<Response> {
       return { error: true };
     });
 
+    // Quiet accounts (4 Dec): the one results email right after the read, quiet and new paths
+    // only, behind QUIET_PATH_ENABLED.
+    const resultsEmails = await sendResultsEmails({
+      db,
+      mailer: getMailer(),
+      appUrl: process.env.APP_URL ?? "",
+      shouldContinue: () => deadline.remainingMs() > 8_000,
+    }).catch((e: unknown) => {
+      Sentry.captureException(e);
+      return { error: true };
+    });
+
     // The Monday email to Owners, after each Monday check-up (never after Check now).
     const weeklyEmails = await sendWeeklyEmails({
       db,
@@ -373,6 +386,7 @@ export async function POST(request: Request): Promise<Response> {
       weeklyEmails,
       crm,
       morningAfter,
+      resultsEmails,
       crmSweep,
       digests,
       ...items,

@@ -8,6 +8,8 @@ export { WaitingPostsView } from "./waiting-posts";
 export { ScheduledView } from "./scheduled-view";
 export { GetKnownCard } from "./get-known-card";
 export { scheduleWantedPosts } from "./next-posts-schedule";
+// Part 4: the results email after the read (quiet and new paths), sent by the jobs route.
+export { sendResultsEmails } from "./results-email-send";
 export { nextPostsSummary } from "./next-posts-data";
 export { ReadyLine } from "./ready-line";
 export { WelcomeConnect } from "./welcome-connect";
