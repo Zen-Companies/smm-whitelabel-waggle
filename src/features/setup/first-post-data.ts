@@ -1,10 +1,13 @@
 import "server-only";
 import { orgOnFree } from "@/features/billing";
+import { quietPathEnabled } from "@/lib/flags/quiet-path";
 import { platformLabel } from "@/lib/social/platforms";
 import type { ServiceClient } from "@/lib/supabase/service";
 import { chatSavedOf } from "./chat";
 import { knownFacts, type KbRow } from "./chat-fields";
-import { firstPostDestinations, freePostDecision } from "./first-post";
+import { loadAnswerQueue } from "./answer-queue";
+import { waitingFinding, type WaitingFinding } from "./engagement-path";
+import { firstPostDestinations } from "./first-post";
 import type { BusinessFact } from "./first-post-prompt";
 import { storedProfile } from "./profile";
 import { parseReadAnswers, wantTag, type ReadTag } from "./quiet-path";
@@ -42,8 +45,13 @@ export interface FirstPostScreen {
   tag: ReadTag;
   /** On the no-card start. */
   noCard: boolean;
-  /** The free post is used: Post now is refused (without a card). */
-  freeUsed: boolean;
+  /**
+   * Part 3 (combined onboarding, QUIET_PATH_ENABLED): Walter's lane 3 look (step bar, dots) and
+   * Q4's "Next fix: your DMs" row.
+   */
+  combined: boolean;
+  /** What can still be answered now (Q4's row); null: nothing, or not combined. */
+  waiting: WaitingFinding | null;
   destinations: FirstPostDestination[];
   /** Every connected platform (for "+ Add" on the others). */
   connected: string[];
@@ -101,6 +109,14 @@ async function loadFactRows(db: ServiceClient, tenantId: string) {
  * The facts the business gave (kind, address, area, hours, contact, prices): the only facts
  * Worker Bee may use besides the owner's line (rule 8). Never the answers to customers.
  */
+/** Lane 3's B3: the business's first post went out (or is going). */
+export async function firstPostIsLive(db: ServiceClient, tenantId: string): Promise<boolean> {
+  const { data: t } = await db.from("tenants").select("first_post_id").eq("id", tenantId).single();
+  if (!t?.first_post_id) return false;
+  const post = await loadLivePost(db, tenantId, t.first_post_id);
+  return !!post && post.status !== "failed" && post.status !== "cancelled";
+}
+
 export async function loadBusinessFacts(
   db: ServiceClient,
   tenantId: string,
@@ -177,6 +193,7 @@ export async function loadFirstPostScreen(
   db: ServiceClient,
   tenant: { id: string; organizationId: string },
 ): Promise<FirstPostScreen> {
+  const combined = quietPathEnabled();
   const [t, rows, accounts, noCard] = await Promise.all([
     loadTenant(db, tenant.id),
     loadFactRows(db, tenant.id),
@@ -184,6 +201,17 @@ export async function loadFirstPostScreen(
     orgOnFree(db, tenant.organizationId),
   ]);
   const posted = t.first_post_id ? await loadLivePost(db, tenant.id, t.first_post_id) : null;
+  const now = new Date();
+  const waiting = combined
+    ? waitingFinding(
+        (await loadAnswerQueue(db, tenant.id, now).catch(() => [])).map((q) => ({
+          receivedAt: q.receivedAt,
+          text: q.text,
+          hasDraft: !!q.draft,
+        })),
+        now,
+      )
+    : null;
   const answers = parseReadAnswers(t.read_answers);
   return {
     businessId: tenant.id,
@@ -193,12 +221,8 @@ export async function loadFirstPostScreen(
     hasPlace: rows.some((f) => PLACE_FIELDS.has(f.field)),
     tag: wantTag(answers, { postsFound: null, messagesFound: 0, followers: null }).tag,
     noCard,
-    freeUsed:
-      freePostDecision({
-        onFree: noCard,
-        claimedAt: t.first_free_post_at,
-        firstPostStatus: posted?.status ?? null,
-      }) === "used",
+    combined,
+    waiting,
     destinations: firstPostDestinations(accounts, noCard).map((a) => ({
       id: a.id,
       platform: a.platform,

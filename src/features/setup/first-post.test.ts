@@ -13,6 +13,7 @@ import {
   postButtonLabel,
   firstStep,
   FIRST_POST_STEPS,
+  becomesFirstPost,
   freePostDecision,
   MEDIA_REQUIRED_LINE,
   mediaGate,
@@ -232,32 +233,22 @@ describe("the photo or video, per platform (onboarding fix 2)", () => {
   });
 });
 
-describe("one free post without a card", () => {
-  it("paid owners are unaffected", () => {
-    expect(
-      freePostDecision({ onFree: false, claimedAt: "2026-12-04", firstPostStatus: "published" }),
-    ).toBe("paid");
+describe("Free posting by hand (decision 6, 5 Dec)", () => {
+  it("is paid with a plan", () => {
+    expect(freePostDecision({ onFree: false })).toBe("paid");
   });
 
-  it("the first one is free", () => {
-    expect(freePostDecision({ onFree: true, claimedAt: null, firstPostStatus: null })).toBe("free");
+  it("is free on Free, the first post and every one after it", () => {
+    expect(freePostDecision({ onFree: true })).toBe("free");
   });
 
-  it("a second one is refused", () => {
-    for (const status of ["published", "publishing", "queued", "scheduled", "partial", null]) {
-      expect(
-        freePostDecision({ onFree: true, claimedAt: "2026-12-04", firstPostStatus: status }),
-      ).toBe("used");
+  it("keeps the first post as the first one", () => {
+    expect(becomesFirstPost(null)).toBe(true);
+    expect(becomesFirstPost({ status: "failed" })).toBe(true);
+    expect(becomesFirstPost({ status: "cancelled" })).toBe(true);
+    for (const status of ["published", "publishing", "queued", "scheduled", "partial"]) {
+      expect(becomesFirstPost({ status })).toBe(false);
     }
-  });
-
-  it("one that failed or was cancelled can be tried again", () => {
-    expect(
-      freePostDecision({ onFree: true, claimedAt: "2026-12-04", firstPostStatus: "failed" }),
-    ).toBe("free");
-    expect(
-      freePostDecision({ onFree: true, claimedAt: "2026-12-04", firstPostStatus: "cancelled" }),
-    ).toBe("free");
   });
 });
 

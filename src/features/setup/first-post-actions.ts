@@ -25,8 +25,8 @@ import { fieldValue } from "./chat-fields";
 import { storeBusinessFact } from "./fact-store";
 import {
   CONSENT_NEEDED,
-  FREE_POST_USED,
   firstPostDestinations,
+  becomesFirstPost,
   freePostDecision,
   IDEA_MAX,
   LISTED_POST_PLATFORMS,
@@ -434,12 +434,14 @@ export type PostNowState =
   | { ok: false; error: string; plan?: boolean };
 
 const TRY_AGAIN = "The post couldn’t go out. Try again.";
+const ON_ITS_WAY = "A post is on its way already. Wait a moment, then reload the page.";
 const NO_ACCOUNT = "Connect an account first, and Waggle helps you write your first post.";
 
 /**
  * Post now: publishes at once to the platform they connected, through the normal posting path.
- * Without a card it's the one free post: claimed on the business before sending (only while it's
- * free, so two taps can't both send), and given back when the post doesn't go out.
+ * Without a card it's free, every time, to their 1 account (decision 6, 5 Dec): a claim on the
+ * business is taken before sending (only while it's as read, so two taps can't both send) and
+ * given back when the post doesn't go out. The first one that goes out stays the first post.
  */
 export async function postFirstPost(input: unknown): Promise<PostNowState> {
   const parsed = postSchema.safeParse(input);
@@ -472,11 +474,8 @@ export async function postFirstPost(input: unknown): Promise<PostNowState> {
   if (needsConsentFor(platforms) && !consent) return { ok: false, error: CONSENT_NEEDED };
   const before = t?.first_post_id ? await loadLivePost(db, tenant.id, t.first_post_id) : null;
   const claimedAt = t?.first_free_post_at ?? null;
-  const decision = freePostDecision({
-    onFree: noCard,
-    claimedAt,
-    firstPostStatus: before?.status ?? null,
-  });
+  const decision = freePostDecision({ onFree: noCard });
+  const first = becomesFirstPost(before);
   const refuse = async (reason: string) => {
     await writeAudit(db, {
       tenantId: tenant.id,
@@ -484,9 +483,8 @@ export async function postFirstPost(input: unknown): Promise<PostNowState> {
       actor: tenant.userId,
       details: { reason },
     });
-    return { ok: false as const, error: FREE_POST_USED, plan: true };
+    return { ok: false as const, error: ON_ITS_WAY };
   };
-  if (decision === "used") return refuse("free_post_used");
 
   const now = new Date().toISOString();
   if (decision === "free") {
@@ -547,7 +545,9 @@ export async function postFirstPost(input: unknown): Promise<PostNowState> {
       await giveBack();
       return { ok: false, error: result.error ?? TRY_AGAIN };
     }
-    await db.from("tenants").update({ first_post_id: result.postId }).eq("id", tenant.id);
+    if (first) {
+      await db.from("tenants").update({ first_post_id: result.postId }).eq("id", tenant.id);
+    }
     await writeAudit(db, {
       tenantId: tenant.id,
       action: "first_post_published",
@@ -555,6 +555,7 @@ export async function postFirstPost(input: unknown): Promise<PostNowState> {
       details: {
         postId: result.postId,
         free: decision === "free",
+        first,
         platforms: destinations.map((d) => d.platform),
         photo: media?.type === "image",
         video: media?.type === "video",
@@ -570,11 +571,16 @@ export async function postFirstPost(input: unknown): Promise<PostNowState> {
   }
 }
 
-/** Step 4 asks now and then: the post's status and its link once the platform has it. */
-export async function firstPostStatus(): Promise<{ post: LivePost | null }> {
+/**
+ * Step 4 asks now and then: the post's status and its link once the platform has it. `postId`: the
+ * post just sent (a Free owner's later post, decision 6); else the business's first post.
+ */
+export async function firstPostStatus(input?: unknown): Promise<{ post: LivePost | null }> {
   const tenant = await tenantFor("posts.write");
   if (!tenant) return { post: null };
   const db = getServiceClient();
+  const asked = z.object({ postId: z.string().uuid() }).safeParse(input);
+  if (asked.success) return { post: await loadLivePost(db, tenant.id, asked.data.postId) };
   const { data: t } = await db.from("tenants").select("first_post_id").eq("id", tenant.id).single();
   return { post: t?.first_post_id ? await loadLivePost(db, tenant.id, t.first_post_id) : null };
 }
