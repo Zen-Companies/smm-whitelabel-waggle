@@ -29,6 +29,7 @@ import {
   type SavedPost,
   type SavedPostView,
 } from "./next-posts-data";
+import { offerSchedule } from "./next-posts-offer";
 import { writeNextPosts, type NextPostsRunResult } from "./next-posts-run";
 import { scheduleSavedPosts } from "./next-posts-schedule";
 import { parseReadAnswers, wantTag } from "./quiet-path";
@@ -47,13 +48,20 @@ async function tenantFor(ability: "posts.write" | "billing.view") {
 // --- Step 5: Worker Bee writes the 3 posts ------------------------------------------------------------
 
 export type NextPostsState =
-  | { ok: true; posts: SavedPostView[]; hours: { long: string; short: string } }
+  | {
+      ok: true;
+      posts: SavedPostView[];
+      hours: { long: string; short: string };
+      /** The offer's schedule line ("Every Wednesday at 8 PM, starting 9 Dec"). */
+      schedule: string;
+    }
   | { ok: false; error: string };
 
 const shown = (saved: SavedPost[]): NextPostsState => ({
   ok: true,
   posts: saved.map(savedPostView),
   hours: hoursWords(saved, saved[0]?.bestHours ?? false),
+  schedule: offerSchedule(saved),
 });
 
 const WRITE_ERRORS: Record<Exclude<NextPostsRunResult, { ok: true }>["reason"], string> = {

@@ -1,6 +1,15 @@
 import "server-only";
 import { loadBestTimes, toLocalSlot, topSlots } from "@/features/analytics";
-import { loadPlans, orgOnFree, orgOnPaidPlan, TRIAL } from "@/features/billing";
+import {
+  firstChargeAt,
+  loadBilling,
+  loadPlans,
+  NEXT_POSTS_FROM,
+  offerTrialDays,
+  orgOnFree,
+  orgOnPaidPlan,
+  TRIAL,
+} from "@/features/billing";
 import { wallClockIn, zoneOffsetMinutes } from "@/features/publishing";
 import { platformLabel } from "@/lib/social/platforms";
 import type { ServiceClient } from "@/lib/supabase/service";
@@ -15,6 +24,7 @@ import {
   savedPostTaken,
   type PlanTime,
 } from "./next-posts";
+import { dayMonthIn, offerPlatforms, offerSchedule, type OfferPlatform } from "./next-posts-offer";
 import { planTimes, type GoodSlot } from "./next-posts-plan";
 
 // What step 5, What's waiting (6b), the checkout page and "You're on Solo" need of the 3 saved
@@ -134,20 +144,36 @@ export interface NextPostsScreen {
   priceLine: string;
   /** Can post (a Facebook or Instagram page is connected). */
   connected: boolean;
+  /** The free-month offer card (board RQuietOffer, Option A). */
+  offer: {
+    /** "Every Wednesday at 8 PM, starting 9 Dec". */
+    schedule: string;
+    platforms: OfferPlatform[];
+    /** Solo's monthly price, from the plans (Staff → Plans). */
+    soloUsd: number;
+    /** "8 Jan": when the first charge would be if the free month started now. */
+    chargeOn: string;
+  };
 }
 
 export async function loadNextPostsScreen(
   db: ServiceClient,
   tenant: { id: string; organizationId: string; name: string },
 ): Promise<NextPostsScreen> {
-  const [posts, noCard, paid, plans, accounts] = await Promise.all([
+  const [posts, noCard, paid, plans, accounts, bill] = await Promise.all([
     loadSavedPosts(db, tenant.id),
     orgOnFree(db, tenant.organizationId),
     orgOnPaidPlan(db, tenant.organizationId),
     loadPlans(db),
     loadConnected(db, tenant.id),
+    loadBilling(db, tenant.organizationId),
   ]);
   const free = TRIAL.days === 30 ? "Free for a month" : `Free for ${TRIAL.days} days`;
+  // The free days checkout would give now (a promotion or a friend's link can give more), so the
+  // first charge day said here is the one checkout uses.
+  const now = new Date();
+  const freeDays = (await offerTrialDays(db, tenant.organizationId, bill, now)) ?? TRIAL.days;
+  const zone = posts[0]?.timeZone ?? bill?.time_zone ?? "UTC";
   return {
     brandName: tenant.name,
     noCard,
@@ -156,6 +182,15 @@ export async function loadNextPostsScreen(
     hours: hoursWords(posts, posts[0]?.bestHours ?? false),
     priceLine: `${free}, then $${plans.solo.monthlyUsd} a month. Cancel any time.`,
     connected: firstPostDestinations(accounts, true).length > 0,
+    offer: {
+      schedule: offerSchedule(posts),
+      platforms: offerPlatforms(
+        accounts.map((a) => a.platform),
+        NEXT_POSTS_FROM,
+      ),
+      soloUsd: plans.solo.monthlyUsd,
+      chargeOn: dayMonthIn(firstChargeAt({ start: now, freeDays }), zone),
+    },
   };
 }
 

@@ -89,8 +89,10 @@ export {
   ensureReferralCode,
   grantReferralRewards,
   loadReferralStats,
+  offerTrialDays,
   ownerReferralLink,
 } from "./referrals";
+export { firstChargeAt } from "./first-charge";
 export { ReferralCard } from "./referral-card";
 export { StartCheckout } from "./start-checkout-section";
 export { InviteCard, InvitePanel, PromoBar, PromoPass } from "./promo-surfaces";
