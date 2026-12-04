@@ -122,6 +122,9 @@ beforeAll(async () => {
 afterAll(async () => {
   for (const id of tenants) {
     await db.from("posts").delete().eq("tenant_id", id);
+    // The businesses go too (their accounts with them): other tests poll every Facebook Page.
+    const { error } = await db.from("tenants").delete().eq("id", id);
+    if (error) console.error("next-posts-due cleanup", error.message);
   }
   for (const id of userIds) await db.auth.admin.deleteUser(id);
 });
