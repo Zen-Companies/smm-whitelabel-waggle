@@ -13,6 +13,7 @@ import {
 } from "@/features/accounts";
 
 import { requirePhone } from "@/features/account";
+import { isStaffAdmin } from "@/features/staff";
 import { Bell } from "@/features/alerts";
 
 import {
@@ -131,7 +132,14 @@ async function TopPromo() {
  * sees the locked screen instead of the page (Staff pages stay open).
  */
 async function DashboardGate({ children }: { children: React.ReactNode }) {
-  const [tenant, orgs, h] = await Promise.all([getCurrentTenant(), listMyOrgs(), headers()]);
+  const [tenant, orgs, h, admin] = await Promise.all([
+    getCurrentTenant(),
+    listMyOrgs(),
+    headers(),
+    isStaffAdmin(),
+  ]);
+  // Waggle's admins are never locked out for their own organization's plan (hotfix 4 Dec).
+  if (admin) return children;
   const org = orgs.find((o) => o.id === tenant.organizationId);
   return (
     <AccessGate
@@ -162,6 +170,8 @@ async function DashboardFeedback() {
  * open brand's, else the open organization (as setup's pages pick it).
  */
 async function PreCardSwitch({ children }: { children: React.ReactNode }) {
+  // Waggle's admins skip the phone step, the card page and "What's waiting" (hotfix 4 Dec).
+  if (await isStaffAdmin()) return children;
   const [brandOrg, openOrg, orgs, h] = await Promise.all([
     openBrandOrgId(),
     getOpenOrg(),
