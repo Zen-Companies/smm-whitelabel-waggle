@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  agoWords,
   dmRowLine,
   findings,
   freeMonthHero,
@@ -10,6 +11,7 @@ import {
   startWithLabel,
   waitedTitle,
   waitingFinding,
+  waitingCount,
   waitingTitle,
 } from "./engagement-path";
 
@@ -105,5 +107,15 @@ describe("other words", () => {
     expect(freeMonthHero(0)).toBe("Your posts can go out on their own, on every account");
     expect(postedSavedLine(1, 2)).toBe("1 posted · 2 saved");
     expect(postTitleNow("Behind the scenes")).toBe("Post “Behind the scenes” now");
+  });
+});
+
+describe("the message row", () => {
+  it("says how many and how long ago", () => {
+    expect(waitingCount(1)).toBe("1 message waiting");
+    expect(waitingCount(3)).toBe("3 messages waiting");
+    expect(agoWords(0)).toBe("today");
+    expect(agoWords(1)).toBe("1 day ago");
+    expect(agoWords(3)).toBe("3 days ago");
   });
 });

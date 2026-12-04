@@ -10,6 +10,7 @@ import { platformLabel } from "@/lib/social/platforms";
 import { FlowFooter, ProblemBox } from "./first-post-parts";
 import {
   scheduleNextPostsNow,
+  startFreeMonthCheckout,
   startFreeMonthForPosts,
   writeNextPostsAction,
 } from "./next-posts-actions";
@@ -501,12 +502,15 @@ function OfferCheck({ children, note }: { children: ReactNode; note?: string }) 
 export function FreeMonthButton({
   label = "Start my free month",
   className,
+  checkout = false,
 }: {
   label?: string;
   className?: string;
+  /** Part 3: straight to the card (Q8) instead of the plan page (Try it free for a month). */
+  checkout?: boolean;
 }) {
   return (
-    <form action={startFreeMonthForPosts}>
+    <form action={checkout ? startFreeMonthCheckout : startFreeMonthForPosts}>
       <SubmitButton label={label} className={className} />
     </form>
   );

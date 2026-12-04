@@ -52,6 +52,16 @@ export function waitedWords(days: number): string {
   return days < 1 ? "since today" : plural(days, "day", "days");
 }
 
+/** The message row's second line: "3 days ago", "1 day ago", "today". */
+export function agoWords(days: number): string {
+  return days < 1 ? "today" : `${plural(days, "day", "days")} ago`;
+}
+
+/** The message row's title: "1 message waiting", "3 messages waiting". */
+export function waitingCount(count: number): string {
+  return `${plural(count, "message", "messages")} waiting`;
+}
+
 /** Q1's finding, Q1a/Q7A/Q7b's row: "1 message waiting 3 days", "4 messages waiting, the oldest 3 days". */
 export function waitingTitle(w: Pick<WaitingFinding, "count" | "days">): string {
   if (w.count === 1) return `1 message waiting ${waitedWords(w.days)}`;

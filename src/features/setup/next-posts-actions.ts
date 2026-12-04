@@ -32,6 +32,9 @@ import {
 } from "./next-posts-data";
 import { offerSchedule } from "./next-posts-offer";
 import { oftenFromPosts } from "./next-posts-plan";
+import { nextPlatform } from "./dms-path";
+import { engagementCheckoutHref } from "./engagement-plan-view";
+import { loadMorePlaces } from "./missed-view";
 import { writeNextPosts, type NextPostsRunResult } from "./next-posts-run";
 import { scheduleSavedPosts } from "./next-posts-schedule";
 import { parseReadAnswers, wantTag } from "./quiet-path";
@@ -155,24 +158,43 @@ export async function writeNextPostsAction(): Promise<NextPostsState> {
  * page does), then the plan page with the posting heading.
  */
 export async function startFreeMonthForPosts(): Promise<void> {
-  const tenant = await tenantFor("billing.view");
-  if (tenant) {
-    const db = getServiceClient();
-    const { data } = await db
-      .from("setup_post_ideas")
-      .update({ schedule_wanted_at: new Date().toISOString() })
-      .eq("tenant_id", tenant.id)
-      .is("claimed_at", null)
-      .is("schedule_wanted_at", null)
-      .select("id");
-    await writeAudit(db, {
-      tenantId: tenant.id,
-      action: "next_posts_wanted",
-      actor: tenant.userId,
-      details: { count: data?.length ?? 0 },
-    });
-  }
+  await markPostsWanted();
   redirect(`/connect-more?from=${NEXT_POSTS_FROM}`);
+}
+
+/**
+ * Combined onboarding, part 3: "Try it free for a month" on Q1a and Q7A goes straight to the card
+ * (Q8, our checkout page in Walter's words); the saved posts are wanted on a schedule first.
+ */
+export async function startFreeMonthCheckout(): Promise<void> {
+  const tenant = await markPostsWanted();
+  let connect: string | null = null;
+  if (tenant) {
+    const places = await loadMorePlaces(getServiceClient(), tenant.id).catch(() => null);
+    connect = places ? nextPlatform(places.connected, places.more.map((m) => m.platform)) : null;
+  }
+  redirect(engagementCheckoutHref(connect));
+}
+
+/** The saved posts not out yet are wanted on a schedule once the plan is paid (audited). */
+async function markPostsWanted() {
+  const tenant = await tenantFor("billing.view");
+  if (!tenant) return null;
+  const db = getServiceClient();
+  const { data } = await db
+    .from("setup_post_ideas")
+    .update({ schedule_wanted_at: new Date().toISOString() })
+    .eq("tenant_id", tenant.id)
+    .is("claimed_at", null)
+    .is("schedule_wanted_at", null)
+    .select("id");
+  await writeAudit(db, {
+    tenantId: tenant.id,
+    action: "next_posts_wanted",
+    actor: tenant.userId,
+    details: { count: data?.length ?? 0 },
+  });
+  return tenant;
 }
 
 /** "Schedule these" on a paid plan: scheduled now, then the list of when each goes out. */

@@ -26,6 +26,7 @@ import { TrustBadge } from "./trust-badge";
 import { quietPathEnabled } from "@/lib/flags/quiet-path";
 import { loadWaitingPosts } from "./next-posts-data";
 import { WaitingPostsBlock } from "./waiting-posts";
+import { FreeHomeView, loadEngagementHome, shouldShowEngagementHome } from "./free-home";
 
 // Free is back (board "The whole Free flow", approved 1 Dec, section G): a Free Owner opens on
 // "What's waiting" each visit, with live numbers from the Inbox and what Waggle answered since
@@ -105,6 +106,18 @@ export async function MissedReturnView() {
   ]);
   // Nothing connected yet: Connect first.
   if (!places.connected) redirect("/connect");
+  // Combined onboarding, part 3 (approved 5 Dec): Free with the engagement pick gets Walter's Free
+  // home: Q1a before the first post, Q7b after it.
+  if (
+    quietPathEnabled() &&
+    (await shouldShowEngagementHome(db, {
+      tenantId: tenant.id,
+      organizationId: tenant.organizationId,
+      isOwner,
+    }))
+  ) {
+    return <FreeHomeView home={await loadEngagementHome(db, tenant)} />;
+  }
   const platform = platformLabel(places.connected);
   const waiting = facts.closeToday + facts.commentsOpen;
   const look = returnLook(facts, since, now);
