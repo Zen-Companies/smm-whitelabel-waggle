@@ -1,5 +1,8 @@
 import { isSignupStartPath, isStartCheckoutPath } from "@/lib/checkout-link";
 
+/** Setup step 2 "What's new", exactly (no query): the results email's button lands here. */
+const FIRST_POST_NEXT = "/setup/first-post";
+
 /**
  * Where sign-in continues: back to an AI assistant's consent page (MCP, docs/mcp/PLAN.md §4.2)
  * to an invite link (T56), or to an AI assistant's Add photos page when one sent the user here,
@@ -17,6 +20,8 @@ export function signInNext(next: FormDataEntryValue | null): string {
   // The site's plan card (25 Nov): Google sign-up from /signup?plan=solo lands on setup's first
   // page, which starts Checkout for that plan.
   if (isSignupStartPath(next)) return next;
+  // Quiet accounts (4 Dec): the results email's "Write my first post" opens setup step 2.
+  if (next === FIRST_POST_NEXT) return next;
   return "/settings";
 }
 

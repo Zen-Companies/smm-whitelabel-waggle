@@ -41,8 +41,18 @@ it("Google sign-up from the site's plan card goes to setup's first page with the
   expect(signInNext("/connect?start=solo&next=//evil.com")).toBe("/settings");
 });
 
+it("sign-in goes on to setup step 2, the results email's button (quiet accounts, 4 Dec)", () => {
+  expect(signInNext("/setup/first-post")).toBe("/setup/first-post");
+  expect(signInNext("/setup/first-post/../../settings")).toBe("/settings");
+  expect(signInNext("/setup/first-post?x=//evil.com")).toBe("/settings");
+  expect(signInNext("//evil.com/setup/first-post")).toBe("/settings");
+});
+
 describe("signedInAway (sign-up dead end, 1 Dec)", () => {
   const q = (s: string) => new URLSearchParams(s);
+  it("a signed-in owner from the results email goes straight to step 2", () => {
+    expect(signedInAway("/login", q("next=%2Fsetup%2Ffirst-post"))).toBe("/setup/first-post");
+  });
   it("sends a signed-in person from /signup and /login into the app", () => {
     expect(signedInAway("/signup", q(""))).toBe("/settings");
     expect(signedInAway("/login", q(""))).toBe("/settings");
