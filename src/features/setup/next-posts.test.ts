@@ -16,7 +16,14 @@ import {
   weekdayOf,
   whenWords,
 } from "./next-posts";
-import { addDays, DEFAULT_SLOTS, moveForward, planTimes, spanDays } from "./next-posts-plan";
+import {
+  addDays,
+  DEFAULT_SLOTS,
+  moveForward,
+  oftenFromPosts,
+  planTimes,
+  spanDays,
+} from "./next-posts-plan";
 
 describe("the days as the screens say them", () => {
   it("names the weekday (0 = Monday) and the date tile", () => {
@@ -323,5 +330,17 @@ describe("fix 5: scheduled however the owner pays", () => {
     expect(afterScheduleRun("no_account")).toEqual({ action: "skip", reason: "no_text_platform" });
     expect(afterScheduleRun("ran")).toEqual({ action: "keep" });
     expect(afterScheduleRun("not_paid")).toEqual({ action: "keep" });
+  });
+});
+
+describe("how often they post, from the read (5 Dec)", () => {
+  it("reads the posting history", () => {
+    expect(oftenFromPosts(null)).toBeNull();
+    expect(oftenFromPosts(undefined)).toBeNull();
+    expect(oftenFromPosts(0)).toBe("rarely");
+    expect(oftenFromPosts(3)).toBe("rarely");
+    expect(oftenFromPosts(4)).toBe("weekly");
+    expect(oftenFromPosts(19)).toBe("weekly");
+    expect(oftenFromPosts(20)).toBe("most_days");
   });
 });

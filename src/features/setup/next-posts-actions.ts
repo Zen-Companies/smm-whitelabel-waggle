@@ -4,6 +4,7 @@ import * as Sentry from "@sentry/nextjs";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { NEXT_POSTS_FROM, orgOnFree } from "@/features/billing";
+import { loadCatchUpProgress } from "@/features/catch-up";
 import {
   createPost,
   fromWallClock,
@@ -30,6 +31,7 @@ import {
   type SavedPostView,
 } from "./next-posts-data";
 import { offerSchedule } from "./next-posts-offer";
+import { oftenFromPosts } from "./next-posts-plan";
 import { writeNextPosts, type NextPostsRunResult } from "./next-posts-run";
 import { scheduleSavedPosts } from "./next-posts-schedule";
 import { parseReadAnswers, wantTag } from "./quiet-path";
@@ -87,12 +89,17 @@ export async function writeNextPostsAction(): Promise<NextPostsState> {
   if (saved.length) return shown(saved);
 
   const now = new Date();
-  const [{ businessName, facts }, { data: t }, timeZone] = await Promise.all([
+  const [{ businessName, facts }, { data: t }, timeZone, progress] = await Promise.all([
     loadBusinessFacts(db, tenant.id),
     db.from("tenants").select("read_answers").eq("id", tenant.id).single(),
     viewerTimeZone(),
+    loadCatchUpProgress(db, tenant.id, now).catch(() => null),
   ]);
   const answers = parseReadAnswers(t?.read_answers);
+  // Combined onboarding (5 Dec, decision 4): the spacing comes from the read's posting history
+  // (an answer saved before the questions went still counts when the read has none); the ideas
+  // from the business facts, the kind of business first among them.
+  const often = oftenFromPosts(progress?.postsFound) ?? answers.often?.value ?? null;
   const { tag } = wantTag(answers, { postsFound: null, messagesFound: 0, followers: null });
   const result = await writeNextPosts(
     { db, llm: getLlmClientOrNull() },
@@ -109,7 +116,7 @@ export async function writeNextPostsAction(): Promise<NextPostsState> {
   if (!result.ok) return { ok: false, error: WRITE_ERRORS[result.reason] };
   const plan = await planForTenant(db, tenant.id, {
     timeZone,
-    often: answers.often?.value ?? null,
+    often,
     now,
   });
   const rows = result.posts.slice(0, NEXT_POSTS).map((p, i) => {
@@ -135,7 +142,7 @@ export async function writeNextPostsAction(): Promise<NextPostsState> {
     tenantId: tenant.id,
     action: "next_posts_saved",
     actor: tenant.userId,
-    details: { count: rows.length, bestHours: plan.best, often: answers.often?.value ?? null },
+    details: { count: rows.length, bestHours: plan.best, often },
   });
   return shown(await loadSavedPosts(db, tenant.id));
 }

@@ -1,5 +1,6 @@
 import { Check } from "lucide-react";
 import { cn } from "cn";
+import { LANE3_SECOND, LANE3_THIRD } from "./engagement-path";
 
 // Walter's step bar (combined onboarding, approved 5 Dec): "1 Connect — 2 See what you found —
 // 3 First win" on Connect, the read and what it found. Steps before the current one show a tick.
@@ -122,5 +123,15 @@ export function Confetti() {
         />
       ))}
     </span>
+  );
+}
+
+/** Lane 3's top (part 3): the step bar (Connect — What you found — First post) and the dots. */
+export function Lane3Top({ at }: { at: number }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <OnboardingSteps current={3} second={LANE3_SECOND} third={LANE3_THIRD} />
+      <ProgressDots at={at} of={4} />
+    </div>
   );
 }

@@ -65,8 +65,8 @@ import {
 } from "./first-post-parts";
 import { IdeaCards, PagePhotos } from "./first-post-write-parts";
 import { PRIMARY, QUIET } from "./setup-frame";
-import { Confetti, OnboardingSteps, ProgressDots } from "./onboarding-steps";
-import { dmRowLine, LANE3_SECOND, LANE3_THIRD } from "./engagement-path";
+import { Confetti, Lane3Top } from "./onboarding-steps";
+import { dmRowLine } from "./engagement-path";
 import { ENGAGEMENT_ANSWER_HREF } from "./quiet-view";
 
 // Quiet accounts, part 2 (board "Quiet accounts: the whole flow", approved 4 Dec; owner's staging
@@ -1127,16 +1127,6 @@ export function FirstPostFlow({
         </FlowFooter>
       )}
     </Shell>
-  );
-}
-
-/** Lane 3's top (part 3): the step bar (Connect — What you found — First post) and the dots. */
-function Lane3Top({ at }: { at: number }) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <OnboardingSteps current={3} second={LANE3_SECOND} third={LANE3_THIRD} />
-      <ProgressDots at={at} of={4} />
-    </div>
   );
 }
 

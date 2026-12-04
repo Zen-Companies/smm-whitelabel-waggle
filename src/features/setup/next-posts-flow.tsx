@@ -16,6 +16,7 @@ import {
 import type { NextPostsScreen, SavedPostView } from "./next-posts-data";
 import { offerHeadline } from "./next-posts-offer";
 import { PRIMARY, QUIET } from "./setup-frame";
+import { Lane3Top } from "./onboarding-steps";
 
 // Quiet accounts, part 3 (board "Quiet accounts: the whole flow", approved 4 Dec), at
 // /setup/next-posts: 5 "Your next 3 posts are ready". Worker Bee writes 3 posts (once; they're
@@ -520,9 +521,11 @@ function SubmitButton({ label, className }: { label: string; className?: string 
   );
 }
 
+/** Walter's chrome on lane 3 (part 3, Q5): the step bar and the dots, 4 of 4. */
 function Shell({ children }: { children: ReactNode }) {
   return (
     <main className="mx-auto flex w-full max-w-[720px] flex-col gap-4 px-4 pt-6 pb-4 sm:pb-16 md:pt-8">
+      <Lane3Top at={4} />
       {children}
     </main>
   );

@@ -12,7 +12,7 @@ import type { ReadTag } from "./quiet-path";
 // who you are (behind the scenes, this weekend, holiday orders). Pure, tested.
 
 /** Recorded with each run (audit `next_posts_written`); bump it when the prompt changes. */
-export const NEXT_POSTS_PROMPT_VERSION = "2026-12-04.1";
+export const NEXT_POSTS_PROMPT_VERSION = "2026-12-05.1";
 
 /** Step 5's writes per business per hour (each is one AI call; normally one, ever). */
 export const NEXT_POSTS_PER_HOUR = 6;
@@ -46,7 +46,11 @@ export const REACH: Record<string, string> = {
 export function nextPostsSystemPrompt(
   input: Pick<NextPostsInput, "businessName" | "tag" | "reach">,
 ): string {
-  const reach = (input.reach && REACH[input.reach]) || "Write for the business's customers.";
+  // Combined onboarding (5 Dec): no questions any more; an old "reach" answer still counts, else
+  // the kind of business (in BUSINESS FACTS) says who the posts are for.
+  const reach =
+    (input.reach && REACH[input.reach]) ||
+    "Write for the people this kind of business serves (see Kind of business in BUSINESS FACTS, when given).";
   return `You plan social media posts for ${input.businessName}, a local business, in the owner's voice.
 
 Rules:
