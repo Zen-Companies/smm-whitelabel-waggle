@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Check } from "lucide-react";
 import { cn } from "cn";
 import { PlatformMark } from "@/components/app/platform-mark";
-import { loadPlans, orgOnFree } from "@/features/billing";
+import { loadPlans } from "@/features/billing";
 import { loadCatchUpProgress } from "@/features/catch-up";
 import { platformLabel } from "@/lib/social/platforms";
 import type { ServiceClient } from "@/lib/supabase/service";
@@ -74,24 +74,19 @@ export async function loadEngagementHome(
   };
 }
 
-/** Free with the engagement pick: Q1a before the first post, Q7b after it. */
-export async function shouldShowEngagementHome(
-  db: ServiceClient,
-  input: { tenantId: string; organizationId: string; isOwner: boolean },
-): Promise<boolean> {
-  if (!input.isOwner) return false;
-  const [onFree, { data }] = await Promise.all([
-    orgOnFree(db, input.organizationId),
-    db.from("tenants").select("start_path").eq("id", input.tenantId).single(),
-  ]);
-  return onFree && data?.start_path === "engagement";
-}
-
-export function FreeHomeView({ home }: { home: EngagementHome }) {
+export function FreeHomeView({
+  home,
+  children,
+}: {
+  home: EngagementHome;
+  /** Part 4: Today adds the locked Solo rows under it. */
+  children?: React.ReactNode;
+}) {
   const started = !!home.first || home.posts.posts.some((p) => !p.mayPost);
   return (
     <main className="mx-auto flex w-full max-w-[560px] flex-col gap-4 px-4 py-6 md:py-10">
       {started ? <WelcomeBack home={home} /> : <PickUp home={home} />}
+      {children}
     </main>
   );
 }
@@ -150,7 +145,9 @@ function WelcomeBack({ home }: { home: EngagementHome }) {
         <h1 className="font-display text-[24px] leading-tight font-semibold md:text-[28px]">
           Welcome back{home.brandName ? `, ${home.brandName}` : ""}
         </h1>
-        <p className="text-ink-2 text-[14px]">You&apos;re on Free · 1 account · {home.platformName}</p>
+        <p className="text-ink-2 text-[14px]">
+          You&apos;re on Free · 1 account · {home.platformName}
+        </p>
       </div>
       <section className="border-honey bg-honey-tint flex flex-col gap-2.5 rounded-[18px] border-[1.5px] p-4">
         <span className="font-display text-honey-text text-[12px] font-bold tracking-[0.1em] uppercase">
@@ -166,7 +163,11 @@ function WelcomeBack({ home }: { home: EngagementHome }) {
             "Auto-reply for the easy ones",
           ].map((l) => (
             <li key={l} className="flex items-start gap-2">
-              <Check className="text-success mt-0.5 size-4 shrink-0" strokeWidth={2.6} aria-hidden />
+              <Check
+                className="text-success mt-0.5 size-4 shrink-0"
+                strokeWidth={2.6}
+                aria-hidden
+              />
               {l}
             </li>
           ))}

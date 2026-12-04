@@ -130,3 +130,5 @@ export { checkoutPageHref } from "./checkout-page-link";
 export type { CheckoutFrom } from "./checkout-page-link";
 export { chargeDay } from "./trial-reminder";
 export { TalkToUs } from "./talk-to-us";
+export { soloLock, soloLocks } from "./solo-locks";
+export type { SoloLock, SoloLockKey } from "./solo-locks";

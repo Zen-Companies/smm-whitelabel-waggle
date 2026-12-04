@@ -36,6 +36,8 @@ export {
 export { PlatformsHook, WorkerBeeHook } from "./platforms-hook";
 export { NewPlatformView } from "./new-platform-view";
 export { freeGate } from "./missed-visit";
+// Combined onboarding, part 4 (approved 5 Dec): a Free owner's Today is Walter's Free home.
+export { FreeTodayOr } from "./free-today";
 
 export { FIRST_POST_FROM } from "./first-post";
 

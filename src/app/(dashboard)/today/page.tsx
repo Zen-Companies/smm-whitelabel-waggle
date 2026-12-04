@@ -1,7 +1,7 @@
 import { LOADING_WORDS, PageLoading } from "@/components/app/page-loading";
 import { Suspense } from "react";
 import { IdleNotice } from "@/features/idle";
-import { GetKnownCard } from "@/features/setup";
+import { FreeTodayOr, GetKnownCard } from "@/features/setup";
 import { TodayView } from "@/features/today";
 import { PlanNote } from "../plan-note";
 
@@ -27,7 +27,10 @@ export default function TodayPage() {
         </div>
       </Suspense>
       <Suspense fallback={<PageLoading words={LOADING_WORDS.today} />}>
-        <TodayView />
+        {/* Combined onboarding, part 4 (QUIET_PATH_ENABLED): Free owners see Walter's Free home. */}
+        <FreeTodayOr>
+          <TodayView />
+        </FreeTodayOr>
       </Suspense>
     </>
   );
