@@ -33,12 +33,18 @@ export async function CheckoutPageView({
   page,
   businessName,
   waiting,
+  posts = null,
 }: {
   orgId: string;
   page: CheckoutPageParams;
   businessName: string | null;
   /** What "What you missed" has waiting, on the platform connected first (null: nothing known). */
   waiting: { count: number; platform: string } | null;
+  /**
+   * Setup's saved posts not yet out (quiet accounts, 6a, 4 Dec): "3 posts ready to schedule: Tue 8,
+   * Fri 11, Tue 15 Dec" leads instead of the messages waiting.
+   */
+  posts?: { count: number; days: string } | null;
 }) {
   const db = getServiceClient();
   const now = new Date();
@@ -87,7 +93,18 @@ export async function CheckoutPageView({
           {businessName && <span className="text-ink-2 text-sm font-medium">{businessName}</span>}
         </div>
         {summary}
-        {waiting &&
+        {posts ? (
+          <p className="border-honey-border bg-honey-tint m-0 flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-sm">
+            <span className="font-display text-[20px] leading-none font-semibold">
+              {posts.count}
+            </span>
+            <span>
+              <b className="font-semibold">post{posts.count === 1 ? "" : "s"} ready to schedule</b>
+              <span className="hidden sm:inline">: {posts.days}</span>
+            </span>
+          </p>
+        ) : (
+          waiting &&
           (waiting.count > 0 ? (
             <p className="border-honey-border bg-honey-tint m-0 flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-sm">
               <PlatformMark platform={waiting.platform} size={22} />
@@ -105,7 +122,8 @@ export async function CheckoutPageView({
               </svg>
               Worker Bee is watching your {platformLabel(waiting.platform)}
             </p>
-          ))}
+          ))
+        )}
         {/* What's included: open on a computer, folded on a phone so the form is reached fast. */}
         <details className="group md:open:block" open>
           <summary className="text-ink cursor-pointer list-none text-sm font-semibold md:pointer-events-none">

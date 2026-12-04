@@ -2,12 +2,31 @@ import { redirect } from "next/navigation";
 import { getTenantFor } from "@/features/tenants";
 import { getServiceClient } from "@/lib/supabase/service";
 import { loadFirstPostScreen } from "./first-post-data";
-import { FirstPostFlow } from "./first-post-flow";
+import { FirstPostFlow, type SavedPostStart } from "./first-post-flow";
+import { savedPostDecision } from "./next-posts";
+import { loadSavedPosts } from "./next-posts-data";
 
-/** /setup/first-post (quiet accounts, part 2): steps 2 to 4, for those who can post. */
-export async function FirstPostPage() {
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * /setup/first-post (quiet accounts, part 2): steps 2 to 4, for those who can post. With
+ * ?saved=<id> (part 3, 6b Option A): one of step 5's saved posts, from the photo step on.
+ */
+export async function FirstPostPage({ savedId = null }: { savedId?: string | null }) {
   const tenant = await getTenantFor("posts.write");
   if (!tenant) redirect("/setup");
-  const screen = await loadFirstPostScreen(getServiceClient(), tenant);
-  return <FirstPostFlow screen={screen} />;
+  const db = getServiceClient();
+  const screen = await loadFirstPostScreen(db, tenant);
+  let saved: SavedPostStart | null = null;
+  if (savedId && UUID.test(savedId)) {
+    const post = (await loadSavedPosts(db, tenant.id)).find((p) => p.id === savedId);
+    if (!post) redirect("/setup/waiting");
+    saved = {
+      id: post.id,
+      title: post.title,
+      text: post.text,
+      used: savedPostDecision({ ...post, onFree: screen.noCard }) === "used",
+    };
+  }
+  return <FirstPostFlow key={saved?.id ?? "first"} screen={screen} saved={saved} />;
 }

@@ -6,11 +6,20 @@ import { quietPathEnabled } from "@/lib/flags/quiet-path";
 
 export const metadata = { title: "Your first post" };
 
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+async function Body({ searchParams }: { searchParams: SearchParams }) {
+  const params = await searchParams;
+  const saved = typeof params.saved === "string" ? params.saved : null;
+  return <FirstPostPage savedId={saved} />;
+}
+
 /**
  * Quiet accounts' first post (board approved 4 Dec): What's new this week → a photo or video →
- * Here's your post → live. Only with QUIET_PATH_ENABLED on.
+ * Here's your post → live. ?saved=<id>: one of the 3 saved posts, posted by hand (6b). Only with
+ * QUIET_PATH_ENABLED on.
  */
-export default function FirstPost() {
+export default function FirstPost(props: { searchParams: SearchParams }) {
   if (!quietPathEnabled()) notFound();
   return (
     <Suspense
@@ -20,7 +29,7 @@ export default function FirstPost() {
         </main>
       }
     >
-      <FirstPostPage />
+      <Body searchParams={props.searchParams} />
     </Suspense>
   );
 }

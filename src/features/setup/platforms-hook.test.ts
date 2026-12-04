@@ -19,6 +19,8 @@ describe("the plan picker's places (Febron, 2 Dec)", () => {
     expect(places[0]).toEqual({ id: "instagram", state: "connected" });
     expect(places.at(-1)?.state).toBe("soon");
     expect(usingLine(1, 21)).toBe("You’re using 1 of 21 places customers message you");
+    // From setup's saved posts (6a, 4 Dec): where customers find you.
+    expect(usingLine(1, 21, "find")).toBe("You’re using 1 of 21 places customers find you");
   });
 
   it("leaves out a place staff hid", () => {

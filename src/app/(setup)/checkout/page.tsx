@@ -3,8 +3,9 @@ import { Suspense } from "react";
 import { LOADING_WORDS, PageLoading } from "@/components/app/page-loading";
 import { CheckoutPageView, parseCheckoutPage } from "@/features/billing";
 import { can } from "@/features/orgs";
-import { waitingSummary } from "@/features/setup";
+import { nextPostsSummary, waitingSummary } from "@/features/setup";
 import { getCurrentTenant } from "@/features/tenants";
+import { quietPathEnabled } from "@/lib/flags/quiet-path";
 import { recordScreen } from "@/lib/journey";
 import { getServiceClient } from "@/lib/supabase/service";
 
@@ -18,8 +19,10 @@ async function Body({ searchParams }: { searchParams: SearchParams }) {
   const page = parseCheckoutPage(params);
   if (!page) redirect("/connect-more");
   if (!can(tenant.role, "billing.view")) redirect("/connect-more");
-  const [waiting] = await Promise.all([
+  const [waiting, posts] = await Promise.all([
     waitingSummary(tenant.id),
+    // Setup's saved posts lead when there are some (quiet accounts, 6a, 4 Dec).
+    quietPathEnabled() ? nextPostsSummary(getServiceClient(), tenant.id) : Promise.resolve(null),
     recordScreen(getServiceClient(), {
       userId: tenant.userId,
       screen: "checkout",
@@ -34,6 +37,7 @@ async function Body({ searchParams }: { searchParams: SearchParams }) {
       page={page}
       businessName={tenant.name || null}
       waiting={waiting}
+      posts={posts}
     />
   );
 }

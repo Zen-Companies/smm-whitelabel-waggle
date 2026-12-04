@@ -35,7 +35,11 @@ import { runWeeklyChecks, scheduleMondayChecks, sendWeeklyEmails } from "@/featu
 import { getProductionSteps, pollFacebookReviews, processDueItems } from "@/features/inbox";
 import { publishQueuedPosts, scheduleRepeats, settleMockPosts } from "@/features/publishing";
 import { embedPendingEntries, findFactsAfterConnect } from "@/features/knowledge-base";
-import { buildBusinessProfiles, buildProfileAfterConnect } from "@/features/setup";
+import {
+  buildBusinessProfiles,
+  buildProfileAfterConnect,
+  scheduleWantedPosts,
+} from "@/features/setup";
 import { getClassifier } from "@/lib/classifier";
 import { createDeadline } from "@/lib/jobs";
 import { getLlmClientOrNull } from "@/lib/llm";
@@ -231,6 +235,17 @@ export async function POST(request: Request): Promise<Response> {
       return { error: true };
     });
 
+    // Quiet accounts (4 Dec): setup's saved posts, wanted on a schedule from "Start my free month",
+    // scheduled once the stored plan is paid (should the owner leave before the success page).
+    const nextPosts = await scheduleWantedPosts({
+      db,
+      social: getSocialProvider,
+      shouldContinue: () => deadline.remainingMs() > 15_000,
+    }).catch((e: unknown) => {
+      Sentry.captureException(e);
+      return { error: true };
+    });
+
     // Pricing Bible (24 Nov): the reminder before the first charge, queued by Stripe's
     // trial_will_end (3 days before), emailed to the Owner(s) once per subscription.
     const trialReminders = await sendTrialReminders({
@@ -371,6 +386,7 @@ export async function POST(request: Request): Promise<Response> {
       trialReminders,
       cardChecks,
       freeMonthExtras,
+      nextPosts,
       kbEmbedFailed: kb.failed,
       dmWindowsEscalated,
       nudges,

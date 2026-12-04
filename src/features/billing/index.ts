@@ -118,3 +118,6 @@ export { SignupModeSwitch } from "./signup-mode-switch";
 export { loadSignupMode, signupModeNow } from "./signup-mode";
 export { CheckoutPageView } from "./checkout-page-view";
 export { CHECKOUT_PAGE, parseCheckoutPage } from "./checkout-page-link";
+// Quiet accounts, part 3 (4 Dec): the plan page opened from setup's 3 saved posts.
+export { NEXT_POSTS_FROM } from "./checkout-return";
+export { orgOnPaidPlan } from "./usage";

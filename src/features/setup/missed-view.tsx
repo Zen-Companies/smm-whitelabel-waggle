@@ -23,6 +23,9 @@ import { WaggleHandles } from "./waggle-handles";
 import { WaitingRows } from "./waiting-rows";
 import { BeeDivider } from "./bee-divider";
 import { TrustBadge } from "./trust-badge";
+import { quietPathEnabled } from "@/lib/flags/quiet-path";
+import { loadWaitingPosts } from "./next-posts-data";
+import { WaitingPostsBlock } from "./waiting-posts";
 
 // Free is back (board "The whole Free flow", approved 1 Dec, section G): a Free Owner opens on
 // "What's waiting" each visit, with live numbers from the Inbox and what Waggle answered since
@@ -94,9 +97,11 @@ export async function MissedReturnView() {
     Number.isFinite(lastRaw) && lastRaw > 0 && lastRaw < now.getTime()
       ? new Date(lastRaw)
       : new Date(now.getTime() - WEEK_MS);
-  const [facts, places] = await Promise.all([
+  const [facts, places, posts] = await Promise.all([
     loadReturnFacts(db, tenant.id, since, now),
     loadMorePlaces(db, tenant.id),
+    // Quiet accounts (6b, Option A, 4 Dec): no-card owners with saved posts see them first.
+    quietPathEnabled() && onFree ? loadWaitingPosts(db, tenant) : Promise.resolve(null),
   ]);
   // Nothing connected yet: Connect first.
   if (!places.connected) redirect("/connect");
@@ -122,6 +127,7 @@ export async function MissedReturnView() {
           ends on the buttons, so everything is seen before them. */}
       <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:grid-rows-[auto_1fr] md:gap-x-8 md:gap-y-4">
         <div className="flex min-w-0 flex-col gap-3 md:col-start-1 md:row-start-1">
+          {posts && <WaitingPostsBlock screen={posts} />}
           <div className="flex flex-col gap-1">
             <h1 className="font-display text-[22px] leading-tight font-semibold md:text-[26px]">
               {look === "away"

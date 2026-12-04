@@ -364,6 +364,18 @@ export function ordinal(n: number): string {
   return `${n}${suffix}`;
 }
 
+/**
+ * Pure: a plan's lines when the plan page opens from setup's 3 saved posts (quiet accounts, 6a,
+ * approved 4 Dec): posting first, then Worker Bee answering.
+ */
+export function postingBullets(plan: Pick<Plan, "accounts">): string[] {
+  return [
+    "Schedule posts at your best hours",
+    `One post to every account, ${plan.accounts.toLocaleString("en-US")} platforms`,
+    "Worker Bee answers comments and DMs",
+  ];
+}
+
 /** A paid plan's line for replying on its own. */
 export const AUTO_REPLY_BULLET = "Replies on its own, once you trust it";
 /** The same line as Worker Bee says it on the upgrade pop-up (its WORKER_BEE_LINE). */
