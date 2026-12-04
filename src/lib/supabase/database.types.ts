@@ -2997,6 +2997,8 @@ export type Database = {
           planned_for: string
           position: number
           post_id: string | null
+          schedule_skip_reason: string | null
+          schedule_skipped_at: string | null
           schedule_wanted_at: string | null
           tenant_id: string
           time_zone: string
@@ -3015,6 +3017,8 @@ export type Database = {
           planned_for: string
           position: number
           post_id?: string | null
+          schedule_skip_reason?: string | null
+          schedule_skipped_at?: string | null
           schedule_wanted_at?: string | null
           tenant_id: string
           time_zone: string
@@ -3032,6 +3036,8 @@ export type Database = {
           planned_for?: string
           position?: number
           post_id?: string | null
+          schedule_skip_reason?: string | null
+          schedule_skipped_at?: string | null
           schedule_wanted_at?: string | null
           tenant_id?: string
           time_zone?: string
@@ -3849,6 +3855,13 @@ export type Database = {
           id: string
           similarity: number
           title: string
+        }[]
+      }
+      next_posts_due: {
+        Args: { p_limit: number; p_since: string }
+        Returns: {
+          organization_id: string
+          tenant_id: string
         }[]
       }
       offboard_tenant: { Args: { p_actor: string; p_tenant_id: string }; Returns: string }

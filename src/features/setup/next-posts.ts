@@ -146,13 +146,61 @@ export function savedPostDecision(
 
 /**
  * Pure: on payment, schedule this saved post? "schedule": the plan is paid and the post hasn't
- * gone out or been scheduled. "done": already taken (never twice). "not_paid": wait.
+ * gone out or been scheduled. "done": already taken (never twice), or the post it became was
+ * cancelled in Posts (the owner's choice; onboarding fix 5: opening /setup/scheduled never brings
+ * it back). A post the platform refused ("failed") may be scheduled again. "not_paid": wait.
  */
 export function scheduleDecision(
   input: SavedPostState & { paid: boolean },
 ): "schedule" | "done" | "not_paid" {
-  if (savedPostTaken(input)) return "done";
+  if (savedPostTaken(input) || ownerCancelled(input)) return "done";
   return input.paid ? "schedule" : "not_paid";
+}
+
+/** The saved post became a post the owner cancelled in Posts. */
+export function ownerCancelled(p: SavedPostState): boolean {
+  return !!p.claimedAt && p.postStatus === "cancelled";
+}
+
+/** Why the jobs route stops looking at a business's saved posts (setup_post_ideas). */
+export type ScheduleSkipReason = "no_text_platform" | "refused" | "cancelled";
+
+export interface PaidBill {
+  status: string | null;
+  plan: string | null;
+  first_paid_at: string | null;
+  card_checked_at: string | null;
+}
+
+/**
+ * Pure (onboarding fix 5): whether the jobs route schedules a business's saved posts now, however
+ * the owner paid. The same paid check as the success page (a live paid plan), plus: a free month
+ * waits until its card passed the check ("card"), and a free month whose first charge failed
+ * (past due, never paid) is locked, so nothing is scheduled. next_posts_due() selects the same.
+ */
+export function paidForScheduling(
+  bill: PaidBill | null,
+  paidPlanIds: readonly string[],
+): "paid" | "card" | "not_paid" {
+  if (!bill?.status || !bill.plan || !paidPlanIds.includes(bill.plan)) return "not_paid";
+  if (!["trialing", "active", "past_due"].includes(bill.status)) return "not_paid";
+  if (bill.status === "past_due" && !bill.first_paid_at) return "not_paid";
+  if (bill.status === "trialing" && !bill.card_checked_at) return "card";
+  return "paid";
+}
+
+/**
+ * Pure (onboarding fix 5): what the jobs route does with a business after trying to schedule.
+ * "skip": mark its unclaimed saved posts skipped with the reason, so it never holds the queue
+ * (Instagram-only or TikTok-only: the saved posts are words, nowhere to post them). "keep": look
+ * again next run (not paid after all, or scheduled / claimed already).
+ */
+export function afterScheduleRun(
+  outcome: "not_paid" | "no_account" | "ran",
+): { action: "skip"; reason: ScheduleSkipReason } | { action: "keep" } {
+  return outcome === "no_account"
+    ? { action: "skip", reason: "no_text_platform" }
+    : { action: "keep" };
 }
 
 /**

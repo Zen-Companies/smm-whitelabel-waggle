@@ -7,6 +7,8 @@ import {
   hoursRange,
   hoursWords,
   savedPostDecision,
+  afterScheduleRun,
+  paidForScheduling,
   scheduleDecision,
   scheduleTargets,
   weekdayOf,
@@ -221,6 +223,15 @@ describe("scheduling on payment, once", () => {
     ).toBe("schedule");
   });
 
+  it("a post the owner cancelled in Posts is done, never scheduled again (fix 5)", () => {
+    expect(
+      scheduleDecision({ claimedAt: "x", claim: "schedule", postStatus: "cancelled", paid: true }),
+    ).toBe("done");
+    expect(
+      scheduleDecision({ claimedAt: "x", claim: "post_now", postStatus: "cancelled", paid: true }),
+    ).toBe("done");
+  });
+
   it("goes to Facebook, and to Instagram only with a photo", () => {
     const accounts = [
       { id: "ig", platform: "instagram", createdAt: "2026-12-01" },
@@ -244,5 +255,42 @@ describe("Today's get-known card for busy owners", () => {
     expect(getKnownCardDue({ ...due, path: "quiet" })).toBe(false);
     expect(getKnownCardDue({ ...due, setupDone: false })).toBe(false);
     expect(getKnownCardDue({ ...due, firstPostId: "p1" })).toBe(false);
+  });
+});
+
+describe("fix 5: scheduled however the owner pays", () => {
+  const paid = ["solo", "business", "team"];
+  const bill = (over: Partial<Parameters<typeof paidForScheduling>[0] & object> = {}) => ({
+    status: "active",
+    plan: "solo",
+    first_paid_at: "2026-12-01T00:00:00Z",
+    card_checked_at: "2026-12-01T00:00:00Z",
+    ...over,
+  });
+  it("a live paid plan, from anywhere (plan page, menu, HighLevel, promotion)", () => {
+    expect(paidForScheduling(bill(), paid)).toBe("paid");
+    expect(paidForScheduling(bill({ plan: "team" }), paid)).toBe("paid");
+    expect(paidForScheduling(bill({ status: "past_due" }), paid)).toBe("paid");
+    expect(paidForScheduling(bill({ status: "trialing", first_paid_at: null }), paid)).toBe("paid");
+  });
+  it("a free month waits for its card check; a refused card has no plan", () => {
+    expect(paidForScheduling(bill({ status: "trialing", card_checked_at: null }), paid)).toBe(
+      "card",
+    );
+    // A refused card cancels the free month: no status, no plan.
+    expect(paidForScheduling(bill({ status: null, plan: null }), paid)).toBe("not_paid");
+  });
+  it("not on Free, no bill, an ended plan, or a free month whose first charge failed", () => {
+    expect(paidForScheduling(null, paid)).toBe("not_paid");
+    expect(paidForScheduling(bill({ plan: "free" }), paid)).toBe("not_paid");
+    expect(paidForScheduling(bill({ status: "canceled" }), paid)).toBe("not_paid");
+    expect(paidForScheduling(bill({ status: "past_due", first_paid_at: null }), paid)).toBe(
+      "not_paid",
+    );
+  });
+  it("a business with nowhere to post words is skipped so it never holds the queue", () => {
+    expect(afterScheduleRun("no_account")).toEqual({ action: "skip", reason: "no_text_platform" });
+    expect(afterScheduleRun("ran")).toEqual({ action: "keep" });
+    expect(afterScheduleRun("not_paid")).toEqual({ action: "keep" });
   });
 });
