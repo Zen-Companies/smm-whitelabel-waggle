@@ -399,6 +399,58 @@ export type Database = {
         }
         Relationships: []
       }
+      business_requests: {
+        Row: {
+          business_name: string
+          created_at: string
+          id: string
+          locations: string
+          note: string | null
+          organization_id: string | null
+          reach_by: string
+          tenant_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          business_name: string
+          created_at?: string
+          id?: string
+          locations: string
+          note?: string | null
+          organization_id?: string | null
+          reach_by: string
+          tenant_id: string
+          user_id: string
+        }
+        Update: {
+          business_name?: string
+          created_at?: string
+          id?: string
+          locations?: string
+          note?: string | null
+          organization_id?: string | null
+          reach_by?: string
+          tenant_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "business_requests_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "business_requests_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       catch_ups: {
         Row: {
           account_key: string | null

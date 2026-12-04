@@ -43,6 +43,8 @@ select is(
        'post_repeats',
        -- deleted by the tenants_forget_purged_setup_post_ideas trigger (quiet accounts, 4 Dec)
        'setup_post_ideas',
+       -- deleted by the tenants_forget_purged_business_requests trigger (Talk to us, 5 Dec)
+       'business_requests',
        -- kept: costs and the audit trail
        'ai_usage', 'audit_log',
        -- kept: feedback stays with the person (its tenant_id is set null if the brand row goes)

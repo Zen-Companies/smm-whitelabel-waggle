@@ -5,7 +5,7 @@ import { useRef } from "react";
 import { Check, Lock } from "lucide-react";
 import { cn } from "cn";
 import { PlatformMark } from "@/components/app/platform-mark";
-import { answerNowLabel, metaRule, missedNumbers } from "./dms-path";
+import { ANSWER_HREF, answerNowLabel, DMS_PLAN_FROM, metaRule, missedNumbers } from "./dms-path";
 import { MarkMissedSeen } from "./missed-seen";
 import { ScanTop } from "./scan-view";
 import { PRIMARY } from "./setup-frame";
@@ -14,11 +14,6 @@ import { TrustBand } from "./onboarding-steps";
 // Combined onboarding, part 2 (approved 5 Dec): Walter's 5 "What you missed" on the DMs path. The
 // red Locked band first (past the platform's 24-hour reply window), then what can still be
 // answered, then where else customers may be waiting. No price. Numbers from the read.
-
-/** Where "Answer these N now" opens: Walter's 6, Answer them. */
-export const ANSWER_HREF = "/setup/answer";
-/** The plan page worded for adding accounts (Walter's 8). */
-export const DMS_PLAN_FROM = "dms";
 
 const SECONDARY =
   "border-line-strong bg-surface hover:border-honey text-ink inline-flex min-h-11 items-center justify-center rounded-xl border px-4 text-sm font-semibold no-underline";

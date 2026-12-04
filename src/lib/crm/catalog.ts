@@ -42,6 +42,8 @@ export const CRM_EVENTS = {
     "A plan checkout was opened and left until Stripe expired it (24 hours, no card): details.free_month. Once per checkout (3 Dec)",
   read_answers:
     "Worker Bee's 3 questions while the 30-day read runs (4 Dec): each answer, skip or guess as it's saved, with the path picked after the read. Fields only (waggle_read_*), no trigger tag, no workflow. Once per question and answer",
+  business_request:
+    "Talk to us on the plan page's Business row (5 Dec): the business's name, how many locations and the best way to reach them, with the owner's note, as a note on the contact. A full event (fields + trigger tag) so Walter's team sees it. Once per request",
   account_deleted:
     "The account is going away: the owner closes the organization, our team offboards its last business, or a login deletes itself. Fields + waggle_deleted_on (when the data is fully removed). Sent even after the login or organization is gone",
 } as const;

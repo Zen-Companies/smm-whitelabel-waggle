@@ -3,11 +3,12 @@ import { Suspense } from "react";
 import { LOADING_WORDS, PageLoading } from "@/components/app/page-loading";
 import { NEXT_POSTS_FROM, PromoPass, YourPlanSection } from "@/features/billing";
 import { can, listMyOrgs } from "@/features/orgs";
-import { FIRST_POST_FROM, PlatformsHook, WorkerBeeHook } from "@/features/setup";
+import { DmsPlanView, FIRST_POST_FROM, PlatformsHook, WorkerBeeHook } from "@/features/setup";
 import { getCurrentTenant } from "@/features/tenants";
 import { parseStartParam } from "@/lib/checkout-link";
 import { quietPathEnabled } from "@/lib/flags/quiet-path";
 import { recordScreen } from "@/lib/journey";
+import { getCurrentUser } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/service";
 
 export const metadata = { title: "Add more platforms" };
@@ -43,6 +44,29 @@ async function Body({ searchParams }: { searchParams: SearchParams }) {
         ? params.pick
         : null,
   );
+  // Combined onboarding, part 2 (approved 5 Dec): from the DMs path, Walter's 8 worded for adding
+  // accounts, and Business's Talk to us (8a) in place. Other entry points are unchanged.
+  if (quietPathEnabled() && params.from === "dms") {
+    await recordScreen(getServiceClient(), {
+      userId: tenant.userId,
+      screen: "plan",
+      part: params.talk === "1" ? "talk_to_us" : "dms",
+      organizationId: tenant.organizationId,
+      tenantId: tenant.id,
+    });
+    const user = await getCurrentUser();
+    const full = (user.user_metadata?.full_name as string | undefined)?.trim();
+    return (
+      <DmsPlanView
+        tenantId={tenant.id}
+        businessName={tenant.name || ""}
+        firstName={full ? (full.split(/\s+/)[0] ?? null) : null}
+        connect={typeof params.connect === "string" ? params.connect : null}
+        talk={params.talk === "1"}
+        cancelled={params.checkout === "cancelled"}
+      />
+    );
+  }
   const aiLead = params.why === "ai";
   // From setup's "Your next 3 posts are ready" (6a, approved 4 Dec): a heading for posting, Solo
   // alone, Team behind a quiet link. Everyone else's plan page is unchanged.

@@ -1,6 +1,6 @@
 import { LOADING_WORDS, PageLoading } from "@/components/app/page-loading";
 import { Suspense } from "react";
-import { CustomersList } from "@/features/customers";
+import { BusinessRequests, CustomersList } from "@/features/customers";
 
 export const metadata = { title: "Customers" };
 
@@ -14,6 +14,9 @@ export default function Page(props: PageProps<"/admin/customers">) {
           what went wrong. Open one to trace it.
         </p>
       </div>
+      <Suspense fallback={null}>
+        <BusinessRequests />
+      </Suspense>
       <Suspense fallback={<PageLoading words={LOADING_WORDS.admin} />}>
         <CustomersList searchParams={props.searchParams} />
       </Suspense>

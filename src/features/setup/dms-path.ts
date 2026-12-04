@@ -3,6 +3,11 @@ import { editorFor } from "./answer-editor";
 // Combined onboarding, part 2 (approved 5 Dec, board RCombinedFlow1): lane 2 "Get on top of my
 // DMs", Walter's screens 5 → 11. Pure: the words and numbers each screen shows, from real data.
 
+/** Where "Answer these N now" opens: Walter's 6, Answer them. */
+export const ANSWER_HREF = "/setup/answer";
+/** The plan page's ?from= for Walter's 8, worded for adding accounts. */
+export const DMS_PLAN_FROM = "dms";
+
 /** Meta's 24-hour rule only applies to its own platforms (the link says "Meta's 24-hour rule"). */
 export function metaRule(platform: string): boolean {
   return platform === "facebook" || platform === "instagram";
