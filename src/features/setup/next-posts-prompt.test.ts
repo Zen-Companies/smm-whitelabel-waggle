@@ -87,8 +87,9 @@ describe("checking the 3 posts", () => {
   });
 
   it("refuses a post past the length", () => {
-    expect(checkNextPosts(three(["a", "b", "x".repeat(30)]), { ...input, maxLength: 20 })).toEqual(
-      { ok: false, reason: "too_long" },
-    );
+    expect(checkNextPosts(three(["a", "b", "x".repeat(30)]), { ...input, maxLength: 20 })).toEqual({
+      ok: false,
+      reason: "too_long",
+    });
   });
 });

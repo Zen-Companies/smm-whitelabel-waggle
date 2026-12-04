@@ -205,19 +205,19 @@ export async function YourPlanSection({
   const cards: PlanCardData[] = PLAN_IDS.filter((id) => freePlan || id !== "free")
     .filter((id) => !only || id === "free" || id === only)
     .map((id) => ({
-    id,
-    name: plans[id].name,
-    monthlyUsd: plans[id].monthlyUsd,
-    yearlyUsd: plans[id].yearlyUsd,
-    forSale: plans[id].forSale,
-    bullets:
-      lead === "ai"
-        ? workerBeeFirst(planBullets(plans[id]))
-        : lead === "posts" && id !== "free"
-          ? postingBullets(plans[id])
-          : planBullets(plans[id]),
-    ...(isCustomPrice(id) ? { customLine: customPriceLine(plans[id]) } : {}),
-  }));
+      id,
+      name: plans[id].name,
+      monthlyUsd: plans[id].monthlyUsd,
+      yearlyUsd: plans[id].yearlyUsd,
+      forSale: plans[id].forSale,
+      bullets:
+        lead === "ai"
+          ? workerBeeFirst(planBullets(plans[id]))
+          : lead === "posts" && id !== "free"
+            ? postingBullets(plans[id])
+            : planBullets(plans[id]),
+      ...(isCustomPrice(id) ? { customLine: customPriceLine(plans[id]) } : {}),
+    }));
   // The first paid plan starts with its first month free, with a card (Pricing Bible, 24 Nov).
   const firstTime = checkoutTrialDays(bill) !== null;
   // Promotions and banked referral months can make it longer, said everywhere the trial is.

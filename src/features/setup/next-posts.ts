@@ -137,7 +137,9 @@ export function savedPostTaken(p: SavedPostState): boolean {
  * the 3 saved posts once, without a card (the first post's free rule, widened 4 Dec, Option A).
  * "used": it went out or is scheduled already: refused. Nothing else becomes free.
  */
-export function savedPostDecision(input: SavedPostState & { onFree: boolean }): "paid" | "free" | "used" {
+export function savedPostDecision(
+  input: SavedPostState & { onFree: boolean },
+): "paid" | "free" | "used" {
   if (savedPostTaken(input)) return "used";
   return input.onFree ? "free" : "paid";
 }
@@ -169,3 +171,24 @@ export function scheduleTargets<A extends { platform: string; createdAt: string 
 }
 
 export const SAVED_POST_USED = "This post went out already. Each saved post goes out once.";
+
+// --- Busy owners who want posts ------------------------------------------------------------------------
+
+/**
+ * Pure: Today's "Now let's get you known" card (board, Which path: busy path first, people are
+ * waiting, then this after answering). For a busy page whose owner wants posts or to be known
+ * (engagement or brand), once setup is done, until their first post from it.
+ */
+export function getKnownCardDue(input: {
+  path: string | null;
+  want: string | null;
+  setupDone: boolean;
+  firstPostId: string | null;
+}): boolean {
+  return (
+    input.path === "busy" &&
+    (input.want === "engagement" || input.want === "brand") &&
+    input.setupDone &&
+    !input.firstPostId
+  );
+}

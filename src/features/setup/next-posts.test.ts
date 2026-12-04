@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   clockWords,
+  getKnownCardDue,
   dayParts,
   daysList,
   hoursRange,
@@ -212,9 +213,9 @@ describe("scheduling on payment, once", () => {
     expect(
       scheduleDecision({ claimedAt: "x", claim: "post_now", postStatus: "published", paid: true }),
     ).toBe("done");
-    expect(scheduleDecision({ claimedAt: "x", claim: "schedule", postStatus: null, paid: true })).toBe(
-      "done",
-    );
+    expect(
+      scheduleDecision({ claimedAt: "x", claim: "schedule", postStatus: null, paid: true }),
+    ).toBe("done");
     expect(
       scheduleDecision({ claimedAt: "x", claim: "schedule", postStatus: "failed", paid: true }),
     ).toBe("schedule");
@@ -228,5 +229,20 @@ describe("scheduling on payment, once", () => {
     ];
     expect(scheduleTargets(accounts, false).map((a) => a.id)).toEqual(["fb"]);
     expect(scheduleTargets(accounts, true).map((a) => a.id)).toEqual(["ig", "fb"]);
+  });
+});
+
+describe("Today's get-known card for busy owners", () => {
+  const due = { path: "busy", want: "brand", setupDone: true, firstPostId: null };
+  it("shows for a busy page that wants posts or to be known, after setup", () => {
+    expect(getKnownCardDue(due)).toBe(true);
+    expect(getKnownCardDue({ ...due, want: "engagement" })).toBe(true);
+  });
+  it("not for replies, the quiet path, before setup is done, or after the first post", () => {
+    expect(getKnownCardDue({ ...due, want: "replies" })).toBe(false);
+    expect(getKnownCardDue({ ...due, want: null })).toBe(false);
+    expect(getKnownCardDue({ ...due, path: "quiet" })).toBe(false);
+    expect(getKnownCardDue({ ...due, setupDone: false })).toBe(false);
+    expect(getKnownCardDue({ ...due, firstPostId: "p1" })).toBe(false);
   });
 });

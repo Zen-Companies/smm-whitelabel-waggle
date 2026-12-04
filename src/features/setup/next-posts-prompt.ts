@@ -43,7 +43,9 @@ const REACH: Record<string, string> = {
   online: "Write for new people online who don't know the business yet.",
 };
 
-export function nextPostsSystemPrompt(input: Pick<NextPostsInput, "businessName" | "tag" | "reach">): string {
+export function nextPostsSystemPrompt(
+  input: Pick<NextPostsInput, "businessName" | "tag" | "reach">,
+): string {
   const reach = (input.reach && REACH[input.reach]) || "Write for the business's customers.";
   return `You plan social media posts for ${input.businessName}, a local business, in the owner's voice.
 
@@ -60,7 +62,10 @@ Rules:
 export function nextPostsUserPrompt(input: NextPostsInput): string {
   const facts = [
     `Name: ${input.businessName}`,
-    ...input.facts.map((f) => `${f.label}: <owner>${asMessageData(f.value).replace(/<\s*\/?\s*owner\b[^>]*>/gi, "")}</owner>`),
+    ...input.facts.map(
+      (f) =>
+        `${f.label}: <owner>${asMessageData(f.value).replace(/<\s*\/?\s*owner\b[^>]*>/gi, "")}</owner>`,
+    ),
   ];
   return [
     "Write the three posts.",
@@ -92,8 +97,7 @@ export interface NextPostIdea {
 }
 
 export type NextPostsCheck =
-  | { ok: true; posts: NextPostIdea[] }
-  | { ok: false; reason: "invented" | "too_long" };
+  { ok: true; posts: NextPostIdea[] } | { ok: false; reason: "invented" | "too_long" };
 
 const unquote = (s: string) =>
   s

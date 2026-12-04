@@ -26,11 +26,12 @@ import {
   VIDEO_MAX_SECONDS,
 } from "./first-post";
 import { loadBusinessFacts, loadConnected, loadLivePost, type LivePost } from "./first-post-data";
-import { NEXT_POSTS, SAVED_POST_USED, savedPostDecision } from "./next-posts";
+import { hoursWords, NEXT_POSTS, SAVED_POST_USED, savedPostDecision } from "./next-posts";
 import {
   loadSavedPosts,
   planForTenant,
   savedPostView,
+  type SavedPost,
   type SavedPostView,
 } from "./next-posts-data";
 import { writeNextPosts, type NextPostsRunResult } from "./next-posts-run";
@@ -51,14 +52,22 @@ async function tenantFor(ability: "posts.write" | "billing.view") {
 // --- Step 5: Worker Bee writes the 3 posts ------------------------------------------------------------
 
 export type NextPostsState =
-  { ok: true; posts: SavedPostView[] } | { ok: false; error: string };
+  | { ok: true; posts: SavedPostView[]; hours: { long: string; short: string } }
+  | { ok: false; error: string };
+
+const shown = (saved: SavedPost[]): NextPostsState => ({
+  ok: true,
+  posts: saved.map(savedPostView),
+  hours: hoursWords(saved, saved[0]?.bestHours ?? false),
+});
 
 const WRITE_ERRORS: Record<Exclude<NextPostsRunResult, { ok: true }>["reason"], string> = {
   ai_cap_reached:
     "This month’s AI allowance is used up, so Worker Bee can’t write your posts. It’s back next month, or with more AI in Your plan.",
   hourly_limit: "That’s a lot of tries this hour. Try again in a little while.",
   not_set_up: "Worker Bee can’t write posts right now. Try again later.",
-  invented: "Worker Bee’s try mentioned a price or offer you didn’t give, so it was dropped. Try again.",
+  invented:
+    "Worker Bee’s try mentioned a price or offer you didn’t give, so it was dropped. Try again.",
   failed: "Worker Bee couldn’t write them just now. Try again.",
 };
 
@@ -72,7 +81,7 @@ export async function writeNextPostsAction(): Promise<NextPostsState> {
   if (!tenant) return { ok: false, error: NOT_ALLOWED };
   const db = getServiceClient();
   const saved = await loadSavedPosts(db, tenant.id);
-  if (saved.length) return { ok: true, posts: saved.map(savedPostView) };
+  if (saved.length) return shown(saved);
 
   const now = new Date();
   const [{ businessName, facts }, { data: t }, timeZone] = await Promise.all([
@@ -125,7 +134,7 @@ export async function writeNextPostsAction(): Promise<NextPostsState> {
     actor: tenant.userId,
     details: { count: rows.length, bestHours: plan.best, often: answers.often?.value ?? null },
   });
-  return { ok: true, posts: (await loadSavedPosts(db, tenant.id)).map(savedPostView) };
+  return shown(await loadSavedPosts(db, tenant.id));
 }
 
 // --- 6a: Start my free month ----------------------------------------------------------------------------

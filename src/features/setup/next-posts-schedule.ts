@@ -112,7 +112,9 @@ export async function scheduleSavedPosts(
     } catch (err) {
       // Unclear whether it reached the platform: it stays claimed (never twice, rule 7).
       failed += 1;
-      Sentry.captureException(err, { extra: { tenantId: input.tenantId, step: "next_posts_schedule" } });
+      Sentry.captureException(err, {
+        extra: { tenantId: input.tenantId, step: "next_posts_schedule" },
+      });
     }
   }
   return { outcome: "ran", scheduled, failed };
