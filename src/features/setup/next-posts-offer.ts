@@ -89,7 +89,7 @@ export function dayMonthIn(at: Date, timeZone: string): string {
 
 /** The platforms the offer card shows, in order. */
 const OFFER_PLATFORMS = ["facebook", "instagram", "tiktok"] as const;
-/** Offered to add ("+ add, same post") when not connected. */
+/** Offered to add ("+ Add", for the posts made next: these 3 are words only) when not connected. */
 const OFFER_ADD = ["instagram", "tiktok"] as const;
 
 export interface OfferPlatform {

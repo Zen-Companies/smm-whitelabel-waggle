@@ -335,23 +335,27 @@ function FreeOffer({
                   className="border-line-strong text-ink-2 hover:text-ink hover:border-ink inline-flex min-h-9 items-center gap-1.5 rounded-full border border-dashed py-1 pr-3 pl-1 text-[13.5px] font-medium no-underline"
                 >
                   <PlatformMark platform={p.platform} size={22} />
-                  <span className="hidden sm:inline">{platformLabel(p.platform)} · </span>+ add
-                  <span className="hidden sm:inline">, same post</span>
+                  <span className="hidden sm:inline">{platformLabel(p.platform)} · </span>+ Add
                   <span className="sr-only sm:hidden"> {platformLabel(p.platform)}</span>
                 </Link>
               </li>
             ),
           )}
         </ul>
+        {/* Honest (owner, 4 Dec): these 3 are words only, so they go to Facebook; a platform added
+            now gets the posts made next, not these. */}
+        {offer.platforms.some((p) => !p.connected) && (
+          <p className="text-ink-3 m-0 -mt-1 text-[12.5px]">+ Add: for your next posts</p>
+        )}
         <ul className="m-0 hidden list-none flex-col gap-2 p-0 text-[14px] sm:flex">
           <OfferCheck>Scheduled at your best hours</OfferCheck>
-          <OfferCheck>Posted to every account at once</OfferCheck>
+          <OfferCheck>One post to every account, from Posts</OfferCheck>
           <OfferCheck note="nothing is sent without your OK">
             Worker Bee drafts the answers to what comes back
           </OfferCheck>
         </ul>
         <ul className="m-0 flex list-none flex-wrap gap-x-3 gap-y-1 p-0 text-[13px] font-semibold sm:hidden">
-          {["Best hours", "Every account", "Answers drafted"].map((w) => (
+          {["Best hours", "Every account, from Posts", "Answers drafted"].map((w) => (
             <li key={w} className="inline-flex items-center gap-1">
               <Tick small />
               {w}
