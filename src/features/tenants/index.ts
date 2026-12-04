@@ -33,3 +33,4 @@ export {
   sendEmailConfirmation,
   sendFirstAlertUnconfirmed,
 } from "./email-confirm";
+export { prefillEmail } from "./existing-login";

@@ -13,7 +13,7 @@ import {
 } from "./password-actions";
 
 /** Forgot password (design v3 "Sign-in and account", AuthForgot): ask, then "Check your email". */
-export function ForgotPasswordForm({ expired }: { expired: boolean }) {
+export function ForgotPasswordForm({ expired, email }: { expired: boolean; email?: string }) {
   const [state, action, pending] = useActionState<ResetRequestState, FormData>(
     requestPasswordReset,
     {},
@@ -56,7 +56,7 @@ export function ForgotPasswordForm({ expired }: { expired: boolean }) {
             name="email"
             type="email"
             autoComplete="email"
-            defaultValue={state.email}
+            defaultValue={state.email ?? email}
             required
             aria-invalid={state.error ? true : undefined}
           />

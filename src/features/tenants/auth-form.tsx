@@ -3,14 +3,15 @@
 import Link from "next/link";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { Brand } from "@/components/app/brand";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { signIn, signUp, type AuthFormState } from "./actions";
-import { GoogleButton, InAppGoogleGate, InAppGuard, OrDivider } from "@/features/auth";
+import { GoogleButton, GoogleForm, InAppGoogleGate, InAppGuard, OrDivider } from "@/features/auth";
 import { authErrorType, SiteAnalytics, trackSiteEvent } from "@/features/ad-tracking/client";
 import { recordInAppSwitch } from "./in-app-actions";
 import { signupStartPath, type StartPlan } from "@/lib/checkout-link";
 import { PASSWORD_MIN } from "./password";
+import { EXISTING_LOGIN, existingLoginLinks } from "./existing-login";
 import { PasswordInput } from "./password-input";
 // Straight to the client piece, not the account barrel (it re-exports server-only code).
 import { PhoneFields } from "@/features/account/phone-fields";
@@ -44,10 +45,13 @@ export function AuthForm({
   next,
   error,
   plan,
+  email,
 }: {
   mode: "signup" | "login";
   next?: string;
   error?: string;
+  /** Sign in with the email filled in (Fix 9: "You already have a login" → Sign in). */
+  email?: string;
   /**
    * Sign-up with a plan picked on the site (25 Nov): once the account exists, setup's first page
    * opens Checkout for it (Google too, through its `next`).
@@ -59,7 +63,7 @@ export function AuthForm({
   const [state, formAction, pending] = useActionState<FormState, FormData>(
     async (prev, formData) => {
       const result = await (mode === "signup" ? signUp : signIn)(prev, formData);
-      return result.error
+      return result.error || result.existing
         ? {
             ...result,
             values: {
@@ -82,6 +86,11 @@ export function AuthForm({
   const withPlan = isSignup ? plan : undefined;
   const googleNext = withPlan ? signupStartPath(withPlan) : next;
   const formError = mismatch ? MISMATCH : edited ? undefined : state.error;
+  // Fix 9: this email already has a login; gone once the form changes, like an error.
+  const existing =
+    isSignup && state.existing && !edited
+      ? existingLoginLinks(state.values?.email ?? "", { plan: withPlan, next })
+      : null;
   // Analytics (30 Nov): where people stop on this form. Words only, never what was typed.
   const form = isSignup ? "signup" : "login";
   const started = useRef(false);
@@ -206,8 +215,34 @@ export function AuthForm({
                   type="email"
                   autoComplete="email"
                   required
-                  defaultValue={state.values?.email}
+                  defaultValue={state.values?.email ?? email}
+                  aria-invalid={existing ? true : undefined}
+                  aria-describedby={existing ? "existing-login" : undefined}
                 />
+                {existing && (
+                  <div
+                    id="existing-login"
+                    role="alert"
+                    className="border-line bg-subtle flex flex-col gap-3 rounded-xl border p-3"
+                  >
+                    <p className="text-sm font-semibold">{EXISTING_LOGIN}</p>
+                    <Link
+                      href={existing.signIn}
+                      className={buttonVariants({ variant: "primary", className: "w-full" })}
+                    >
+                      Sign in
+                    </Link>
+                    <GoogleButton
+                      label="Continue with Google"
+                      next={googleNext}
+                      hint={state.values?.email}
+                      form="existing-google"
+                    />
+                    <Link href={existing.forgot} className="self-center text-sm font-medium">
+                      Forgot your password?
+                    </Link>
+                  </div>
+                )}
               </div>
               {/* Mobile number, required; texting consent, optional (approved 2 Dec). */}
               {isSignup && (
@@ -225,7 +260,10 @@ export function AuthForm({
                     Password
                   </label>
                   {!isSignup && (
-                    <Link href="/forgot" className="text-sm font-medium">
+                    <Link
+                      href={email ? `/forgot?email=${encodeURIComponent(email)}` : "/forgot"}
+                      className="text-sm font-medium"
+                    >
                       Forgot password?
                     </Link>
                   )}
@@ -318,6 +356,7 @@ export function AuthForm({
                 )}
               </p>
             </form>
+            {existing && <GoogleForm id="existing-google" />}
           </div>
         </InAppGuard>
       </div>

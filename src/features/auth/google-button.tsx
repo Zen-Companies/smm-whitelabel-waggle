@@ -32,24 +32,38 @@ export function GoogleButton({
   label = "Continue with Google",
   next,
   hint,
+  form,
 }: {
   label?: string;
   next?: string;
   hint?: string;
+  /**
+   * Inside another form (Fix 9: under sign-up's email field), forms can't nest: the button and
+   * its fields belong to `<GoogleForm id={form} />`, placed outside.
+   */
+  form?: string;
 }) {
-  return (
-    <form action={continueWithGoogle}>
-      {next && <input type="hidden" name="next" value={next} />}
-      {hint && <input type="hidden" name="hint" value={hint} />}
+  const parts = (
+    <>
+      {next && <input type="hidden" name="next" value={next} form={form} />}
+      {hint && <input type="hidden" name="hint" value={hint} form={form} />}
       <button
         type="submit"
+        form={form}
+        formNoValidate={form ? true : undefined}
         className="border-line-strong bg-surface hover:bg-subtle text-ink inline-flex min-h-11 w-full items-center justify-center gap-2.5 rounded-md border px-4 text-sm font-semibold transition-colors duration-150"
       >
         <GoogleMark />
         {label}
       </button>
-    </form>
+    </>
   );
+  return form ? parts : <form action={continueWithGoogle}>{parts}</form>;
+}
+
+/** The empty Google form a `GoogleButton form={id}` inside another form submits to. */
+export function GoogleForm({ id }: { id: string }) {
+  return <form id={id} action={continueWithGoogle} hidden />;
 }
 
 /** The "or" line between Google and the email form. */
