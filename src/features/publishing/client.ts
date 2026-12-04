@@ -4,5 +4,5 @@ export { MediaDropZone } from "./media-drop";
 export { MediaStrip, type StripItem } from "./media-strip";
 export { uploadVideoFile } from "./video-field";
 export { POST_IMAGE_MAX_BYTES, POST_IMAGE_TYPES, POST_VIDEO_TYPES } from "./limits";
-export { imageMaxBytesFor } from "./post-rules";
+export { imageMaxBytesFor, textLimitFor } from "./post-rules";
 export { inventedNumbers } from "./caption";

@@ -22,6 +22,7 @@ export function MediaDropZone({
   soon = false,
   title = "Add photos or videos",
   hint = "Drop them here, or pick. Several make a carousel.",
+  videoOnly = false,
 }: {
   imageFor: string;
   videoFor: string;
@@ -33,6 +34,8 @@ export function MediaDropZone({
   soon?: boolean;
   title?: string;
   hint?: string;
+  /** Only a video is taken (setup's first post on TikTok): no Photos button. */
+  videoOnly?: boolean;
 }) {
   const [dragging, setDragging] = useState(false);
   return (
@@ -56,24 +59,27 @@ export function MediaDropZone({
       <b className="text-[15px] font-semibold">{title}</b>
       <span className="text-ink-2 text-[13px]">{hint}</span>
       <div className="flex flex-wrap items-center justify-center gap-2">
-        <label
-          htmlFor={imageFor}
-          className="border-line-strong bg-surface hover:bg-subtle inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border px-3.5 text-sm font-semibold"
-        >
-          <Camera className="size-[18px]" strokeWidth={1.8} aria-hidden />
-          Photos
-        </label>
+        {!videoOnly && (
+          <label
+            htmlFor={imageFor}
+            className="border-line-strong bg-surface hover:bg-subtle inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border px-3.5 text-sm font-semibold"
+          >
+            <Camera className="size-[18px]" strokeWidth={1.8} aria-hidden />
+            Photos
+          </label>
+        )}
         <label
           htmlFor={videoFor}
           className="border-line-strong bg-surface hover:bg-subtle inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border px-3.5 text-sm font-semibold"
         >
           <Film className="size-[18px]" strokeWidth={1.8} aria-hidden />
-          Video
+          {videoOnly ? "Upload a video" : "Video"}
         </label>
         {extra}
       </div>
       <span className="text-ink-3 text-xs">
-        Photos: JPG, PNG or WebP, up to {imageMb} MB · Videos: MP4, MOV or WebM
+        {videoOnly ? "" : `Photos: JPG, PNG or WebP, up to ${imageMb} MB · `}Videos: MP4, MOV or
+        WebM
         {max > 1 ? ` · Up to ${max} in one post` : ""}
       </span>
       {soon && (

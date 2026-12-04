@@ -11,6 +11,8 @@ import {
   paidForScheduling,
   scheduleDecision,
   scheduleTargets,
+  savedPostsNeedMedia,
+  addMediaWords,
   weekdayOf,
   whenWords,
 } from "./next-posts";
@@ -232,14 +234,43 @@ describe("scheduling on payment, once", () => {
     ).toBe("done");
   });
 
-  it("goes to Facebook, and to Instagram only with a photo", () => {
+  it("goes where words alone may go; Instagram and TikTok only with media", () => {
     const accounts = [
       { id: "ig", platform: "instagram", createdAt: "2026-12-01" },
       { id: "fb", platform: "facebook", createdAt: "2026-12-02" },
       { id: "tt", platform: "tiktok", createdAt: "2026-11-01" },
+      { id: "li", platform: "linkedin", createdAt: "2026-12-03" },
     ];
-    expect(scheduleTargets(accounts, false).map((a) => a.id)).toEqual(["fb"]);
-    expect(scheduleTargets(accounts, true).map((a) => a.id)).toEqual(["ig", "fb"]);
+    expect(scheduleTargets(accounts, false).map((a) => a.id)).toEqual(["fb", "li"]);
+    expect(scheduleTargets(accounts, true).map((a) => a.id)).toEqual(["tt", "ig", "fb", "li"]);
+  });
+
+  it("TikTok-only: nowhere to schedule words (fix 5 skips it with a reason)", () => {
+    const tt = [{ id: "tt", platform: "tiktok", createdAt: "2026-11-01" }];
+    expect(scheduleTargets(tt, false)).toEqual([]);
+    expect(afterScheduleRun("no_account")).toEqual({ action: "skip", reason: "no_text_platform" });
+  });
+
+  it("leaves out a platform whose text limit is below the post's length", () => {
+    const accounts = [
+      { id: "bs", platform: "bluesky", createdAt: "2026-12-01" },
+      { id: "fb", platform: "facebook", createdAt: "2026-12-02" },
+    ];
+    expect(scheduleTargets(accounts, false, 900).map((a) => a.id)).toEqual(["fb"]);
+    expect(scheduleTargets(accounts, false, 200).map((a) => a.id)).toEqual(["bs", "fb"]);
+  });
+
+  it("TikTok-only owners add a video to each; LinkedIn ones are scheduled like Facebook", () => {
+    expect(savedPostsNeedMedia(["tiktok"])).toBe(true);
+    expect(addMediaWords(["tiktok"])).toEqual({
+      short: "Add a video to each, then post.",
+      long: "Add a video to each, then post. TikTok needs one, so they don’t go out on their own.",
+      button: "Add video",
+    });
+    expect(addMediaWords(["instagram"])?.short).toBe("Add a photo or video to each, then post.");
+    expect(addMediaWords(["linkedin"])).toBeNull();
+    expect(addMediaWords(["tiktok", "facebook"])).toBeNull();
+    expect(addMediaWords([])).toBeNull();
   });
 });
 

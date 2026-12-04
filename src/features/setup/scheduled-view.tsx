@@ -9,7 +9,8 @@ import { getTenantFor } from "@/features/tenants";
 import { getServiceClient } from "@/lib/supabase/service";
 import { viewerTimeZone } from "@/lib/time/viewer-zone";
 import { loadConnected } from "./first-post-data";
-import { whenWords } from "./next-posts";
+import { destinationNames } from "./first-post";
+import { addMediaWords, scheduleTargets, whenWords } from "./next-posts";
 import { loadSavedPosts } from "./next-posts-data";
 import { scheduleSavedPosts } from "./next-posts-schedule";
 import { PRIMARY, QUIET } from "./setup-frame";
@@ -84,7 +85,10 @@ export async function ScheduledView({ fromCheckout }: { fromCheckout: boolean })
   const planName =
     bill?.plan && bill.plan in plans ? plans[bill.plan as keyof typeof plans].name : "your plan";
   const trialEnd = bill?.status === "trialing" ? bill.trial_ends_at : null;
-  const igOnly = platforms.has("instagram") && !platforms.has("facebook");
+  // Onboarding fix 2: where words alone went (Facebook, LinkedIn…); Instagram-only or TikTok-only
+  // owners add a photo or video to each and post them from What's waiting.
+  const scheduledOn = destinationNames(scheduleTargets(accounts, false).map((a) => a.platform));
+  const needsMedia = addMediaWords([...platforms]);
   return (
     <Shell>
       <span
@@ -105,8 +109,11 @@ export async function ScheduledView({ fromCheckout }: { fromCheckout: boolean })
         )}
       </div>
       {scheduled.length > 0 && (
-        <section className="card flex flex-col gap-2 p-4" aria-label="Scheduled on Facebook">
-          <h2 className="text-[14px] font-semibold">Scheduled on Facebook</h2>
+        <section
+          className="card flex flex-col gap-2 p-4"
+          aria-label={`Scheduled on ${scheduledOn || "Facebook"}`}
+        >
+          <h2 className="text-[14px] font-semibold">Scheduled on {scheduledOn || "Facebook"}</h2>
           <ul className="m-0 flex list-none flex-col gap-2 p-0 text-[14px]">
             {scheduled.map((p) => (
               <li key={p.id} className="flex items-start gap-2">
@@ -131,10 +138,9 @@ export async function ScheduledView({ fromCheckout }: { fromCheckout: boolean })
           saved in <Link href="/setup/waiting">What’s waiting</Link>, ready to post.
         </p>
       )}
-      {igOnly && (
+      {needsMedia && (
         <p className="text-ink-2 m-0 text-[14px]">
-          Instagram needs a photo with each post. Add one and post them from{" "}
-          <Link href="/setup/waiting">What’s waiting</Link>.
+          {needsMedia.short} They’re in <Link href="/setup/waiting">What’s waiting</Link>.
         </p>
       )}
       {!platforms.has("instagram") ? (
