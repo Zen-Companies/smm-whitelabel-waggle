@@ -44,3 +44,5 @@ export { DmsAnswerView } from "./dms-answer-view";
 export { DmsPlanView } from "./dms-plan-view";
 export { NextAccountView } from "./next-account-view";
 export { ConnectedView } from "./connected-view";
+export { loadPriceTip } from "./price-tip";
+export { areInLine } from "./dms-path";
