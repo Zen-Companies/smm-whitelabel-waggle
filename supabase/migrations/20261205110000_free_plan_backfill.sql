@@ -11,8 +11,8 @@
 -- trialing / active / past due status). The window, conservatively:
 --   * from 2026-12-01 00:00 UTC (every organization older than the cutover was set to Free by it);
 --   * to the first time the switch went back to 'free' (signup_settings_changes, the row Free is
---     back wrote), and never later than 2026-12-02 12:00 UTC. A Staff flip to 'trial' after that
---     was on purpose and its organizations stay as they are.
+--     back wrote; production: 2026-12-02 13:23 UTC); without that row, 2026-12-02 12:00 UTC. A
+--     Staff flip to 'trial' after that was on purpose and its organizations stay as they are.
 --
 -- Audit: an audit_log row per organization against its first business when it has one (audit_log
 -- is per business). An organization without a business has no business to write it against;
@@ -25,7 +25,7 @@ declare
   v_ends timestamptz;
   v_count integer;
 begin
-  select least(v_cap, coalesce(min(c.created_at), v_cap))
+  select coalesce(min(c.created_at), v_cap)
     into v_ends
     from public.signup_settings_changes c
    where c.after = 'free'
