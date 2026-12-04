@@ -11,12 +11,14 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 async function Body({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
   const saved = typeof params.saved === "string" ? params.saved : null;
-  return <FirstPostPage savedId={saved} />;
+  // ?new=1: another post by hand (decision 6: Free owners keep posting to their 1 account).
+  return <FirstPostPage savedId={saved} fresh={params.new === "1"} />;
 }
 
 /**
  * Quiet accounts' first post (board approved 4 Dec): What's new this week → a photo or video →
- * Here's your post → live. ?saved=<id>: one of the 3 saved posts, posted by hand (6b). Only with
+ * Here's your post → live. ?saved=<id>: one of the 3 saved posts, posted by hand (6b); ?new=1 a
+ * new post after the first (Free posts by hand to its 1 account, 5 Dec). Only with
  * QUIET_PATH_ENABLED on.
  */
 export default function FirstPost(props: { searchParams: SearchParams }) {

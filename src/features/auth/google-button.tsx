@@ -66,12 +66,12 @@ export function GoogleForm({ id }: { id: string }) {
   return <form id={id} action={continueWithGoogle} hidden />;
 }
 
-/** The "or" line between Google and the email form. */
-export function OrDivider() {
+/** The "or" line between Google and the email form ("or with email" on sign up and sign in). */
+export function OrDivider({ label = "or" }: { label?: string }) {
   return (
     <div className="text-ink-4 flex items-center gap-3 text-xs" aria-hidden>
       <span className="bg-line h-px flex-1" />
-      or
+      {label}
       <span className="bg-line h-px flex-1" />
     </div>
   );

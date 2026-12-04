@@ -38,7 +38,8 @@ describe("step 5's prompt", () => {
     expect(brand).toContain("Don't end with a question");
     expect(nextPostsSystemPrompt(input)).toContain("new people nearby");
     expect(nextPostsSystemPrompt({ ...input, reach: "know_us" })).toContain("regulars");
-    expect(nextPostsSystemPrompt({ ...input, reach: null })).toContain("the business's customers");
+    // No questions since 5 Dec: the kind of business says who the posts are for.
+    expect(nextPostsSystemPrompt({ ...input, reach: null })).toContain("Kind of business");
   });
 
   it("carries the facts, fenced", () => {

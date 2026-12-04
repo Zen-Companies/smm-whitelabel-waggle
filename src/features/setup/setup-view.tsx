@@ -37,7 +37,11 @@ import type { ServiceClient } from "@/lib/supabase/service";
 import { postDays } from "./day-strip";
 import { messagesUnknown, wantTag } from "./quiet-path";
 import type { QuietScreen } from "./quiet-view";
-import { ensureReadPath, loadReadState, type ReadState } from "./read-answers";
+import { loadAnswerQueue } from "./answer-queue";
+import { loadConnected } from "./first-post-data";
+import { waitingFinding } from "./engagement-path";
+import { ensureReadPath, loadReadState } from "./read-answers";
+import { isStartPath, type StartPath } from "./start-path";
 import type { SetupData } from "./setup-data";
 
 // Setup steps 2 and 3 (Walter's flow, one screen at a time; boards approved 20 Nov), on the
@@ -177,6 +181,7 @@ export async function SetupView({
       organizationId: tenant.organizationId,
       d,
       now,
+      onFree,
     });
     return (
       <SetupFrame
@@ -230,7 +235,7 @@ export async function SetupView({
                 : null
             }
             atResults={requested === "wanted" || requested === "replies"}
-            questions={read.questions}
+            choice={read.choice}
             quiet={read.quiet}
           />
         </ReadingProvider>
@@ -292,21 +297,33 @@ export async function SetupView({
 }
 
 /**
- * Quiet accounts, part 1: what step 2 needs for the questions and the quiet screen. A fresh read
- * only (not one read before). Never breaks the page: a failure leaves today's screens (ids only
- * to Sentry).
+ * What step 2 needs after a fresh read (not one read before): the owner's pick after the scan
+ * (combined onboarding, 5 Dec; with QUIET_PATH_ENABLED, since engagement opens the quiet path's
+ * screens) and, for engagement, "What Waggle found". The read's path (busy, quiet or new) is still
+ * saved from the data here, so the results email goes out as before. Never breaks the page: a
+ * failure leaves today's screens (ids only to Sentry).
  */
 async function quietRead(
   db: ServiceClient,
-  input: { tenantId: string; organizationId: string; d: SetupData; now: Date },
-): Promise<{ questions: { answers: ReadState["answers"] } | null; quiet: QuietScreen | null }> {
+  input: { tenantId: string; organizationId: string; d: SetupData; now: Date; onFree: boolean },
+): Promise<{
+  quiet: QuietScreen | null;
+  choice: { startPath: StartPath | null; homeHref: string } | null;
+}> {
   const { d, now } = input;
   const p = d.progress;
-  if (!p || d.readBefore) return { questions: null, quiet: null };
+  if (!p || d.readBefore) return { quiet: null, choice: null };
   try {
-    const state = await loadReadState(db, input.tenantId);
-    const questions = { answers: state.answers };
-    if (p.phase === "reading") return { questions, quiet: null };
+    const enabled = quietPathEnabled();
+    const [state, startPath] = await Promise.all([
+      loadReadState(db, input.tenantId),
+      loadStartPath(db, input.tenantId),
+    ]);
+    // Free's home is What's waiting; with a plan, Today.
+    const choice = enabled
+      ? { startPath, homeHref: input.onFree ? "/catch-up" : "/today" }
+      : null;
+    if (p.phase === "reading") return { quiet: null, choice };
     const messages = p.commentsFound + p.messagesFound;
     const postsFound = p.postsFound ?? null;
     const path = await ensureReadPath(
@@ -317,16 +334,24 @@ async function quietRead(
     );
     // Onboarding fix 4: no path yet while Instagram keeps the messages private (step 2 shows "We
     // couldn't read your messages") or the same read is reading them.
-    if (!path || path === "busy" || !quietPathEnabled()) return { questions, quiet: null };
+    if (!path || !enabled) return { quiet: null, choice };
+    // A busy page shows its engagement screen only once the owner picks it.
+    if (path === "busy" && startPath !== "engagement") return { quiet: null, choice };
     const { tag, guessed } = wantTag(state.answers, {
       postsFound,
       messagesFound: messages,
       followers: null,
     });
+    // Part 3 (Q1): what can still be answered now, and every place connected ("Only on …").
+    const [queue, accounts] = await Promise.all([
+      loadAnswerQueue(db, input.tenantId, now),
+      loadConnected(db, input.tenantId),
+    ]);
     return {
-      questions,
+      choice,
       quiet: {
-        path,
+        path: path === "new" ? "new" : "quiet",
+        busy: path === "busy",
         tag,
         guessed,
         brandName: d.namePending ? null : d.brandName,
@@ -334,11 +359,29 @@ async function quietRead(
         postDays: postDays(p.postTimes ?? [], now),
         messageDays: d.strip.map((day) => day.dms + day.comments),
         messages,
-        waiting: p.waiting,
+        platformId: p.platform,
+        platform: d.platform,
+        handle: p.handle ? `@${p.handle.replace(/^@/, "")}` : null,
+        connected: [...new Set(accounts.map((a) => a.platform))],
+        waitingNow: waitingFinding(
+          queue.map((q) => ({ receivedAt: q.receivedAt, text: q.text, hasDraft: !!q.draft })),
+          now,
+        ),
       },
     };
   } catch (err) {
     Sentry.captureException(err, { extra: { tenantId: input.tenantId, step: "quiet_read" } });
-    return { questions: null, quiet: null };
+    return { quiet: null, choice: null };
   }
+}
+
+/** The owner's pick after the scan (tenants.start_path), or null before they pick. */
+async function loadStartPath(db: ServiceClient, tenantId: string): Promise<StartPath | null> {
+  const { data, error } = await db
+    .from("tenants")
+    .select("start_path")
+    .eq("id", tenantId)
+    .single();
+  if (error) throw new Error(`tenants start_path lookup failed: ${error.message}`);
+  return isStartPath(data.start_path) ? data.start_path : null;
 }

@@ -8,6 +8,8 @@ import { ComposeForm, type ComposeInitial, type ComposeMode } from "./compose-fo
 import { loadQueue } from "./queue-data";
 import { businessPhone } from "./google-post";
 import { needsApproval } from "./approval";
+import { getServiceClient } from "@/lib/supabase/service";
+import { postsHandOnly } from "./hand-posting-server";
 
 /**
  * New post, Edit post and Duplicate in the big window (Posts Round 3, approved 25 Nov). `day`
@@ -63,7 +65,11 @@ export async function ComposeCard({
       .eq("status", "disconnected")
       .order("created_at"),
   ]);
-  const queue = await loadQueue(tenant.zernioProfileId);
+  const [queue, handOnly] = await Promise.all([
+    loadQueue(tenant.zernioProfileId),
+    // Combined onboarding, part 4 (decision 6): Free posts now, by hand, to its 1 account.
+    postsHandOnly(getServiceClient(), tenant.organizationId),
+  ]);
   // Round 4: Google's Call now dials the business phone from Business info.
   const phone = (accounts ?? []).some((a) => a.platform === "googlebusiness")
     ? businessPhone(
@@ -106,6 +112,7 @@ export async function ComposeCard({
       busyDays={busyDays}
       businessPhone={phone}
       needsApproval={needsApproval(tenant.role)}
+      handOnly={handOnly}
     />
   );
 }

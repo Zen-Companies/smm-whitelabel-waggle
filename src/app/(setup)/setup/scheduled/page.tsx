@@ -10,7 +10,12 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 async function Body({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
-  return <ScheduledView fromCheckout={params.checkout === "done"} />;
+  return (
+    <ScheduledView
+      fromCheckout={params.checkout === "done"}
+      connect={typeof params.connect === "string" ? params.connect : null}
+    />
+  );
 }
 
 /**

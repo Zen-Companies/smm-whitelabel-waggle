@@ -31,7 +31,6 @@ import {
   CONSENT_LINE,
   destinationNames,
   EVERYWHERE_PLATFORMS,
-  FREE_POST_USED,
   factToAsk,
   firstStep,
   IDEA_MAX,
@@ -66,6 +65,9 @@ import {
 } from "./first-post-parts";
 import { IdeaCards, PagePhotos } from "./first-post-write-parts";
 import { PRIMARY, QUIET } from "./setup-frame";
+import { Confetti, Lane3Top } from "./onboarding-steps";
+import { dmRowLine } from "./engagement-path";
+import { ENGAGEMENT_ANSWER_HREF } from "./quiet-view";
 
 // Quiet accounts, part 2 (board "Quiet accounts: the whole flow", approved 4 Dec; owner's staging
 // feedback 4 Dec), at /setup/first-post: 2 "What's new at <business> this week?" (the line, Need an
@@ -177,13 +179,21 @@ export interface SavedPostStart {
 export function FirstPostFlow({
   screen,
   saved = null,
+  fresh = false,
 }: {
   screen: FirstPostScreen;
   saved?: SavedPostStart | null;
+  /**
+   * A new post after the first (decision 6, 5 Dec: Free owners keep posting by hand to their 1
+   * account): opens on the write step even when the first post is live.
+   */
+  fresh?: boolean;
 }) {
   const [step, setStep] = useState<FirstPostStep>(
-    firstStep({ saved: !!saved, posted: !!screen.posted }),
+    firstStep({ saved: !!saved, posted: !fresh && !!screen.posted }),
   );
+  // Walter's lane 3 look (part 3): the step bar and dots, for the first post in setup only.
+  const lane3 = screen.combined && !saved && !fresh;
   const [brandName, setBrandName] = useState(screen.brandName);
   const [facts, setFacts] = useState({
     namePending: screen.namePending,
@@ -217,15 +227,9 @@ export function FirstPostFlow({
   const [writeError, setWriteError] = useState<string | null>(null);
   // Without a card and the free post used: said before Post now, with the plan page.
   const [postError, setPostError] = useState<{ text: string; plan: boolean } | null>(
-    saved
-      ? saved.used
-        ? { text: SAVED_POST_USED, plan: true }
-        : null
-      : screen.freeUsed
-        ? { text: FREE_POST_USED, plan: true }
-        : null,
+    saved?.used ? { text: SAVED_POST_USED, plan: true } : null,
   );
-  const [live, setLive] = useState<LivePost | null>(saved ? null : screen.posted);
+  const [live, setLive] = useState<LivePost | null>(saved || fresh ? null : screen.posted);
   // TikTok: the owner's consent on every post (the composer's tick).
   const [consent, setConsent] = useState(false);
   const [pending, start] = useTransition();
@@ -281,7 +285,7 @@ export function FirstPostFlow({
         clearInterval(timer);
         return;
       }
-      (saved ? savedPostStatus({ id: saved.id }) : firstPostStatus())
+      (saved ? savedPostStatus({ id: saved.id }) : firstPostStatus({ postId: live.id }))
         .then((r) => {
           if (r.post) setLive(r.post);
         })
@@ -588,7 +592,7 @@ export function FirstPostFlow({
   // Back from the plan page: the same preview (a new first post only; saved posts have their own).
   // Read after the first paint: the server render has no session storage.
   useEffect(() => {
-    if (saved || screen.posted) return;
+    if (saved || fresh || screen.posted) return;
     const id = setTimeout(() => {
       const kept = readKept(screen.businessId);
       if (!kept) return;
@@ -599,7 +603,7 @@ export function FirstPostFlow({
       setStep("post");
     }, 0);
     return () => clearTimeout(id);
-  }, [saved, screen.posted, screen.businessId]);
+  }, [saved, fresh, screen.posted, screen.businessId]);
   useEffect(() => {
     if (saved || step !== "post" || !text.trim()) return;
     writeKept(screen.businessId, { idea, text, media, preview });
@@ -631,11 +635,12 @@ export function FirstPostFlow({
     const action = saved ? "Next" : picked ? "Use this" : "Write it for me";
     return (
       <Shell>
+        {lane3 && <Lane3Top at={1} />}
         <Link href={saved ? "/setup/waiting" : "/setup"} className={TOP_BACK}>
           ← Back
         </Link>
         <div className="flex flex-col gap-1">
-          {!saved && (
+          {!saved && !lane3 && (
             <span className="text-ink-3 text-[13px] font-semibold">
               Your first post on {placeNames}
             </span>
@@ -665,8 +670,11 @@ export function FirstPostFlow({
           </>
         ) : (
           <>
-            <label htmlFor="first-post-idea" className="sr-only">
-              {title}
+            <label
+              htmlFor="first-post-idea"
+              className={lane3 ? "text-ink-2 -mb-2 text-[13px] font-semibold" : "sr-only"}
+            >
+              {lane3 ? "Your line" : title}
             </label>
             <textarea
               id="first-post-idea"
@@ -857,6 +865,7 @@ export function FirstPostFlow({
     const writing = busy === "write";
     return (
       <Shell wide>
+        {lane3 && <Lane3Top at={2} />}
         <button
           type="button"
           className={TOP_BACK}
@@ -869,6 +878,11 @@ export function FirstPostFlow({
             <h1 className="font-display text-[22px] leading-tight font-semibold md:text-[26px]">
               Here’s your post
             </h1>
+            {lane3 && (
+              <p className="text-ink-2 -mt-2 text-[14px]">
+                Change anything you like. Nothing goes out until you tap {postLabel}.
+              </p>
+            )}
             <span className="text-ink-3 text-[13px] font-semibold">
               How it looks on {placeNames}
             </span>
@@ -985,8 +999,10 @@ export function FirstPostFlow({
   const isLive = post?.status === "published" || post?.status === "partial";
   return (
     <Shell wide>
+      {lane3 && <Lane3Top at={3} />}
       <div className="grid gap-5 md:grid-cols-[1fr_0.95fr]">
-        <div className="flex min-w-0 flex-col gap-3">
+        <div className="relative flex min-w-0 flex-col gap-3">
+          {lane3 && !failed && <Confetti />}
           {failed ? (
             <>
               <h1 className="font-display text-[22px] leading-tight font-semibold md:text-[26px]">
@@ -1043,6 +1059,29 @@ export function FirstPostFlow({
               )}
             </>
           )}
+          {lane3 && post && !failed && (
+            <p className="border-line bg-subtle m-0 flex items-start gap-2 rounded-2xl border p-3 text-[13.5px] md:hidden">
+              <PlatformMark platform={post.platform} size={18} />
+              <span className="line-clamp-3">{post.text}</span>
+            </p>
+          )}
+          {lane3 && screen.waiting && (
+            <Link
+              href={ENGAGEMENT_ANSWER_HREF}
+              className="border-line bg-surface hover:border-honey text-ink flex items-center gap-3 rounded-2xl border px-3.5 py-3 no-underline"
+            >
+              <span aria-hidden className="text-[18px]">
+                💬
+              </span>
+              <span className="flex min-w-0 flex-1 flex-col">
+                <b className="text-[14px] font-semibold">Next fix: your DMs</b>
+                <span className="text-ink-2 text-[12.5px]">{dmRowLine(screen.waiting)}</span>
+              </span>
+              <span className="text-honey-text shrink-0 text-[13px] font-semibold underline">
+                Answer it
+              </span>
+            </Link>
+          )}
           <section className="border-honey-border bg-honey-tint flex flex-col gap-2 rounded-[18px] border p-4">
             <h2 className="text-[15px] font-semibold">One post. Every account.</h2>
             <span className="flex items-center gap-1" aria-hidden>
@@ -1055,7 +1094,7 @@ export function FirstPostFlow({
           </section>
         </div>
         {post && (
-          <div className="min-w-0 self-start">
+          <div className={cn("min-w-0 self-start", lane3 && "hidden md:block")}>
             <PostPreview
               name={brandName}
               platform={livePlatform}

@@ -14,7 +14,17 @@ export interface CheckoutPageParams {
   returnTo: string | null;
   /** Where "Not now" and a backed-out checkout go. */
   cancelPath: string;
+  /**
+   * Combined onboarding (5 Dec): opened from Walter's plan page ("dms": the DMs path), so the page
+   * uses his words ("SOLO · FIRST MONTH FREE", Today $0 / After 30 days, Not now, stay on Free).
+   */
+  from?: CheckoutFrom;
 }
+
+export const CHECKOUT_FROM = ["dms", "engagement"] as const;
+export type CheckoutFrom = (typeof CHECKOUT_FROM)[number];
+const isCheckoutFrom = (v: unknown): v is CheckoutFrom =>
+  typeof v === "string" && (CHECKOUT_FROM as readonly string[]).includes(v);
 
 const BASE = "http://waggle.local";
 
@@ -33,6 +43,7 @@ export function checkoutPageHref(p: CheckoutPageParams): string {
   const q = new URLSearchParams({ plan: p.plan, interval: p.interval });
   if (p.returnTo) q.set("ok", p.returnTo);
   q.set("no", p.cancelPath);
+  if (p.from) q.set("from", p.from);
   return `${CHECKOUT_PAGE}?${q.toString()}`;
 }
 
@@ -51,5 +62,6 @@ export function parseCheckoutPage(
   const returnTo = rawOk ? sitePath(rawOk) : null;
   if (rawOk && !returnTo) return null;
   const cancelPath = sitePath(one("no")) ?? "/connect-more?checkout=cancelled";
-  return { plan, interval, returnTo, cancelPath };
+  const from = one("from");
+  return { plan, interval, returnTo, cancelPath, ...(isCheckoutFrom(from) ? { from } : {}) };
 }

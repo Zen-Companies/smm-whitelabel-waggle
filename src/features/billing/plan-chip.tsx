@@ -7,7 +7,13 @@ import { cn } from "cn";
 import { loadBilling } from "./billing-store";
 import { accountAllowance, BUSINESS_CALL_URL, EXTRAS, isPlanId, UNCOUNTED_FILTER } from "./plans";
 import { planPeek, type PlanPeek } from "./plan-peek";
-import { planChipState, planChipText, showOnPhone, type PlanChipState } from "./plan-chip-state";
+import {
+  planChipState,
+  planChipText,
+  shellChipText,
+  showOnPhone,
+  type PlanChipState,
+} from "./plan-chip-state";
 import { planIsLive } from "./subscription";
 import { UpgradeLink } from "./upgrade-link";
 import { activeAccountsInOrg, loadPlans, loadReplyLimit } from "./usage";
@@ -144,9 +150,20 @@ function Mark({ state }: { state: PlanChipState }) {
  */
 export type PlanViewer = { orgId: string; isOwner: boolean };
 
-export async function PlanChip({ orgId, isOwner }: PlanViewer) {
+export async function PlanChip({
+  orgId,
+  isOwner,
+  look,
+}: PlanViewer & {
+  /**
+   * Combined onboarding, part 4 (QUIET_PATH_ENABLED): Walter's chip, "Free" / "Solo · free
+   * month", shown on phones too. "sidebar" sits at the bottom of the desktop sidebar, no peek.
+   */
+  look?: "header" | "sidebar";
+}) {
   const { state, peek, soloReplies } = await loadChip(orgId);
   if (!state || !isOwner) return null;
+  if (look) return <ShellChip state={state} look={look} />;
   // On a phone the pill stays 36px tall but taps over 44px (design.md: 44px targets).
   const pillClass = cn(
     "relative min-h-9 items-center gap-2 rounded-full border px-3 text-[13px] font-semibold whitespace-nowrap transition-colors duration-150 before:absolute before:inset-x-0 before:-inset-y-1 before:content-[''] hover:opacity-90 md:before:hidden",
@@ -192,6 +209,26 @@ export async function PlanChip({ orgId, isOwner }: PlanViewer) {
         <PeekCard peek={peek} soloReplies={soloReplies} />
       </span>
     </span>
+  );
+}
+
+/** Walter's chip: the plan in plain words; out of replies on Free still opens its pop-up. */
+function ShellChip({ state, look }: { state: PlanChipState; look: "header" | "sidebar" }) {
+  const text = shellChipText(state);
+  const className = cn(
+    "relative inline-flex min-h-9 items-center gap-2 rounded-full border px-3 text-[13px] font-semibold whitespace-nowrap transition-colors duration-150 hover:opacity-90",
+    look === "sidebar" && "w-full justify-center",
+    TONE[state.kind],
+  );
+  const label = `Your plan: ${text}`;
+  return outOnFree(state) ? (
+    <UpgradeLink reason="out" instant aria-label={label} className={className}>
+      {text}
+    </UpgradeLink>
+  ) : (
+    <Link href={PLAN_HREF} aria-label={label} className={className}>
+      {text}
+    </Link>
   );
 }
 

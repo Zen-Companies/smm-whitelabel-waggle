@@ -14,7 +14,7 @@ export {
   setupOwnerTenant,
 } from "./setup";
 export type { TenantDeps } from "./setup";
-export { AppHeader } from "./app-header";
+export { AppHeader, AppSidebar } from "./app-header";
 export { addBrand, switchBrand } from "./brand-actions";
 export type { AddBrandState } from "./brand-actions";
 export { BRAND_NAME_MAX } from "./brand-pick";

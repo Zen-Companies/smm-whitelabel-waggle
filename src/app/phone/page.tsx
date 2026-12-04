@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { Brand } from "@/components/app/brand";
 import { loadUserPhone, PhoneScreenForm } from "@/features/account";
+import { Feedback, HelpButton } from "@/features/feedback";
 import { getCurrentUser } from "@/lib/supabase/server";
 import { recordScreen } from "@/lib/journey";
 import { getServiceClient } from "@/lib/supabase/service";
@@ -11,8 +12,9 @@ export const metadata = { title: "Your mobile number" };
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 /**
- * After Google sign-up (board "Mobile number and SMS consent", approved 2 Dec): Google gives no
- * number, so new sign-ups give it here before Connect. Outside the app's layouts (never gated).
+ * Step 2, Mobile number (Walter's Phone screen, combined onboarding approved 5 Dec): every new
+ * sign-up gives it here, after sign up and before Connect (the layouts send them; email sign-ups
+ * too since 5 Dec). Outside the app's layouts (never gated).
  */
 async function Body({ searchParams }: { searchParams: SearchParams }) {
   const [user, params] = await Promise.all([getCurrentUser(), searchParams]);
@@ -31,15 +33,21 @@ export default function PhonePage(props: { searchParams: SearchParams }) {
   return (
     <div className="bg-page flex min-h-dvh flex-col">
       <header className="border-line bg-surface border-b">
-        <div className="mx-auto flex min-h-14 max-w-[1240px] items-center px-4 md:px-8">
+        <div className="mx-auto flex min-h-14 max-w-[1240px] items-center justify-between px-4 md:px-8">
           <Brand />
+          <HelpButton className="text-ink-2 hover:text-ink min-h-11 text-sm font-medium">
+            Need help?
+          </HelpButton>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-[460px] px-4 py-10">
+      <main className="mx-auto flex w-full max-w-[460px] flex-1 flex-col px-4 pt-8 md:pt-10">
         <Suspense fallback={null}>
           <Body searchParams={props.searchParams} />
         </Suspense>
       </main>
+      <Suspense fallback={null}>
+        <Feedback orgId={null} tenantId={null} />
+      </Suspense>
     </div>
   );
 }
