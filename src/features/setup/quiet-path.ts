@@ -4,6 +4,7 @@
 // picks the words. Pure, tested; client-safe.
 
 import { z } from "zod";
+import { PLATFORM_IDS, PLATFORMS } from "@/lib/social/platforms";
 
 export const READ_QUESTION_KEYS = ["want", "often", "reach"] as const;
 export type ReadQuestionKey = (typeof READ_QUESTION_KEYS)[number];
@@ -307,17 +308,57 @@ export function postedLine(postsFound: number | null): string | null {
   return `You posted ${plural(postsFound, "time", "times")} in 30 days.`;
 }
 
-/** Under the strip: "2 posts you made · 3 comments, messages · 1 waiting". */
-export function stripSummary(input: {
+/**
+ * Under the strip, as stats (owner's feedback, 4 Dec): "2 posts you made", "3 comments, messages",
+ * "1 waiting". The posts stand out in honey when they were counted, else what's waiting.
+ */
+export function quietStats(input: {
   postsFound: number | null;
   messages: number;
   waiting: number;
-}): string {
-  return [
-    input.postsFound === null ? null : plural(input.postsFound, "post you made", "posts you made"),
-    `${input.messages} ${input.messages === 1 ? "comment or message" : "comments, messages"}`,
-    `${input.waiting} waiting`,
-  ]
-    .filter((p): p is string => p !== null)
-    .join(" · ");
+}): {
+  stats: { key: string; value: string; label: string }[];
+  accent: string;
+} {
+  const stats = [
+    ...(input.postsFound === null
+      ? []
+      : [
+          {
+            key: "posts",
+            value: String(input.postsFound),
+            label: input.postsFound === 1 ? "post you made" : "posts you made",
+          },
+        ]),
+    {
+      key: "messages",
+      value: String(input.messages),
+      label: input.messages === 1 ? "comment or message" : "comments, messages",
+    },
+    { key: "waiting", value: String(input.waiting), label: "waiting" },
+  ];
+  return { stats, accent: input.postsFound === null ? "waiting" : "posts" };
+}
+
+/** How a platform can be connected for posting today (not "setup" steps still to build). */
+const POSTING_CONNECTS: readonly string[] = ["oauth", "password", "code"];
+
+/**
+ * "Waggle can help you get people talking" (owner's feedback, 4 Dec): every platform Waggle posts
+ * to today, in the platform list's order (Instagram and Facebook first).
+ */
+export const POSTING_PLATFORMS: readonly string[] = PLATFORM_IDS.filter(
+  (id) =>
+    PLATFORMS[id].post !== null &&
+    PLATFORMS[id].kind !== "soon" &&
+    POSTING_CONNECTS.includes(PLATFORMS[id].connect),
+);
+
+/** Pure: the marks a row shows, at most `max`, and how many more ("+N"; 0 for none). */
+export function marksRow(
+  platforms: readonly string[],
+  max: number,
+): { shown: string[]; more: number } {
+  const shown = platforms.slice(0, Math.max(0, max));
+  return { shown, more: platforms.length - shown.length };
 }

@@ -19,8 +19,14 @@ import { parseProgress, POLL_MS } from "@/features/catch-up/progress-schema";
 import type { CatchUpProgress } from "@/features/catch-up";
 import { STRIP_DAYS, type StripDay } from "./day-strip";
 import { DayStripView } from "./day-strip-view";
-import { readingHealth, readingTiles, STARTING_READ_MS, type ReadingHealth } from "./reading";
-import { QUIET, ScreenTitle, Tile } from "./setup-frame";
+import {
+  readingHealth,
+  readingTiles,
+  STARTING_READ_MS,
+  statAccent,
+  type ReadingHealth,
+} from "./reading";
+import { QUIET, ScreenTitle, StatRow } from "./setup-frame";
 
 const PROGRESS_URL = "/api/catch-up/progress";
 const STRIP_URL = "/api/setup/strip";
@@ -147,6 +153,7 @@ export function ReadingPart({
   const p = reading?.progress ?? initial;
   const days = reading?.days ?? initialDays;
   const health = reading?.health ?? "ok";
+  const tiles = readingTiles(p);
   return (
     <div className="flex flex-col gap-3">
       <p className="text-ink-2 text-[13.5px]">
@@ -160,11 +167,7 @@ export function ReadingPart({
         now={now}
         progress={health === "ok" && p.phase !== "ready" ? phaseProgress(p.phase) : undefined}
       />
-      <div className="flex gap-2" aria-live="polite">
-        {readingTiles(p).map((c) => (
-          <Tile key={c.key} value={c.value} label={c.label} note={c.note} tone={c.tone} />
-        ))}
-      </div>
+      <StatRow stats={tiles} accent={statAccent(tiles)} label="What Waggle found" />
       {health === "ok" ? (
         <span className="text-ink-3 text-[12.5px]">{phaseLine(p.phase, p.platform)}</span>
       ) : (

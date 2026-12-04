@@ -28,7 +28,7 @@ export interface NextPostsInput {
   maxLength: number;
 }
 
-const ANGLE: Record<ReadTag, string> = {
+export const ANGLE: Record<ReadTag, string> = {
   engagement:
     "Each post asks people something they can answer in one word or a few: a guess, this or that, a favourite, what to make next.",
   replies:
@@ -37,7 +37,7 @@ const ANGLE: Record<ReadTag, string> = {
     "Each post helps people get to know the business: behind the scenes, the people, what it's known for. Say the business's name, and where to find it when BUSINESS FACTS give an address or area. Don't end with a question.",
 };
 
-const REACH: Record<string, string> = {
+export const REACH: Record<string, string> = {
   know_us: "Write for regulars who already know the business.",
   nearby: "Write for new people nearby who haven't visited yet.",
   online: "Write for new people online who don't know the business yet.",

@@ -41,6 +41,16 @@ export function readingTiles(p: CatchUpProgress): SetupTile[] {
   return tiles;
 }
 
+/**
+ * The stat that stands out in honey (owner's feedback, 4 Dec): the page's own posts when they were
+ * counted (the quiet path's story), else what's still waiting once it's known.
+ */
+export function statAccent(tiles: readonly { key: string; value: string }[]): string | null {
+  if (tiles.some((t) => t.key === "posts")) return "posts";
+  const waiting = tiles.find((t) => t.key === "waiting" || t.key === "noReply");
+  return waiting && waiting.value !== "–" ? waiting.key : null;
+}
+
 /** Once read: comments, messages and no reply (red only when some got none). */
 export function readTiles(input: {
   comments: number;

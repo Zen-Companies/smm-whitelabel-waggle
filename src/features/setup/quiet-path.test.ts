@@ -11,7 +11,9 @@ import {
   READ_QUESTIONS,
   RESULTS_WAIT_MS,
   resultsGate,
-  stripSummary,
+  marksRow,
+  POSTING_PLATFORMS,
+  quietStats,
   wantTag,
   withAnswer,
   withGuessedWant,
@@ -226,11 +228,36 @@ describe("the quiet screen's words", () => {
     expect(postedLine(1)).toBe("You posted 1 time in 30 days.");
     expect(postedLine(0)).toBe("You didn’t post in the last 30 days.");
     expect(postedLine(null)).toBeNull();
-    expect(stripSummary({ postsFound: 2, messages: 3, waiting: 1 })).toBe(
-      "2 posts you made · 3 comments, messages · 1 waiting",
-    );
-    expect(stripSummary({ postsFound: null, messages: 1, waiting: 0 })).toBe(
-      "1 comment or message · 0 waiting",
-    );
+    expect(quietStats({ postsFound: 2, messages: 3, waiting: 1 })).toEqual({
+      stats: [
+        { key: "posts", value: "2", label: "posts you made" },
+        { key: "messages", value: "3", label: "comments, messages" },
+        { key: "waiting", value: "1", label: "waiting" },
+      ],
+      accent: "posts",
+    });
+    const unknown = quietStats({ postsFound: null, messages: 1, waiting: 0 });
+    expect(unknown.stats.map((x) => `${x.value} ${x.label}`)).toEqual([
+      "1 comment or message",
+      "0 waiting",
+    ]);
+    expect(unknown.accent).toBe("waiting");
+  });
+});
+
+describe("the platforms on Waggle can help", () => {
+  it("are every platform Waggle posts to today, Instagram and Facebook first", () => {
+    expect(POSTING_PLATFORMS.slice(0, 2)).toEqual(["instagram", "facebook"]);
+    expect(POSTING_PLATFORMS).toContain("tiktok");
+    expect(POSTING_PLATFORMS).toContain("googlebusiness");
+    expect(POSTING_PLATFORMS.length).toBeGreaterThan(4);
+    // Not connectable for posts yet, or no feed.
+    for (const p of ["twitter", "discord", "whatsapp", "reddit", "sms"]) {
+      expect(POSTING_PLATFORMS).not.toContain(p);
+    }
+  });
+  it("show as many as fit, then +N", () => {
+    expect(marksRow(["a", "b", "c"], 5)).toEqual({ shown: ["a", "b", "c"], more: 0 });
+    expect(marksRow(["a", "b", "c"], 2)).toEqual({ shown: ["a", "b"], more: 1 });
   });
 });

@@ -33,6 +33,8 @@ export interface LivePost {
 }
 
 export interface FirstPostScreen {
+  /** The business's id: keys the page's cached idea drafts. */
+  businessId: string;
   brandName: string;
   namePending: boolean;
   kindKnown: boolean;
@@ -184,6 +186,7 @@ export async function loadFirstPostScreen(
   const posted = t.first_post_id ? await loadLivePost(db, tenant.id, t.first_post_id) : null;
   const answers = parseReadAnswers(t.read_answers);
   return {
+    businessId: tenant.id,
     brandName: t.name_pending ? "" : t.name,
     namePending: t.name_pending,
     kindKnown: kindWords(t) !== null,

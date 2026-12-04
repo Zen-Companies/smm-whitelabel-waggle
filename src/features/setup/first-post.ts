@@ -1,36 +1,29 @@
-// Quiet accounts, part 2 (board "Quiet accounts: the whole flow", approved 4 Dec): steps 2 "What's
-// new at <business> this week?", 2b "Add a photo or video", 3 "Here's your post" and 4 "Your first
-// post is live". The idea chips by tag, the one missing fact asked just in time, the photo rules
-// per platform, where the first post goes, and the one free post without a card. Pure, tested;
-// client-safe.
+// Quiet accounts, part 2 (board "Quiet accounts: the whole flow", approved 4 Dec; owner's staging
+// feedback 4 Dec): step 2 "What's new at <business> this week?" (the line, Need an idea?, and the
+// photo or video, one page), 3 "Here's your post" and 4 "Your first post is live". The step order,
+// the one missing fact asked just in time, the photo rules per platform, where the first post
+// goes, and the one free post without a card. Pure, tested; client-safe.
 
 import type { ReadTag } from "./quiet-path";
 
 /** How long "What's new this week?" may be (one line, like the composer's "about"). */
 export const IDEA_MAX = 300;
 
-export interface IdeaChip {
-  emoji: string;
-  label: string;
-  /** What a tap puts in the box, for the owner to finish. */
-  start: string;
+// --- Steps -----------------------------------------------------------------------------------------
+
+/** write: the line, an idea and the photo, one page. post: Here's your post. live: it went out. */
+export const FIRST_POST_STEPS = ["write", "post", "live"] as const;
+export type FirstPostStep = (typeof FIRST_POST_STEPS)[number];
+
+/** Where the page opens: a saved post on the writing page, a sent first post on live. */
+export function firstStep(input: { saved: boolean; posted: boolean }): FirstPostStep {
+  if (input.saved) return "write";
+  return input.posted ? "live" : "write";
 }
 
-const ENGAGEMENT_CHIPS: readonly IdeaChip[] = [
-  { emoji: "💬", label: "Ask a question", start: "Ask people: " },
-  { emoji: "⚖️", label: "This or that?", start: "This or that: " },
-  { emoji: "⭐", label: "A customer favourite", start: "A customer favourite: " },
-];
-
-const BRAND_CHIPS: readonly IdeaChip[] = [
-  { emoji: "👀", label: "Behind the scenes", start: "Behind the scenes: " },
-  { emoji: "👋", label: "Meet the team", start: "Meet the team: " },
-  { emoji: "📖", label: "Our story", start: "Our story: " },
-];
-
-/** The board's "Need an idea?" chips: brand gets its own; engagement and replies share. */
-export function ideaChips(tag: ReadTag): readonly IdeaChip[] {
-  return tag === "brand" ? BRAND_CHIPS : ENGAGEMENT_CHIPS;
+/** ← Back from a step: the step before it, or null (leave the page). */
+export function stepBefore(step: FirstPostStep): FirstPostStep | null {
+  return step === "post" ? "write" : null;
 }
 
 // --- Missing facts, just in time -----------------------------------------------------------------
@@ -80,37 +73,60 @@ export function factToAsk(input: {
 
 // --- Photo or video --------------------------------------------------------------------------------
 
-export const VIDEO_MAX_SECONDS = 60;
-/** The Posts uploader's photo limit (5 MB); videos go straight to storage (1 GB). */
+/** A photo copied from the page ("From your page") may be this big (the Posts photo limit). */
 export const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
-export const VIDEO_MAX_BYTES = 1024 * 1024 * 1024;
-export const PHOTO_TYPES = ["image/jpeg", "image/png"] as const;
-export const VIDEO_TYPES = ["video/mp4"] as const;
-export const ACCEPT = [...PHOTO_TYPES, ...VIDEO_TYPES].join(",");
 
 export const MEDIA_REQUIRED_LINE = "Instagram needs a photo or video.";
 
-/** Instagram posts need a photo or video; Facebook takes text alone ("Skip, no photo"). */
+/** Instagram posts need a photo or video; Facebook takes text alone. */
 export function mediaRule(platforms: readonly string[]): "required" | "optional" {
   return platforms.includes("instagram") ? "required" : "optional";
 }
 
-/** Why a picked file can't be used, or null. The board's "JPG, PNG, MP4 · up to 1 minute". */
-export function mediaProblem(file: {
-  type: string;
-  size: number;
-  seconds?: number | null;
-}): string | null {
-  const photo = (PHOTO_TYPES as readonly string[]).includes(file.type);
-  const video = (VIDEO_TYPES as readonly string[]).includes(file.type);
-  if (!photo && !video) return "Use a JPG or PNG photo, or an MP4 video.";
-  if (file.size <= 0) return "That file is empty.";
-  if (photo && file.size > PHOTO_MAX_BYTES) return "Use a photo under 5 MB.";
-  if (video && file.size > VIDEO_MAX_BYTES) return "Use a video under 1 GB.";
-  if (video && file.seconds != null && file.seconds > VIDEO_MAX_SECONDS) {
-    return "Use a video up to 1 minute.";
+/** The photo or video picked for the post, as the writing page knows it. */
+export type MediaState = "none" | "uploading" | "failed" | "ready";
+
+/** Pure: may the writing page go on, and if not, the line it says in place. */
+export function mediaGate(input: {
+  rule: "required" | "optional";
+  media: MediaState;
+}): { ok: true } | { ok: false; line: string } {
+  if (input.media === "uploading") return { ok: false, line: "Wait for the upload to finish." };
+  if (input.media === "failed") {
+    return { ok: false, line: "That file didn’t upload. Remove it, or add another." };
   }
-  return null;
+  if (input.media === "none" && input.rule === "required") {
+    return { ok: false, line: MEDIA_REQUIRED_LINE };
+  }
+  return { ok: true };
+}
+
+/**
+ * Pure: the one file the first post takes from a pick or a drop, by the composer's types (photos
+ * and videos as Posts takes them). The first usable file wins; a note when some were left out.
+ */
+export function pickOneFile<F extends { type: string }>(
+  files: readonly F[],
+  types: { image: readonly string[]; video: readonly string[] },
+): { file: F; kind: "image" | "video"; note: string | null } | { error: string } {
+  const usable = files.filter(
+    (f) =>
+      types.image.includes(f.type) || types.video.includes(f.type) || f.type.startsWith("video/"),
+  );
+  const first = usable[0];
+  if (!first)
+    return {
+      error:
+        "That file can’t be posted. Use a JPG, PNG or WebP photo, or an MP4, MOV or WebM video.",
+    };
+  return {
+    file: first,
+    kind: types.image.includes(first.type) ? "image" : "video",
+    note:
+      files.length > 1
+        ? "Your first post takes one photo or video. The first one was added."
+        : null,
+  };
 }
 
 /** "From your page": up to this many photos from the page's recent posts. */
