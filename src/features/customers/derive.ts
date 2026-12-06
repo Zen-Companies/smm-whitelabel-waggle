@@ -82,9 +82,23 @@ export interface AttemptLite {
   userAgentClass: string | null;
 }
 
-/** Tries that didn't connect (failed, came back with no account, never came back). */
+/**
+ * Tries where an error or no account came back (failed, came back with no account). A try with
+ * nothing back isn't a failure on our side: see `unfinishedTries` (hotfix 6 Dec).
+ */
 export const failedTries = (attempts: readonly AttemptLite[]): number =>
-  attempts.filter((a) => a.outcome !== null && a.outcome !== "connected").length;
+  attempts.filter((a) => a.outcome === "failed" || a.outcome === "returned_without_account").length;
+
+/** Staff wording: nothing back after this long reads "Didn't finish" (the 2-hour sweep is unchanged). */
+const UNFINISHED_AFTER_MS = 15 * 60 * 1000;
+
+/** Tries with nothing back: marked abandoned, or open for 15 minutes or more. */
+export const unfinishedTries = (attempts: readonly AttemptLite[], now: Date): number =>
+  attempts.filter(
+    (a) =>
+      a.outcome === "abandoned" ||
+      (a.outcome === null && now.getTime() - Date.parse(a.startedAt) >= UNFINISHED_AFTER_MS),
+  ).length;
 
 export const latestAttempt = (attempts: readonly AttemptLite[]): AttemptLite | null =>
   attempts.reduce<AttemptLite | null>((m, a) => (!m || a.startedAt > m.startedAt ? a : m), null);
@@ -173,7 +187,7 @@ export function whereLine(input: {
       const name = platformName(last.platform);
       if (last.outcome === "failed") return `Connect failed (${name})`;
       if (last.outcome === "returned_without_account") return "Came back without an account";
-      if (last.outcome === "abandoned") return `Gave up at ${name} sign-in`;
+      if (last.outcome === "abandoned") return `Didn't finish ${name} sign-in`;
       if (last.outcome === "connected") return `${name} connected, account arriving`;
       return `Signing in to ${name}`;
     }
@@ -196,7 +210,7 @@ export const IDLE_AFTER_DAYS = 2;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface Flag {
-  key: "connect_failed" | "checkout_abandoned" | "idle" | "offboarded" | "test";
+  key: "connect_failed" | "didnt_finish" | "checkout_abandoned" | "idle" | "offboarded" | "test";
   label: string;
   tone: "red" | "honey" | "grey";
 }
@@ -204,6 +218,8 @@ export interface Flag {
 export function flagsFor(input: {
   stage: Stage;
   failedTries: number;
+  /** Tries with nothing back (not an error on our side); left out where not counted. */
+  unfinishedTries?: number;
   lastActivityAt: string | null;
   offboardedAt: string | null;
   isTest: boolean;
@@ -214,6 +230,13 @@ export function flagsFor(input: {
   // Once connected the flag clears; the failed tries stay in the attempts table.
   if (input.stage === "connect" && input.failedTries > 0) {
     out.push({ key: "connect_failed", label: `Connect failed ×${input.failedTries}`, tone: "red" });
+  }
+  if (input.stage === "connect" && input.unfinishedTries) {
+    out.push({
+      key: "didnt_finish",
+      label: `Didn't finish ×${input.unfinishedTries}`,
+      tone: "grey",
+    });
   }
   if (input.stage === "checkout") {
     out.push({ key: "checkout_abandoned", label: "Checkout abandoned", tone: "honey" });

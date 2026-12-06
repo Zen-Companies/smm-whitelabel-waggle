@@ -296,7 +296,7 @@ function Row({ row, now }: { row: CustomerRow; now: Date }) {
       </td>
       <td className={td}>
         <Chip tone={status.inProgress ? "honey" : STAGE_TONE[row.stage]}>{status.label}</Chip>
-        <span className="text-ink-2 mt-1 block">{row.where}</span>
+        <span className="text-ink-2 mt-1 block">{row.summary ?? row.where}</span>
       </td>
       <td className={td}>
         {row.lastActivityAt ? ago(row.lastActivityAt, now) : "–"}
