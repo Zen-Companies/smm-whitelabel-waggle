@@ -21,7 +21,7 @@ import {
 import { openDaysFromText } from "./chat-hours";
 import {
   answeredLine,
-  answeredOf,
+  readyOf,
   closesIn,
   defaultTicked,
   doneCopy,
@@ -152,9 +152,12 @@ export function DmsAnswer({
     now,
   );
   const pick = open.filter((q) => ticked.has(q.itemId) && cards[q.itemId]?.draft);
-  // "1 of 4 answered", out of what was waiting when the screen opened.
+  // "1 of 4 ready", out of what was waiting when the screen opened.
   const [total] = useState(queue.length);
-  const progress = open.length > 0 ? answeredOf(sentTotal, total) : null;
+  const progress =
+    open.length > 0
+      ? readyOf(sentTotal + open.filter((q) => cards[q.itemId]?.draft).length, total)
+      : null;
 
   const patch = (id: string, p: Partial<CardState>) =>
     setCards((c) => ({ ...c, [id]: { ...c[id]!, ...p } }));

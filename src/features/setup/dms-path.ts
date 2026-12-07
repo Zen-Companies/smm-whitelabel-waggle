@@ -245,7 +245,11 @@ export function closesIn(closesAt: string | null, now: Date): string | null {
   return `closes in ${Math.floor(mins / 60)} h`;
 }
 
-/** "1 of 4 answered": replies sent here out of what was waiting when the screen opened. */
-export function answeredOf(sent: number, total: number): string | null {
-  return total > 1 ? `${Math.min(sent, total)} of ${total} answered` : null;
+/**
+ * "1 of 4 ready" (owner, 7 Dec): replies written or sent here, out of what was waiting when the
+ * screen opened, so it moves the moment a fact turns into a reply ("answered" stayed at 0 next to
+ * "Send 1 reply").
+ */
+export function readyOf(ready: number, total: number): string | null {
+  return total > 1 ? `${Math.min(ready, total)} of ${total} ready` : null;
 }

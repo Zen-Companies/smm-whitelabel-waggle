@@ -5,7 +5,7 @@ import {
   areInLine,
   danceLines,
   defaultTicked,
-  answeredOf,
+  readyOf,
   closesIn,
   doneCopy,
   factAsk,
@@ -192,10 +192,11 @@ describe("closesIn", () => {
   });
 });
 
-describe("answeredOf", () => {
-  it("counts sent out of what was waiting, only with more than one", () => {
-    expect(answeredOf(1, 4)).toBe("1 of 4 answered");
-    expect(answeredOf(0, 5)).toBe("0 of 5 answered");
-    expect(answeredOf(0, 1)).toBeNull();
+describe("readyOf", () => {
+  it("counts written or sent out of what was waiting, only with more than one", () => {
+    expect(readyOf(1, 3)).toBe("1 of 3 ready");
+    expect(readyOf(0, 5)).toBe("0 of 5 ready");
+    expect(readyOf(4, 3)).toBe("3 of 3 ready");
+    expect(readyOf(0, 1)).toBeNull();
   });
 });
