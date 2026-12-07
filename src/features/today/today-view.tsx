@@ -4,7 +4,7 @@ import Link from "next/link";
 
 import { Suspense } from "react";
 
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, BookOpen } from "lucide-react";
 
 import { ActionLink } from "@/components/app/action-link";
 
@@ -36,7 +36,9 @@ import { can } from "@/features/orgs";
 
 import { PostApprovals } from "@/features/publishing";
 
-import { ReadyLine } from "@/features/setup";
+import { areInLine, loadPriceTip, ReadyLine } from "@/features/setup";
+
+import { quietPathEnabled } from "@/lib/flags/quiet-path";
 
 import { getCurrentTenant } from "@/features/tenants";
 
@@ -192,6 +194,20 @@ export async function TodayView() {
     ...new Set(data.accounts.filter((a) => a.working).map((a) => platformLabel(a.platform))),
   ];
 
+  // Combined onboarding, part 2 (approved 5 Dec): Walter's Today for the content area (the tab bar
+  // and app shell are part 4). His three tiles, the top reply with Approve and send, and the
+  // prices tip when people asked about price and Waggle doesn't know them.
+  const walter = quietPathEnabled() && !noAccounts;
+
+  const [postsThisWeek, priceTip] = walter
+    ? await Promise.all([
+        countPostsThisWeek(supabase, tenant.id, now),
+        loadPriceTip(tenant.id, now),
+      ])
+    : [0, null];
+
+  const areIn = walter ? areInLine(watching) : null;
+
   return (
     <main className="mx-auto flex w-full max-w-[1320px] flex-col gap-7 px-4 py-6 md:px-6 md:py-9">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -206,9 +222,11 @@ export async function TodayView() {
 
           {!noAccounts && (
             <p className="text-ink-2 mt-2 text-base">
-              {quiet
-                ? "Waggle is ready. Nothing has come in yet."
-                : sinceYesterdayLine(data.answeredOnItsOwn, data.newLeads.length)}
+              {areIn
+                ? areIn
+                : quiet
+                  ? "Waggle is ready. Nothing has come in yet."
+                  : sinceYesterdayLine(data.answeredOnItsOwn, data.newLeads.length)}
             </p>
           )}
         </div>
@@ -275,7 +293,33 @@ export async function TodayView() {
         </section>
       ) : (
         <>
-          {!quiet && (
+          {walter && (
+            <div className="grid grid-cols-3 gap-3">
+              <WalterTile
+                href="/inbox"
+                count={data.ready.length + data.onlyYou.length}
+                line="New messages"
+              />
+              <WalterTile href="#ready" count={data.ready.length} line="Drafts to approve" strong />
+              <WalterTile href="/posts" count={postsThisWeek} line="Posts this week" />
+            </div>
+          )}
+
+          {walter && priceTip && (
+            <Link
+              href="/teach/business-info"
+              className="card text-ink hover:bg-subtle flex items-start gap-3 px-5 py-4 no-underline"
+            >
+              <BookOpen className="text-honey-text mt-0.5 size-5 shrink-0" aria-hidden />
+              <span className="min-w-0 flex-1">
+                <b className="block text-[15px] font-semibold">Teach Waggle your prices</b>
+                <span className="text-ink-2 text-sm">{priceTip}</span>
+              </span>
+              <span className="action-link shrink-0 text-sm">Add prices</span>
+            </Link>
+          )}
+
+          {!quiet && !walter && (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-[repeat(auto-fit,minmax(260px,1fr))]">
               <Tile
                 href="/contacts/leads"
@@ -368,9 +412,11 @@ export async function TodayView() {
                 <>
                   {ready.length > 0 && (
                     <ReadyList
-                      items={ready}
+                      items={walter ? ready.slice(0, 1) : ready}
 
-                      more={Math.max(0, data.ready.length - ready.length)}
+                      more={Math.max(0, data.ready.length - (walter ? 1 : ready.length))}
+
+                      sendLabel={walter ? "Approve and send" : "Send"}
 
                       decide={decideDraft}
 
@@ -516,6 +562,55 @@ export async function TodayView() {
       )}
     </main>
   );
+}
+
+/** Walter's Today tile: the number and one line (the middle one in honey). */
+
+function WalterTile({
+  href,
+  count,
+  line,
+  strong = false,
+}: {
+  href: string;
+  count: number;
+  line: string;
+  strong?: boolean;
+}) {
+  return (
+    <Link
+      href={href}
+      className={`card text-ink flex flex-col gap-1 px-4 py-3.5 no-underline ${strong ? "border-honey ring-honey ring-1" : ""}`}
+    >
+      <span className="font-display text-[30px] leading-none font-semibold">{count}</span>
+      <span className="text-ink-2 text-[13px] leading-snug">{line}</span>
+    </Link>
+  );
+}
+
+/** Posts this week for Walter's tile: out in the last 7 days, or scheduled for the next 7. */
+
+async function countPostsThisWeek(
+  db: Awaited<ReturnType<typeof createServerSupabase>>,
+  tenantId: string,
+  now: Date,
+): Promise<number> {
+  const week = 7 * 86_400_000;
+  const [out, ahead] = await Promise.all([
+    db
+      .from("posts")
+      .select("id", { count: "exact", head: true })
+      .eq("tenant_id", tenantId)
+      .gte("published_at", new Date(now.getTime() - week).toISOString()),
+    db
+      .from("posts")
+      .select("id", { count: "exact", head: true })
+      .eq("tenant_id", tenantId)
+      .is("published_at", null)
+      .gte("scheduled_for", now.toISOString())
+      .lte("scheduled_for", new Date(now.getTime() + week).toISOString()),
+  ]);
+  return (out.count ?? 0) + (ahead.count ?? 0);
 }
 
 /** A side card with nothing to show: one line, so empty cards don't stretch the page. */

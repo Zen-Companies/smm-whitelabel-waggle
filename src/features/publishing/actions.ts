@@ -35,6 +35,8 @@ import { writeCaption, type CaptionRunResult } from "./caption-run";
 import { REPEAT_MAX_COUNT, repeatChoiceProblem, type RepeatChoice } from "./repeat-rule";
 import { applyEditToRepeat, createRepeat, stopRepeat } from "./repeats";
 import { validTimeZone } from "@/lib/time/zone";
+import { FREE_SCHEDULE_LINE, freePostProblem } from "./hand-posting";
+import { postsHandOnly } from "./hand-posting-server";
 
 export interface ComposeState {
   error?: string;
@@ -474,6 +476,16 @@ export async function composePost(_prev: ComposeState, formData: FormData): Prom
   );
   if (!prepared.ok) return prepared.state;
   const { tenant, db, data, scheduledFor, media, options } = prepared;
+  // Combined onboarding, part 4 (decision 6): Free posts now, by hand, to its 1 account.
+  if (await postsHandOnly(db, tenant.organizationId)) {
+    const problem = freePostProblem({
+      onFree: true,
+      when: data.when,
+      accounts: data.accounts.length,
+      repeat: !!repeat,
+    });
+    if (problem) return problem;
+  }
   // Round 5, part 2: an Editor's post waits for an Owner or Admin (approved 27 Nov).
   const hold = needsApproval(tenant.role);
   if (draftId) {
@@ -587,6 +599,11 @@ export async function saveEditedPost(
   if (!prepared.ok) return prepared.state;
   const { tenant, db, data, scheduledFor, media, options } = prepared;
   if (!scheduledFor) return { error: "Pick a date and time.", field: "when" };
+  // Combined onboarding, part 4 (decision 6): a planned post is Solo's.
+  if (await postsHandOnly(db, tenant.organizationId)) {
+    const problem = freePostProblem({ onFree: true, when: "later", accounts: 1, planned: true });
+    if (problem) return problem;
+  }
   // Round 5, part 2: a post waiting for approval (or sent back) is only ours: it changes here,
   // and an Editor's change sends it for approval again.
   const held = await heldRow(db, tenant.id, id.data);
@@ -702,6 +719,9 @@ export async function movePostAction(input: {
   if (!parsed.success) return { error: "Pick a day and time." };
   const tenant = await getTenantFor("posts.write");
   if (!tenant) return { error: NOT_ALLOWED };
+  if (await postsHandOnly(getServiceClient(), tenant.organizationId)) {
+    return { error: FREE_SCHEDULE_LINE };
+  }
   const result = await movePost(
     { db: getServiceClient(), social: getSocialProvider },
     {
@@ -834,6 +854,10 @@ export async function retryPost(
   }
   const tenant = await getTenantFor("posts.write");
   if (!tenant) return { error: NOT_ALLOWED };
+  // Combined onboarding, part 4 (decision 6): Free tries again now, never at a new time.
+  if (at && (await postsHandOnly(getServiceClient(), tenant.organizationId))) {
+    return { error: FREE_SCHEDULE_LINE };
+  }
   const result = await retryFailedPost(
     { db: getServiceClient(), social: getSocialProvider },
     { tenantId: tenant.id, userId: tenant.userId, postId: parsed.data.postId, scheduledFor: at },

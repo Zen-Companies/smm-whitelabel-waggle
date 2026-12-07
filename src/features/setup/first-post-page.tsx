@@ -12,7 +12,14 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * /setup/first-post (quiet accounts, part 2): steps 2 to 4, for those who can post. With
  * ?saved=<id> (part 3, 6b Option A): one of step 5's saved posts, from the photo step on.
  */
-export async function FirstPostPage({ savedId = null }: { savedId?: string | null }) {
+export async function FirstPostPage({
+  savedId = null,
+  fresh = false,
+}: {
+  savedId?: string | null;
+  /** A new post after the first (?new=1). */
+  fresh?: boolean;
+}) {
   const tenant = await getTenantFor("posts.write");
   if (!tenant) redirect("/setup");
   const db = getServiceClient();
@@ -28,5 +35,12 @@ export async function FirstPostPage({ savedId = null }: { savedId?: string | nul
       used: savedPostDecision({ ...post, onFree: screen.noCard }) === "used",
     };
   }
-  return <FirstPostFlow key={saved?.id ?? "first"} screen={screen} saved={saved} />;
+  return (
+    <FirstPostFlow
+      key={saved?.id ?? (fresh ? "new" : "first")}
+      screen={screen}
+      saved={saved}
+      fresh={fresh && !saved}
+    />
+  );
 }

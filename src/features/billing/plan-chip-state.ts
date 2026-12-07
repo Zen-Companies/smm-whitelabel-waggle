@@ -79,6 +79,25 @@ export function planChipText(state: PlanChipState, short = false): string {
   }
 }
 
+/**
+ * Combined onboarding, part 4 (decision 1, approved 5 Dec; QUIET_PATH_ENABLED): Walter's chip in
+ * the header and at the bottom of the sidebar says the plan plainly: "Free", "Solo · free month".
+ */
+export function shellChipText(state: PlanChipState): string {
+  switch (state.kind) {
+    case "free":
+      return "Free";
+    case "trial":
+      return `${state.planName} · free month`;
+    case "plan":
+      return state.planName;
+    case "reached":
+      return state.free ? "Free · replies used up" : "Replies used up";
+    case "past_due":
+      return "Card declined";
+  }
+}
+
 /** The month's replies, compact for the phone header (26 Nov): "82/100". */
 const replyCount = (s: { used: number; allowance: number }) =>
   `${s.used.toLocaleString("en-US")}/${s.allowance.toLocaleString("en-US")}`;

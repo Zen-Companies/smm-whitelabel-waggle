@@ -4,6 +4,7 @@ export { continueWithGoogle } from "./google-actions";
 export { GoogleButton, GoogleForm, OrDivider } from "./google-button";
 export { AuthWall } from "./auth-wall";
 export { AuthSplit } from "./auth-split";
+export { SignupStatCards } from "./stat-cards";
 export { InAppGoogleGate } from "./in-app-google-gate";
 export {
   breakerApp,

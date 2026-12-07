@@ -36,3 +36,18 @@ describe("the checkout page's address (3 Dec)", () => {
     expect(sitePath(42)).toBeNull();
   });
 });
+
+describe("the plan page's from (combined onboarding, 5 Dec)", () => {
+  it("round-trips dms, and ignores anything else", () => {
+    const href = checkoutPageHref({
+      plan: "solo",
+      interval: "month",
+      returnTo: "/setup/next-account?connect=instagram&",
+      cancelPath: "/connect-more?from=dms&checkout=cancelled",
+      from: "dms",
+    });
+    const params = Object.fromEntries(new URL(href, "http://x").searchParams);
+    expect(parseCheckoutPage(params)?.from).toBe("dms");
+    expect(parseCheckoutPage({ ...params, from: "other" })?.from).toBeUndefined();
+  });
+});

@@ -36,7 +36,8 @@ const signUpSchema = z
     email: z.email("Enter a valid email"),
     password: z.string().min(PASSWORD_MIN, `Use at least ${PASSWORD_MIN} characters`),
     confirmPassword: z.string(),
-    // Mobile number (required) and SMS consent (optional, unticked) (approved 2 Dec).
+    // Combined onboarding (5 Dec): the mobile number is its own step after sign up (/phone, the
+    // layouts send new sign-ups there). A number still posted here (an old form) is saved.
     phoneCountry: z.string().trim().max(2).optional(),
     phone: z.string().trim().max(40).optional(),
     smsConsent: z.literal("on").optional(),
@@ -59,8 +60,8 @@ export async function signUp(_prev: AuthFormState, formData: FormData): Promise<
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const { fullName, email, password } = parsed.data;
   const country = countryOf(parsed.data.phoneCountry).code;
-  const phone = normalizePhone(country, parsed.data.phone ?? "");
-  if (!phone.ok) return { error: phone.error };
+  const phone = parsed.data.phone ? normalizePhone(country, parsed.data.phone) : null;
+  if (phone && !phone.ok) return { error: phone.error };
   const planParse = signupPlanSchema.safeParse(formData.get("plan"));
   const start = planParse.success ? planParse.data : null;
 
@@ -85,14 +86,16 @@ export async function signUp(_prev: AuthFormState, formData: FormData): Promise<
   // (harmlessly) on login or confirmation if this request dies half-way.
   if (data.user?.identities?.length) {
     const { organizationId } = await setupTenantForUser(data.user);
-    await saveUserPhone(getServiceClient(), {
-      userId: data.user.id,
-      orgId: organizationId,
-      phone: phone.e164,
-      country,
-      smsConsent: parsed.data.smsConsent === "on",
-      source: "signup",
-    }).catch((e: unknown) => Sentry.captureException(e));
+    if (phone?.ok) {
+      await saveUserPhone(getServiceClient(), {
+        userId: data.user.id,
+        orgId: organizationId,
+        phone: phone.e164,
+        country,
+        smsConsent: parsed.data.smsConsent === "on",
+        source: "signup",
+      }).catch((e: unknown) => Sentry.captureException(e));
+    }
     if (start) {
       await recordSignupPlan({ organizationId, userId: data.user.id, start, via: "email" });
     }

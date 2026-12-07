@@ -14,6 +14,7 @@ import { addMediaWords, scheduleTargets, whenWords } from "./next-posts";
 import { loadSavedPosts } from "./next-posts-data";
 import { scheduleSavedPosts } from "./next-posts-schedule";
 import { PRIMARY, QUIET } from "./setup-frame";
+import { NextAccountView } from "./next-account-view";
 
 // Quiet accounts, part 3 (board approved 4 Dec): "You're on Solo", the END. Stripe's return from
 // the free month started on the plan page from the saved posts lands here: the success page, plus
@@ -35,7 +36,14 @@ function shortDay(iso: string, timeZone: string): string {
   }
 }
 
-export async function ScheduledView({ fromCheckout }: { fromCheckout: boolean }) {
+export async function ScheduledView({
+  fromCheckout,
+  connect = null,
+}: {
+  fromCheckout: boolean;
+  /** The platform Q8 named next (?connect=), suggested first on Q9. */
+  connect?: string | null;
+}) {
   const tenant = await getTenantFor("posts.write");
   if (!tenant) redirect("/today");
   const db = getServiceClient();
@@ -89,6 +97,74 @@ export async function ScheduledView({ fromCheckout }: { fromCheckout: boolean })
   // owners add a photo or video to each and post them from What's waiting.
   const scheduledOn = destinationNames(scheduleTargets(accounts, false).map((a) => a.platform));
   const needsMedia = addMediaWords([...platforms]);
+  const notes = (
+    <>
+      {run.failed > 0 && (
+        <p className="border-danger/30 bg-danger-soft m-0 rounded-xl border px-3 py-2.5 text-[13.5px]">
+          {run.failed === 1 ? "One post" : `${run.failed} posts`} couldn’t be scheduled. They’re
+          saved in <Link href="/setup/waiting">What’s waiting</Link>, ready to post.
+        </p>
+      )}
+      {needsMedia && (
+        <p className="text-ink-2 m-0 text-[14px]">
+          {needsMedia.short} They’re in <Link href="/setup/waiting">What’s waiting</Link>.
+        </p>
+      )}
+    </>
+  );
+  // Combined onboarding, part 3 (approved 5 Dec): Walter's Q9 after the free month's card,
+  // "Your free month has started" + our "Your 3 posts are scheduled" + Connect your next account
+  // (part 2's 9b), whose Connect comes back to the waggle dance, then Today.
+  if (trialEnd) {
+    return (
+      <main className="mx-auto flex min-h-[calc(100dvh-64px)] w-full max-w-[640px] flex-col px-4 py-5 md:py-8">
+        <NextAccountView
+          connect={connect}
+          fromCheckout
+          posts={
+            <>
+              {scheduled.length > 0 && (
+                <section
+                  className="card flex flex-col gap-2 p-4"
+                  aria-label={`Scheduled on ${scheduledOn || "Facebook"}`}
+                >
+                  <div className="flex flex-col">
+                    <h2 className="font-display text-[17px] font-semibold">
+                      Your {scheduled.length === 1 ? "post is" : `${scheduled.length} posts are`}{" "}
+                      scheduled
+                    </h2>
+                    <span className="text-ink-2 text-[13px]">On {scheduledOn || "Facebook"}</span>
+                  </div>
+                  <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-[14px]">
+                    {scheduled.map((p) => (
+                      <li key={p.id} className="flex items-start gap-2">
+                        <span
+                          aria-hidden
+                          className="text-success w-4 shrink-0 text-center font-extrabold"
+                        >
+                          ✓
+                        </span>
+                        <span>
+                          <b className="font-semibold">{whenWords(p)}</b>{" "}
+                          <span className="text-ink-2">· {p.title}</span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  {!platforms.has("instagram") && (
+                    <span className="text-ink-2 text-[13px]">
+                      Connect Instagram and your next posts go there too.
+                    </span>
+                  )}
+                </section>
+              )}
+              {notes}
+            </>
+          }
+        />
+      </main>
+    );
+  }
   return (
     <Shell>
       <span
@@ -132,17 +208,7 @@ export async function ScheduledView({ fromCheckout }: { fromCheckout: boolean })
           </ul>
         </section>
       )}
-      {run.failed > 0 && (
-        <p className="border-danger/30 bg-danger-soft m-0 rounded-xl border px-3 py-2.5 text-[13.5px]">
-          {run.failed === 1 ? "One post" : `${run.failed} posts`} couldn’t be scheduled. They’re
-          saved in <Link href="/setup/waiting">What’s waiting</Link>, ready to post.
-        </p>
-      )}
-      {needsMedia && (
-        <p className="text-ink-2 m-0 text-[14px]">
-          {needsMedia.short} They’re in <Link href="/setup/waiting">What’s waiting</Link>.
-        </p>
-      )}
+      {notes}
       {!platforms.has("instagram") ? (
         <>
           <p className="m-0 text-[14px]">Connect Instagram and your next posts go there too.</p>

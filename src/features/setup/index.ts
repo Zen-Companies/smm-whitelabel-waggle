@@ -36,5 +36,18 @@ export {
 export { PlatformsHook, WorkerBeeHook } from "./platforms-hook";
 export { NewPlatformView } from "./new-platform-view";
 export { freeGate } from "./missed-visit";
+// Combined onboarding, part 4 (approved 5 Dec): a Free owner's Today is Walter's Free home.
+export { FreeTodayOr } from "./free-today";
 
 export { FIRST_POST_FROM } from "./first-post";
+
+// Combined onboarding, part 2 (approved 5 Dec): the DMs path, Walter's 6 → 11.
+export { DmsAnswerView } from "./dms-answer-view";
+export { DmsPlanView } from "./dms-plan-view";
+export { NextAccountView } from "./next-account-view";
+export { ConnectedView } from "./connected-view";
+export { loadPriceTip } from "./price-tip";
+export { areInLine } from "./dms-path";
+
+// Combined onboarding, part 3 (approved 5 Dec): lane 3, Get more engagement, and the Free home.
+export { EngagementPlanView, engagementCheckoutHref } from "./engagement-plan-view";

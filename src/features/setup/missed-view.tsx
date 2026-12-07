@@ -105,6 +105,10 @@ export async function MissedReturnView() {
   ]);
   // Nothing connected yet: Connect first.
   if (!places.connected) redirect("/connect");
+  // Combined onboarding, part 4 (decision 2, approved 5 Dec): with the switch on, a Free owner's
+  // home is Today in the app (Walter's Free home, part 3's Q1a/Q7b on the engagement pick), so
+  // What's waiting hands over to it.
+  if (quietPathEnabled() && onFree && isOwner) redirect("/today");
   const platform = platformLabel(places.connected);
   const waiting = facts.closeToday + facts.commentsOpen;
   const look = returnLook(facts, since, now);

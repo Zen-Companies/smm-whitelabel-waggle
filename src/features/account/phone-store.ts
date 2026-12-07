@@ -105,7 +105,7 @@ export async function saveUserPhone(
 
 /**
  * The app and setup layouts (approved 2 Dec): someone who signed up since the cutover and hasn't
- * given a number goes to /phone first (Google sign-ups; email sign-ups give it on the form), then
+ * given a number goes to /phone first (step 2 for every new sign-up since 5 Dec), then
  * back to the page they asked for. Staff pages are never held.
  */
 export async function requirePhone(input: {

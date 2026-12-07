@@ -37,3 +37,11 @@ describe("CRM catalog", () => {
     for (const e of Object.keys(CRM_EVENTS)) expect(e).toMatch(/^[a-z][a-z0-9_]{1,40}$/);
   });
 });
+
+describe("business_request (Talk to us, 5 Dec)", () => {
+  it("is a full event: fields and the trigger tag, so Walter's team sees it", () => {
+    expect(isCrmEvent("business_request")).toBe(true);
+    expect(CRM_NOTE_ONLY.has("business_request")).toBe(false);
+    expect(CRM_FIELDS_ONLY.has("business_request")).toBe(false);
+  });
+});

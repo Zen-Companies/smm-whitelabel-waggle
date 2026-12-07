@@ -157,6 +157,24 @@ export function TryAgain({
  * reason, Facebook's two "no Page" cases, or our own connect banner's words. Every one has a way on.
  * `finishHref` is setup's way out: /today, or /catch-up on Free.
  */
+/**
+ * Walter's 3b (combined onboarding, approved 5 Dec): every connect problem in one layout, a soft
+ * red "!" on top, the reason as the title, plain steps, Try again. Our reasons (fix 3b) kept.
+ */
+const PROBLEM_BOX =
+  "border-line bg-surface flex flex-col items-center gap-3 rounded-2xl border px-5 py-6 text-center";
+
+function ProblemMark() {
+  return (
+    <span
+      aria-hidden
+      className="bg-danger-soft text-danger inline-flex size-12 items-center justify-center rounded-full text-[22px] font-bold"
+    >
+      !
+    </span>
+  );
+}
+
 export function ConnectProblemBox({
   problem,
   hasBrand,
@@ -168,9 +186,10 @@ export function ConnectProblemBox({
 }) {
   if (problem.kind === "message") {
     return (
-      <section role="alert" className="card flex flex-col gap-3 p-5">
+      <section role="alert" className={PROBLEM_BOX}>
+        <ProblemMark />
         <p className="text-ink text-sm">{problem.text}</p>
-        <span className="flex flex-wrap items-center justify-end gap-3">
+        <span className="flex flex-wrap items-center justify-center gap-3">
           <FinishLaterLink href={finishHref} />
           {problem.platform ? (
             <TryAgain platform={problem.platform} hasBrand={hasBrand} />
@@ -185,13 +204,14 @@ export function ConnectProblemBox({
   }
   if (problem.kind === "didnt-connect") {
     return (
-      <section role="alert" className="card flex flex-col gap-3 p-5">
-        <h2 className="font-display text-[20px] font-semibold">
+      <section role="alert" className={PROBLEM_BOX}>
+        <ProblemMark />
+        <h2 className="font-display text-[22px] leading-tight font-semibold">
           {didntConnectTitle(problem.platform, problem.reason)}
         </h2>
-        <p className="text-ink-2 text-sm">{problem.body}</p>
+        <p className="text-ink-2 max-w-[440px] text-sm">{problem.body}</p>
         <GetHelp />
-        <span className="flex flex-wrap items-center justify-end gap-3">
+        <span className="flex flex-wrap items-center justify-center gap-3">
           {problem.reason ? (
             <Link href="/connect" className={QUIET}>
               Connect another platform
@@ -206,14 +226,15 @@ export function ConnectProblemBox({
   }
   if (problem.kind === "facebook-no-page" && problem.why === "not-admin") {
     return (
-      <section role="alert" className="card flex flex-col gap-3 p-5">
-        <h2 className="font-display text-[20px] font-semibold">
+      <section role="alert" className={PROBLEM_BOX}>
+        <ProblemMark />
+        <h2 className="font-display text-[22px] leading-tight font-semibold">
           You&apos;re not an admin of that Page
         </h2>
-        <p className="text-ink-2 text-sm">
+        <p className="text-ink-2 max-w-[440px] text-sm">
           Ask its admin to add you in the Page&apos;s settings, or connect Instagram instead.
         </p>
-        <span className="flex flex-wrap items-center justify-end gap-3">
+        <span className="flex flex-wrap items-center justify-center gap-3">
           <Link href="/connect" className={QUIET}>
             Connect another platform
           </Link>
@@ -225,34 +246,49 @@ export function ConnectProblemBox({
     );
   }
   if (problem.kind === "facebook-no-page" && problem.why === "declined") {
+    // Walter's 3b, in his words (the Page's name isn't known here, so "your Page").
     return (
-      <section role="alert" className="card flex flex-col gap-3 p-5">
-        <h2 className="font-display text-[20px] font-semibold">
-          Tick your Page when Facebook asks
+      <section role="alert" className={PROBLEM_BOX}>
+        <ProblemMark />
+        <h2 className="font-display text-[22px] leading-tight font-semibold">
+          Facebook didn&apos;t give us access
         </h2>
-        <p className="text-ink-2 text-sm">
-          In the Facebook window, tap <b>Edit previous settings</b> and tick your business Page.
+        <p className="text-ink-2 max-w-[440px] text-sm">
+          Some boxes were unticked in the Facebook window, so Waggle can&apos;t see your
+          Page&apos;s messages yet.
         </p>
-        <span className="flex flex-wrap items-center justify-end gap-3">
+        <div className="border-line bg-page w-full max-w-[440px] rounded-xl border p-3.5 text-left">
+          <p className="text-sm font-semibold">Try it like this</p>
+          <ol className="text-ink-2 mt-1.5 flex list-decimal flex-col gap-1 pl-5 text-sm">
+            <li>
+              Tap <b className="text-ink">Try again</b> below.
+            </li>
+            <li>Leave every box ticked in the Facebook window.</li>
+            <li>Pick your business Page when Facebook asks which Page.</li>
+          </ol>
+        </div>
+        <p className="bg-honey-tint/60 text-ink-2 w-full max-w-[440px] rounded-xl px-3.5 py-2.5 text-left text-[13px]">
+          Only admins of a Page can connect it.
+        </p>
+        <span className="flex flex-wrap items-center justify-center gap-3">
           <Link href="/connect" className={QUIET}>
-            Another platform
+            Connect a different account instead
           </Link>
-          <TryAgain platform="facebook" hasBrand={hasBrand}>
-            Try Facebook again
-          </TryAgain>
+          <TryAgain platform="facebook" hasBrand={hasBrand} />
         </span>
       </section>
     );
   }
   if (problem.kind === "facebook-no-page") {
     return (
-      <section role="alert" className="card flex flex-col gap-3 p-5">
-        <h2 className="font-display text-[20px] font-semibold">No Page came back from Facebook</h2>
-        <p className="text-ink-2 text-sm">
+      <section role="alert" className={PROBLEM_BOX}>
+        <ProblemMark />
+        <h2 className="font-display text-[22px] leading-tight font-semibold">No Page came back from Facebook</h2>
+        <p className="text-ink-2 max-w-[440px] text-sm">
           In the Facebook window, tap <b>Edit previous settings</b> and tick your business Page. No
           Page yet? Create one at facebook.com/pages/create first.
         </p>
-        <span className="flex flex-wrap items-center gap-3">
+        <span className="flex flex-wrap items-center justify-center gap-3">
           <TryAgain platform="facebook" hasBrand={hasBrand}>
             Try Facebook again
           </TryAgain>
@@ -266,8 +302,9 @@ export function ConnectProblemBox({
   if (problem.kind === "cancelled") {
     const label = platformLabel(problem.platform);
     return (
-      <section role="alert" className="card flex flex-col gap-3 p-5">
-        <h2 className="font-display text-[20px] font-semibold">{label} sign-in was cancelled</h2>
+      <section role="alert" className={PROBLEM_BOX}>
+        <ProblemMark />
+        <h2 className="font-display text-[22px] leading-tight font-semibold">{label} sign-in was cancelled</h2>
         <span className="self-start">
           <TryAgain platform={problem.platform} hasBrand={hasBrand} />
         </span>

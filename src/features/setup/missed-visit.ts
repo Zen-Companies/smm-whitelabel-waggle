@@ -18,9 +18,13 @@ export function opensMissedFirst(path: string): boolean {
  * e.g. ?start=solo); Settings → Account stays (number, password, delete); everything else →
  * "What's waiting". Staff pages (/admin) always open. Null: the page opens.
  */
-export function freeGate(path: string): string | null {
+export function freeGate(path: string, opts: { freeApp?: boolean } = {}): string | null {
   const url = new URL(path || "/", "http://waggle.local");
   const p = url.pathname.replace(/\/$/, "") || "/";
+  // Combined onboarding, part 4 (decision 2, approved 5 Dec; QUIET_PATH_ENABLED): Free owners get
+  // the dashboard with its tabs, Today being Walter's Free home. Only Your plan still opens the
+  // plan picker (Free's plan page).
+  if (opts.freeApp) return p === "/plan" ? `/connect-more${url.search}` : null;
   if (p === "/settings/account" || p.startsWith("/settings/account/")) return null;
   // Staff pages (3 Dec): a staff member's own organization can be on Free; each Staff page checks
   // the staff role itself, so they always open.

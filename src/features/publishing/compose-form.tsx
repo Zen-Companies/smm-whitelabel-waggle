@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown, Lock } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { startTransition, useActionState, useEffect, useRef, useState } from "react";
@@ -44,6 +44,7 @@ import { PreviewRow, type PlatformMedia } from "./post-preview";
 import { CropSheet, type MadeCrop } from "./crop-sheet";
 import { FitRow } from "./fit-row";
 import { WriteWithWaggle } from "./write-with-waggle";
+import { FREE_SCHEDULE_LINE } from "./hand-posting";
 import { RepeatFields } from "./repeat-fields";
 import { repeatChoiceProblem, type RepeatEnds, type RepeatEvery } from "./repeat-rule";
 import { GoogleFields } from "./google-fields";
@@ -208,6 +209,11 @@ export interface ComposeFormProps {
    * (an Owner or Admin approves it before it goes out).
    */
   needsApproval?: boolean;
+  /**
+   * Combined onboarding, part 4 (decision 6): the organization is on Free. Now only; a time, the
+   * next free slot and a repeat show locked in place with the plan page (the server refuses too).
+   */
+  handOnly?: boolean;
 }
 
 /**
@@ -288,6 +294,7 @@ function ComposeFields({
   busyDays,
   businessPhone = null,
   needsApproval = false,
+  handOnly = false,
   state,
   action,
   pending: actionPending,
@@ -301,7 +308,7 @@ function ComposeFields({
   const editing = mode === "edit";
   const today = dayKeyIn(new Date(), timeZone);
   const [when, setWhen] = useState<"now" | "queue" | "later" | "repeat">(
-    initial?.repeatPlan ? "repeat" : editing || day ? "later" : "now",
+    handOnly ? "now" : initial?.repeatPlan ? "repeat" : editing || day ? "later" : "now",
   );
   // Round 5: how a repeat goes on (its first time is the picked day and time).
   const [repeat, setRepeat] = useState<{
@@ -1511,14 +1518,23 @@ function ComposeFields({
                     role="radio"
                     aria-checked={when === v}
                     data-active={when === v || undefined}
-                    disabled={v === "queue" && !nextSlot}
-                    title={v === "queue" && !nextSlot ? "Set posting times to use this" : undefined}
+                    disabled={(v === "queue" && !nextSlot) || (handOnly && v !== "now")}
+                    title={
+                      handOnly && v !== "now"
+                        ? "Comes with Solo"
+                        : v === "queue" && !nextSlot
+                          ? "Set posting times to use this"
+                          : undefined
+                    }
                     onClick={() => {
                       setWhen(v);
                       setPicking(v === "later" || v === "repeat");
                     }}
-                    className="disabled:opacity-50"
+                    className="inline-flex items-center gap-1 disabled:opacity-50"
                   >
+                    {handOnly && v !== "now" && (
+                      <Lock className="size-3.5" strokeWidth={2} aria-hidden />
+                    )}
                     {v === "now"
                       ? "Now"
                       : v === "queue"
@@ -1550,7 +1566,15 @@ function ComposeFields({
                 </a>
               </span>
             )}
-            {!nextSlot && !editing && when !== "later" && when !== "repeat" && (
+            {handOnly && !editing && (
+              <span className="meta">
+                {FREE_SCHEDULE_LINE}{" "}
+                <a href="/plan" className="link-inline">
+                  See plans
+                </a>
+              </span>
+            )}
+            {!handOnly && !nextSlot && !editing && when !== "later" && when !== "repeat" && (
               <span className="meta">
                 <a href="/posts/queue" className="link-inline">
                   Set posting times

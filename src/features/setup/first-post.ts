@@ -312,22 +312,25 @@ export function postButtonLabel(platforms: readonly string[]): string {
   return one.length === 1 ? `Post to ${platformLabel(one[0])}` : "Post now";
 }
 
-/** A post status that never went out: the free post can be used again. */
-const NEVER_WENT = ["failed", "cancelled"];
+/** A post status that never went out: the first post can be made again. */
+export const NEVER_WENT = ["failed", "cancelled"];
 
 /**
- * Pure: may this post go out? "paid": not on the no-card start, nothing to count. "free": the one
- * free post (not used yet, or the one used failed or was cancelled). "used": refused.
+ * Pure: may this post go out? "paid": not on the no-card start. "free": on Free (decision 6,
+ * combined onboarding, 5 Dec): a Free owner posts by hand to their 1 connected account as often
+ * as they like (the destinations are that one account); scheduling and posting everywhere stay
+ * with Solo. Before 5 Dec only the first post was free.
  */
-export function freePostDecision(input: {
-  onFree: boolean;
-  claimedAt: string | null;
-  firstPostStatus: string | null;
-}): "paid" | "free" | "used" {
-  if (!input.onFree) return "paid";
-  if (!input.claimedAt) return "free";
-  if (input.firstPostStatus && NEVER_WENT.includes(input.firstPostStatus)) return "free";
-  return "used";
+export function freePostDecision(input: { onFree: boolean }): "paid" | "free" {
+  return input.onFree ? "free" : "paid";
+}
+
+/**
+ * Pure: the post just sent becomes the business's first post (tenants.first_post_id, which setup's
+ * "Your first post is live" and What's waiting show) only while there's none that went out.
+ */
+export function becomesFirstPost(before: { status: string } | null): boolean {
+  return !before || NEVER_WENT.includes(before.status);
 }
 
 /** TikTok asks the owner's consent on every post (the composer's tick, the same words). */
@@ -339,9 +342,6 @@ export const CONSENT_NEEDED = "Tick the box to agree to publish it to TikTok fir
 export function needsConsentFor(platforms: readonly string[]): boolean {
   return platforms.some((p) => platformOf(p)?.post?.consentRequired === true);
 }
-
-export const FREE_POST_USED =
-  "Your free post is used. Pick a plan to post again, and to every account at once.";
 
 // --- Step 4 --------------------------------------------------------------------------------------------
 

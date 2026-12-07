@@ -22,6 +22,25 @@ export const BOTTOM_TABS: readonly NavItem[] = [
   { href: "/more", label: "More", also: ["/posts", "/insights", "/settings"] },
 ];
 
+/**
+ * Combined onboarding, part 4 (decision 8, approved 5 Dec; QUIET_PATH_ENABLED): Walter's tabs.
+ * Results is Insights' pages, Teach Waggle the teach pages. A computer shows all six in the
+ * sidebar; a phone shows five at the bottom, with Settings under the avatar.
+ */
+export const SHELL_TABS: readonly NavItem[] = [
+  { href: "/today", label: "Today" },
+  { href: "/inbox", label: "Inbox" },
+  { href: "/posts", label: "Posts" },
+  { href: "/insights", label: "Results" },
+  { href: "/teach", label: "Teach Waggle" },
+  { href: "/settings", label: "Settings" },
+];
+
+/** Pure: the tabs for the sidebar (desktop) or the bottom bar (phone). */
+export function shellTabs(place: "desktop" | "phone"): readonly NavItem[] {
+  return place === "desktop" ? SHELL_TABS : SHELL_TABS.filter((t) => t.href !== "/settings");
+}
+
 export function isActive(item: NavItem, pathname: string): boolean {
   return [item.href, ...(item.also ?? [])].some(
     (href) => pathname === href || pathname.startsWith(`${href}/`),

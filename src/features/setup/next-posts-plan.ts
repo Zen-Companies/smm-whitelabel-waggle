@@ -1,6 +1,6 @@
 // Quiet accounts, part 3: when the 3 saved posts go out. Step 5 plans them at the account's best
-// hours (Zernio's best time to post, synced by analytics) or plain weekday mornings, spaced by
-// "How often do you post now?"; on payment a time that has passed moves to the next good slot.
+// hours (Zernio's best time to post, synced by analytics) or plain weekday mornings, spaced by how
+// often they post (the read's posting history since 5 Dec; an old "How often" answer otherwise); on payment a time that has passed moves to the next good slot.
 // Pure, tested (server: it reads the time zone helpers from publishing).
 
 import { fromWallClock, wallClockIn } from "@/features/publishing";
@@ -28,6 +28,18 @@ export function spanDays(often: string | null | undefined): number {
   if (often === "most_days") return 7;
   if (often === "weekly") return 10;
   return 14;
+}
+
+/**
+ * Pure: how often they post, from the read's posting history (combined onboarding, 5 Dec: the
+ * questions are gone, decision 4). 20+ posts in 30 days is most days, 4+ about weekly, fewer is
+ * rarely. Null when the read didn't count their posts (then a saved answer, else rarely).
+ */
+export function oftenFromPosts(postsFound: number | null | undefined): string | null {
+  if (postsFound === null || postsFound === undefined) return null;
+  if (postsFound >= 20) return "most_days";
+  if (postsFound >= 4) return "weekly";
+  return "rarely";
 }
 
 /** "2026-12-08" plus n days. */
