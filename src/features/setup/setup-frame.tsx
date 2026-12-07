@@ -204,14 +204,17 @@ export function StatRow({
   );
 }
 
-function StatStrip({
+/** The summary strip (see StatRow's `compact`). `positive`: every number green (what can still be done). */
+export function StatStrip({
   stats,
   accent,
   label,
+  positive = false,
 }: {
   stats: { key: string; value: string; label: string; note?: string | null; tone?: string }[];
   accent: string | null;
   label: string;
+  positive?: boolean;
 }) {
   return (
     <ul
@@ -229,7 +232,13 @@ function StatStrip({
             <b
               className={cn(
                 "font-display text-[24px] leading-none font-semibold tabular-nums sm:text-[32px]",
-                s.tone === "lost" ? "text-danger" : on ? "text-honey-text" : "text-ink",
+                s.tone === "lost"
+                  ? "text-danger"
+                  : on
+                    ? "text-honey-text"
+                    : positive
+                      ? "text-success"
+                      : "text-ink",
               )}
             >
               {s.value}

@@ -1,15 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useRef } from "react";
+import { useState } from "react";
+import { createPortal } from "react-dom";
 import { Check, Lock } from "lucide-react";
 import { cn } from "cn";
 import { PlatformMark } from "@/components/app/platform-mark";
 import { ANSWER_HREF, answerNowLabel, DMS_PLAN_FROM, metaRule, missedNumbers } from "./dms-path";
 import { MarkMissedSeen } from "./missed-seen";
 import { ScanTop } from "./scan-view";
-import { PRIMARY } from "./setup-frame";
-import { TrustBand } from "./onboarding-steps";
+import { Sheet } from "@/components/app/sheet";
+import { PRIMARY, StatStrip } from "./setup-frame";
 
 // Combined onboarding, part 2 (approved 5 Dec): Walter's 5 "What you missed" on the DMs path. The
 // red Locked band first (past the platform's 24-hour reply window), then what can still be
@@ -46,7 +47,7 @@ export function MissedDms({
   onFree: boolean;
 }) {
   const n = missedNumbers({ locked, dms, comments });
-  const rule = useRef<HTMLDialogElement>(null);
+  const [ruleOpen, setRuleOpen] = useState(false);
   const planHref = (p?: string) =>
     onFree
       ? `/connect-more?from=${DMS_PLAN_FROM}${p ? `&connect=${encodeURIComponent(p)}` : ""}`
@@ -88,8 +89,9 @@ export function MissedDms({
               {metaRule(platformId) && (
                 <button
                   type="button"
-                  className="link-inline cursor-pointer"
-                  onClick={() => rule.current?.showModal()}
+                  // HIG pass (7 Dec): reads as a link, with a 44px tap area.
+                  className="text-ink decoration-line-strong hover:decoration-ink -my-3 cursor-pointer py-3 font-semibold underline underline-offset-2"
+                  onClick={() => setRuleOpen(true)}
                 >
                   Meta’s 24-hour rule
                 </button>
@@ -99,15 +101,22 @@ export function MissedDms({
         </div>
       )}
 
-      <div className="border-line bg-surface flex flex-col gap-3 rounded-2xl border p-4">
+      {/* HIG pass (7 Dec): the same summary strip as "Here's what Waggle found", numbers green. */}
+      <div className="flex flex-col gap-2">
         <p className="text-[14.5px] font-semibold">You have Waggle now. You can still answer:</p>
-        <div className="grid grid-cols-2 gap-2.5">
-          <Tile
-            n={n.dms}
-            text={closeToday ? "messages that close today" : "messages with no reply"}
-          />
-          <Tile n={n.comments} text="comments with no reply" />
-        </div>
+        <StatStrip
+          positive
+          accent={null}
+          label="You can still answer"
+          stats={[
+            {
+              key: "dms",
+              value: String(n.dms),
+              label: closeToday ? "messages that close today" : "messages with no reply",
+            },
+            { key: "comments", value: String(n.comments), label: "comments with no reply" },
+          ]}
+        />
       </div>
 
       {shown.length > 0 && (
@@ -122,7 +131,7 @@ export function MissedDms({
                 key={m.platform}
                 href={planHref(m.platform)}
                 aria-label={`Add ${m.label}`}
-                className="border-line bg-surface hover:border-honey inline-flex size-10 items-center justify-center rounded-xl border"
+                className="border-line bg-surface hover:border-honey inline-flex size-11 items-center justify-center rounded-xl border"
               >
                 <PlatformMark platform={m.platform} size={24} />
               </Link>
@@ -130,7 +139,7 @@ export function MissedDms({
             {more.length > shown.length && (
               <Link
                 href={planHref()}
-                className="text-ink-2 hover:text-ink px-1 text-sm font-semibold"
+                className="text-ink-2 hover:text-ink inline-flex min-h-11 items-center px-2 text-sm font-semibold"
               >
                 + more
               </Link>
@@ -152,7 +161,9 @@ export function MissedDms({
         ))}
       </ul>
 
-      <div className="border-line bg-page sticky bottom-0 z-10 -mx-4 mt-auto flex flex-col items-stretch gap-2 border-t px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))]">
+      {/* HIG pass (7 Dec): pinned on a phone with only the two buttons; on a computer it ends the
+          page (pinned, it cut through the cards). "Secure..." is a quiet line, not a box. */}
+      <div className="border-line bg-page sticky bottom-0 z-10 -mx-4 mt-auto flex flex-col items-stretch gap-2 border-t px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))] sm:static sm:mx-0 sm:border-t-0 sm:px-0 sm:pb-0">
         {n.answerable > 0 && (
           <Link href={ANSWER_HREF} className={cn(PRIMARY, "no-underline")}>
             {answerNowLabel(n.answerable)}
@@ -161,37 +172,23 @@ export function MissedDms({
         <Link href={planHref()} className={SECONDARY}>
           Skip, add another account
         </Link>
-        <TrustBand>Secure. Nothing is ever sent without your OK.</TrustBand>
+        <p className="text-success flex items-center justify-center gap-1.5 text-[12px] font-medium">
+          <Lock className="size-3.5" aria-hidden />
+          Secure. Nothing is ever sent without your OK.
+        </p>
       </div>
-      <MetaRuleBox dialog={rule} />
+      {ruleOpen && <MetaRuleBox onClose={() => setRuleOpen(false)} />}
     </div>
   );
 }
 
-function Tile({ n, text }: { n: number; text: string }) {
-  return (
-    <div className="border-success/25 bg-success-soft flex flex-col gap-0.5 rounded-xl border p-3">
-      <b className="text-success font-display text-[28px] leading-none font-semibold tabular-nums">
-        {n}
-      </b>
-      <span className="text-ink-2 text-[13px] leading-snug">{text}</span>
-    </div>
-  );
-}
-
-/** Meta's 24-hour rule, in place (a box, never a new page). */
-function MetaRuleBox({ dialog }: { dialog: React.RefObject<HTMLDialogElement | null> }) {
-  const close = () => dialog.current?.close();
-  return (
-    <dialog
-      ref={dialog}
-      aria-labelledby="dms-rule-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) close();
-      }}
-      className="bg-surface border-line text-ink m-auto w-[calc(100%-32px)] max-w-[440px] rounded-[18px] border p-0 shadow-[0_12px_32px_rgba(23,20,15,0.14)] backdrop:bg-[rgba(23,20,15,0.3)]"
-    >
-      <div className="flex flex-col gap-3 p-6">
+/** Meta’s 24-hour rule, in place (HIG pass, 7 Dec: the app's Sheet, a bottom sheet on a phone). */
+// Into <body>: an animated (transformed) parent would trap a fixed sheet mid-screen. Only opened
+// by a tap, so `document` exists.
+function MetaRuleBox({ onClose }: { onClose: () => void }) {
+  return createPortal(
+    <Sheet labelledBy="dms-rule-title" onClose={onClose}>
+      <div className="flex flex-col gap-3">
         <h2 id="dms-rule-title" className="font-display text-[22px] leading-tight font-semibold">
           Meta’s 24-hour rule
         </h2>
@@ -199,12 +196,15 @@ function MetaRuleBox({ dialog }: { dialog: React.RefObject<HTMLDialogElement | n
           On Instagram and Facebook, a business can answer a DM only within 24 hours of the
           customer’s last message. After that the chat is locked, unless the customer writes again.
         </p>
-        <div>
-          <button type="button" className={PRIMARY} onClick={close} autoFocus>
-            Got it
-          </button>
-        </div>
+        <button
+          type="button"
+          className={cn(PRIMARY, "w-full sm:w-auto sm:self-end")}
+          onClick={onClose}
+        >
+          Got it
+        </button>
       </div>
-    </dialog>
+    </Sheet>,
+    document.body,
   );
 }
