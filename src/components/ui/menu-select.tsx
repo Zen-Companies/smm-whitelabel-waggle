@@ -10,8 +10,9 @@ export interface MenuOption<T extends string | number> {
   label: string;
 }
 
-const ITEM_HEIGHT = 36;
-const MAX_LIST = 240;
+// HIG (design.md §9.2): rows are 44px tall, a comfortable touch target (7 Dec; was 36).
+const ITEM_HEIGHT = 44;
+const MAX_LIST = 264;
 
 /**
  * Waggle's own dropdown (1 Dec), in place of the browser's: the field look, and a list in the
@@ -26,6 +27,8 @@ export function MenuSelect<T extends string | number>({
   onChange,
   label,
   className,
+  display,
+  listWidth,
 }: {
   value: T;
   options: readonly MenuOption<T>[];
@@ -33,6 +36,10 @@ export function MenuSelect<T extends string | number>({
   /** Said to screen readers (the field has no visible label of its own). */
   label: string;
   className?: string;
+  /** What the closed field shows for the picked option (default: its label). */
+  display?: (option: MenuOption<T>) => React.ReactNode;
+  /** The open list's minimum width, when it needs more room than the field (e.g. country names). */
+  listWidth?: number;
 }) {
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
@@ -132,7 +139,9 @@ export function MenuSelect<T extends string | number>({
           className,
         )}
       >
-        <span className="truncate">{options[picked]?.label}</span>
+        <span className="truncate">
+          {options[picked] && display ? display(options[picked]) : options[picked]?.label}
+        </span>
         <ChevronDown
           className={cn("text-ink-3 size-4 shrink-0 transition-transform", open && "rotate-180")}
           aria-hidden
@@ -149,7 +158,7 @@ export function MenuSelect<T extends string | number>({
             style={{
               left: place.left,
               top: place.top,
-              minWidth: Math.max(place.width, 88),
+              minWidth: Math.max(place.width, listWidth ?? 88),
               maxHeight: MAX_LIST,
               transform: place.up ? "translateY(-100%)" : undefined,
             }}
@@ -168,7 +177,7 @@ export function MenuSelect<T extends string | number>({
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => choose(i)}
                   className={cn(
-                    "flex h-9 cursor-pointer items-center justify-between gap-3 rounded-lg px-3 text-sm tabular-nums",
+                    "flex h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-3 text-sm tabular-nums",
                     on && "bg-honey-tint font-semibold",
                     i === active && !on && "bg-subtle",
                   )}
