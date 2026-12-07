@@ -9,13 +9,14 @@ import { brandedEmail, brandedText, escapeHtml } from "@/lib/email/frame";
 import { escalationReason, itemUrl, type AlertContent, type ComposedEmail } from "./compose";
 import { platformLabel } from "@/lib/social/platforms";
 
-export const FREQUENCIES = ["now", "hourly", "two_hours"] as const;
+export const FREQUENCIES = ["now", "twice_daily", "hourly", "two_hours"] as const;
 export type Frequency = (typeof FREQUENCIES)[number];
 export const isFrequency = (v: unknown): v is Frequency =>
   typeof v === "string" && (FREQUENCIES as readonly string[]).includes(v);
 
 export const FREQUENCY_LABELS: Record<Frequency, { label: string; line: string }> = {
   now: { label: "Right away", line: "One email per thing that needs you" },
+  twice_daily: { label: "Twice a day", line: "Morning and late afternoon, grouped by person" },
   hourly: { label: "Every hour", line: "One summary, grouped by person" },
   two_hours: { label: "Every 2 hours", line: "One summary, grouped by person" },
 };
@@ -23,14 +24,74 @@ export const FREQUENCY_LABELS: Record<Frequency, { label: string; line: string }
 /** Never batched: they stop replies until someone acts. */
 export const IMMEDIATE_KINDS: ReadonlySet<string> = new Set(["disconnect", "rcs_status"]);
 
-const WAIT_MS: Record<Exclude<Frequency, "now">, number> = {
+const WAIT_MS: Record<Exclude<Frequency, "now" | "twice_daily">, number> = {
   hourly: 60 * 60_000,
   two_hours: 2 * 60 * 60_000,
 };
 
-/** A person's summary is due once their oldest waiting entry has waited the full interval. */
-export function digestDue(oldest: Date, frequency: Frequency, now: Date): boolean {
+/**
+ * Toned down (owner, 7 Dec): no summary between 9 PM and 7 AM in the business's time zone (what
+ * waits goes at 7), and "Twice a day" (the default) sends at 8 AM and 5 PM.
+ */
+export const QUIET_HOURS = { from: 21, to: 7 } as const;
+export const TWICE_DAILY_AT = [8, 17] as const;
+
+/** The local hour and minute of `at` in `zone` (an unknown zone reads as UTC). */
+function localClock(at: Date, zone: string): { hour: number; minute: number } {
+  let parts: Intl.DateTimeFormatPart[];
+  try {
+    parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: zone,
+      hour: "numeric",
+      minute: "numeric",
+      hourCycle: "h23",
+    }).formatToParts(at);
+  } catch {
+    parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: "UTC",
+      hour: "numeric",
+      minute: "numeric",
+      hourCycle: "h23",
+    }).formatToParts(at);
+  }
+  const n = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0);
+  return { hour: n("hour") % 24, minute: n("minute") };
+}
+
+/** Pure: whether `at` is in the quiet hours (9 PM to 7 AM local). */
+export function inQuietHours(at: Date, zone: string): boolean {
+  const { hour } = localClock(at, zone);
+  return hour >= QUIET_HOURS.from || hour < QUIET_HOURS.to;
+}
+
+/** The most recent 8 AM or 5 PM (local) at or before `now`. */
+function lastSlot(now: Date, zone: string): Date {
+  for (let k = 0; k <= 24; k++) {
+    const t = new Date(now.getTime() - k * 60 * 60_000);
+    const { hour, minute } = localClock(t, zone);
+    if ((TWICE_DAILY_AT as readonly number[]).includes(hour)) {
+      const start = new Date(t.getTime() - minute * 60_000);
+      start.setUTCSeconds(0, 0);
+      if (start.getTime() <= now.getTime()) return start;
+    }
+  }
+  return new Date(now.getTime() - 24 * 60 * 60_000);
+}
+
+/**
+ * A person's summary is due: every hour / 2 hours once their oldest waiting entry has waited the
+ * full interval; twice a day once an 8 AM or 5 PM has passed since it; never in the quiet hours.
+ * `zone`: the business's time zone.
+ */
+export function digestDue(
+  oldest: Date,
+  frequency: Frequency,
+  now: Date,
+  zone: string = "UTC",
+): boolean {
   if (frequency === "now") return true;
+  if (inQuietHours(now, zone)) return false;
+  if (frequency === "twice_daily") return oldest.getTime() < lastSlot(now, zone).getTime();
   return now.getTime() - oldest.getTime() >= WAIT_MS[frequency];
 }
 

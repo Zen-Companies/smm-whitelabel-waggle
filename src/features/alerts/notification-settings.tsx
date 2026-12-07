@@ -12,7 +12,7 @@ async function siteDefault(): Promise<Frequency> {
     .select("default_frequency")
     .eq("id", true)
     .maybeSingle();
-  return isFrequency(data?.default_frequency) ? data.default_frequency : "hourly";
+  return isFrequency(data?.default_frequency) ? data.default_frequency : "twice_daily";
 }
 
 /**
