@@ -178,8 +178,11 @@ export function FirstPostFlow({
   screen,
   saved = null,
   fresh = false,
+  connectAction,
 }: {
   screen: FirstPostScreen;
+  /** "+ Add" with a card: connect the platform and come back to the post (owner, 7 Dec). */
+  connectAction?: (formData: FormData) => Promise<void>;
   saved?: SavedPostStart | null;
   /**
    * A new post after the first (decision 6, 5 Dec: Free owners keep posting by hand to their 1
@@ -946,6 +949,7 @@ export function FirstPostFlow({
               destinations={screen.destinations}
               connected={screen.connected}
               noCard={screen.noCard}
+              connectAction={connectAction}
             />
             {consentNeeded && (
               <label className="flex min-h-11 cursor-pointer items-start gap-3 py-1 text-sm">

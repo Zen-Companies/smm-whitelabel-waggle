@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { connectAccount } from "@/features/accounts";
 import { getTenantFor } from "@/features/tenants";
 import { getServiceClient } from "@/lib/supabase/service";
 import { loadFirstPostScreen } from "./first-post-data";
@@ -41,6 +42,7 @@ export async function FirstPostPage({
       screen={screen}
       saved={saved}
       fresh={fresh && !saved}
+      connectAction={connectAccount}
     />
   );
 }

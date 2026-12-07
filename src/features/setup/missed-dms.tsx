@@ -10,6 +10,8 @@ import { ANSWER_HREF, answerNowLabel, DMS_PLAN_FROM, metaRule, missedNumbers } f
 import { MarkMissedSeen } from "./missed-seen";
 import { ScanTop } from "./scan-view";
 import { Sheet } from "@/components/app/sheet";
+import { checkoutPageHref } from "@/features/billing/client";
+import { AddPlatformSheet } from "./add-platform-sheet";
 import { PRIMARY, StatStrip } from "./setup-frame";
 
 // Combined onboarding, part 2 (approved 5 Dec): Walter's 5 "What you missed" on the DMs path. The
@@ -48,6 +50,7 @@ export function MissedDms({
 }) {
   const n = missedNumbers({ locked, dms, comments });
   const [ruleOpen, setRuleOpen] = useState(false);
+  const [adding, setAdding] = useState<{ platform: string; label: string } | null>(null);
   const planHref = (p?: string) =>
     onFree
       ? `/connect-more?from=${DMS_PLAN_FROM}${p ? `&connect=${encodeURIComponent(p)}` : ""}`
@@ -126,16 +129,29 @@ export function MissedDms({
             waiting here too:
           </p>
           <div className="flex flex-wrap items-center gap-2">
-            {shown.map((m) => (
-              <Link
-                key={m.platform}
-                href={planHref(m.platform)}
-                aria-label={`Add ${m.label}`}
-                className="border-line bg-surface hover:border-honey inline-flex size-11 items-center justify-center rounded-xl border"
-              >
-                <PlatformMark platform={m.platform} size={24} />
-              </Link>
-            ))}
+            {shown.map((m) =>
+              onFree ? (
+                // Owner, 7 Dec: a pop-up with Start my free month, not the plan page mid-path.
+                <button
+                  key={m.platform}
+                  type="button"
+                  onClick={() => setAdding(m)}
+                  aria-label={`Add ${m.label}`}
+                  className="border-line bg-surface hover:border-honey inline-flex size-11 cursor-pointer items-center justify-center rounded-xl border"
+                >
+                  <PlatformMark platform={m.platform} size={24} />
+                </button>
+              ) : (
+                <Link
+                  key={m.platform}
+                  href={planHref(m.platform)}
+                  aria-label={`Add ${m.label}`}
+                  className="border-line bg-surface hover:border-honey inline-flex size-11 items-center justify-center rounded-xl border"
+                >
+                  <PlatformMark platform={m.platform} size={24} />
+                </Link>
+              ),
+            )}
             {more.length > shown.length && (
               <Link
                 href={planHref()}
@@ -178,6 +194,22 @@ export function MissedDms({
         </p>
       </div>
       {ruleOpen && <MetaRuleBox onClose={() => setRuleOpen(false)} />}
+      {adding && (
+        <AddPlatformSheet
+          platform={adding.platform}
+          label={adding.label}
+          mode="dms"
+          // Same as the DMs plan page's Start my free month: Connect your next account after.
+          startHref={checkoutPageHref({
+            plan: "solo",
+            interval: "month",
+            returnTo: `/setup/next-account?connect=${encodeURIComponent(adding.platform)}&`,
+            cancelPath: "/setup",
+            from: "dms",
+          })}
+          onClose={() => setAdding(null)}
+        />
+      )}
     </div>
   );
 }

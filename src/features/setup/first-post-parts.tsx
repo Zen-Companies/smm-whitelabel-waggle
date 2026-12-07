@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Check } from "lucide-react";
 import { cn } from "cn";
 import { PlatformMark } from "@/components/app/platform-mark";
+import { checkoutPageHref } from "@/features/billing/client";
+import { AddPlatformSheet } from "./add-platform-sheet";
 import {
   FACT_PLACEHOLDER,
   FACT_QUESTION,
@@ -100,13 +102,50 @@ export function WhereItGoes({
   destinations,
   connected,
   noCard,
+  connectAction,
 }: {
   destinations: { id: string; platform: string; label: string; username: string | null }[];
   connected: string[];
-  /** Without a card "+ Add" opens the plan page (Back returns here); else connecting. */
+  /**
+   * Without a card "+ Add" opens a pop-up with Start my free month (owner, 7 Dec: it went to the
+   * plan page, out of the post); with one it connects the platform and comes back here.
+   */
   noCard: boolean;
+  /** The accounts feature's connect action (passed from the server page). */
+  connectAction?: (formData: FormData) => Promise<void>;
 }) {
   const others = otherPlaces(connected);
+  const [adding, setAdding] = useState<{ platform: string; label: string } | null>(null);
+  const add = (o: { platform: string; label: string }, className: string, children: ReactNode) =>
+    noCard || !connectAction ? (
+      noCard ? (
+        <button
+          key={o.platform}
+          type="button"
+          aria-label={`Add ${o.label}`}
+          onClick={() => setAdding(o)}
+          className={cn(className, "cursor-pointer")}
+        >
+          {children}
+        </button>
+      ) : (
+        <Link key={o.platform} href={addPlaceHref(o.platform, noCard)} className={className}>
+          {children}
+        </Link>
+      )
+    ) : (
+      <form key={o.platform} action={connectAction} className="contents">
+        <input type="hidden" name="platform" value={o.platform} />
+        <input type="hidden" name="back" value="/setup/first-post" />
+        <button
+          type="submit"
+          aria-label={`Add ${o.label}`}
+          className={cn(className, "cursor-pointer")}
+        >
+          {children}
+        </button>
+      </form>
+    );
   return (
     <section className="flex flex-col gap-2" aria-label="Where it goes">
       <h2 className="text-[14px] font-semibold">Where it goes</h2>
@@ -131,33 +170,49 @@ export function WhereItGoes({
         ))}
         {others.map((o) => (
           <li key={o.platform} className="hidden sm:block">
-            <Link
-              href={addPlaceHref(o.platform, noCard)}
-              className="border-line text-ink-2 hover:border-ink flex min-h-12 items-center gap-2.5 rounded-xl border border-dashed px-3 no-underline"
-            >
-              <span className="opacity-70">
-                <PlatformMark platform={o.platform} size={22} />
-              </span>
-              <span className="text-[14px]">{o.label}</span>
-              <span className="text-ink ml-auto text-[13px] font-semibold">+ Add</span>
-            </Link>
+            {add(
+              o,
+              "border-line text-ink-2 hover:border-ink flex min-h-12 w-full items-center gap-2.5 rounded-xl border border-dashed px-3 text-left no-underline",
+              <>
+                <span className="opacity-70">
+                  <PlatformMark platform={o.platform} size={22} />
+                </span>
+                <span className="text-[14px]">{o.label}</span>
+                <span className="text-ink ml-auto text-[13px] font-semibold">+ Add</span>
+              </>,
+            )}
           </li>
         ))}
       </ul>
       {/* Phone: the others as a row of small "+ Add" chips (the board's phone frame). */}
       {others.length > 0 && (
         <div className="flex flex-wrap gap-1.5 sm:hidden">
-          {others.map((o) => (
-            <Link
-              key={o.platform}
-              href={addPlaceHref(o.platform, noCard)}
-              aria-label={`Add ${o.label}`}
-              className="border-line-strong text-ink inline-flex min-h-11 items-center gap-1.5 rounded-full border border-dashed px-2.5 text-[13px] font-semibold no-underline"
-            >
-              <PlatformMark platform={o.platform} size={16} />+ Add
-            </Link>
-          ))}
+          {others.map((o) =>
+            add(
+              o,
+              "border-line-strong text-ink inline-flex min-h-11 items-center gap-1.5 rounded-full border border-dashed px-2.5 text-[13px] font-semibold no-underline",
+              <>
+                <PlatformMark platform={o.platform} size={16} />+ Add
+              </>,
+            ),
+          )}
         </div>
+      )}
+      {adding && (
+        <AddPlatformSheet
+          platform={adding.platform}
+          label={adding.label}
+          mode="post"
+          // After the card: back to this post (kept in the browser), where "+ Add" now connects.
+          startHref={checkoutPageHref({
+            plan: "solo",
+            interval: "month",
+            returnTo: `/setup/first-post?connect=${encodeURIComponent(adding.platform)}&`,
+            cancelPath: "/setup/first-post",
+            from: "engagement",
+          })}
+          onClose={() => setAdding(null)}
+        />
       )}
     </section>
   );
