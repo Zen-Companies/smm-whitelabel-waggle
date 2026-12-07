@@ -53,7 +53,7 @@ export function QueueForm({
             {grid[dayOfWeek].map((t) => (
               <span
                 key={t}
-                className="bg-subtle inline-flex min-h-8 items-center gap-1 rounded-full pr-1 pl-3 text-sm tabular-nums"
+                className="bg-subtle inline-flex min-h-11 items-center gap-1 rounded-full pr-1 pl-3 text-sm tabular-nums"
               >
                 {t}
                 <button
@@ -75,7 +75,7 @@ export function QueueForm({
                 type="time"
                 value={adding[dayOfWeek] ?? ""}
                 onChange={(e) => setAdding((a) => ({ ...a, [dayOfWeek]: e.target.value }))}
-                className="field h-9 w-32 py-1"
+                className="field min-h-11 w-32 py-1"
               />
               <Button
                 type="button"

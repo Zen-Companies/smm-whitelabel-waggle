@@ -166,7 +166,7 @@ export async function PlanChip({
   if (look) return <ShellChip state={state} look={look} />;
   // On a phone the pill stays 36px tall but taps over 44px (design.md: 44px targets).
   const pillClass = cn(
-    "relative min-h-9 items-center gap-2 rounded-full border px-3 text-[13px] font-semibold whitespace-nowrap transition-colors duration-150 before:absolute before:inset-x-0 before:-inset-y-1 before:content-[''] hover:opacity-90 md:before:hidden",
+    "relative min-h-11 items-center gap-2 rounded-full border px-3 text-[13px] font-semibold whitespace-nowrap transition-colors duration-150 before:absolute before:inset-x-0 before:-inset-y-1 before:content-[''] hover:opacity-90 md:before:hidden",
     showOnPhone(state) ? "inline-flex" : "hidden md:inline-flex",
     TONE[state.kind],
   );
@@ -216,7 +216,7 @@ export async function PlanChip({
 function ShellChip({ state, look }: { state: PlanChipState; look: "header" | "sidebar" }) {
   const text = shellChipText(state);
   const className = cn(
-    "relative inline-flex min-h-9 items-center gap-2 rounded-full border px-3 text-[13px] font-semibold whitespace-nowrap transition-colors duration-150 hover:opacity-90",
+    "relative inline-flex min-h-11 items-center gap-2 rounded-full border px-3 text-[13px] font-semibold whitespace-nowrap transition-colors duration-150 hover:opacity-90",
     look === "sidebar" && "w-full justify-center",
     TONE[state.kind],
   );
@@ -262,7 +262,7 @@ function PeekComb({ used, allowance }: { used: number; allowance: number }) {
 }
 
 const PEEK_BUTTON =
-  "bg-ink inline-flex min-h-9 items-center rounded-xl px-3 text-[13px] font-semibold whitespace-nowrap text-white no-underline";
+  "bg-ink inline-flex min-h-11 items-center rounded-xl px-3 text-[13px] font-semibold whitespace-nowrap text-white no-underline";
 
 function PeekAction({ peek, soloReplies }: { peek: PlanPeek; soloReplies: number }) {
   switch (peek.action.kind) {

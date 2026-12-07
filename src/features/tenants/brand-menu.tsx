@@ -27,7 +27,7 @@ const ROLE: Record<OrgSummary["role"], string> = {
 /** A brand's avatar (T57): its picture, else its initials, on a circle (brands are circles). */
 export function BrandAvatar({ brand, size = 32 }: { brand: BrandSummary; size?: 26 | 28 | 32 }) {
   const dim =
-    size === 32 ? "size-8 text-xs" : size === 28 ? "size-7 text-[11px]" : "size-[26px] text-[11px]";
+    size === 32 ? "size-8 text-xs" : size === 28 ? "size-7 text-xs" : "size-[26px] text-xs";
   if (brand.pictureUrl) {
     return (
       // eslint-disable-next-line @next/next/no-img-element -- our own storage, 512 px squares
@@ -54,7 +54,7 @@ export function BrandAvatar({ brand, size = 32 }: { brand: BrandSummary; size?: 
 
 /** An organization's avatar (T57): its picture, else initials, on a rounded square. */
 export function OrgAvatar({ org, size = 32 }: { org: OrgSummary; size?: 26 | 32 }) {
-  const dim = size === 26 ? "size-[26px] rounded-[6px] text-[11px]" : "size-8 rounded-md text-xs";
+  const dim = size === 26 ? "size-[26px] rounded-[6px] text-xs" : "size-8 rounded-md text-xs";
   if (org.pictureUrl) {
     return (
       // eslint-disable-next-line @next/next/no-img-element -- our own storage, 512 px squares
@@ -160,7 +160,7 @@ export function BrandMenu({
       <Menu.Trigger
         aria-label={`Organization and brand: ${label}`}
         disabled={pending}
-        className="border-line-strong bg-surface hover:bg-subtle data-[popup-open]:bg-subtle inline-flex min-h-10 max-w-[22rem] items-center gap-2 rounded-md border py-1 pr-2.5 pl-1.5 text-sm transition-colors duration-150 disabled:opacity-60"
+        className="border-line-strong bg-surface hover:bg-subtle data-[popup-open]:bg-subtle inline-flex min-h-11 max-w-[22rem] items-center gap-2 rounded-md border py-1 pr-2.5 pl-1.5 text-sm transition-colors duration-150 disabled:opacity-60"
       >
         {currentOrg && !simple && <OrgAvatar org={currentOrg} size={26} />}
         {(!currentOrg || simple) && <BrandAvatar brand={current} size={26} />}
@@ -226,7 +226,7 @@ export function BrandMenu({
               >
                 <span
                   aria-hidden
-                  className="border-line-strong inline-flex size-8 items-center justify-center rounded-md border border-dashed"
+                  className="border-line-strong inline-flex size-11 items-center justify-center rounded-md border border-dashed"
                 >
                   <Plus className="text-ink-2 size-3.5" strokeWidth={2} />
                 </span>

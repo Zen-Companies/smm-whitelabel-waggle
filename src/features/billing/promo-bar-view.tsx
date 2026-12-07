@@ -25,12 +25,12 @@ const LOOK = {
   classic: {
     strip: "bg-[#0d0b08] py-[9px]",
     accent: "text-honey",
-    label: "text-honey text-[11px] tracking-[2px]",
+    label: "text-honey text-xs tracking-[2px]",
   },
   cyber: {
     strip: "cm-strip pt-[10px] pb-[11px]",
     accent: "text-[#b9a6ff]",
-    label: "text-[#b9a6ff] text-[11px] tracking-[2.6px]",
+    label: "text-[#b9a6ff] text-xs tracking-[2.6px]",
   },
 } as const;
 
@@ -171,7 +171,7 @@ export function PromoBarView({
         onClick={hide}
         aria-label="Hide for today"
         title="Hide for today"
-        className="grid size-8 shrink-0 place-items-center rounded-full text-[#d9ccb0] hover:text-[#fff6e6]"
+        className="grid size-11 shrink-0 place-items-center rounded-full text-[#d9ccb0] hover:text-[#fff6e6]"
       >
         <span className="grid size-[22px] place-items-center rounded-full border border-[rgba(217,204,176,0.3)]">
           <X className="size-3" aria-hidden />

@@ -77,7 +77,7 @@ export function InboxSearch({ initial }: { initial: string }) {
             go("");
             input.current?.focus();
           }}
-          className="text-ink-2 hover:text-ink -mr-1.5 min-h-9 rounded-md px-1.5 text-[13px] font-medium"
+          className="text-ink-2 hover:text-ink -mr-1.5 min-h-11 rounded-md px-1.5 text-[13px] font-medium"
         >
           Clear
         </button>

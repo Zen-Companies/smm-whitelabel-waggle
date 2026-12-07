@@ -450,7 +450,7 @@ function SoloNudge({
           <p className="font-display m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-[17px] leading-tight font-semibold">
             Let Waggle answer on its own
             {org.trial && (
-              <span className="bg-honey text-ink rounded-full px-2 py-0.5 font-sans text-[11px] font-bold tracking-wide uppercase">
+              <span className="bg-honey text-ink rounded-full px-2 py-0.5 font-sans text-xs font-bold tracking-wide uppercase">
                 {(org.trialDays ?? TRIAL.days) === TRIAL.days
                   ? "First month free"
                   : `${org.trialDays} days free`}
@@ -499,7 +499,7 @@ function SoloNudge({
         aria-label={`Hide for ${NUDGE_EVERY_DAYS} days`}
         title={`Hide for ${NUDGE_EVERY_DAYS} days`}
         onClick={onHide}
-        className="hover:bg-page/10 absolute top-2 right-2 grid size-8 place-items-center rounded-full opacity-70 transition hover:opacity-100"
+        className="hover:bg-page/10 absolute top-2 right-2 grid size-11 place-items-center rounded-full opacity-70 transition hover:opacity-100"
       >
         <X className="size-4" aria-hidden />
       </button>

@@ -56,8 +56,10 @@ export function ThemeChoice({ className }: { className?: string }) {
           aria-checked={pref === o.id}
           onClick={() => choose(o.id)}
           className={cn(
-            "min-h-9 flex-1 rounded-[10px] px-3 text-sm whitespace-nowrap transition-colors duration-150",
-            pref === o.id ? "bg-surface text-ink font-semibold shadow-sm" : "text-ink-2 hover:text-ink",
+            "min-h-11 flex-1 rounded-[10px] px-3 text-sm whitespace-nowrap transition-colors duration-150",
+            pref === o.id
+              ? "bg-surface text-ink font-semibold shadow-sm"
+              : "text-ink-2 hover:text-ink",
           )}
         >
           {o.label}

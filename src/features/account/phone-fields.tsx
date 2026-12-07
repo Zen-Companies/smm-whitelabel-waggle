@@ -64,7 +64,7 @@ export function PhoneFields({
               const c = COUNTRIES.find((x) => x.code === o.value);
               return (
                 <span className="flex items-center gap-1.5">
-                  <span className="bg-subtle text-ink-2 rounded-md px-1.5 py-0.5 text-[11px] font-bold tracking-wide">
+                  <span className="bg-subtle text-ink-2 rounded-md px-1.5 py-0.5 text-xs font-bold tracking-wide">
                     {o.value}
                   </span>
                   <span className="text-ink font-medium">+{c?.dial}</span>

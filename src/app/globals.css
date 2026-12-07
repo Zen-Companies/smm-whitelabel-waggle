@@ -223,7 +223,8 @@
     font-size: 12px;
     line-height: 1.3;
     font-weight: 500;
-    color: var(--ink-4);
+    /* HIG (8 Dec): ink-4 is for large text only (AA); small labels use ink-3. */
+    color: var(--ink-3);
   }
 
   /* Wordmark (design.md §2): lowercase, Inter 700, tight tracking. */
@@ -303,7 +304,8 @@
   .segmented > a {
     display: inline-flex;
     align-items: center;
-    min-height: 34px;
+    /* HIG (8 Dec): 44px, was 34px. */
+    min-height: 44px;
     padding: 0 12px;
     border-radius: 6px;
     border: 1px solid transparent;
@@ -367,8 +369,9 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    margin: -6px -10px;
-    padding: 6px 10px;
+    /* HIG (8 Dec): a 44px tap area; the negative margin keeps the layout as it was. */
+    margin: -12px -10px;
+    padding: 12px 10px;
     border-radius: 999px;
     font-size: 14px;
     font-weight: 600;

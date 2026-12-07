@@ -40,7 +40,7 @@ function Chip({
       aria-pressed={on}
       onClick={onClick}
       className={cn(
-        "min-h-9 rounded-full border px-3 text-[13px] font-semibold transition-colors duration-150",
+        "min-h-11 rounded-full border px-3 text-[13px] font-semibold transition-colors duration-150",
         on
           ? "bg-honey-tint border-honey-border text-ink"
           : "border-line-strong text-ink-2 hover:bg-subtle bg-surface",
@@ -51,13 +51,7 @@ function Chip({
   );
 }
 
-function SortControl({
-  sort,
-  onChange,
-}: {
-  sort: InboxSort;
-  onChange: (sort: InboxSort) => void;
-}) {
+function SortControl({ sort, onChange }: { sort: InboxSort; onChange: (sort: InboxSort) => void }) {
   return (
     <div className="segmented" role="group" aria-label="Sort">
       {(["priority", "newest"] as const).map((s) => (
@@ -117,12 +111,14 @@ export function InboxFiltersButton({
           setDraft(filters);
           setOpen((o) => !o);
         }}
-        className="border-line-strong hover:bg-subtle inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 text-[13px] font-semibold"
+        className="border-line-strong hover:bg-subtle inline-flex min-h-11 items-center gap-1.5 rounded-xl border px-3 text-[13px] font-semibold"
       >
         <SlidersHorizontal className="size-4" strokeWidth={1.75} aria-hidden />
         Filters
         {count > 0 && (
-          <span className="bg-honey text-ink rounded-full px-1.5 text-xs tabular-nums">{count}</span>
+          <span className="bg-honey text-ink rounded-full px-1.5 text-xs tabular-nums">
+            {count}
+          </span>
         )}
       </button>
       {open && (

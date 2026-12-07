@@ -57,7 +57,7 @@ function Tile({
           label
         )}
       </div>
-      {sub && <div className={`mt-0.5 hidden text-[11.5px] md:block ${subTone}`}>{sub}</div>}
+      {sub && <div className={`mt-0.5 hidden text-xs md:block ${subTone}`}>{sub}</div>}
     </div>
   );
 }
