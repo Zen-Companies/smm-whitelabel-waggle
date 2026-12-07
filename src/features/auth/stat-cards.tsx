@@ -34,7 +34,9 @@ export function SignupStatCards({ className }: { className?: string }) {
     <ul
       aria-label="Why fast replies matter"
       className={cn(
-        "-mx-6 flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-6 pb-1 md:-mx-[34px] md:px-[34px]",
+        // Inside the card's content area, lined up with the heading and the fields (7 Dec): the cards
+        // snap to the strip's edge, so a strip bled to the card's edge put them flush on its border.
+        "flex snap-x snap-mandatory gap-2.5 overflow-x-auto pb-1",
         className,
       )}
     >
