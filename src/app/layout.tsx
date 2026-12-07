@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Inter, Outfit } from "next/font/google";
 import { THEME_BOOT_SCRIPT } from "@/components/app/theme";
 import { APP_DESCRIPTION } from "@/lib/seo";
+import { Analytics } from "@vercel/analytics/next";
 import "./globals.css";
 
 // docs/design.md §3: Outfit for headings and the wordmark, Inter for everything else.
@@ -35,7 +36,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
       </head>
-      <body className="flex min-h-full flex-col">{children}</body>
+      <body className="flex min-h-full flex-col">
+        {children}
+        {/* Vercel Web Analytics (Walter, 6 Dec): visits per ad (UTMs), pages, browsers. Cookieless. */}
+        <Analytics />
+      </body>
     </html>
   );
 }

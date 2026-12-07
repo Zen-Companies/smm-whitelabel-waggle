@@ -11,6 +11,7 @@ import {
   crmEvent,
   journeyEvent,
   failedTries,
+  unfinishedTries,
   type Flag,
   flagsFor,
   isInApp,
@@ -35,6 +36,7 @@ import {
   whereLine,
 } from "./derive";
 import { mergeBySignup, signupRow, usersWithoutBusiness } from "./signups";
+import { customerSummary } from "./summary";
 
 // Staff → Customers: the server reads (service role, after the permission check in the view).
 // Counts, ids, codes and labels only; never a customer's message text (rule 10).
@@ -90,6 +92,8 @@ export interface CustomerRow {
   browser: string | null;
   /** The newest connect try, for "In progress · N min" (staff connect trace, 26 Nov). */
   lastTry: { outcome: string | null; startedAt: string } | null;
+  /** The short summary line (hotfix 6 Dec); business rows only. */
+  summary?: string;
   plan: PlanKind;
   planLabel: string;
   flags: Flag[];
@@ -269,6 +273,19 @@ function rowFor(
     startedAt,
   );
   const confirmation = ownerId ? g.confirmationOf.get(ownerId) : undefined;
+  const reading = (g.catchUpsBy.get(t.id) ?? []).some((c) => c.stage !== "done");
+  const summary = customerSummary(
+    {
+      stage,
+      attempts,
+      connected: [...new Set(live.map((a) => a.platform))],
+      reading,
+      billing: null,
+      lastActivityAt,
+      now,
+    },
+    { short: true },
+  );
   const source = sourceOf(ownerId ? (g.signedUpOf.get(ownerId) ?? null) : null);
   return {
     id: t.id,
@@ -287,7 +304,7 @@ function rowFor(
     where: whereLine({
       stage,
       attempts,
-      reading: (g.catchUpsBy.get(t.id) ?? []).some((c) => c.stage !== "done"),
+      reading,
       setupChat: t.setup_chat,
       checkoutPlan: typeof startDetails?.plan === "string" ? startDetails.plan : null,
       planLabel: plan.label,
@@ -298,11 +315,13 @@ function rowFor(
       lastTry?.userAgentClass ??
       signupBrowser(ownerId ? (g.signedUpOf.get(ownerId) ?? null) : null),
     lastTry: lastTry ? { outcome: lastTry.outcome, startedAt: lastTry.startedAt } : null,
+    summary,
     plan: plan.kind,
     planLabel: plan.label,
     flags: flagsFor({
       stage,
       failedTries: failedTries(attempts),
+      unfinishedTries: unfinishedTries(attempts, now),
       lastActivityAt,
       offboardedAt: t.offboarded_at,
       isTest: t.is_test,
@@ -560,12 +579,17 @@ export interface CustomerDetail {
   billing: {
     stripeCustomerId: string | null;
     subscriptionStatus: string | null;
+    trialEndsAt: string | null;
     planLabel: string;
     checkoutsStarted: number;
     checkoutsReturned: number;
     aiSpend: AiSpend | null;
   };
   ghlContactId: string | null;
+  /** Step 2's read of 30 days still running. */
+  reading: boolean;
+  /** Their newest feedback note's "OK to contact" and their SMS choice; null when not given. */
+  contact: { feedbackOk: boolean | null; smsOk: boolean | null };
 }
 
 const isStaffName = (email: string | undefined) => (email ? email.split("@")[0] : null);
@@ -624,6 +648,8 @@ export async function loadCustomerDetail(
     mornings,
     aiSpend,
     authUser,
+    feedbackNote,
+    userContact,
   ] = await Promise.all([
     db
       .from("connect_attempts")
@@ -692,6 +718,19 @@ export async function loadCustomerDetail(
       : Promise.resolve({ data: [], error: null }),
     loadTenantAiSpend(db, tenantId, now).catch(() => null),
     ownerId ? db.auth.admin.getUserById(ownerId) : Promise.resolve(null),
+    ownerId
+      ? db
+          .from("feedback")
+          .select("contact_ok")
+          .eq("user_id", ownerId)
+          .eq("kind", "note")
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+    ownerId
+      ? db.from("user_contact").select("sms_consent").eq("user_id", ownerId).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
   ]);
 
   const actorName = await actorNamer(
@@ -849,12 +888,18 @@ export async function loadCustomerDetail(
     billing: {
       stripeCustomerId: bill?.stripe_customer_id ?? null,
       subscriptionStatus: bill?.status ?? null,
+      trialEndsAt: bill?.trial_ends_at ?? null,
       planLabel: row.planLabel,
       checkoutsStarted: checkouts.filter((c) => c.action === "billing.checkout_started").length,
       checkoutsReturned: checkouts.filter((c) => c.action === "billing.checkout_returned").length,
       aiSpend,
     },
     ghlContactId: (crm.data ?? []).find((c) => c.ghl_contact_id)?.ghl_contact_id ?? null,
+    reading: (catchUps.data ?? []).some((c) => c.stage !== "done"),
+    contact: {
+      feedbackOk: feedbackNote.data?.contact_ok ?? null,
+      smsOk: userContact.data?.sms_consent ?? null,
+    },
   };
 }
 

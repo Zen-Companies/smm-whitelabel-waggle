@@ -6,8 +6,11 @@ import { platformName } from "./derive";
 // read live when staff open the page. Pure, tested. Codes, ids and Zernio's or the platform's
 // own error text only: never anything the customer typed (CLAUDE.md rule 10).
 
-/** A try with no return is marked abandoned after this long (accounts' sweep, 2 hours). */
-export const IN_PROGRESS_MS = 2 * 60 * 60 * 1000;
+/**
+ * Staff wording only (hotfix 6 Dec): a try with nothing back reads "Didn't finish" after this long.
+ * The stored outcome still turns "abandoned" at the accounts' 2-hour sweep (unchanged).
+ */
+export const DIDNT_FINISH_AFTER_MS = 15 * 60 * 1000;
 /** Zernio's log is read from a minute before the tap... */
 export const LOG_LEAD_MS = 60 * 1000;
 /** ...to at most 3 hours after it. */
@@ -173,17 +176,43 @@ const IN_APP: Record<string, string> = {
   in_app_tiktok: "TikTok",
 };
 
+/** Platform facts staff can pass on (hotfix 6 Dec). */
+const PLATFORM_HINT: Record<string, string> = {
+  threads:
+    "Threads needs a business or creator Instagram with Threads turned on, and signs in through Instagram (docs.zernio.com/platforms/threads).",
+  linkedin:
+    "LinkedIn: a personal profile or a company Page? They need to be an admin of the Page to connect it.",
+};
+
+export const platformHint = (platform: string): string | null => PLATFORM_HINT[platform] ?? null;
+
+/** A try that's still open: no outcome, nothing back, and under 15 minutes old. */
+const isOpen = (a: { outcome: string | null; startedAt: string }, now: Date) => {
+  const age = now.getTime() - Date.parse(a.startedAt);
+  return a.outcome === null && age >= 0 && age < DIDNT_FINISH_AFTER_MS;
+};
+
+/** Whose side a try with nothing back is on, in plain words (staff only). */
+export function nothingBackLine(platform: string, open: boolean): string {
+  const name = platformName(platform);
+  return open
+    ? `Nothing back from ${name} yet: they're probably still on its sign-in. Not an error on our side.`
+    : `Nothing came back from ${name}: they didn't finish its sign-in. Not an error on our side.`;
+}
+
 /** "Most likely", deduced by Waggle from time since the link, the browser and the platform. */
 export function deduce(a: TraceAttempt, linkAt: string | null, now: Date): Deduction {
   const name = platformName(a.platform);
   const since = Date.parse(linkAt ?? a.startedAt);
   const mins = minutesBetween(since, now.getTime());
-  const open = a.outcome === null && now.getTime() - Date.parse(a.startedAt) < IN_PROGRESS_MS;
+  const open = a.returnedAt === null && isOpen(a, now);
   const headline = open
-    ? `In progress · ${mins} min, probably still on ${name}'s screens.`
+    ? `In progress · ${mins} min, probably still on ${name}'s screens. Nothing back yet, not an error on our side.`
     : a.outcome === "returned_without_account"
       ? `Came back from ${name}'s sign-in without an account.`
-      : `Didn't finish ${name}'s sign-in.`;
+      : a.returnedAt === null
+        ? nothingBackLine(a.platform, false)
+        : `Didn't finish ${name}'s sign-in.`;
 
   const inApp = a.userAgentClass ? IN_APP[a.userAgentClass] : undefined;
   let reason: string | null = null;
@@ -195,11 +224,13 @@ export function deduce(a: TraceAttempt, linkAt: string | null, now: Date): Deduc
     reason =
       "On a computer the usual reasons: no Facebook Page (a personal profile can't finish), the Page wasn't ticked on Facebook's \"what Waggle can access\" step, or the window was closed.";
   }
+  const hint = platformHint(a.platform);
+  if (hint) reason = reason ? `${reason} ${hint}` : hint;
   return {
     headline,
     reason,
     basis: `Deduced by Waggle: no answer from ${name} after the link.${
-      open ? ' Marked "Abandoned" at 2 hours if nothing comes back.' : ""
+      open ? ' Shown as "Didn\'t finish" after 15 minutes if nothing comes back.' : ""
     }`,
   };
 }
@@ -329,19 +360,60 @@ export function buildStory(input: {
   return { steps, likely };
 }
 
-/** "In progress · N min" for a try with no outcome under 2 hours old, else null. */
+export interface TryWording {
+  label: string;
+  tone: "green" | "honey" | "grey" | "red";
+  inProgress: boolean;
+  /** Whose side it was, when nothing came back. */
+  note: string | null;
+}
+
+/**
+ * One try's staff label (hotfix 6 Dec): an error that came back keeps its outcome; nothing back
+ * reads "In progress · N min" for 15 minutes, then "Didn't finish" (not "Abandoned" at 2 hours).
+ */
+export function tryWording(
+  a: { platform: string; outcome: string | null; startedAt: string; returnedAt: string | null },
+  now: Date,
+): TryWording {
+  if (a.outcome === "connected")
+    return { label: "Connected", tone: "green", inProgress: false, note: null };
+  if (a.outcome === "failed")
+    return { label: "Failed", tone: "red", inProgress: false, note: null };
+  if (a.outcome === "returned_without_account")
+    return { label: "Came back, no account", tone: "red", inProgress: false, note: null };
+  if (a.returnedAt === null) {
+    if (isOpen(a, now)) {
+      const mins = Math.floor((now.getTime() - Date.parse(a.startedAt)) / 60000);
+      return {
+        label: `In progress · ${mins} min`,
+        tone: "honey",
+        inProgress: true,
+        note: nothingBackLine(a.platform, true),
+      };
+    }
+    return {
+      label: "Didn't finish",
+      tone: "grey",
+      inProgress: false,
+      note: nothingBackLine(a.platform, false),
+    };
+  }
+  return { label: "Open", tone: "grey", inProgress: false, note: null };
+}
+
+/** "In progress · N min" for a try with no outcome under 15 minutes old, else null. */
 export function tryInProgress(
   a: { outcome: string | null; startedAt: string },
   now: Date,
 ): string | null {
-  if (a.outcome !== null) return null;
-  const age = now.getTime() - Date.parse(a.startedAt);
-  return age >= 0 && age < IN_PROGRESS_MS ? `In progress · ${Math.floor(age / 60000)} min` : null;
+  if (!isOpen(a, now)) return null;
+  return `In progress · ${Math.floor((now.getTime() - Date.parse(a.startedAt)) / 60000)} min`;
 }
 
 /**
- * The list's and the page's status. Stuck at Connect with a try still open under 2 hours reads
- * "In progress · N min" instead (board, 26 Nov).
+ * The list's and the page's status. Stuck at Connect with a try still open under 15 minutes reads
+ * "In progress · N min" instead (board, 26 Nov; 15 minutes since the hotfix of 6 Dec).
  */
 export function connectStatusLabel(input: {
   stage: string;
@@ -359,4 +431,55 @@ export function connectStatusLabel(input: {
   return open
     ? { label: open, inProgress: true }
     : { label: `Stuck at ${input.stageLabel}`, inProgress: false };
+}
+
+// ── Retries close together (hotfix 6 Dec) ──────────────────────────────────────────────────────
+
+/** Tries on the same platform this close to the one before read as one entry. */
+export const GROUP_GAP_MS = 10 * 60 * 1000;
+
+/** "11 s", "4 min", "2 h". */
+export function gapText(ms: number): string {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return `${s} s`;
+  if (s < 3600) return `${Math.round(s / 60)} min`;
+  return `${Math.round(s / 3600)} h`;
+}
+
+/**
+ * Tries grouped newest first: back-to-back tries on the same platform, each within GROUP_GAP_MS
+ * of the one before, become one group (newest try first inside it).
+ */
+export function groupTries<T extends { platform: string; startedAt: string }>(
+  attempts: readonly T[],
+  gapMs: number = GROUP_GAP_MS,
+): T[][] {
+  const sorted = [...attempts].sort((x, y) => Date.parse(y.startedAt) - Date.parse(x.startedAt));
+  const groups: T[][] = [];
+  for (const a of sorted) {
+    const g = groups[groups.length - 1];
+    const prev = g?.[g.length - 1];
+    if (
+      g &&
+      prev &&
+      prev.platform === a.platform &&
+      Date.parse(prev.startedAt) - Date.parse(a.startedAt) <= gapMs
+    ) {
+      g.push(a);
+    } else {
+      groups.push([a]);
+    }
+  }
+  return groups;
+}
+
+/** "Threads", or "Threads ×2 (11 s apart)", or "Threads ×3 (within 4 min)". */
+export function groupLabel(group: readonly { platform: string; startedAt: string }[]): string {
+  const first = group[0];
+  if (!first) return "";
+  const name = platformName(first.platform);
+  if (group.length === 1) return name;
+  const times = group.map((a) => Date.parse(a.startedAt));
+  const spread = gapText(Math.max(...times) - Math.min(...times));
+  return `${name} ×${group.length} (${group.length === 2 ? `${spread} apart` : `within ${spread}`})`;
 }

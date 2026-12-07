@@ -10,6 +10,7 @@ import {
   crmEvent,
   customerGates,
   failedTries,
+  unfinishedTries,
   flagsFor,
   latest,
   listHref,
@@ -100,7 +101,7 @@ describe("whereLine and flags", () => {
     expect(line({})).toBe("No connect tries yet");
     expect(line({ attempts: tries })).toBe("Connect failed (Facebook)");
     expect(line({ attempts: [{ ...tries[0], outcome: "abandoned" }] })).toBe(
-      "Gave up at Instagram sign-in",
+      "Didn't finish Instagram sign-in",
     );
   });
   it("step 2, step 3, checkout", () => {
@@ -114,8 +115,15 @@ describe("whereLine and flags", () => {
     expect(chatAnswered(null)).toBe(0);
     expect(chatAnswered({ kindWords: "x", labels: {} })).toBe(0);
   });
-  it("counts tries that didn't connect", () => {
+  it("counts tries where an error came back; nothing back isn't a failure", () => {
     expect(failedTries(tries)).toBe(3);
+    expect(failedTries([{ ...tries[0]!, outcome: "abandoned" }])).toBe(0);
+  });
+  it("counts tries with nothing back: abandoned, or open 15 minutes or more", () => {
+    const now = new Date("2026-11-24T09:20:00Z");
+    expect(unfinishedTries(tries, now)).toBe(1);
+    expect(unfinishedTries([{ ...tries[3]!, startedAt: "2026-11-24T09:10:00Z" }], now)).toBe(0);
+    expect(unfinishedTries([{ ...tries[0]!, outcome: "abandoned" }], now)).toBe(1);
   });
   it("flags: connect failed only while stuck at Connect; idle after 2 days", () => {
     const now = new Date("2026-11-24T12:00:00Z");
@@ -130,6 +138,7 @@ describe("whereLine and flags", () => {
         ...o,
       }).map((x) => x.label);
     expect(f({})).toEqual(["Connect failed ×3"]);
+    expect(f({ failedTries: 0, unfinishedTries: 3 })).toEqual(["Didn't finish ×3"]);
     expect(f({ stage: "step2" })).toEqual([]);
     expect(f({ stage: "checkout", failedTries: 0 })).toEqual(["Checkout abandoned"]);
     expect(f({ failedTries: 0, lastActivityAt: "2026-11-22T11:00:00Z" })).toEqual([
