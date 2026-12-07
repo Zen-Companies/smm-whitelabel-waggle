@@ -191,7 +191,10 @@ export async function CheckoutPageView({
           no={page.cancelPath}
           label={startTrialLabel(days)}
         />
-        <Link href={page.cancelPath} className="text-ink-2 hover:text-ink self-center text-sm">
+        <Link
+          href={page.cancelPath}
+          className="text-ink-2 hover:text-ink inline-flex min-h-11 items-center self-center text-sm"
+        >
           Not now, back to Waggle
         </Link>
       </section>
@@ -239,7 +242,7 @@ function WalterCheckout({
       <div className="flex items-center justify-between gap-3">
         <Link
           href={lane3 ? "/connect-more?from=next-posts" : "/connect-more?from=dms"}
-          className="text-ink-2 hover:text-ink text-sm font-medium"
+          className="text-ink-2 hover:text-ink inline-flex min-h-11 items-center text-sm font-medium"
         >
           ← Back to plans
         </Link>
@@ -297,17 +300,17 @@ function WalterCheckout({
         <li>We email you 3 days before the first charge.</li>
         <li>Cancel any time in Your plan, in one tap.</li>
         {lane3
-          ? next && (
-              <li>Next: connect {platformLabel(next)}, so every post goes to both.</li>
-            )
-          : next && <li>Next: connect {platformLabel(next)}. Waggle reads its last 30 days too.</li>}
+          ? next && <li>Next: connect {platformLabel(next)}, so every post goes to both.</li>
+          : next && (
+              <li>Next: connect {platformLabel(next)}. Waggle reads its last 30 days too.</li>
+            )}
       </ul>
       <p className="text-ink-3 m-0 text-center text-[12px]">
         We check your card with a $1 hold, released right away. Prepaid cards aren&apos;t accepted.
       </p>
       <Link
         href="/catch-up"
-        className="text-ink-2 hover:text-ink self-center text-sm font-medium underline"
+        className="text-ink-2 hover:text-ink inline-flex min-h-11 items-center self-center text-sm font-medium underline"
       >
         Not now, stay on Free
       </Link>

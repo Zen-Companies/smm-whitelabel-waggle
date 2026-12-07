@@ -24,7 +24,8 @@ import { DayStripView } from "./day-strip-view";
 import type { SetupScreen } from "./flow";
 import { ConnectSubmit } from "./connect-pending";
 import { ReadingPart, useReading } from "./reading-part";
-import { ChoiceCard, NothingToCatchUp, ScanLoader, ScanTop } from "./scan-view";
+import { ChoiceCard, NoReadChoice, NothingToCatchUp, ScanLoader, ScanTop } from "./scan-view";
+import { OnboardingSteps } from "./onboarding-steps";
 import { dmsLanding, type StartPath } from "./start-path";
 import { skipSetupAnswers } from "./actions";
 import { MarkMissedSeen } from "./missed-seen";
@@ -35,7 +36,7 @@ import { BeeDivider } from "./bee-divider";
 import { AddPlatformButton, MoreAccounts } from "./more-accounts";
 import { TrustBadge } from "./trust-badge";
 import { WaggleHandles } from "./waggle-handles";
-import { PRIMARY, ScreenButton, ScreenTitle } from "./setup-frame";
+import { PRIMARY, QUIET, ScreenButton, ScreenTitle } from "./setup-frame";
 import { messagesOffShown } from "./quiet-path";
 import { MessagesOffView, MessagesReadingView } from "./messages-off";
 import { QuietView, type QuietScreen } from "./quiet-view";
@@ -234,6 +235,8 @@ function Results({
 }) {
   // A pick shows its path at once; the page's own (saved) pick follows on the refresh.
   const [picked, setPicked] = useState<StartPath | null>(null);
+  // "Skip, use what's new from now" under Read again (owner, 7 Dec).
+  const [skippedReread, setSkippedReread] = useState(false);
   const p = props.progress;
   // Onboarding fix 4: Instagram kept the messages private: not "quiet" on comments alone. The
   // third result of the scan (combined onboarding, 5 Dec), under the step bar.
@@ -297,6 +300,45 @@ function Results({
   }
   if (props.quiet && !props.choice && !props.readBefore && props.progress) {
     return <QuietView screen={props.quiet} skip={<QuietSkip props={props} />} />;
+  }
+  // Read before elsewhere, combined flow on (owner, 7 Dec): read it again (the scan, then the
+  // choice with numbers), or skip to Walter's choice without numbers. Never a dead end.
+  if (props.readBefore && props.choice) {
+    const again = props.readAgain;
+    const line = again
+      ? `${again.line} New messages land in your Inbox from now on.`
+      : `${props.readBefore} was connected before, so its past messages aren’t read again. New messages land in your Inbox from now on.`;
+    const canRead = again && again.kind !== "wait";
+    if (canRead && !skippedReread) {
+      return (
+        <div className="mx-auto flex w-full max-w-[608px] flex-col gap-4">
+          <OnboardingSteps current={2} />
+          <ScreenTitle title="Waggle already read this account’s last 30 days" sub={line} />
+          <ReadAgainCard readAgain={again} />
+          <button
+            type="button"
+            onClick={() => setSkippedReread(true)}
+            className={cn(QUIET, "self-center")}
+          >
+            Skip, use what’s new from now
+          </button>
+        </div>
+      );
+    }
+    return (
+      <div className="mx-auto flex w-full max-w-[608px] flex-col gap-4">
+        <OnboardingSteps current={2} />
+        <NoReadChoice
+          homeHref={props.choice.homeHref}
+          top={
+            <>
+              <p className="text-ink-2 text-[14px]">{line}</p>
+              {again?.kind === "wait" && <ReadAgainCard readAgain={again} />}
+            </>
+          }
+        />
+      </div>
+    );
   }
   if (props.readBefore || !props.progress) {
     return (

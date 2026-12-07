@@ -221,10 +221,26 @@ export function SmallStrip({ children }: { children: ReactNode }) {
  * The number tiles (posts you made, comments, messages, waiting): live while Waggle reads, kept
  * once it's done. 2 per row on a phone, 4 on a computer.
  */
-export function ReadingTiles({ initial }: { initial: CatchUpProgress }) {
+export function ReadingTiles({
+  initial,
+  suggested,
+  compact,
+}: {
+  initial: CatchUpProgress;
+  /** Once read: the honey follows the suggested path. */
+  suggested?: "dms" | "engagement";
+  compact?: boolean;
+}) {
   const reading = useContext(ReadingContext);
   const tiles = readingTiles(reading?.progress ?? initial);
-  return <StatRow stats={tiles} accent={statAccent(tiles)} label="What Waggle found" />;
+  return (
+    <StatRow
+      stats={tiles}
+      accent={statAccent(tiles, suggested)}
+      label="What Waggle found"
+      compact={compact}
+    />
+  );
 }
 
 /**

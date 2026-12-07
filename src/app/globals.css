@@ -254,18 +254,24 @@
   }
 
   /* Inputs: 8px radius; focus = ink border + soft ring */
+  /* HIG (design.md §9): 44px touch target; 16px text on phones so iOS never zooms into a field. */
   .field {
     width: 100%;
-    min-height: 40px;
-    border-radius: 8px;
+    min-height: 44px;
+    border-radius: 12px;
     border: 1px solid var(--line-strong);
     background: var(--surface);
     padding: 0 12px;
-    font-size: 14px;
+    font-size: 16px;
     color: var(--ink);
     transition:
       border-color 150ms ease-out,
       box-shadow 150ms ease-out;
+  }
+  @media (min-width: 640px) {
+    .field {
+      font-size: 14px;
+    }
   }
   textarea.field {
     padding: 10px 12px;

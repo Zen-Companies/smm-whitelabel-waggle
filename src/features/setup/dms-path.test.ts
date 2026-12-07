@@ -5,6 +5,8 @@ import {
   areInLine,
   danceLines,
   defaultTicked,
+  readyOf,
+  closesIn,
   doneCopy,
   factAsk,
   kindAgo,
@@ -167,5 +169,34 @@ describe("limitLine", () => {
     expect(
       limitLine({ replies: { ...replies, used: 3, level: "ok" }, aiCapReached: false }),
     ).toBeNull();
+  });
+});
+
+describe("doneCopy with nothing sent", () => {
+  it("never says 0 replies sent", () => {
+    expect(doneCopy(0, 3).title).toBe("Nothing sent yet");
+  });
+});
+
+describe("closesIn", () => {
+  const now = new Date("2026-12-07T10:00:00Z");
+  it("says hours or minutes while the window is open", () => {
+    expect(closesIn("2026-12-07T13:20:00Z", now)).toBe("closes in 3 h");
+    expect(closesIn("2026-12-07T10:40:00Z", now)).toBe("closes in 40 min");
+    expect(closesIn("2026-12-07T10:00:30Z", now)).toBe(null);
+  });
+  it("says nothing when closed, unknown or a day or more away", () => {
+    expect(closesIn("2026-12-07T09:00:00Z", now)).toBeNull();
+    expect(closesIn(null, now)).toBeNull();
+    expect(closesIn("2026-12-08T10:00:00Z", now)).toBeNull();
+  });
+});
+
+describe("readyOf", () => {
+  it("counts written or sent out of what was waiting, only with more than one", () => {
+    expect(readyOf(1, 3)).toBe("1 of 3 ready");
+    expect(readyOf(0, 5)).toBe("0 of 5 ready");
+    expect(readyOf(4, 3)).toBe("3 of 3 ready");
+    expect(readyOf(0, 1)).toBeNull();
   });
 });

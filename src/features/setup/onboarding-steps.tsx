@@ -1,6 +1,7 @@
 import { Check } from "lucide-react";
 import { cn } from "cn";
 import { LANE3_SECOND, LANE3_THIRD } from "./engagement-path";
+import { stepBarLabel, stepItems, stepPhoneLine } from "./step-bar";
 
 // Walter's step bar (combined onboarding, approved 5 Dec): "1 Connect — 2 See what you found —
 // 3 First win" on Connect, the read and what it found. Steps before the current one show a tick.
@@ -17,48 +18,66 @@ export function OnboardingSteps({
   third?: string;
 }) {
   const labels = ["Connect", second, third];
+  // HIG pass (7 Dec, owner's pick): on a phone one line "Step 1 of 3 · Connect" with a thin bar
+  // showing how far along; from sm: up the numbered steps with every label. The phone line is
+  // full width wherever it sits (it shrank inside the scan's row, 7 Dec).
   return (
-    <ol
-      aria-label="Setup steps"
-      className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[12.5px]"
-    >
-      {labels.map((label, i) => {
-        const n = i + 1;
-        const done = n < current;
-        const on = n === current;
-        return (
-          <li key={label} className="flex items-center gap-2">
-            {i > 0 && (
-              <span aria-hidden className="text-line-strong">
-                —
-              </span>
-            )}
+    <>
+      <div className="flex w-full flex-col gap-2 sm:hidden" aria-hidden>
+        <p className="text-ink-2 text-[13px] font-medium">{stepPhoneLine(labels, current)}</p>
+        <span className="flex gap-1">
+          {labels.map((l, i) => (
             <span
-              aria-current={on ? "step" : undefined}
+              key={l}
               className={cn(
-                "flex items-center gap-1.5",
-                on ? "text-ink font-semibold" : "text-ink-3",
+                "h-1 flex-1 rounded-full",
+                i + 1 < current ? "bg-ink" : i + 1 === current ? "bg-honey" : "bg-line-strong",
               )}
-            >
+            />
+          ))}
+        </span>
+      </div>
+      <ol
+        aria-label={stepBarLabel(labels, current)}
+        className="sr-only flex-wrap items-center gap-x-2 gap-y-1.5 text-[12.5px] sm:not-sr-only sm:flex"
+      >
+        {stepItems(labels, current).map(({ n, label, state }) => {
+          const done = state === "done";
+          const on = state === "current";
+          return (
+            <li key={label} className="flex items-center gap-2">
+              {n > 1 && (
+                <span aria-hidden className="text-line-strong">
+                  —
+                </span>
+              )}
               <span
+                aria-current={on ? "step" : undefined}
                 className={cn(
-                  "inline-flex size-5 items-center justify-center rounded-full text-[11px] font-bold",
-                  done
-                    ? "bg-ink text-surface"
-                    : on
-                      ? "bg-honey text-[#17140F]"
-                      : "border-line-strong border",
+                  "flex items-center gap-1.5",
+                  on ? "text-ink font-semibold" : "text-ink-3",
                 )}
               >
-                {done ? <Check className="size-3" strokeWidth={2.6} aria-hidden /> : n}
+                <span
+                  className={cn(
+                    "inline-flex size-5 items-center justify-center rounded-full text-[11px] font-bold",
+                    done
+                      ? "bg-ink text-surface"
+                      : on
+                        ? "bg-honey text-[#17140F]"
+                        : "border-line-strong border",
+                  )}
+                >
+                  {done ? <Check className="size-3" strokeWidth={2.6} aria-hidden /> : n}
+                </span>
+                <span>{label}</span>
+                {done && <span className="sr-only"> (done)</span>}
               </span>
-              {label}
-              {done && <span className="sr-only"> (done)</span>}
-            </span>
-          </li>
-        );
-      })}
-    </ol>
+            </li>
+          );
+        })}
+      </ol>
+    </>
   );
 }
 

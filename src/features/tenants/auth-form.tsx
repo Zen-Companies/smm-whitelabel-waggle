@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { Brand, Mark } from "@/components/app/brand";
+import { Sheet } from "@/components/app/sheet";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { signIn, signUp, type AuthFormState } from "./actions";
@@ -13,6 +14,7 @@ import {
   InAppGuard,
   OrDivider,
   SignupStatCards,
+  TRUST_LINE,
 } from "@/features/auth";
 import { authErrorType, SiteAnalytics, trackSiteEvent } from "@/features/ad-tracking/client";
 import { recordInAppSwitch } from "./in-app-actions";
@@ -27,8 +29,6 @@ type FormState = AuthFormState & {
     email: string;
   };
 };
-
-const MISMATCH = "The passwords don't match";
 
 /** Messages for `?error=` on the sign-in page (Google and email links come back with these). */
 const LINK_ERRORS: Record<string, string> = {
@@ -65,7 +65,7 @@ export function AuthForm({
   plan?: StartPlan;
 }) {
   // A failed submit resets the form (React 19), so the name and email come back as its defaults.
-  // Passwords never travel back; a mismatch is caught here before submitting, so nothing clears.
+  // Passwords never travel back.
   const [state, formAction, pending] = useActionState<FormState, FormData>(
     async (prev, formData) => {
       const result = await (mode === "signup" ? signUp : signIn)(prev, formData);
@@ -81,19 +81,31 @@ export function AuthForm({
     },
     {},
   );
-  const [mismatch, setMismatch] = useState(false);
   // The last submit's error goes once the form changes after it (it's about what was sent), and
   // comes back with the next submit's answer.
   const [edited, setEdited] = useState(false);
   const isSignup = mode === "signup";
   const withPlan = isSignup ? plan : undefined;
   const googleNext = withPlan ? signupStartPath(withPlan) : next;
-  const formError = mismatch ? MISMATCH : edited ? undefined : state.error;
-  // Fix 9: this email already has a login; gone once the form changes, like an error.
+  const formError = edited ? undefined : state.error;
+  // Fix 9: this email already has a login. HIG pass (7 Dec, design.md §9.7): they can't go on
+  // without choosing, so it's a pop-up (bottom sheet on a phone, centred box on a computer), not a
+  // box in the form. Closing it ("Use a different email", ×, Esc) hides it for this answer; the
+  // next submit's answer can open it again.
+  const [closedFor, setClosedFor] = useState<FormState | null>(null);
+  const emailRef = useRef<HTMLInputElement>(null);
   const existing =
-    isSignup && state.existing && !edited
+    isSignup && state.existing && closedFor !== state
       ? existingLoginLinks(state.values?.email ?? "", { plan: withPlan, next })
       : null;
+  const closeExisting = () => {
+    setClosedFor(state);
+    // Back to the email, selected, ready for another one.
+    requestAnimationFrame(() => {
+      emailRef.current?.focus();
+      emailRef.current?.select();
+    });
+  };
   // Analytics (30 Nov): where people stop on this form. Words only, never what was typed.
   const form = isSignup ? "signup" : "login";
   const started = useRef(false);
@@ -127,9 +139,15 @@ export function AuthForm({
         <InAppGuard where={isSignup ? "signup" : "signin"} record={recordInAppSwitch}>
           <div>
             {isSignup && <SignupStatCards className="mb-5 lg:hidden" />}
-            <div className={`mb-6 flex flex-col gap-2${isSignup ? "" : " text-center"}`}>
+            <div
+              className={
+                isSignup ? "mb-6 flex flex-col gap-2" : "mb-6 flex flex-col gap-2 text-center"
+              }
+            >
               <h1 className="display-title">
-                {isSignup ? "Answer every message in under a minute, in your words" : "Welcome back"}
+                {isSignup
+                  ? "Answer every message in under a minute, in your words"
+                  : "Welcome back"}
               </h1>
               <p className="text-ink-2">
                 {isSignup
@@ -166,20 +184,10 @@ export function AuthForm({
             </div>
             <form
               action={formAction}
-              onSubmit={(e) => {
+              onSubmit={() => {
                 setEdited(false);
                 if (!isSignup) {
                   trackSiteEvent("login_submit");
-                  return;
-                }
-                const fd = new FormData(e.currentTarget);
-                if (fd.get("password") !== fd.get("confirmPassword")) {
-                  e.preventDefault();
-                  setMismatch(true);
-                  trackSiteEvent("signup_blocked", {
-                    field: "confirmPassword",
-                    reason: "mismatch",
-                  });
                   return;
                 }
                 trackSiteEvent("signup_submit");
@@ -201,16 +209,16 @@ export function AuthForm({
               }}
               onChange={() => {
                 markStarted();
-                if (mismatch) setMismatch(false);
                 if (state.error) setEdited(true);
               }}
               className="flex flex-col gap-4"
             >
               {next && <input type="hidden" name="next" value={next} />}
               {withPlan && <input type="hidden" name="plan" value={withPlan} />}
-              {/* Sign up: name and email, then the two passwords, two to a row (Walter's 2x2);
-                  "You already have a login" (fix 9) spans the row under them. */}
-              <div className={isSignup ? "grid gap-x-3 gap-y-4 sm:grid-cols-2" : "contents"}>
+              {/* Sign up (design.md §9, HIG forms, 7 Dec): one column, full width: name, email,
+                  password with its hint right under it. No "Confirm password": the eye button
+                  shows what was typed. "You already have a login" (fix 9) sits under the email. */}
+              <div className={isSignup ? "flex flex-col gap-4" : "contents"}>
                 {isSignup && (
                   <div className="flex min-w-0 flex-col gap-1.5">
                     <label htmlFor="fullName" className="text-sm font-medium">
@@ -237,33 +245,45 @@ export function AuthForm({
                     autoComplete="email"
                     required
                     defaultValue={state.values?.email ?? email}
-                    aria-invalid={existing ? true : undefined}
-                    aria-describedby={existing ? "existing-login" : undefined}
+                    ref={emailRef}
                   />
                 </div>
                 {existing && (
-                  <div
-                    id="existing-login"
-                    role="alert"
-                    className="border-line bg-subtle flex flex-col gap-3 rounded-xl border p-3 sm:col-span-2"
-                  >
-                    <p className="text-sm font-semibold">{EXISTING_LOGIN}</p>
-                    <Link
-                      href={existing.signIn}
-                      className={buttonVariants({ variant: "primary", className: "w-full" })}
-                    >
-                      Sign in
-                    </Link>
-                    <GoogleButton
-                      label="Continue with Google"
-                      next={googleNext}
-                      hint={state.values?.email}
-                      form="existing-google"
-                    />
-                    <Link href={existing.forgot} className="self-center text-sm font-medium">
-                      Forgot your password?
-                    </Link>
-                  </div>
+                  <Sheet labelledBy="existing-login-title" onClose={closeExisting}>
+                    <div className="flex flex-col gap-3">
+                      <h2
+                        id="existing-login-title"
+                        className="font-display pr-8 text-lg leading-snug font-semibold"
+                      >
+                        {EXISTING_LOGIN}
+                      </h2>
+                      <Link
+                        href={existing.signIn}
+                        className={buttonVariants({ variant: "primary", className: "w-full" })}
+                      >
+                        Sign in
+                      </Link>
+                      <GoogleButton
+                        label="Continue with Google"
+                        next={googleNext}
+                        hint={state.values?.email}
+                        form="existing-google"
+                      />
+                      <button
+                        type="button"
+                        onClick={closeExisting}
+                        className={buttonVariants({ variant: "secondary", className: "w-full" })}
+                      >
+                        Use a different email
+                      </button>
+                      <Link
+                        href={existing.forgot}
+                        className="inline-flex min-h-11 items-center self-center text-sm font-medium"
+                      >
+                        Forgot your password?
+                      </Link>
+                    </div>
+                  </Sheet>
                 )}
                 <div className="flex min-w-0 flex-col gap-1.5">
                   <span className="flex items-baseline justify-between">
@@ -290,21 +310,7 @@ export function AuthForm({
                   />
                 </div>
                 {isSignup && (
-                  <div className="flex min-w-0 flex-col gap-1.5">
-                    <label htmlFor="confirmPassword" className="text-sm font-medium">
-                      Confirm password
-                    </label>
-                    <PasswordInput
-                      id="confirmPassword"
-                      name="confirmPassword"
-                      autoComplete="new-password"
-                      aria-invalid={formError ? true : undefined}
-                      required
-                    />
-                  </div>
-                )}
-                {isSignup && (
-                  <p id="password-hint" className="text-ink-3 -mt-2 text-xs sm:col-span-2">
+                  <p id="password-hint" className="text-ink-3 -mt-2.5 text-xs">
                     At least {PASSWORD_MIN} characters.
                   </p>
                 )}
@@ -340,9 +346,15 @@ export function AuthForm({
                 </p>
               ) : (
                 isSignup && (
-                  <p className="text-ink-2 -mt-2 text-center text-[13px]">
-                    No card needed to start.
-                  </p>
+                  <>
+                    <p className="text-ink-2 -mt-2 text-center text-[13px]">
+                      No card needed to start.
+                    </p>
+                    {/* Walter's third stat card, as the trust line on phones (HIG pass, 7 Dec). */}
+                    <p className="text-ink-2 -mt-2 text-center text-[13px] lg:hidden">
+                      <b className="text-ink font-semibold">{TRUST_LINE.num}</b> {TRUST_LINE.text}
+                    </p>
+                  </>
                 )
               )}
               <p className="text-ink-2 text-center text-sm">

@@ -26,7 +26,17 @@ async function Body({ searchParams }: { searchParams: SearchParams }) {
   await recordScreen(getServiceClient(), { userId: user.id, screen: "phone" });
   const full =
     typeof user.user_metadata?.full_name === "string" ? user.user_metadata.full_name : "";
-  return <PhoneScreenForm firstName={full.trim().split(/\s+/)[0] ?? ""} next={next} />;
+  // The "Signed up with Google?" note is only for Google sign-ups (HIG pass, 7 Dec).
+  const viaGoogle =
+    user.app_metadata?.provider === "google" ||
+    (Array.isArray(user.app_metadata?.providers) && user.app_metadata.providers.includes("google"));
+  return (
+    <PhoneScreenForm
+      firstName={full.trim().split(/\s+/)[0] ?? ""}
+      next={next}
+      viaGoogle={viaGoogle}
+    />
+  );
 }
 
 export default function PhonePage(props: { searchParams: SearchParams }) {
@@ -40,13 +50,13 @@ export default function PhonePage(props: { searchParams: SearchParams }) {
           </HelpButton>
         </div>
       </header>
-      <main className="mx-auto flex w-full max-w-[460px] flex-1 flex-col px-4 pt-8 md:pt-10">
+      <main className="mx-auto flex w-full max-w-[460px] flex-1 flex-col px-4 pt-8 md:flex-none md:pt-12">
         <Suspense fallback={null}>
           <Body searchParams={props.searchParams} />
         </Suspense>
       </main>
       <Suspense fallback={null}>
-        <Feedback orgId={null} tenantId={null} />
+        <Feedback orgId={null} tenantId={null} hideOnPhone />
       </Suspense>
     </div>
   );

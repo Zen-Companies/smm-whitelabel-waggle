@@ -14,8 +14,8 @@ import { startPathSchema } from "./start-path";
 
 const inputSchema = z.object({
   path: startPathSchema,
-  /** Where it was tapped: the result card, or 5a. */
-  from: z.enum(["choice", "nothing"]),
+  /** Where it was tapped: the result card, 5a, or the choice after "already read" (7 Dec). */
+  from: z.enum(["choice", "nothing", "read_before"]),
   /** What the card marked SUGGESTED (for the log). */
   suggested: startPathSchema.nullable(),
 });

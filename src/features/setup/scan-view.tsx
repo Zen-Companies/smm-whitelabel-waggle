@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useState, useTransition, type ReactNode } from "react";
-import { Check, Heart, MessageCircle } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Check, ChevronRight, Heart, MessageCircle } from "lucide-react";
 import { cn } from "cn";
 import { BeeLoading } from "@/components/app/bee";
 import { PlatformMark } from "@/components/app/platform-mark";
@@ -131,7 +132,8 @@ export function ScanLoader({
 
 const STAT_TONE: Record<ChoiceLine["tone"], string> = {
   plain: "text-ink",
-  danger: "text-danger",
+  // HIG pass (7 Dec): red is for errors and destructive actions, not a number.
+  danger: "text-ink",
   honey: "text-honey-text",
   success: "text-success",
 };
@@ -144,7 +146,8 @@ function ChoiceButton({
   onPick,
 }: {
   path: StartPath;
-  line: ChoiceLine;
+  /** No stat when nothing was read (read before elsewhere): the body only. */
+  line: ChoiceLine | { stat: null; tone: ChoiceLine["tone"]; body: string };
   suggested: boolean;
   disabled: boolean;
   onPick: () => void;
@@ -163,22 +166,33 @@ function ChoiceButton({
       )}
     >
       {suggested && (
-        <span className="absolute -top-2.5 right-4 rounded-full bg-[#17140F] px-2.5 py-0.5 text-[10.5px] font-bold tracking-[0.08em] text-[#F3EFE6]">
+        <span className="absolute -top-2.5 right-4 rounded-full bg-[#17140F] px-2.5 py-0.5 text-[12px] font-bold tracking-[0.06em] text-[#F3EFE6]">
           SUGGESTED
         </span>
       )}
       <Icon className="mt-0.5 size-5 shrink-0" strokeWidth={1.75} aria-hidden />
-      <span className="flex min-w-0 flex-col gap-1">
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
         <b className="text-[16px] font-semibold">
           {path === "dms" ? "Get on top of my DMs" : "Get more engagement"}
         </b>
-        <b className={cn("text-[14px] font-semibold", suggested ? "" : STAT_TONE[line.tone])}>
-          {line.stat}
-        </b>
+        {line.stat && (
+          <b className={cn("text-[14px] font-semibold", suggested ? "" : STAT_TONE[line.tone])}>
+            {line.stat}
+          </b>
+        )}
         <span className={cn("text-[13.5px]", suggested ? "text-[#17140F]/80" : "text-ink-2")}>
           {line.body}
         </span>
       </span>
+      {/* HIG: a tappable row shows a chevron. */}
+      <ChevronRight
+        className={cn(
+          "size-5 shrink-0 self-center",
+          suggested ? "text-[#17140F]/70" : "text-ink-3",
+        )}
+        strokeWidth={2}
+        aria-hidden
+      />
     </button>
   );
 }
@@ -226,10 +240,12 @@ export function ChoiceCard({
         <Check className="size-4" strokeWidth={2.4} aria-hidden />
         Read done{brandName ? ` · ${brandName}` : ""}
       </p>
-      <ReadingTiles initial={progress} />
+      {/* HIG pass (7 Dec): on a phone the numbers are one short row and the choices sit on the
+          page (no card around the cards), so both choices are on the first screen. */}
+      <ReadingTiles initial={progress} suggested={suggested} compact />
       <section
         aria-labelledby="found-title"
-        className="border-line bg-surface flex flex-col gap-4 rounded-[18px] border p-4 shadow-[0_12px_32px_rgba(60,40,0,0.08)] md:p-5"
+        className="sm:border-line sm:bg-surface flex flex-col gap-4 sm:rounded-[18px] sm:border sm:p-4 sm:shadow-[0_12px_32px_rgba(60,40,0,0.08)] md:p-5"
       >
         <div className="flex flex-col gap-1">
           <h1
@@ -316,9 +332,7 @@ export function NothingToCatchUp({
       <div
         className={cn(
           "flex flex-col gap-1 rounded-2xl border p-4",
-          copy.tone === "success"
-            ? "border-success/25 bg-success-soft"
-            : "border-line bg-surface",
+          copy.tone === "success" ? "border-success/25 bg-success-soft" : "border-line bg-surface",
         )}
       >
         <p className="flex items-baseline gap-2">
@@ -348,7 +362,9 @@ export function NothingToCatchUp({
       </div>
       <div className="border-line bg-surface flex flex-col gap-2 rounded-2xl border p-4">
         <h2 className="text-[15px] font-semibold">Waggle is watching from now on</h2>
-        <p className="text-ink-2 text-[13.5px]">When messages start coming in, you&apos;re ready.</p>
+        <p className="text-ink-2 text-[13.5px]">
+          When messages start coming in, you&apos;re ready.
+        </p>
         <ul className="flex flex-col gap-1.5">
           <Tick>
             <b className="text-ink font-semibold">One inbox.</b> Every new DM and comment lands in
@@ -378,5 +394,66 @@ export function NothingToCatchUp({
         </Link>
       </div>
     </div>
+  );
+}
+
+/**
+ * Walter's choice when the account was read before elsewhere (owner, 7 Dec): nothing new was
+ * read, so no numbers and nothing SUGGESTED. DMs goes home (new messages land there with a reply
+ * ready), engagement to the first post; the pick is saved like the scan's.
+ */
+export function NoReadChoice({ homeHref, top }: { homeHref: string; top?: ReactNode }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [failed, setFailed] = useState(false);
+  const pick = (path: StartPath) =>
+    start(async () => {
+      setFailed(false);
+      const r = await pickStartPathAction({ path, from: "read_before", suggested: null }).catch(
+        () => ({ ok: false }),
+      );
+      if (!r.ok) {
+        setFailed(true);
+        return;
+      }
+      router.push(path === "dms" ? homeHref : "/setup/first-post");
+    });
+  const lines: Record<StartPath, { stat: null; tone: "plain"; body: string }> = {
+    dms: { stat: null, tone: "plain", body: "Waggle will catch every new DM from here on." },
+    engagement: {
+      stat: null,
+      tone: "plain",
+      body: "Write one post and Waggle shares it to all your socials at once. More likes, more comments, more people finding you.",
+    },
+  };
+  return (
+    <section aria-labelledby="no-read-title" className="flex flex-col gap-4">
+      <div className="flex flex-col gap-1">
+        <h1
+          id="no-read-title"
+          className="font-display text-[22px] leading-tight font-semibold md:text-[24px]"
+        >
+          What do you want to fix first?
+        </h1>
+        {top}
+      </div>
+      <div className="flex flex-col gap-4 pt-1">
+        {(["dms", "engagement"] as const).map((path) => (
+          <ChoiceButton
+            key={path}
+            path={path}
+            line={lines[path]}
+            suggested={false}
+            disabled={pending}
+            onPick={() => pick(path)}
+          />
+        ))}
+      </div>
+      {failed && (
+        <p role="alert" className="text-danger text-sm">
+          Couldn&apos;t save your pick. Try again.
+        </p>
+      )}
+    </section>
   );
 }

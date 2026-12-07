@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, useTransition } from "react";
-import { Check, X } from "lucide-react";
+import { useEffect, useEffectEvent, useRef, useState, useTransition } from "react";
+import { Check, ChevronRight, X } from "lucide-react";
 import { cn } from "cn";
+import { BeeBody } from "@/components/app/bee";
 import { PlatformMark } from "@/components/app/platform-mark";
 import type { QueueItem } from "./answer-queue";
 import {
@@ -20,6 +21,8 @@ import {
 import { openDaysFromText } from "./chat-hours";
 import {
   answeredLine,
+  readyOf,
+  closesIn,
   defaultTicked,
   doneCopy,
   factAsk,
@@ -27,14 +30,9 @@ import {
   nextWhy,
   sendLabel,
 } from "./dms-path";
-import { OnboardingSteps } from "./onboarding-steps";
-import {
-  LANE3_SECOND,
-  SEND_ONE,
-  waitedTitle,
-  waitingFinding,
-} from "./engagement-path";
-import { PRIMARY, QUIET } from "./setup-frame";
+import { Confetti, OnboardingSteps } from "./onboarding-steps";
+import { LANE3_SECOND, SEND_ONE, waitedTitle, waitingFinding } from "./engagement-path";
+import { PRIMARY, QUIET, SECONDARY } from "./setup-frame";
 
 // Combined onboarding, part 2 (approved 5 Dec, board RCombinedFlow1): Walter's 6 "Answer them",
 // 6a "Edit reply", 6b "Sending" and 7 "Replies sent", one screen after another in place.
@@ -140,6 +138,13 @@ export function DmsAnswer({
 
   const open = queue.filter((q) => !gone.has(q.itemId));
   const visible = open.slice(0, shown);
+  const [openAsk, setOpenAsk] = useState<string | null>(null);
+  const asking = visible.filter(
+    (q) => cards[q.itemId]?.needsYou && !cards[q.itemId]?.draft && !cards[q.itemId]?.writing,
+  );
+  const openAskId = asking.some((q) => q.itemId === openAsk)
+    ? openAsk
+    : (asking[0]?.itemId ?? null);
   // Lane 3's B1 title, from what's still open here.
   const [now] = useState(() => new Date());
   const waiting = waitingFinding(
@@ -147,6 +152,12 @@ export function DmsAnswer({
     now,
   );
   const pick = open.filter((q) => ticked.has(q.itemId) && cards[q.itemId]?.draft);
+  // "1 of 4 ready", out of what was waiting when the screen opened.
+  const [total] = useState(queue.length);
+  const progress =
+    open.length > 0
+      ? readyOf(sentTotal + open.filter((q) => cards[q.itemId]?.draft).length, total)
+      : null;
 
   const patch = (id: string, p: Partial<CardState>) =>
     setCards((c) => ({ ...c, [id]: { ...c[id]!, ...p } }));
@@ -276,11 +287,7 @@ export function DmsAnswer({
 
   return (
     <div className="mx-auto flex w-full max-w-[608px] flex-1 flex-col gap-4">
-      <OnboardingSteps
-        current={3}
-        second={lane3 ? LANE3_SECOND : undefined}
-        third="Answer them"
-      />
+      <OnboardingSteps current={3} second={lane3 ? LANE3_SECOND : undefined} third="Answer them" />
       {lane3 ? (
         <div className="flex flex-col gap-1">
           <span className="font-display text-honey-text text-[12.5px] font-bold tracking-[0.1em] uppercase">
@@ -323,6 +330,8 @@ export function DmsAnswer({
 
       <ul className="flex flex-col gap-3">
         {visible.map((q) => (
+          // HIG pass (7 Dec): one question open at a time (the first that needs a fact, or the
+          // one the owner opened); once it's answered the next opens.
           <ReplyCard
             key={q.itemId}
             item={q}
@@ -334,6 +343,8 @@ export function DmsAnswer({
             onResult={(r) => take(q.itemId, r)}
             onWriting={() => patch(q.itemId, { writing: true, error: null })}
             onFact={(f) => setFacts((list) => list.map((x) => (x.field === f.field ? f : x)))}
+            askOpen={q.itemId === openAskId}
+            onOpenAsk={() => setOpenAsk(q.itemId)}
           />
         ))}
       </ul>
@@ -360,13 +371,20 @@ export function DmsAnswer({
         </p>
       )}
 
-      <div className="border-line bg-page sticky bottom-0 z-10 -mx-4 mt-auto flex flex-col items-stretch gap-1.5 border-t px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))]">
+      <div className="border-line bg-page sticky bottom-0 z-10 -mx-4 mt-auto flex flex-col items-stretch gap-1.5 border-t px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))] sm:static sm:mx-0 sm:border-t-0 sm:px-0 sm:pb-0">
         {sendError && (
           <p role="alert" className="text-danger text-sm">
             {sendError}
           </p>
         )}
-        {open.length > 0 ? (
+        {/* Owner, 7 Dec (HIG: one main action). A reply ready → honey "Send N replies" (it
+            switches the moment a fact turns into a reply, already ticked). None ready → the open
+            card's "Tell Waggle" is the main action and this is a quiet "Continue without
+            sending", so nobody is stuck. */}
+        {progress && (
+          <p className="text-ink-2 text-center text-[12.5px] font-semibold">{progress}</p>
+        )}
+        {open.some((q) => cards[q.itemId]?.draft) ? (
           <button
             type="button"
             className={PRIMARY}
@@ -378,10 +396,10 @@ export function DmsAnswer({
         ) : (
           <button
             type="button"
-            className={PRIMARY}
+            className={SECONDARY}
             onClick={() => setScreen({ at: "done", sent: [] })}
           >
-            Continue
+            {open.length > 0 ? "Continue without sending" : "Continue"}
           </button>
         )}
         <p className="text-ink-3 text-center text-[12.5px]">
@@ -419,6 +437,8 @@ function ReplyCard({
   onResult,
   onWriting,
   onFact,
+  askOpen,
+  onOpenAsk,
 }: {
   item: QueueItem;
   state: CardState;
@@ -429,6 +449,8 @@ function ReplyCard({
   onResult: (r: ReplyResult) => void;
   onWriting: () => void;
   onFact: (f: KnownFact) => void;
+  askOpen: boolean;
+  onOpenAsk: () => void;
 }) {
   const [now] = useState(() => new Date());
   // Not written yet (past the read's first 20): written now, through the draft pipeline.
@@ -481,6 +503,12 @@ function ReplyCard({
           <PlatformMark platform={item.platform} size={16} />
           <b className="text-ink font-semibold">{item.author}</b> ·{" "}
           {kindAgo(item.kind, item.receivedAt, now)}
+          {item.kind === "dm" && closesIn(item.closesAt, now) && (
+            <span className="text-honey-text font-semibold">
+              {" · "}
+              {closesIn(item.closesAt, now)}
+            </span>
+          )}
         </span>
         <p className="text-[14px]">&ldquo;{item.text.trim() || "(a photo or a sticker)"}&rdquo;</p>
       </div>
@@ -494,7 +522,8 @@ function ReplyCard({
               aria-label={ticked ? "Selected, tap to skip" : "Not selected, tap to send"}
               onClick={onToggle}
               className={cn(
-                "mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-md border-[1.5px]",
+                // 24px box, 44px tap area (HIG pass, 7 Dec).
+                "relative mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-md border-[1.5px] after:absolute after:-inset-[10px] after:content-['']",
                 ticked ? "bg-ink border-ink text-surface" : "border-line-strong bg-surface",
               )}
             >
@@ -509,18 +538,20 @@ function ReplyCard({
             <button
               type="button"
               onClick={onEdit}
-              className="border-line bg-surface hover:border-honey shrink-0 rounded-lg border px-3 py-1.5 text-[13px] font-semibold"
+              className="border-line bg-surface hover:border-honey inline-flex min-h-11 shrink-0 items-center rounded-xl border px-4 text-[13px] font-semibold"
             >
               Edit
             </button>
           </div>
-        ) : state.needsYou ? (
+        ) : state.needsYou && !state.writing ? (
           <FactAsk
             item={item}
             facts={facts}
             onResult={onResult}
             onWriting={onWriting}
             onFact={onFact}
+            open={askOpen}
+            onOpen={onOpenAsk}
           />
         ) : state.error ? (
           <p className="text-ink-2 text-[13.5px]">{state.error}</p>
@@ -545,12 +576,17 @@ function FactAsk({
   onResult,
   onWriting,
   onFact,
+  open,
+  onOpen,
 }: {
   item: QueueItem;
   facts: KnownFact[];
   onResult: (r: ReplyResult) => void;
   onWriting: () => void;
   onFact: (f: KnownFact) => void;
+  /** HIG pass (7 Dec): only one question's field is open at a time. */
+  open: boolean;
+  onOpen: () => void;
 }) {
   const ask = factAsk(item.text);
   const [value, setValue] = useState("");
@@ -601,33 +637,55 @@ function FactAsk({
       <p className="flex items-start gap-2 text-[13.5px]">
         <span
           aria-hidden
-          className="bg-honey inline-flex size-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-[#17140F]"
+          className="bg-honey-tint border-honey-border inline-flex size-7 shrink-0 items-center justify-center rounded-full border"
         >
-          W
+          <svg width="18" height="12" viewBox="0 0 24 16">
+            <BeeBody flutter={false} />
+          </svg>
         </span>
         <span>
           <b className="font-semibold">Waggle needs one fact</b> and won’t guess. {ask.ask}
         </span>
       </p>
-      <form
-        className="flex gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          save();
-        }}
-      >
-        <input
-          className="field min-w-0 flex-1 text-[14px]"
-          aria-label={ask.ask}
-          placeholder={ask.placeholder}
-          value={value}
-          maxLength={300}
-          onChange={(e) => setValue(e.target.value)}
-        />
-        <button type="submit" className={PRIMARY} disabled={pending || !value.trim()}>
-          {pending ? "Saving…" : "Tell Waggle"}
+      {!open ? (
+        <button type="button" onClick={onOpen} className={cn(SECONDARY, "self-start")}>
+          Tell Waggle
         </button>
-      </form>
+      ) : (
+        <form
+          // HIG pass (7 Dec): on a phone the field has its own full-width line (16px text, the hint
+          // readable) with the button under it; side by side from sm: up.
+          className="flex flex-col gap-2 sm:flex-row"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save();
+          }}
+        >
+          {/* Two lines on a phone so the whole hint shows; Enter saves, Shift+Enter a new line. */}
+          <textarea
+            className="field min-w-0 flex-1 resize-none py-2.5 sm:h-11 sm:py-2"
+            rows={2}
+            aria-label={ask.ask}
+            placeholder={ask.placeholder}
+            value={value}
+            maxLength={300}
+            onChange={(e) => setValue(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                save();
+              }
+            }}
+          />
+          <button
+            type="submit"
+            className={cn(PRIMARY, "self-end sm:self-auto")}
+            disabled={pending || !value.trim()}
+          >
+            {pending ? "Saving…" : "Tell Waggle"}
+          </button>
+        </form>
+      )}
       {note && <p className="text-ink-2 text-[13px]">{note}</p>}
     </div>
   );
@@ -718,7 +776,7 @@ function EditSheet({
               type="button"
               disabled={pending}
               onClick={again}
-              className="border-line-strong bg-surface hover:border-honey rounded-full border px-3 py-1.5 text-[13px] font-semibold disabled:opacity-60"
+              className="border-line-strong bg-surface hover:border-honey inline-flex min-h-11 items-center rounded-full border px-4 text-[13px] font-semibold disabled:opacity-60"
             >
               {pending ? "Writing…" : "Write again"}
             </button>
@@ -777,6 +835,14 @@ function Sending({
   }, [left, undoMs, screen.startedAt]);
   const live = screen.sent.filter((s) => !undone.has(s.item.itemId));
   const n = live.length;
+  // Owner, 7 Dec: once the undo time is over, on to "Replies sent" by itself (a moment on
+  // "On its way" first); Continue only skips the wait.
+  const moveOn = useEffectEvent(() => onContinue());
+  useEffect(() => {
+    if (left > 0 || n === 0 || pending) return;
+    const t = setTimeout(moveOn, 900);
+    return () => clearTimeout(t);
+  }, [left, n, pending]);
   const undo = () =>
     start(async () => {
       setNote(null);
@@ -795,11 +861,7 @@ function Sending({
     });
   return (
     <div className="mx-auto flex w-full max-w-[608px] flex-1 flex-col gap-4">
-      <OnboardingSteps
-        current={3}
-        second={lane3 ? LANE3_SECOND : undefined}
-        third="Answer them"
-      />
+      <OnboardingSteps current={3} second={lane3 ? LANE3_SECOND : undefined} third="Answer them" />
       <div className="flex flex-col gap-1">
         <h1 className="font-display text-[24px] leading-tight font-semibold md:text-[28px]">
           {left > 0 ? "Sending" : "Sent"} {n === 1 ? "1 reply" : `${n} replies`}
@@ -849,36 +911,33 @@ function Sending({
             Changed your mind? Undo stops {n === 1 ? "it" : n === 2 ? "both" : "them"} before{" "}
             {n === 1 ? "it reaches" : "they reach"} your customers.
           </p>
-          <div
-            role="status"
-            className="bg-ink text-surface mt-auto flex flex-col gap-2 rounded-2xl p-3.5 shadow-[0_8px_24px_rgba(23,20,15,0.18)]"
-          >
+        </>
+      )}
+      {/* HIG pass (7 Dec): one pinned bar on a phone (the dark Undo box floated over it): while
+          the undo runs, "N replies sending" with Undo and the time left as a thin honey line,
+          then Continue, full width on a phone. On a computer it ends the page. */}
+      <div className="border-line bg-page sticky bottom-0 z-10 -mx-4 mt-auto flex flex-col gap-2 border-t px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))] sm:static sm:mx-0 sm:border-t-0 sm:px-0 sm:pb-0">
+        {left > 0 && n > 0 && (
+          <div role="status" className="flex flex-col gap-2">
             <div className="flex items-center justify-between gap-3">
               <span className="text-[14px] font-semibold">
                 {n === 1 ? "1 reply sending" : `${n} replies sending`}
               </span>
-              <button
-                type="button"
-                onClick={undo}
-                disabled={pending}
-                className="bg-honey rounded-lg px-3.5 py-1.5 text-[13.5px] font-bold text-[#17140F] disabled:opacity-60"
-              >
+              <button type="button" onClick={undo} disabled={pending} className={SECONDARY}>
                 {pending ? "Undoing…" : "Undo"}
               </button>
             </div>
-            <span className="block h-1 overflow-hidden rounded-full bg-white/20">
+            <span className="bg-line block h-1 overflow-hidden rounded-full">
               <span
                 className="bg-honey block h-full transition-[width] duration-200 ease-linear"
                 style={{ width: `${(left / undoMs) * 100}%` }}
               />
             </span>
           </div>
-        </>
-      )}
-      <div className="border-line bg-page sticky bottom-0 z-10 -mx-4 flex justify-end border-t px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))]">
+        )}
         <button
           type="button"
-          className={PRIMARY}
+          className={cn(PRIMARY, "w-full sm:w-auto sm:self-end")}
           onClick={onContinue}
           disabled={pending || n === 0}
         >
@@ -914,7 +973,9 @@ function Done({
     p ? `/connect-more?from=dms&connect=${encodeURIComponent(p)}` : "/connect-more?from=dms";
   return (
     <div className="mx-auto flex w-full max-w-[608px] flex-1 flex-col gap-4">
-      <div className="flex flex-col items-center gap-2 pt-2 text-center">
+      <div className="relative flex flex-col items-center gap-2 pt-2 text-center">
+        {/* Walter's screen 7: confetti over the header, once (none with reduced motion). */}
+        {sent > 0 && <Confetti />}
         <span className="bg-success-soft inline-flex size-16 items-center justify-center rounded-full">
           <span className="bg-success text-surface inline-flex size-11 items-center justify-center rounded-full">
             <Check className="size-6" strokeWidth={3} aria-hidden />
@@ -924,53 +985,35 @@ function Done({
         {copy.more && (
           <p className="text-ink-2 text-[14.5px]">
             Nice. <b className="text-ink font-semibold">{copy.more}</b>{" "}
-            <button type="button" onClick={onKeep} className="link-inline cursor-pointer">
+            <button
+              type="button"
+              onClick={onKeep}
+              className="text-ink decoration-line-strong hover:decoration-ink -my-3 cursor-pointer py-3 font-semibold underline underline-offset-2"
+            >
               Keep answering
             </button>
           </p>
         )}
       </div>
-      <ul aria-label="Your setup" className="flex flex-col gap-2">
+      {/* HIG pass (7 Dec): one grouped list (hairlines between rows) instead of six boxes in
+          three styles; rows that open something end in a chevron; nothing that isn't a button
+          looks like one. */}
+      <ul
+        aria-label="Your setup"
+        className="border-line bg-surface divide-line divide-y overflow-hidden rounded-2xl border"
+      >
         <Row done>Account created</Row>
         <Row done>{platform} connected</Row>
         {sent > 0 && <Row done>{answeredLine(sent)}</Row>}
         <Row current>Add your next account</Row>
-        <li>
-          <Link
-            href="/setup/first-post"
-            className="border-line bg-surface hover:border-honey text-ink flex items-center gap-3 rounded-xl border px-3.5 py-3 no-underline"
-          >
-            <span
-              aria-hidden
-              className="border-line-strong size-5 shrink-0 rounded-full border-[1.5px]"
-            />
-            <span className="flex min-w-0 flex-1 flex-col">
-              <b className="text-[14px] font-semibold">Next fix: more engagement</b>
-              {postsLine && <span className="text-danger text-[12.5px]">{postsLine}</span>}
-            </span>
-            <span className="text-honey-text shrink-0 text-[13px] font-semibold">
-              Write a post →
-            </span>
-          </Link>
-        </li>
-        <li>
-          <Link
-            href="/teach/business-info"
-            className="border-line bg-surface hover:border-honey text-ink flex items-center gap-3 rounded-xl border border-dashed px-3.5 py-3 no-underline"
-          >
-            <span
-              aria-hidden
-              className="border-line-strong size-5 shrink-0 rounded-full border-[1.5px]"
-            />
-            <span className="flex min-w-0 flex-1 flex-col">
-              <b className="text-[14px] font-semibold">
-                Next fix: teach Waggle your prices and hours
-              </b>
-              {teachLine && <span className="text-ink-2 text-[12.5px]">{teachLine}</span>}
-            </span>
-            <span className="text-honey-text shrink-0 text-[13px] font-semibold">Teach →</span>
-          </Link>
-        </li>
+        <LinkRow href="/setup/first-post" action="Write a post">
+          <b className="text-[14px] font-semibold">Next fix: more engagement</b>
+          {postsLine && <span className="text-ink-2 text-[12.5px]">{postsLine}</span>}
+        </LinkRow>
+        <LinkRow href="/teach/business-info" action="Teach">
+          <b className="text-[14px] font-semibold">Next fix: teach Waggle your prices and hours</b>
+          {teachLine && <span className="text-ink-2 text-[12.5px]">{teachLine}</span>}
+        </LinkRow>
       </ul>
       {next && (
         <div className="border-honey-border bg-honey-tint flex items-start gap-3 rounded-2xl border p-4">
@@ -981,26 +1024,28 @@ function Done({
           </span>
         </div>
       )}
-      <div className="border-line bg-page sticky bottom-0 z-10 -mx-4 mt-auto flex flex-col items-stretch gap-2 border-t px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))]">
+      {/* HIG pass (7 Dec): "or pick another" sits on the page; the pinned bar on a phone holds
+          only the main action (it was ~150px and hid the tip above). */}
+      {others.length > 0 && (
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <span className="text-ink-3 text-[12.5px]">or pick another</span>
+          {others.slice(0, 4).map((o) => (
+            <Link
+              key={o.platform}
+              href={add(o.platform)}
+              aria-label={`Add ${o.label}`}
+              className="border-line bg-surface hover:border-honey inline-flex size-11 items-center justify-center rounded-xl border"
+            >
+              <PlatformMark platform={o.platform} size={22} />
+            </Link>
+          ))}
+        </div>
+      )}
+      <div className="border-line bg-page sticky bottom-0 z-10 -mx-4 mt-auto flex flex-col items-stretch gap-2 border-t px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))] sm:static sm:mx-0 sm:border-t-0 sm:px-0 sm:pb-0">
         <Link href={add(next?.platform ?? null)} className={cn(PRIMARY, "gap-2 no-underline")}>
           {next && <PlatformMark platform={next.platform} size={20} />}
           {next ? `Add ${next.label} next` : "Add your next account"}
         </Link>
-        {others.length > 0 && (
-          <div className="flex flex-wrap items-center justify-center gap-2">
-            <span className="text-ink-3 text-[12.5px]">or pick another</span>
-            {others.slice(0, 4).map((o) => (
-              <Link
-                key={o.platform}
-                href={add(o.platform)}
-                aria-label={`Add ${o.label}`}
-                className="border-line bg-surface hover:border-honey inline-flex size-10 items-center justify-center rounded-xl border"
-              >
-                <PlatformMark platform={o.platform} size={22} />
-              </Link>
-            ))}
-          </div>
-        )}
       </div>
     </div>
   );
@@ -1018,12 +1063,8 @@ function Row({
   return (
     <li
       className={cn(
-        "flex items-center gap-3 rounded-xl border px-3.5 py-3 text-[14px]",
-        done
-          ? "border-success/25 bg-success-soft text-success"
-          : current
-            ? "border-honey bg-surface font-semibold"
-            : "border-line bg-surface",
+        "flex min-h-11 items-center gap-3 px-3.5 py-3 text-[14px]",
+        current ? "font-semibold" : done ? "text-ink-2" : "",
       )}
     >
       {done ? (
@@ -1031,9 +1072,37 @@ function Row({
           <Check className="size-3.5" strokeWidth={3} aria-hidden />
         </span>
       ) : (
-        <span aria-hidden className="border-honey size-5 shrink-0 rounded-full border-[1.5px]" />
+        <span aria-hidden className="border-honey size-5 shrink-0 rounded-full border-2" />
       )}
       {children}
+    </li>
+  );
+}
+
+/** A row of the grouped list that opens a page: its words, a quiet action and a chevron. */
+function LinkRow({
+  href,
+  action,
+  children,
+}: {
+  href: string;
+  action: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <li>
+      <Link
+        href={href}
+        className="hover:bg-subtle text-ink flex min-h-11 items-center gap-3 px-3.5 py-3 no-underline"
+      >
+        <span
+          aria-hidden
+          className="border-line-strong size-5 shrink-0 rounded-full border-[1.5px]"
+        />
+        <span className="flex min-w-0 flex-1 flex-col">{children}</span>
+        <span className="text-honey-text shrink-0 text-[13px] font-semibold">{action}</span>
+        <ChevronRight className="text-ink-3 -ml-1.5 size-4 shrink-0" aria-hidden />
+      </Link>
     </li>
   );
 }
@@ -1118,10 +1187,10 @@ function Fixed({
             : "Next: your first post. More posts bring more messages, and Waggle has a reply ready for each."}
         </p>
       </section>
-      <div className="border-line bg-page sticky bottom-0 z-10 -mx-4 mt-auto flex justify-end border-t px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))]">
+      <div className="border-line bg-page sticky bottom-0 z-10 -mx-4 mt-auto flex flex-col border-t px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))] sm:static sm:mx-0 sm:border-t-0 sm:px-0 sm:pb-0">
         <Link
           href={firstPostLive ? "/setup/next-posts" : "/setup/first-post"}
-          className={cn(PRIMARY, "no-underline")}
+          className={cn(PRIMARY, "w-full no-underline sm:w-auto sm:self-end")}
         >
           {firstPostLive ? "Plan my next posts" : "Write my first post"}
         </Link>

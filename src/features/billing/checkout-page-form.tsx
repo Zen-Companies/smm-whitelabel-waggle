@@ -8,7 +8,7 @@ import {
   useCheckoutElements,
 } from "@stripe/react-stripe-js/checkout";
 import { Lock } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { startPageCheckout } from "./plan-actions";
 
 // Our own checkout page (board "Embedded checkout", approved 3 Dec): Stripe's form on
@@ -43,15 +43,24 @@ export function CheckoutPageForm({
    */
   declined?: { line: string } | null;
 }) {
-  // One checkout per page open (each is recorded as checkout_opened).
-  const clientSecret = useMemo(
-    () =>
+  // One checkout per page open (each is recorded as checkout_opened). Started in the browser
+  // after the first render (7 Dec): calling the server action while rendering failed the server
+  // render ("Server Functions cannot be called during initial render") and opened two sessions.
+  const [clientSecret, setClientSecret] = useState<Promise<string> | null>(null);
+  const started = useRef<string | null>(null);
+  const returnUrl = useRef<string | null>(null);
+  useEffect(() => {
+    const key = JSON.stringify([orgId, plan, interval, ok, no]);
+    if (started.current === key) return;
+    started.current = key;
+    setClientSecret(
       startPageCheckout({ orgId, plan, interval, ok, no }).then((r) => {
         if ("error" in r) throw new Error(r.error);
+        returnUrl.current = r.returnUrl;
         return r.clientSecret;
       }),
-    [orgId, plan, interval, ok, no],
-  );
+    );
+  }, [orgId, plan, interval, ok, no]);
   if (!stripePromise) {
     return (
       <p role="alert" className="danger-box m-0">
@@ -59,6 +68,7 @@ export function CheckoutPageForm({
       </p>
     );
   }
+  if (!clientSecret) return <FormLoading />;
   return (
     <CheckoutElementsProvider
       stripe={stripePromise}
@@ -78,8 +88,18 @@ export function CheckoutPageForm({
         },
       }}
     >
-      <PayForm label={label} declined={declined} />
+      <PayForm label={label} declined={declined} returnUrl={returnUrl} />
     </CheckoutElementsProvider>
+  );
+}
+
+function FormLoading() {
+  return (
+    <div className="flex flex-col gap-3" aria-busy>
+      <div className="skeleton h-12 rounded-xl" />
+      <div className="skeleton h-40 rounded-xl" />
+      <p className="text-ink-3 m-0 text-center text-sm">Loading Stripe&apos;s secure form…</p>
+    </div>
   );
 }
 
@@ -95,12 +115,9 @@ function SecureByStripe() {
         Secure payment by Stripe
       </span>
       <span>Your card details go straight to Stripe, never to Waggle.</span>
-      <span className="text-ink-3 flex flex-wrap justify-center gap-1.5" aria-label="Ways to pay">
-        {["Visa", "Mastercard", "Amex", "Apple Pay", "Google Pay"].map((m) => (
-          <span key={m} className="border-line rounded-md border px-1.5 py-0.5 font-medium">
-            {m}
-          </span>
-        ))}
+      {/* HIG pass (7 Dec): plain text, not outlined chips that look like buttons. */}
+      <span className="text-ink-3" aria-label="Ways to pay">
+        {["Visa", "Mastercard", "Amex", "Apple Pay", "Google Pay"].join(" · ")}
       </span>
     </div>
   );
@@ -109,9 +126,12 @@ function SecureByStripe() {
 function PayForm({
   label,
   declined = null,
+  returnUrl,
 }: {
   label: string;
   declined?: { line: string } | null;
+  /** Where to go once the card is in (Stripe's return_url, session id filled). */
+  returnUrl: React.RefObject<string | null>;
 }) {
   const state = useCheckoutElements();
   const [busy, setBusy] = useState(false);
@@ -120,15 +140,7 @@ function PayForm({
   const [refused, setRefused] = useState(false);
   const [wallets, setWallets] = useState(false);
 
-  if (state.type === "loading") {
-    return (
-      <div className="flex flex-col gap-3" aria-busy>
-        <div className="skeleton h-12 rounded-xl" />
-        <div className="skeleton h-40 rounded-xl" />
-        <p className="text-ink-3 m-0 text-center text-sm">Loading Stripe&apos;s secure form…</p>
-      </div>
-    );
-  }
+  if (state.type === "loading") return <FormLoading />;
   if (state.type === "error") {
     return (
       <p role="alert" className="danger-box m-0">
@@ -144,8 +156,15 @@ function PayForm({
         e.preventDefault();
         setBusy(true);
         setError(null);
-        const result = await checkout.confirm();
+        // 7 Dec: we go on ourselves once the card is in (Stripe's own redirect could leave the
+        // button on "Starting…"); Stripe still redirects when the bank needs a check (3-D Secure).
+        const result = await checkout.confirm({ redirect: "if_required" });
         // Success leaves for the card check and the next page; an error stays here, in place.
+        if (result.type === "success") {
+          if (returnUrl.current) window.location.assign(returnUrl.current);
+          else window.location.reload();
+          return;
+        }
         if (result.type === "error") {
           const bankSaidNo = !!declined && result.error.code === "paymentFailed";
           setRefused(bankSaidNo);
@@ -178,7 +197,15 @@ function PayForm({
         onReady={(e) => setWallets(Object.values(e.availablePaymentMethods ?? {}).some(Boolean))}
         onConfirm={async (event) => {
           setError(null);
-          const result = await checkout.confirm({ expressCheckoutConfirmEvent: event });
+          const result = await checkout.confirm({
+            expressCheckoutConfirmEvent: event,
+            redirect: "if_required",
+          });
+          if (result.type === "success") {
+            if (returnUrl.current) window.location.assign(returnUrl.current);
+            else window.location.reload();
+            return;
+          }
           if (result.type === "error") setError(result.error.message);
         }}
       />

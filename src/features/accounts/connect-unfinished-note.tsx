@@ -117,7 +117,7 @@ export function ConnectTrouble({ className }: { className?: string }) {
         aria-expanded={open}
         aria-controls={id}
         onClick={() => setOpen((o) => !o)}
-        className="text-ink-2 hover:text-ink py-1 text-xs font-semibold"
+        className="text-ink-2 hover:text-ink inline-flex min-h-11 items-center text-xs font-semibold"
       >
         {open ? "Hide tips" : "Having trouble?"}
       </button>

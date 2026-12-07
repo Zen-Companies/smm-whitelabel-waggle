@@ -43,12 +43,20 @@ export function readingTiles(p: CatchUpProgress): SetupTile[] {
 
 /**
  * The stat that stands out in honey (owner's feedback, 4 Dec): the page's own posts when they were
- * counted (the quiet path's story), else what's still waiting once it's known.
+ * counted (the quiet path's story), else what's still waiting once it's known. Once a path is
+ * suggested (HIG pass, 7 Dec) the honey follows it: DMs → what's waiting, engagement → posts, so
+ * the colour points at the same thing as SUGGESTED.
  */
-export function statAccent(tiles: readonly { key: string; value: string }[]): string | null {
-  if (tiles.some((t) => t.key === "posts")) return "posts";
+export function statAccent(
+  tiles: readonly { key: string; value: string }[],
+  suggested?: "dms" | "engagement",
+): string | null {
   const waiting = tiles.find((t) => t.key === "waiting" || t.key === "noReply");
-  return waiting && waiting.value !== "–" ? waiting.key : null;
+  const waitingKey = waiting && waiting.value !== "–" ? waiting.key : null;
+  const posts = tiles.some((t) => t.key === "posts") ? "posts" : null;
+  if (suggested === "dms") return waitingKey ?? posts;
+  if (suggested === "engagement") return posts ?? waitingKey;
+  return posts ?? waitingKey;
 }
 
 /** Once read: comments, messages and no reply (red only when some got none). */

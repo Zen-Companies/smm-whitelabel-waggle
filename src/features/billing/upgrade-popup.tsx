@@ -1,16 +1,9 @@
 "use client";
 
-import { X } from "lucide-react";
 import Link from "next/link";
-import {
-  useEffect,
-  useEffectEvent,
-  useRef,
-  useActionState,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useActionState, useState, useSyncExternalStore } from "react";
 import { BeeBody } from "@/components/app/bee";
+import { Sheet } from "@/components/app/sheet";
 import { PlatformMark } from "@/components/app/platform-mark";
 import { cn } from "cn";
 import type { CarryOnActions, CarryOnPlan } from "./carry-on";
@@ -32,64 +25,7 @@ const serverWallet = (): Wallet => "none";
 // comes back to this page with the pop-up open again, saying how it went. Feedback in place, no
 // toasts (design.md §4). Teammates see who can upgrade instead of the pay buttons.
 
-/** The frame every plan pop-up uses. Esc, × and the backdrop close it when `closable`. */
-export function Sheet({
-  labelledBy,
-  onClose,
-  closable = true,
-  children,
-}: {
-  labelledBy: string;
-  onClose: () => void;
-  closable?: boolean;
-  children: React.ReactNode;
-}) {
-  const box = useRef<HTMLDivElement>(null);
-  const onEscape = useEffectEvent(() => {
-    if (closable) onClose();
-  });
-  useEffect(() => {
-    box.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onEscape();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-  return (
-    <>
-      <div
-        aria-hidden
-        className="bg-ink/30 fixed inset-0 z-[80]"
-        onClick={closable ? onClose : undefined}
-      />
-      <div
-        ref={box}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={labelledBy}
-        tabIndex={-1}
-        className="bg-surface border-line text-ink fixed inset-x-0 bottom-0 z-[90] flex max-h-[92dvh] flex-col overflow-y-auto rounded-t-[24px] border px-[18px] pt-3 pb-[max(18px,env(safe-area-inset-bottom))] shadow-[0_12px_32px_rgba(23,20,15,0.14)] outline-none sm:inset-x-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:w-[calc(100%-32px)] sm:max-w-[400px] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-[20px] sm:p-5"
-      >
-        <span
-          aria-hidden
-          className="bg-line-strong mx-auto mb-3 h-[5px] w-10 rounded-full sm:hidden"
-        />
-        {closable && (
-          <button
-            type="button"
-            aria-label="Close"
-            onClick={onClose}
-            className="bg-subtle text-ink-2 hover:text-ink absolute top-2.5 right-3 hidden size-[30px] place-items-center rounded-full sm:grid"
-          >
-            <X className="size-4" aria-hidden />
-          </button>
-        )}
-        {children}
-      </div>
-    </>
-  );
-}
+export { Sheet } from "@/components/app/sheet";
 
 const TONE: Record<StripBox["tone"], string> = {
   done: "bg-success-soft text-success border-transparent",

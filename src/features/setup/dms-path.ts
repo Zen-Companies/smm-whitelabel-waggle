@@ -105,7 +105,7 @@ export function factAsk(text: string): {
 /** Screen 7's title and the line under it. */
 export function doneCopy(sent: number, left: number): { title: string; more: string | null } {
   return {
-    title: sent === 1 ? "1 reply sent" : `${sent} replies sent`,
+    title: sent === 0 ? "Nothing sent yet" : sent === 1 ? "1 reply sent" : `${sent} replies sent`,
     more: left > 0 ? `${left} more ${left === 1 ? "is" : "are"} still waiting.` : null,
   };
 }
@@ -231,4 +231,25 @@ export function limitLine(input: {
   }
   if (r?.level === "warn") return `You've used ${r.used} of ${r.allowance} replies this month.`;
   return null;
+}
+
+/**
+ * A DM's reply window, said on its card (owner, 7 Dec): "closes in 3 h" / "closes in 40 min",
+ * only while it's open and under a day away. Real urgency only: null once closed or unknown.
+ */
+export function closesIn(closesAt: string | null, now: Date): string | null {
+  if (!closesAt) return null;
+  const mins = Math.floor((new Date(closesAt).getTime() - now.getTime()) / 60_000);
+  if (mins <= 0 || mins >= 24 * 60) return null;
+  if (mins < 60) return `closes in ${Math.max(1, mins)} min`;
+  return `closes in ${Math.floor(mins / 60)} h`;
+}
+
+/**
+ * "1 of 4 ready" (owner, 7 Dec): replies written or sent here, out of what was waiting when the
+ * screen opened, so it moves the moment a fact turns into a reply ("answered" stayed at 0 next to
+ * "Send 1 reply").
+ */
+export function readyOf(ready: number, total: number): string | null {
+  return total > 1 ? `${Math.min(ready, total)} of ${total} ready` : null;
 }

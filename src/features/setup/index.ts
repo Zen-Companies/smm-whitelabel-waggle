@@ -36,6 +36,8 @@ export {
 export { PlatformsHook, WorkerBeeHook } from "./platforms-hook";
 export { NewPlatformView } from "./new-platform-view";
 export { freeGate } from "./missed-visit";
+// The setup header (owner, 7 Dec): its way out and when the organization switcher shows.
+export { headerExit, showsOrgSwitcher } from "./header-exit";
 // Combined onboarding, part 4 (approved 5 Dec): a Free owner's Today is Walter's Free home.
 export { FreeTodayOr } from "./free-today";
 

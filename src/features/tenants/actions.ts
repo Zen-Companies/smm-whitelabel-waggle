@@ -30,22 +30,18 @@ export interface AuthFormState {
 }
 
 // T54: a login is just a person. The business comes in as a brand on /welcome.
-const signUpSchema = z
-  .object({
-    fullName: z.string().trim().min(1, "Enter your name").max(100, "Keep it under 100 characters"),
-    email: z.email("Enter a valid email"),
-    password: z.string().min(PASSWORD_MIN, `Use at least ${PASSWORD_MIN} characters`),
-    confirmPassword: z.string(),
-    // Combined onboarding (5 Dec): the mobile number is its own step after sign up (/phone, the
-    // layouts send new sign-ups there). A number still posted here (an old form) is saved.
-    phoneCountry: z.string().trim().max(2).optional(),
-    phone: z.string().trim().max(40).optional(),
-    smsConsent: z.literal("on").optional(),
-  })
-  .refine((v) => v.password === v.confirmPassword, {
-    message: "The passwords don't match",
-    path: ["confirmPassword"],
-  });
+// HIG pass (7 Dec, design.md §9.5): no "Confirm password"; the form's eye button shows what was
+// typed. A confirmPassword still posted by an old open tab is ignored.
+const signUpSchema = z.object({
+  fullName: z.string().trim().min(1, "Enter your name").max(100, "Keep it under 100 characters"),
+  email: z.email("Enter a valid email"),
+  password: z.string().min(PASSWORD_MIN, `Use at least ${PASSWORD_MIN} characters`),
+  // Combined onboarding (5 Dec): the mobile number is its own step after sign up (/phone, the
+  // layouts send new sign-ups there). A number still posted here (an old form) is saved.
+  phoneCountry: z.string().trim().max(2).optional(),
+  phone: z.string().trim().max(40).optional(),
+  smsConsent: z.literal("on").optional(),
+});
 
 /** The plan picked on the site's plan card (25 Nov); anything else is no plan. */
 const signupPlanSchema = z.enum(["solo", "team"]);

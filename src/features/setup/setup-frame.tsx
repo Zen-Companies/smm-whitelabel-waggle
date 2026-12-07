@@ -85,6 +85,9 @@ export { ScreenButton } from "./screen-pager";
 
 export const PRIMARY =
   "bg-honey hover:bg-honey-hover inline-flex min-h-11 items-center justify-center rounded-xl px-4 text-sm font-semibold text-[#17140F] disabled:opacity-60";
+/** The second action beside PRIMARY: same height, corners, padding and weight (HIG pass, 7 Dec). */
+export const SECONDARY =
+  "border-line-strong bg-surface hover:bg-subtle text-ink inline-flex min-h-11 items-center justify-center rounded-xl border px-4 text-sm font-semibold";
 export const QUIET =
   "text-ink-2 hover:text-ink inline-flex min-h-11 cursor-pointer items-center px-1 text-sm font-medium";
 
@@ -144,6 +147,7 @@ export function StatRow({
   stats,
   accent,
   label,
+  compact = false,
 }: {
   stats: {
     key: string;
@@ -155,7 +159,15 @@ export function StatRow({
   accent: string | null;
   /** The row's name for screen readers. */
   label: string;
+  /**
+   * HIG pass (7 Dec): one summary strip instead of separate tiles (like the App Store's info row):
+   * one rounded panel, the numbers in columns split by hairlines, number over a small label, all
+   * centred. Short enough that the decision under it is on a phone's first screen. The accent
+   * number is honey with a short honey bar under it, not a tinted box.
+   */
+  compact?: boolean;
 }) {
+  if (compact) return <StatStrip stats={stats} accent={accent} label={label} />;
   return (
     <ul
       aria-label={label}
@@ -184,6 +196,65 @@ export function StatRow({
               {s.value}
             </b>
             <span className="text-ink-2 text-[13.5px] leading-snug font-medium">{s.label}</span>
+            {s.note && <span className="text-ink-3 text-[12px] italic">{s.note}</span>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** The summary strip (see StatRow's `compact`). `positive`: every number green (what can still be done). */
+export function StatStrip({
+  stats,
+  accent,
+  label,
+  positive = false,
+}: {
+  stats: { key: string; value: string; label: string; note?: string | null; tone?: string }[];
+  accent: string | null;
+  label: string;
+  positive?: boolean;
+}) {
+  return (
+    <ul
+      aria-label={label}
+      aria-live="polite"
+      className="border-line bg-surface divide-line flex divide-x rounded-2xl border py-3 sm:py-4"
+    >
+      {stats.map((s) => {
+        const on = s.key === accent;
+        return (
+          <li
+            key={s.key}
+            className="flex min-w-0 flex-1 flex-col items-center gap-1 px-1.5 text-center sm:px-3"
+          >
+            <b
+              className={cn(
+                "font-display text-[24px] leading-none font-semibold tabular-nums sm:text-[32px]",
+                s.tone === "lost"
+                  ? "text-danger"
+                  : on
+                    ? "text-honey-text"
+                    : positive
+                      ? "text-success"
+                      : "text-ink",
+              )}
+            >
+              {s.value}
+            </b>
+            <span
+              aria-hidden
+              className={cn("h-[3px] w-4 rounded-full", on ? "bg-honey" : "bg-transparent")}
+            />
+            <span
+              className={cn(
+                "text-[12px] leading-tight sm:text-[13px]",
+                on ? "text-ink font-semibold" : "text-ink-2 font-medium",
+              )}
+            >
+              {s.label}
+            </span>
             {s.note && <span className="text-ink-3 text-[12px] italic">{s.note}</span>}
           </li>
         );

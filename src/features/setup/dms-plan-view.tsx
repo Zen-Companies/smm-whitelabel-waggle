@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Check } from "lucide-react";
+import { Check, ChevronDown, ChevronRight } from "lucide-react";
 import { cn } from "cn";
 import { checkoutAllowed, checkoutPageHref, loadPlans, TalkToUs } from "@/features/billing";
 import type { PaidPlanId } from "@/features/billing";
@@ -7,7 +7,7 @@ import { isPlatformId, platformLabel } from "@/lib/social/platforms";
 import { getServiceClient } from "@/lib/supabase/service";
 import { DMS_PLAN_FROM, nextPlatform, onFreeChip, planTitle } from "./dms-path";
 import { loadMorePlaces } from "./missed-view";
-import { PRIMARY } from "./setup-frame";
+import { PRIMARY, SECONDARY } from "./setup-frame";
 
 // Combined onboarding, part 2 (approved 5 Dec): Walter's 8 "Plan", worded for adding accounts, on
 // /connect-more?from=dms. Solo first (its free month), Team as a row, Business opens Talk to us
@@ -73,7 +73,7 @@ export async function DmsPlanView({
     <div className="mx-auto flex w-full max-w-[520px] flex-col gap-4">
       <Link
         href="/setup/answer"
-        className="text-ink-2 hover:text-ink self-start text-sm font-medium"
+        className="text-ink-2 hover:text-ink inline-flex min-h-11 items-center self-start text-sm font-medium"
       >
         ← Back
       </Link>
@@ -136,18 +136,50 @@ export async function DmsPlanView({
         </Link>
         <p className="text-ink-3 text-center text-[12.5px]">Your card isn&apos;t charged today.</p>
       </section>
-      <Link
-        href={teamHref}
-        className="border-line bg-surface hover:border-honey text-ink flex items-center gap-3 rounded-2xl border px-4 py-3.5 no-underline"
-      >
-        <span className="flex min-w-0 flex-1 flex-col">
-          <b className="text-[15px] font-semibold">{team.name}</b>
-          <span className="text-ink-2 text-[13px]">
-            {team.accounts} accounts · invite your team
+      {/* HIG pass (owner, 7 Dec): Team opens in place (a disclosure row) with what it includes
+          and its own button, instead of going straight to the checkout. */}
+      <details className="group border-line bg-surface open:border-honey rounded-2xl border">
+        <summary className="hover:bg-subtle flex min-h-11 cursor-pointer list-none items-center gap-3 rounded-2xl px-4 py-3.5 [&::-webkit-details-marker]:hidden">
+          <span className="flex min-w-0 flex-1 flex-col">
+            <b className="text-[15px] font-semibold">{team.name}</b>
+            <span className="text-ink-2 text-[13px]">
+              {team.accounts} accounts · invite your team
+            </span>
           </span>
-        </span>
-        <b className="text-[15px] font-semibold">${team.monthlyUsd}/mo</b>
-      </Link>
+          <b className="text-[15px] font-semibold">${team.monthlyUsd}/mo</b>
+          <ChevronDown
+            className="text-ink-3 size-4 shrink-0 transition-transform group-open:rotate-180 motion-reduce:transition-none"
+            aria-hidden
+          />
+        </summary>
+        <div className="flex flex-col gap-3 px-4 pb-4">
+          <ul className="flex flex-col gap-1.5 text-[14px]">
+            {[
+              <>
+                <b className="font-semibold">{team.accounts} accounts</b>, all in one inbox
+              </>,
+              team.features.team ? <>Invite your team</> : null,
+              team.features.autoReply ? <>Auto-reply when you&apos;re ready</> : null,
+              <>{team.replies} replies written a month</>,
+              <>One post to every account, scheduled ahead</>,
+            ]
+              .filter(Boolean)
+              .map((line, i) => (
+                <li key={i} className="flex items-start gap-2">
+                  <Check
+                    className="text-success mt-0.5 size-4 shrink-0"
+                    strokeWidth={2.6}
+                    aria-hidden
+                  />
+                  <span>{line}</span>
+                </li>
+              ))}
+          </ul>
+          <Link href={teamHref} className={cn(SECONDARY, "w-full no-underline")}>
+            Choose {team.name}
+          </Link>
+        </div>
+      </details>
       <Link
         href={`${back}&talk=1`}
         className="border-line bg-surface hover:border-honey text-ink flex items-center gap-3 rounded-2xl border px-4 py-3.5 no-underline"
@@ -157,10 +189,11 @@ export async function DmsPlanView({
           <span className="text-ink-2 text-[13px]">Many locations or a big team</span>
         </span>
         <b className="text-honey-text text-[14px] font-semibold">Talk to us</b>
+        <ChevronRight className="text-ink-3 -ml-1.5 size-4 shrink-0" aria-hidden />
       </Link>
       <Link
         href="/catch-up"
-        className="text-ink-2 hover:text-ink self-center text-sm font-medium underline"
+        className="text-ink-2 hover:text-ink inline-flex min-h-11 items-center self-center text-sm font-medium underline"
       >
         Not now, stay on Free
       </Link>
