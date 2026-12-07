@@ -52,11 +52,11 @@ export function OrgMenu({ orgs, currentId }: { orgs: OrgSummary[]; currentId: st
       <Menu.Trigger
         aria-label={`Organization: ${current.name}`}
         disabled={pending}
-        className="border-line-strong bg-surface hover:bg-subtle data-[popup-open]:bg-subtle inline-flex min-h-10 max-w-72 items-center gap-2 rounded-md border py-1 pr-2.5 pl-1.5 text-sm transition-colors duration-150 disabled:opacity-60"
+        className="border-line-strong bg-surface hover:bg-subtle data-[popup-open]:bg-subtle inline-flex min-h-11 max-w-72 min-w-0 items-center gap-2 rounded-md border py-1 pr-2.5 pl-1.5 text-sm transition-colors duration-150 disabled:opacity-60"
       >
         <Avatar org={current} size={26} />
         <span className="truncate font-semibold">{current.name}</span>
-        <ChevronDown className="text-ink-2 size-3.5" strokeWidth={2} aria-hidden />
+        <ChevronDown className="text-ink-2 size-3.5 shrink-0" strokeWidth={2} aria-hidden />
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Positioner align="start" sideOffset={6} className="z-50">

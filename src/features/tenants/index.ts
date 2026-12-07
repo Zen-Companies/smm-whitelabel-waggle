@@ -14,7 +14,7 @@ export {
   setupOwnerTenant,
 } from "./setup";
 export type { TenantDeps } from "./setup";
-export { AppHeader } from "./app-header";
+export { AppHeader, AppSidebar } from "./app-header";
 export { addBrand, switchBrand } from "./brand-actions";
 export type { AddBrandState } from "./brand-actions";
 export { BRAND_NAME_MAX } from "./brand-pick";
@@ -25,10 +25,13 @@ export { AddBrandForm } from "./add-brand-form";
 export { ClosedBrandView } from "./closed-view";
 export { ReadOnlyNote, RoleGate } from "./role-gate";
 export { ForgotPasswordForm, NewPasswordForm } from "./password-forms";
-export { ConfirmEmailLine } from "./confirm-email-line";
+export { ConfirmEmailLine, ConfirmEmailQuietLine } from "./confirm-email-line";
 export {
   confirmEmailToken,
   emailConfirmState,
   sendConfirmReminder,
   sendEmailConfirmation,
+  sendFirstAlertUnconfirmed,
 } from "./email-confirm";
+export { prefillEmail } from "./existing-login";
+export { makeSignInHandoff, redeemSignInHandoff } from "./sign-in-handoff-server";

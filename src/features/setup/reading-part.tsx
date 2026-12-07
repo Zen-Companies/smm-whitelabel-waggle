@@ -19,8 +19,14 @@ import { parseProgress, POLL_MS } from "@/features/catch-up/progress-schema";
 import type { CatchUpProgress } from "@/features/catch-up";
 import { STRIP_DAYS, type StripDay } from "./day-strip";
 import { DayStripView } from "./day-strip-view";
-import { readingHealth, readingTiles, STARTING_READ_MS, type ReadingHealth } from "./reading";
-import { QUIET, ScreenTitle, Tile } from "./setup-frame";
+import {
+  readingHealth,
+  readingTiles,
+  STARTING_READ_MS,
+  statAccent,
+  type ReadingHealth,
+} from "./reading";
+import { QUIET, ScreenTitle, StatRow } from "./setup-frame";
 
 const PROGRESS_URL = "/api/catch-up/progress";
 const STRIP_URL = "/api/setup/strip";
@@ -136,35 +142,46 @@ export function ReadingPart({
   handle,
   days: initialDays,
   now,
+  questionsFirst = false,
 }: {
   initial: CatchUpProgress;
   handle: string;
   days: StripDay[];
   /** ISO time the page was rendered (the strip's dates). */
   now: string;
+  /**
+   * Board "Reading screen: questions first" (4 Dec): the number tiles show above (ReadingTiles),
+   * so this part is the strip only, smaller, with its line under it.
+   */
+  questionsFirst?: boolean;
 }) {
   const reading = useContext(ReadingContext);
   const p = reading?.progress ?? initial;
   const days = reading?.days ?? initialDays;
   const health = reading?.health ?? "ok";
+  const tiles = readingTiles(p);
+  const strip = (
+    <DayStripView
+      days={days}
+      now={now}
+      progress={health === "ok" && p.phase !== "ready" ? phaseProgress(p.phase) : undefined}
+    />
+  );
+  const connected = (
+    <p className={questionsFirst ? "text-ink-3 text-[12.5px]" : "text-ink-2 text-[13.5px]"}>
+      {handle} is connected. Not the right account?{" "}
+      <Link href="/settings/accounts" className="link-inline">
+        Switch
+      </Link>
+    </p>
+  );
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-ink-2 text-[13.5px]">
-        {handle} is connected. Not the right account?{" "}
-        <Link href="/settings/accounts" className="link-inline">
-          Switch
-        </Link>
-      </p>
-      <DayStripView
-        days={days}
-        now={now}
-        progress={health === "ok" && p.phase !== "ready" ? phaseProgress(p.phase) : undefined}
-      />
-      <div className="flex gap-2" aria-live="polite">
-        {readingTiles(p).map((c) => (
-          <Tile key={c.key} value={c.value} label={c.label} note={c.note} tone={c.tone} />
-        ))}
-      </div>
+      {!questionsFirst && connected}
+      {questionsFirst ? <SmallStrip>{strip}</SmallStrip> : strip}
+      {!questionsFirst && (
+        <StatRow stats={tiles} accent={statAccent(tiles)} label="What Waggle found" />
+      )}
       {health === "ok" ? (
         <span className="text-ink-3 text-[12.5px]">{phaseLine(p.phase, p.platform)}</span>
       ) : (
@@ -190,7 +207,39 @@ export function ReadingPart({
           </button>
         </div>
       )}
+      {questionsFirst && connected}
     </div>
+  );
+}
+
+/** The 30-day strip, smaller, last on the reading screen (board "questions first", 4 Dec). */
+export function SmallStrip({ children }: { children: ReactNode }) {
+  return <div className="w-full max-w-[340px] opacity-90">{children}</div>;
+}
+
+/**
+ * The number tiles (posts you made, comments, messages, waiting): live while Waggle reads, kept
+ * once it's done. 2 per row on a phone, 4 on a computer.
+ */
+export function ReadingTiles({
+  initial,
+  suggested,
+  compact,
+}: {
+  initial: CatchUpProgress;
+  /** Once read: the honey follows the suggested path. */
+  suggested?: "dms" | "engagement";
+  compact?: boolean;
+}) {
+  const reading = useContext(ReadingContext);
+  const tiles = readingTiles(reading?.progress ?? initial);
+  return (
+    <StatRow
+      stats={tiles}
+      accent={statAccent(tiles, suggested)}
+      label="What Waggle found"
+      compact={compact}
+    />
   );
 }
 

@@ -42,6 +42,7 @@ HighLevel's workflows can send the right emails. The contract is Walter's "Waggl
 | cancel_undone                                                                                            | `billing/billing-store.ts` (Stripe) and `billing/plan-actions.ts` (choosing a plan), one key                       |
 | email_changed                                                                                            | the database: trigger `crm_email_changed` on `auth.users`                                                          |
 | account_deleted                                                                                          | `orgs/settings-actions.ts` (Close), `offboarding/offboard.ts` (last business), `account/actions.ts` (Delete login) |
+| business_request                                                                                         | `billing/business-request.ts` (Talk to us on the plan page; the request as a note)                                 |
 
 ## Failed connects (Fix 1, 24 Nov)
 

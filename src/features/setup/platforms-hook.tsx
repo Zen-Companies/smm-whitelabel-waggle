@@ -15,8 +15,8 @@ import { getServiceClient } from "@/lib/supabase/service";
 // greyed, Coming soon marked.
 
 /** Pure: "You're using 1 of 21 places customers message you". */
-export function usingLine(using: number, of: number): string {
-  return `You’re using ${using} of ${of} place${of === 1 ? "" : "s"} customers message you`;
+export function usingLine(using: number, of: number, verb: "message" | "find" = "message"): string {
+  return `You’re using ${using} of ${of} place${of === 1 ? "" : "s"} customers ${verb} you`;
 }
 
 export type PlaceState = "connected" | "available" | "soon";
@@ -41,7 +41,16 @@ export function placesFor(
     .sort((a, b) => rank[a.state] - rank[b.state]);
 }
 
-export async function PlatformsHook({ tenantId, connect }: { tenantId: string; connect: unknown }) {
+export async function PlatformsHook({
+  tenantId,
+  connect,
+  title,
+}: {
+  tenantId: string;
+  connect: unknown;
+  /** From setup's 3 saved posts (6a, 4 Dec): "Post everywhere and plan your month". */
+  title?: string;
+}) {
   const db = getServiceClient();
   const [{ data: accounts }, statuses] = await Promise.all([
     db.from("social_accounts").select("platform").eq("tenant_id", tenantId),
@@ -55,10 +64,12 @@ export async function PlatformsHook({ tenantId, connect }: { tenantId: string; c
   return (
     <div className="flex flex-col gap-2">
       <h1 className="font-display text-[22px] leading-tight font-semibold md:text-[26px]">
-        {platform ? `Connect ${platformLabel(platform)} and more` : "Add more places"}
+        {title ?? (platform ? `Connect ${platformLabel(platform)} and more` : "Add more places")}
       </h1>
       <p className="text-ink-2 text-[14px]">
-        <b className="text-ink font-semibold">{usingLine(using, places.length)}</b>
+        <b className="text-ink font-semibold">
+          {usingLine(using, places.length, title ? "find" : "message")}
+        </b>
       </p>
       <ul className="flex flex-wrap items-center gap-1.5" aria-label="Where customers message you">
         {places.map((p) => (

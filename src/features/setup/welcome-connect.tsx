@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BeforeConnectSheet } from "./before-connect-sheet";
 import type { ReactNode } from "react";
 import { cn } from "cn";
 import { BrandMark, PlatformMark } from "@/components/app/platform-mark";
@@ -21,6 +22,7 @@ import {
   platformLabel,
   type PlatformId,
 } from "@/lib/social/platforms";
+import { connectHint } from "@/lib/social/connect-hints";
 import { connectFirstAccount } from "./actions";
 import { ConnectSubmit, ConnectTileSubmit } from "./connect-pending";
 import {
@@ -39,10 +41,12 @@ import {
   SwitchedConnect,
 } from "./connect-step-parts";
 import type { ConnectProblem } from "./first-connect";
+import { SwitchedLine } from "./switched-line";
 import { InAppGate } from "./in-app-gate";
 import { combsFilled } from "./card-first";
 import { SetupCombs } from "./combs";
 import { PRIMARY } from "./setup-frame";
+import { OnboardingSteps, TrustBand } from "./onboarding-steps";
 import { SwitchHelp } from "./switch-steps";
 
 // Setup step 1, Connect (/welcome; Walter's flow, approved 20 Nov): the 4 main places first,
@@ -56,15 +60,10 @@ import { SwitchHelp } from "./switch-steps";
 // yet, connectFirstAccount makes it first (named later, decision 6).
 
 const MAIN: PlatformId[] = ["facebook", "instagram", "tiktok", "linkedin"];
-const BEST = new Set<string>(["facebook", "instagram"]);
-/**
- * The two connects that fail most for owners (production, 28 Nov to 1 Dec; launch plan P1): said
- * on the tile before they tap.
- */
-const TILE_HINT: Partial<Record<string, string>> = {
-  facebook: "Tick your business Page in the window that opens.",
-  tiktok: "Needs a TikTok business account.",
-};
+/** Walter's Connect: the first row is the suggested one (honey). */
+const SUGGESTED = "facebook";
+// One requirement line per tile, its connect hint (HIG pass, 7 Dec): Facebook's "Tick your
+// business Page…" lives on the connect-problem screen (ConnectProblemBox), not on the tile.
 
 /** Platforms that connect through a sign-in and come back here, with their switch. */
 function oauthPlatforms(statuses: PlatformStatuses, status: "available" | "soon"): PlatformId[] {
@@ -90,14 +89,14 @@ function labelOf(id: string): string {
 function ConnectTile({
   id,
   label,
-  best,
+  suggested,
   available,
   connected,
   hasBrand,
 }: {
   id: string;
   label: string;
-  best?: boolean;
+  suggested?: boolean;
   available: boolean;
   connected: boolean;
   hasBrand: boolean;
@@ -106,9 +105,8 @@ function ConnectTile({
     ? "Coming soon"
     : connected
       ? "Connected"
-      : id in PLATFORMS
-        ? PLATFORMS[id as PlatformId].line
-        : "";
+      : // What's needed before connecting (7 Dec), else what Waggle does there.
+        (connectHint(id)?.needs ?? (id in PLATFORMS ? PLATFORMS[id as PlatformId].line : ""));
   const inner = (
     <>
       {id in PLATFORMS ? (
@@ -117,23 +115,11 @@ function ConnectTile({
         <BrandMark brand={id} size={36} />
       )}
       <span className="flex min-w-0 flex-1 flex-col gap-0.5 text-left">
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <b className="text-[15px] font-semibold">{label}</b>
-          {best && available && (
-            <span className="border-honey-border bg-honey-tint rounded-full border px-2 text-[11px] font-semibold">
-              Best results
-            </span>
-          )}
-        </span>
+        <b className="text-[15px] font-semibold">{label}</b>
         {available ? (
-          <>
-            <span className={cn("text-[13px]", connected ? "text-success" : "text-ink-2")}>
-              {line}
-            </span>
-            {!connected && TILE_HINT[id] && (
-              <span className="text-honey-text text-[12.5px] font-medium">{TILE_HINT[id]}</span>
-            )}
-          </>
+          <span className={cn("text-[13px]", connected ? "text-success" : "text-ink-2")}>
+            {line}
+          </span>
         ) : (
           <span className="text-ink-3 inline-flex items-center gap-1.5 text-[13px]">
             <StateMark state="soon" />
@@ -141,22 +127,41 @@ function ConnectTile({
           </span>
         )}
       </span>
+      {available && !connected && (
+        <span
+          aria-hidden
+          className={cn(
+            "inline-flex min-h-9 shrink-0 items-center rounded-lg px-3.5 text-[13px] font-semibold",
+            suggested ? "bg-honey text-[#17140F]" : "border-line-strong bg-surface border",
+          )}
+        >
+          Connect
+        </span>
+      )}
     </>
   );
-  // Every card the same size: the grid's rows are equal and each card fills its cell.
-  const box = "card flex h-full min-h-[92px] w-full items-center gap-3 px-4 py-3";
+  // Walter's rows: logo, name and line, Connect on the right; the suggested one in honey.
+  const box = cn(
+    "flex w-full items-center gap-3 rounded-[14px] border px-3.5 py-3 text-left",
+    suggested && available && !connected
+      ? "border-honey bg-honey-tint/60"
+      : "border-line bg-surface",
+  );
   // Coming soon (23 Nov): a dashed card with the dashed hexagon, not a faded one.
   if (!available || connected) {
     return (
       <div
-        className={cn(box, !available && "border-line-strong border-dashed shadow-none")}
+        className={cn(box, !available && "border-line-strong border-dashed")}
         aria-disabled={!available || undefined}
       >
         {inner}
       </div>
     );
   }
-  const tap = cn(box, "hover:border-honey cursor-pointer transition-colors duration-150");
+  const tap = cn(
+    box,
+    "hover:border-honey min-h-[68px] cursor-pointer transition-colors duration-150",
+  );
   // Instagram and Facebook: "Before you connect" first, in place (23 Nov).
   if (BEFORE_CONNECT.has(id)) {
     return (
@@ -171,7 +176,7 @@ function ConnectTile({
     );
   }
   return (
-    <form action={hasBrand ? connectAccount : connectFirstAccount} className="h-full">
+    <form action={hasBrand ? connectAccount : connectFirstAccount}>
       <input type="hidden" name="platform" value={id} />
       <input type="hidden" name="back" value="/connect" />
       <ConnectTileSubmit platform={label} className={tap}>
@@ -183,7 +188,6 @@ function ConnectTile({
 
 export function WelcomeConnect({
   cardFirst = false,
-  firstName,
   free,
   hasBrand,
   connected,
@@ -196,9 +200,13 @@ export function WelcomeConnect({
   unfinished = null,
   invites,
   email,
+  switched = null,
 }: {
+  /** Fix 8: "You're in Safari now. Connect Instagram.", once, after the one-time sign-in link. */
+  switched?: string | null;
   /** Started the free month with a card: the honeycomb on top (card-first, 30 Nov). */
   cardFirst?: boolean;
+  /** Kept for callers; Walter's Connect has no greeting. */
   firstName: string;
   /** On Free: how many accounts it connects (from plan settings); null when not on Free. */
   free: { accounts: number; soloAccounts: number; full: boolean } | null;
@@ -253,8 +261,8 @@ export function WelcomeConnect({
     !connected.includes(before)
       ? before
       : null;
-  // Connect fix 2: the rule above the Instagram, Facebook and TikTok buttons (TikTok: launch plan
-  // P1-10, 2 Dec), with their switch steps.
+  // Connect fix 2: "How to switch (30 sec)" for Instagram, Facebook and TikTok (TikTok: launch plan
+  // P1-10, 2 Dec), under the platform list (HIG pass, 7 Dec).
   const meta = (["instagram", "facebook", "tiktok"] as const).filter(
     (id) => main.includes(id) && !connected.includes(id),
   );
@@ -270,11 +278,20 @@ export function WelcomeConnect({
       ? unfinished
       : null;
   const tiles = (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-2 sm:gap-3">
       {retry && (
         <UnfinishedNote
           unfinished={retry}
           label={labelOf(retry.platform)}
+          other={
+            <Link
+              href="/connect"
+              scroll={false}
+              className="action-link inline-flex min-h-11 items-center text-sm"
+            >
+              Connect another platform
+            </Link>
+          }
           tryAgain={
             <form action={connectAccount}>
               <input type="hidden" name="platform" value={retry.platform} />
@@ -286,22 +303,13 @@ export function WelcomeConnect({
           }
         />
       )}
-      {meta.length > 0 && (
-        <SwitchHelp
-          platforms={[...meta]}
-          initial={lastTapped ?? null}
-          connect={Object.fromEntries(
-            meta.map((p) => [p, <SwitchedConnect key={p} platform={p} hasBrand={hasBrand} />]),
-          )}
-        />
-      )}
-      <ul className="grid auto-rows-fr gap-3 sm:grid-cols-2" aria-label="Where to connect">
-        {shown.map((f) => (
+      <ul className="flex flex-col gap-2.5" aria-label="Where to connect">
+        {shown.map((f, i) => (
           <li key={f.id}>
             <ConnectTile
               id={f.id}
               label={labelOf(f.id)}
-              best={BEST.has(f.id)}
+              suggested={i === 0 && f.id === SUGGESTED}
               available={f.available}
               connected={connected.includes(f.id)}
               hasBrand={hasBrand}
@@ -313,10 +321,29 @@ export function WelcomeConnect({
         <Link
           href={all ? "/connect" : "/connect?all=1"}
           scroll={false}
-          className="action-link self-start text-sm"
+          className="action-link inline-flex min-h-11 items-center gap-2.5 self-start text-sm"
         >
-          {all ? "Show fewer" : `See all ${total} platforms`}
+          {all ? "Show fewer places" : "Show more places"}
+          {!all && (
+            <span className="flex -space-x-1.5" aria-hidden>
+              {[...others, ...soon]
+                .filter((id) => id in PLATFORMS)
+                .slice(0, 5)
+                .map((id) => (
+                  <PlatformMark key={id} platform={id} size={20} />
+                ))}
+            </span>
+          )}
         </Link>
+      )}
+      {meta.length > 0 && (
+        <SwitchHelp
+          platforms={[...meta]}
+          initial={lastTapped ?? null}
+          connect={Object.fromEntries(
+            meta.map((p) => [p, <SwitchedConnect key={p} platform={p} hasBrand={hasBrand} />]),
+          )}
+        />
       )}
       <ConnectTrouble className="self-start" />
       {later.length > 0 && (
@@ -338,26 +365,33 @@ export function WelcomeConnect({
   return (
     <>
       {invites}
-      {/* Plain pages (approved 2 Dec): no stepper, no "Before you start". */}
       {cardFirst && <SetupCombs on={combsFilled("connect")} />}
-      <section aria-labelledby="connect-title" className="flex flex-col gap-5">
+      {/* Walter's Connect (combined onboarding, approved 5 Dec): the 3-step bar, one account to
+          start, every live place as a row, the green trust band. */}
+      <section aria-labelledby="connect-title" className="flex flex-col gap-4 sm:gap-5">
+        {/* One line on a phone (HIG pass, 7 Dec): only the current step's label shows there.
+            "Need help?" is in the setup header (owner, 7 Dec), once per screen. */}
+        <OnboardingSteps current={1} />
         <div className="flex flex-col gap-1.5">
           <h1 id="connect-title" className="page-title">
-            {free
-              ? `Welcome, ${firstName}. Connect one platform for free`
-              : `Welcome, ${firstName}. Connect your accounts`}
+            Where do customers message you most?
           </h1>
           <p className="text-ink-2 text-[15px]">
-            Pick where your customers message you most. Waggle shows you what you missed in the last
-            30 days, then helps you answer.
+            Connect one to start. Waggle reads its last 30 days and shows you what you missed.
           </p>
         </div>
 
         {/* Any app's browser (27 Nov): tries Safari or Chrome once, then a note for apps that
             don't break the connect (the breakers get the card below, from the server). */}
         <InAppGuard where="connect" record={recordInAppSwitch} />
+        {switched && !inApp && <SwitchedLine text={switched} />}
         {problem && problem.kind !== "free-full" && !metaProblemInApp && (
-          <ConnectProblemBox problem={problem} hasBrand={hasBrand} />
+          <ConnectProblemBox
+            problem={problem}
+            hasBrand={hasBrand}
+            finishHref={free ? "/catch-up" : "/today"}
+            ios={device === "ios"}
+          />
         )}
         {free && (free.full || problem?.kind === "free-full") ? (
           <FreeFullCard accounts={free.accounts} soloAccounts={free.soloAccounts} />
@@ -374,18 +408,23 @@ export function WelcomeConnect({
             )}
           </>
         ) : problem?.kind === "instagram-personal" ? null : beforeOpen ? (
-          <BeforeConnect platform={beforeOpen} hasBrand={hasBrand} />
+          <>
+            {tiles}
+            <BeforeConnectSheet>
+              <BeforeConnect platform={beforeOpen} hasBrand={hasBrand} ios={device === "ios"} />
+            </BeforeConnectSheet>
+          </>
         ) : (
           tiles
         )}
 
-        <p className="text-ink-2 text-sm">
+        <TrustBand>
+          <b className="font-semibold">Nothing is ever sent without your OK.</b> Waggle only reads
+          until you tell it to reply.
           {free
-            ? `Free connects ${free.accounts === 1 ? "1 platform" : `${free.accounts} platforms`}. `
+            ? ` Free includes ${free.accounts === 1 ? "1 account" : `${free.accounts} accounts`}.`
             : ""}
-          Waggle reads the last 30 days to show you what you missed. Nothing is sent without your
-          OK.
-        </p>
+        </TrustBand>
       </section>
       <p className="border-line text-ink-2 border-t pt-4 text-sm">
         Joining someone&apos;s business instead? Ask them to invite{" "}

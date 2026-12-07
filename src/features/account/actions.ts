@@ -58,7 +58,9 @@ export async function savePhoneAfterSignup(
     phone: phone.e164,
     country,
     smsConsent,
-    source: "after_google",
+    // Step 2 for every new owner since 5 Dec: Google sign-ups keep "after_google", email
+    // sign-ups (who gave it on the form before) "signup", as HighLevel already knows them.
+    source: user.app_metadata?.provider === "google" ? "after_google" : "signup",
   });
   const next = String(formData.get("next") ?? "");
   redirect(/^\/(?!\/)[\w\-/?=&.%]*$/.test(next) && !next.startsWith("/phone") ? next : "/connect");

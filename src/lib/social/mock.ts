@@ -1,8 +1,10 @@
 import { createHash } from "node:crypto";
+import { mockSampleInbox } from "./mock-sample";
 import { mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type {
+  AccountPost,
   AccountCategory,
   AccountsHealthReport,
   AccountPicture,
@@ -159,7 +161,14 @@ export class MockSocialProvider implements SocialProvider {
   readonly sends: MockSend[] = [];
   readonly posts = new Map<string, CreatePostInput & { status: ProviderPostStatus | "deleted" }>();
 
-  constructor(private readonly appUrl = process.env.APP_URL ?? "http://localhost:3000") {}
+  constructor(
+    private readonly appUrl = process.env.APP_URL ?? "http://localhost:3000",
+    /** Local only (MOCK_SAMPLE_INBOX=1): connect adds an account with a made-up café's inbox. */
+    private readonly opts: { sampleInbox?: boolean } = {},
+  ) {}
+
+  /** Sample-inbox mode: the accounts a mock connect added, per profile. */
+  private sampleAccounts = new Map<string, { accountId: string; platform: string }[]>();
 
   async createProfile(input: { name: string; externalId: string }) {
     return { profileId: idFrom("mock_profile", input.externalId), alreadyExisted: false };
@@ -231,6 +240,7 @@ export class MockSocialProvider implements SocialProvider {
   }
 
   async getConnectUrl(input: { platform: SocialPlatform; profileId: string; redirectUrl: string }) {
+    if (this.opts.sampleInbox) this.addSampleAccount(input.profileId, input.platform);
     const url = new URL(input.redirectUrl);
     url.searchParams.set("mock_connect", "1");
     return { authUrl: url.toString() };
@@ -2005,6 +2015,27 @@ export class MockSocialProvider implements SocialProvider {
   /** First connect: the account's messages can't be read (Zernio's failedAccounts). */
   catchUpDmAccessMissing = false;
 
+  /** Quiet accounts: the account's own posts, newest first (tests and the demo seed them). */
+  accountPosts: AccountPost[] = [];
+  /** Quiet accounts: listing the account's posts fails (the read must go on). */
+  accountPostsFail = false;
+
+  async listAccountPosts(input: {
+    cursor?: string | null;
+    limit?: number;
+  }): Promise<{ posts: AccountPost[]; nextCursor: string | null }> {
+    if (this.accountPostsFail) {
+      throw new SocialProviderError("mock listAccountPosts failed", {
+        status: 500,
+        ambiguous: true,
+      });
+    }
+    const start = Number(input.cursor ?? 0);
+    const size = Math.min(100, input.limit ?? 25);
+    const next = start + size < this.accountPosts.length ? String(start + size) : null;
+    return { posts: this.accountPosts.slice(start, start + size), nextCursor: next };
+  }
+
   async listCommentedPostsPage(input: { cursor?: string | null; limit?: number }): Promise<{
     postIds: string[];
     posts: { id: string; caption: string | null }[];
@@ -2096,8 +2127,37 @@ export class MockSocialProvider implements SocialProvider {
   }
 
   /** Not complete: the mock never makes the health check treat an account as removed. */
-  async getAccountsHealth(): Promise<AccountsHealthReport> {
-    return { accounts: [], complete: false };
+  async getAccountsHealth(input?: { profileId: string }): Promise<AccountsHealthReport> {
+    const added = input ? (this.sampleAccounts.get(input.profileId) ?? []) : [];
+    return {
+      accounts: added.map((a) => ({
+        accountId: a.accountId,
+        platform: a.platform,
+        // Its own name per test business (7 Dec), so a new one is never "read before".
+        username: `Sample Café ${input!.profileId.slice(-4)}`,
+        status: "healthy" as const,
+        needsReconnect: false,
+        canPost: true,
+        issues: [],
+      })),
+      complete: false,
+    };
+  }
+
+  /** Sample-inbox mode: the sign-in "succeeds"; the app adopts it on its 20-second check. */
+  private addSampleAccount(profileId: string, platform: string): void {
+    const list = this.sampleAccounts.get(profileId) ?? [];
+    if (list.some((a) => a.platform === platform)) return;
+    this.sampleAccounts.set(profileId, [
+      ...list,
+      { accountId: idFrom(`mock_${platform}`, profileId), platform },
+    ]);
+    if (this.catchUpConversations.length === 0 && this.catchUpPosts.length === 0) {
+      const sample = mockSampleInbox();
+      this.catchUpConversations = sample.conversations;
+      this.catchUpPosts = sample.posts;
+      this.accountPosts = sample.accountPosts;
+    }
   }
 
   /** Ids the mock answers 404 for (tests). */

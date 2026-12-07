@@ -10,9 +10,9 @@ import { viewerTimeZone } from "@/lib/time/viewer-zone";
 import { getServiceClient, type ServiceClient } from "@/lib/supabase/service";
 import { recordJourney } from "@/lib/journey";
 import { auditOrg, loadBilling, type BillingRecord } from "./billing-store";
-import { businessZone, checkoutTrialEnd } from "./first-charge";
+import { businessZone, firstChargeAt } from "./first-charge";
 import { changeFreeMonthExtras, freeMonthExtraDone } from "./free-month-extras";
-import { PRICE_KEYS, type Interval } from "./catalog";
+import { FREE_MONTH_SUBMIT_TEXT, PRICE_KEYS, type Interval } from "./catalog";
 import {
   checkoutAllowed,
   checkoutTrialDays,
@@ -29,6 +29,7 @@ import { chargeTopUp, type TopUpCharge } from "./auto-top-up";
 import { appUrl, getStripe, priceId } from "./stripe-client";
 import { planPageReturn } from "./banners";
 import { pickerReturns, quietCancelPath } from "./checkout-return";
+import { checkoutPageHref, parseCheckoutPage } from "./checkout-page-link";
 import { bankedDaysOf, firstCheckoutTrial } from "./promo";
 import { loadPromotions } from "./promotions-store";
 import { loadReferralForCheckout } from "./referrals";
@@ -174,7 +175,10 @@ export async function choosePlan(
   // checkout with Stripe and stores it, so the page shows the plan without a reload (QA, 25 Nov).
   // The plan picker before the card (approved 2 Dec): Free never lands in the dashboard's Your
   // plan; Cancel goes back to the picker, paying connects the platform they picked.
-  const picker = formData.get("from") === "picker" ? pickerReturns(formData.get("connect")) : null;
+  const picker =
+    formData.get("from") === "picker"
+      ? pickerReturns(formData.get("connect"), formData.get("next"))
+      : null;
   const returnTo =
     picker?.returnTo ??
     popupReturn(formData.get("back"), formData.get("reason")) ??
@@ -234,123 +238,25 @@ export async function choosePlan(
       return { done: `You're on ${PLANS[choice.plan].name} now.` };
     }
 
-    const customer = await ensureCustomer(stripe, db, orgId, user.email, bill);
-    // The Owner's time zone (QA, 25 Nov): the reminder email and HighLevel say the charge date
-    // as Stripe charges it there. Only when the browser has reported one.
-    const zone = await viewerTimeZone();
-    if (zone !== "UTC") {
-      await db.from("org_billing").update({ time_zone: zone }).eq("organization_id", orgId);
+    // Our own checkout page (Febron, 3 Dec): a free month is paid for on app.gowaggle.ai with
+    // Stripe's form inside it, not on Stripe's page. Anything else keeps Stripe's page.
+    if (checkoutTrialDays(bill) !== null) {
+      url = checkoutPageHref({
+        plan: choice.plan,
+        interval: choice.interval,
+        returnTo,
+        cancelPath:
+          quietCancel ??
+          (returnTo ? `${returnTo}checkout=cancelled` : `${PLAN_PATH}?checkout=cancelled`),
+      });
+    } else {
+      const opened = await openPlanCheckout(stripe, who, choice, bill, {
+        ui: "hosted",
+        returnTo,
+        quietCancel,
+      });
+      url = opened.url;
     }
-    // The first paid plan starts with its first month free, with a card (24 Nov).
-    const baseTrial = checkoutTrialDays(bill);
-    const firstTime = baseTrial !== null;
-    // Black Friday and referrals (23 Nov): a promotion's trial when it is longer (never shorter),
-    // with nothing to type; banked referral months add to it.
-    const ref = firstTime ? await loadReferralForCheckout(db, orgId) : null;
-    const promotions = firstTime ? await loadPromotions() : null;
-    const now = new Date();
-    const free =
-      ref && promotions
-        ? firstCheckoutTrial({
-            now,
-            referred: ref.referred,
-            referredAt: ref.referredAt,
-            referralTrialDays: ref.referralTrialDays,
-            bankedMonths: ref.bankedIds.length,
-            bankedDays: bankedDaysOf(ref.banked, now, promotions),
-            baseDays: baseTrial ?? undefined,
-            promotions,
-          })
-        : null;
-    const bankedIds = ref?.bankedIds ?? [];
-    const trialDays = free ? free.days : null;
-    // The first charge (Jason, 30 Nov): 2 days before the free days end, a weekend moved to the
-    // Friday before, in the business's time zone (first-charge.ts). Stripe charges when the
-    // trial ends, so that moment is the trial's end. Too soon for Stripe (a very short trial):
-    // trial_period_days as before.
-    const trialEnd = trialDays
-      ? checkoutTrialEnd({
-          now,
-          freeDays: trialDays,
-          timeZone: businessZone(zone, bill?.time_zone),
-        })
-      : null;
-    const promoMeta =
-      free && (free.reasons.length || bankedIds.length)
-        ? {
-            promo: free.reasons.join(",") || "banked",
-            ...(bankedIds.length ? { banked_referrals: bankedIds.join(",") } : {}),
-          }
-        : {};
-    const cancelPath =
-      quietCancel ??
-      (returnTo ? `${returnTo}checkout=cancelled` : `${PLAN_PATH}?checkout=cancelled`);
-    const session = await stripe.checkout.sessions.create({
-      mode: "subscription",
-      customer,
-      line_items: [
-        {
-          price: await priceId(stripe, PRICE_KEYS.plan(choice.plan, choice.interval)),
-          quantity: 1,
-        },
-      ],
-      payment_method_collection: "always",
-      subscription_data: {
-        metadata: {
-          organization_id: orgId,
-          ...promoMeta,
-          ...(trialDays ? { free_days: String(trialDays) } : {}),
-        },
-        ...(trialEnd ? { trial_end: trialEnd } : trialDays ? { trial_period_days: trialDays } : {}),
-      },
-      allow_promotion_codes: false,
-      // Prices are in US dollars (Pricing Bible): no local-currency conversion at checkout.
-      adaptive_pricing: { enabled: false },
-      // "first": only a first-time checkout tells the ads (StartTrial / Subscribe) on return.
-      metadata: {
-        organization_id: orgId,
-        kind: "plan",
-        ...(firstTime ? { first: "1" } : {}),
-        // The free month's card is checked on the way back (card-check.ts).
-        ...(trialDays ? { card_check: "1" } : {}),
-        ...promoMeta,
-      },
-      client_reference_id: orgId,
-      // A first checkout comes back with its session id, so Your plan can ask Stripe what it
-      // started and tell the ads (TrialConversionTag). Stripe fills {CHECKOUT_SESSION_ID}.
-      // From the upgrade pop-up (23 Nov): back to the page it was on, the pop-up open again.
-      // A free month comes back through the card check (no prepaid, a $1 hold released), which
-      // then goes on to the same page, or back to the cancel page when the card is refused.
-      success_url: appUrl(
-        trialDays
-          ? cardCheckReturn(
-              returnTo
-                ? `${returnTo}checkout=done&session_id=${SESSION}`
-                : `${PLAN_PATH}?checkout=done&session_id=${SESSION}`,
-              cancelPath,
-            )
-          : returnTo
-            ? `${returnTo}checkout=done&session_id=${SESSION}`
-            : firstTime
-              ? `${PLAN_PATH}?checkout=done&session_id=${SESSION}`
-              : `${PLAN_PATH}?checkout=done`,
-      ),
-      cancel_url: appUrl(cancelPath),
-    });
-    // P0 D2 (1 Dec): the audit log needs a business; this step is kept even before one.
-    await recordJourney(db, {
-      userId: user.id,
-      organizationId: orgId,
-      step: "checkout_opened",
-      details: { plan: choice.plan, interval: choice.interval, trialDays },
-    });
-    await auditOrg(db, orgId, "billing.checkout_started", user.id, {
-      plan: choice.plan,
-      interval: choice.interval,
-      trialDays,
-      firstChargeAt: trialEnd ? new Date(trialEnd * 1000).toISOString() : null,
-    });
-    url = session.url;
   } catch (e) {
     console.error("billing: choosing a plan failed", {
       orgId,
@@ -360,6 +266,204 @@ export async function choosePlan(
   }
   if (!url) return { error: STRIPE_DOWN };
   redirect(url);
+}
+
+/** A plan checkout's way back, as the page asked for it. */
+interface CheckoutWayBack {
+  ui: "hosted" | "elements";
+  /** The page the success comes back to, ready for Stripe's parameters ("…?…&"), or null. */
+  returnTo: string | null;
+  /** Backing out: this page instead of `${returnTo}checkout=cancelled`. */
+  quietCancel: string | null;
+}
+
+/**
+ * Opens a plan checkout for an organization with no live plan: Stripe's page ("hosted") or our
+ * own page with Stripe's form in it ("elements", 3 Dec). The first paid plan starts with its free
+ * days; recorded as checkout_opened (journey) and billing.checkout_started (audit).
+ */
+async function openPlanCheckout(
+  stripe: Stripe,
+  who: { db: ServiceClient; orgId: string; user: { id: string; email?: string } },
+  choice: { plan: PaidPlanId; interval: Interval },
+  bill: Awaited<ReturnType<typeof loadBilling>>,
+  opts: CheckoutWayBack,
+): Promise<{ url: string | null; clientSecret: string | null; returnUrl: string | null }> {
+  const { db, orgId, user } = who;
+  const customer = await ensureCustomer(stripe, db, orgId, user.email, bill);
+  // The Owner's time zone (QA, 25 Nov): the reminder email and HighLevel say the charge date
+  // as Stripe charges it there. Only when the browser has reported one.
+  const zone = await viewerTimeZone();
+  if (zone !== "UTC") {
+    await db.from("org_billing").update({ time_zone: zone }).eq("organization_id", orgId);
+  }
+  // The first paid plan starts with its first month free, with a card (24 Nov).
+  const baseTrial = checkoutTrialDays(bill);
+  const firstTime = baseTrial !== null;
+  // Black Friday and referrals (23 Nov): a promotion's trial when it is longer (never shorter),
+  // with nothing to type; banked referral months add to it.
+  const ref = firstTime ? await loadReferralForCheckout(db, orgId) : null;
+  const promotions = firstTime ? await loadPromotions() : null;
+  const now = new Date();
+  const free =
+    ref && promotions
+      ? firstCheckoutTrial({
+          now,
+          referred: ref.referred,
+          referredAt: ref.referredAt,
+          referralTrialDays: ref.referralTrialDays,
+          bankedMonths: ref.bankedIds.length,
+          bankedDays: bankedDaysOf(ref.banked, now, promotions),
+          baseDays: baseTrial ?? undefined,
+          promotions,
+        })
+      : null;
+  const bankedIds = ref?.bankedIds ?? [];
+  const trialDays = free ? free.days : null;
+  // The first charge (Febron, 3 Dec): when the free days end, so Checkout says "30 days free"
+  // (trial_period_days); first-charge.ts.
+  const firstCharge = trialDays ? firstChargeAt({ start: now, freeDays: trialDays }) : null;
+  const promoMeta =
+    free && (free.reasons.length || bankedIds.length)
+      ? {
+          promo: free.reasons.join(",") || "banked",
+          ...(bankedIds.length ? { banked_referrals: bankedIds.join(",") } : {}),
+        }
+      : {};
+  const cancelPath =
+    opts.quietCancel ??
+    (opts.returnTo ? `${opts.returnTo}checkout=cancelled` : `${PLAN_PATH}?checkout=cancelled`);
+  const returnTo = opts.returnTo;
+  const successPath = trialDays
+    ? cardCheckReturn(
+        returnTo
+          ? `${returnTo}checkout=done&session_id=${SESSION}`
+          : `${PLAN_PATH}?checkout=done&session_id=${SESSION}`,
+        cancelPath,
+      )
+    : returnTo
+      ? `${returnTo}checkout=done&session_id=${SESSION}`
+      : firstTime
+        ? `${PLAN_PATH}?checkout=done&session_id=${SESSION}`
+        : `${PLAN_PATH}?checkout=done`;
+  const session = await stripe.checkout.sessions.create({
+    mode: "subscription",
+    customer,
+    line_items: [
+      {
+        price: await priceId(stripe, PRICE_KEYS.plan(choice.plan, choice.interval)),
+        quantity: 1,
+      },
+    ],
+    payment_method_collection: "always",
+    subscription_data: {
+      metadata: {
+        organization_id: orgId,
+        ...promoMeta,
+        ...(trialDays ? { free_days: String(trialDays) } : {}),
+      },
+      ...(trialDays ? { trial_period_days: trialDays } : {}),
+    },
+    // The free month's promise above the button (Febron, 3 Dec); our own page says it itself.
+    ...(trialDays && opts.ui === "hosted"
+      ? { custom_text: { submit: { message: FREE_MONTH_SUBMIT_TEXT } } }
+      : {}),
+    allow_promotion_codes: false,
+    // Prices are in US dollars (Pricing Bible): no local-currency conversion at checkout.
+    adaptive_pricing: { enabled: false },
+    // "first": only a first-time checkout tells the ads (StartTrial / Subscribe) on return.
+    metadata: {
+      organization_id: orgId,
+      kind: "plan",
+      ...(firstTime ? { first: "1" } : {}),
+      // The free month's card is checked on the way back (card-check.ts).
+      ...(trialDays ? { card_check: "1" } : {}),
+      ...promoMeta,
+    },
+    client_reference_id: orgId,
+    // A first checkout comes back with its session id, so Your plan can ask Stripe what it
+    // started and tell the ads (TrialConversionTag). Stripe fills {CHECKOUT_SESSION_ID}.
+    // From the upgrade pop-up (23 Nov): back to the page it was on, the pop-up open again.
+    // A free month comes back through the card check (no prepaid, a $1 hold released), which
+    // then goes on to the same page, or back to the cancel page when the card is refused.
+    ...(opts.ui === "elements"
+      ? {
+          // Our own page with Stripe's form (3 Dec): Stripe sends the owner to return_url.
+          ui_mode: "elements" as const,
+          return_url: appUrl(successPath),
+        }
+      : {
+          success_url: appUrl(successPath),
+          cancel_url: appUrl(cancelPath),
+        }),
+  });
+  // P0 D2 (1 Dec): the audit log needs a business; this step is kept even before one.
+  await recordJourney(db, {
+    userId: user.id,
+    organizationId: orgId,
+    step: "checkout_opened",
+    details: { plan: choice.plan, interval: choice.interval, trialDays, page: opts.ui },
+  });
+  await auditOrg(db, orgId, "billing.checkout_started", user.id, {
+    plan: choice.plan,
+    interval: choice.interval,
+    trialDays,
+    firstChargeAt: firstCharge ? firstCharge.toISOString() : null,
+    page: opts.ui,
+  });
+  return {
+    url: session.url,
+    clientSecret: session.client_secret,
+    // Our own page (7 Dec): where the form goes once the card is in, the session id filled.
+    returnUrl: session.return_url ? session.return_url.replace(SESSION, session.id) : null,
+  };
+}
+
+/**
+ * Our own checkout page (3 Dec): opens the free month's checkout with Stripe's form on the page
+ * (ui_mode "elements") and gives the form its key. Only for the Owner of an organization with no
+ * live plan whose first paid plan still has its free month; anything else is refused.
+ */
+export async function startPageCheckout(input: {
+  orgId: string;
+  plan: string;
+  interval: string;
+  ok: string | null;
+  no: string;
+}): Promise<{ clientSecret: string; returnUrl: string | null } | { error: string }> {
+  const who = await ownerOf(input.orgId);
+  if (!who) return { error: NOT_OWNER };
+  const page = parseCheckoutPage({
+    plan: input.plan,
+    interval: input.interval,
+    ok: input.ok ?? undefined,
+    no: input.no,
+  });
+  if (!page) return { error: "That plan isn't available." };
+  const plans = await loadPlans(who.db);
+  if (!checkoutAllowed(plans[page.plan])) return { error: "That plan isn't available." };
+  const stripe = getStripe();
+  if (!stripe) return { error: NO_STRIPE };
+  const bill = await loadBilling(who.db, who.orgId);
+  if (bill && planIsLive(bill.status)) return { error: "You already have a plan." };
+  if (checkoutTrialDays(bill) === null) return { error: "That plan isn't available." };
+  try {
+    const opened = await openPlanCheckout(
+      stripe,
+      who,
+      { plan: page.plan, interval: page.interval },
+      bill,
+      { ui: "elements", returnTo: page.returnTo, quietCancel: page.cancelPath },
+    );
+    if (!opened.clientSecret) return { error: STRIPE_DOWN };
+    return { clientSecret: opened.clientSecret, returnUrl: opened.returnUrl };
+  } catch (e) {
+    console.error("billing: opening the checkout page failed", {
+      orgId: who.orgId,
+      error: e instanceof Error ? e.message : "unknown",
+    });
+    return { error: STRIPE_DOWN };
+  }
 }
 
 /** Card, invoices and cancelling: Stripe's customer portal. */

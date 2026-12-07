@@ -1,7 +1,7 @@
 "use client";
 
 import { Menu } from "@base-ui/react/menu";
-import { Check, ChevronDown, LogOut, Plus, Settings, Wrench } from "lucide-react";
+import { Check, ChevronDown, LogOut, Plus, Settings, Users, Wrench } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTransition } from "react";
@@ -44,6 +44,7 @@ export function BusinessMenu({
   staffHref,
   signOut,
   planRow,
+  contactsHref,
 }: {
   signedInAs: string;
   orgs: OrgSummary[];
@@ -57,6 +58,11 @@ export function BusinessMenu({
   signOut: () => Promise<void>;
   /** Your plan, on top of the menu (approved 18 Nov). */
   planRow?: React.ReactNode;
+  /**
+   * Combined onboarding, part 4 (QUIET_PATH_ENABLED): Walter's tabs have no Contacts tab, so it
+   * sits here, above Settings.
+   */
+  contactsHref?: string;
 }) {
   const pathname = usePathname();
   const [pending, startTransition] = useTransition();
@@ -178,6 +184,12 @@ export function BusinessMenu({
             </Menu.LinkItem>
 
             <Menu.Separator className="bg-line mx-1 my-1.5 h-px" />
+            {contactsHref && (
+              <Menu.LinkItem href={contactsHref} className={ITEM}>
+                <Users className="text-ink-2 size-[18px]" strokeWidth={1.75} aria-hidden />
+                Contacts
+              </Menu.LinkItem>
+            )}
             <Menu.LinkItem href="/settings" className={ITEM}>
               <Settings className="text-ink-2 size-[18px]" strokeWidth={1.75} aria-hidden />
               Settings

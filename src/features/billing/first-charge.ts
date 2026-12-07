@@ -1,21 +1,12 @@
-// When the free month's first charge happens (Jason, 30 Nov): two days before the free month
-// ends; when that day is a Saturday or Sunday, the Friday before. Counted in the business's time
-// zone (the Owner's, as the browser reported it; US Eastern when unknown, like the promotions),
-// at 10:00 there, so Stripe's invoice (finalized about an hour after the trial ends) is paid on
-// that business day.
-//
-// Stripe charges a subscription's first invoice when its trial ends, so this moment is the
-// subscription's trial_end (Checkout: subscription_data.trial_end, which "has to be at least 48
-// hours in the future"; docs.stripe.com/api/checkout/sessions/create). The paid month then runs
-// from that day, and the plan renews on that day of the month from then on. Pure.
+// When the free month's first charge happens (Febron, 3 Dec): the free month runs its full 30 days
+// (or the longer free days a friend or a promotion gives) and the first charge is taken when they
+// end, so Stripe's Checkout says "30 days free" like the ads and the site. It replaces 30 Nov's
+// "two days before the end, a weekend moved to the Friday before", which Checkout showed as
+// "27 days free". Stripe charges the first invoice when the trial ends (trial_period_days). Pure.
 
-import { validTimeZone, wallDateIn, wallTimeToUtc } from "@/lib/time/zone";
+import { validTimeZone } from "@/lib/time/zone";
 import { PROMO_TIME_ZONE } from "./promotions";
 
-/** How many days before the free month's end the first charge is taken. */
-export const CHARGE_DAYS_BEFORE_END = 2;
-/** The hour (business time) the free days end and Stripe starts the first invoice. */
-export const CHARGE_HOUR = 10;
 /** US Eastern, as for the promotions' dates. */
 export const BUSINESS_ZONE_DEFAULT = PROMO_TIME_ZONE;
 
@@ -30,32 +21,10 @@ export function businessZone(...zones: Array<string | null | undefined>): string
   return BUSINESS_ZONE_DEFAULT;
 }
 
-/** Pure: when the first charge is taken for a free month of `freeDays` starting at `start`. */
-export function firstChargeAt(input: { start: Date; freeDays: number; timeZone: string }): Date {
-  const end = new Date(input.start.getTime() + input.freeDays * DAY_MS);
-  const d = wallDateIn(end, input.timeZone);
-  // The calendar day two days earlier (Date.UTC rolls the month), and its weekday.
-  const day = d.day - CHARGE_DAYS_BEFORE_END;
-  const weekday = new Date(Date.UTC(d.year, d.month - 1, day)).getUTCDay();
-  const back = weekday === 6 ? 1 : weekday === 0 ? 2 : 0;
-  return wallTimeToUtc(
-    { year: d.year, month: d.month, day: day - back, hour: CHARGE_HOUR },
-    input.timeZone,
-  );
-}
-
 /**
- * Pure: the free month's trial_end for Stripe Checkout (Unix seconds), or null when it would be
- * less than 3 days away (Stripe needs 48 hours, and a Checkout page stays open up to a day): the
- * checkout then uses trial_period_days as before.
+ * Pure: when the first charge is taken for a free month of `freeDays` starting at `start`: when
+ * the free days end. `timeZone` is kept for the callers that show the day in the business's zone.
  */
-export function checkoutTrialEnd(input: {
-  now: Date;
-  freeDays: number;
-  timeZone: string;
-}): number | null {
-  if (!(input.freeDays > 0)) return null;
-  const at = firstChargeAt({ start: input.now, freeDays: input.freeDays, timeZone: input.timeZone });
-  if (at.getTime() - input.now.getTime() < 3 * DAY_MS) return null;
-  return Math.floor(at.getTime() / 1000);
+export function firstChargeAt(input: { start: Date; freeDays: number; timeZone?: string }): Date {
+  return new Date(input.start.getTime() + Math.max(0, input.freeDays) * DAY_MS);
 }

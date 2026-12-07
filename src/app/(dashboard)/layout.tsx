@@ -42,6 +42,7 @@ import { can, listMyOrgs } from "@/features/orgs";
 
 import {
   AppHeader,
+  AppSidebar,
   ConfirmEmailLine,
   getCurrentTenant,
   getOpenOrg,
@@ -49,6 +50,9 @@ import {
   signOut,
 } from "@/features/tenants";
 
+import * as Sentry from "@sentry/nextjs";
+import { quietPathEnabled } from "@/lib/flags/quiet-path";
+import { markOnboardingDone, onboardingGate } from "@/lib/setup/onboarding";
 import { PATH_HEADER } from "@/lib/routes";
 import { getServiceClient } from "@/lib/supabase/service";
 import { getCurrentUser } from "@/lib/supabase/server";
@@ -56,7 +60,7 @@ import { PreCardShell } from "./pre-card-shell";
 
 /** The top bar with Your plan beside the account button (approved 18 Nov). */
 
-async function Header() {
+async function Header({ shell = false }: { shell?: boolean }) {
   const [tenant, orgs] = await Promise.all([getCurrentTenant(), listMyOrgs()]);
 
   const org = orgs.find((o) => o.id === tenant.organizationId);
@@ -71,12 +75,23 @@ async function Header() {
     <AppHeader
       bell={<Bell />}
 
-      plan={<PlanChip {...viewer} />}
+      plan={<PlanChip {...viewer} look={shell ? "header" : undefined} />}
 
       planMenu={<PlanMenuRow {...viewer} />}
 
       needsYouStatuses={NEEDS_OWNER}
+      shell={shell}
     />
+  );
+}
+
+/** Combined onboarding, part 4 (Walter's D1): the desktop sidebar with the plan chip at its foot. */
+async function Sidebar() {
+  const [tenant, orgs] = await Promise.all([getCurrentTenant(), listMyOrgs()]);
+  const org = orgs.find((o) => o.id === tenant.organizationId);
+  const viewer = { orgId: tenant.organizationId, isOwner: !!org && can(org.role, "billing.view") };
+  return (
+    <AppSidebar plan={<PlanChip {...viewer} look="sidebar" />} needsYouStatuses={NEEDS_OWNER} />
   );
 }
 
@@ -186,6 +201,9 @@ async function PreCardSwitch({ children }: { children: React.ReactNode }) {
     path: h.get(PATH_HEADER) ?? "/",
   });
   if (phoneFirst) redirect(phoneFirst);
+  // Onboarding gate (owner, 7 Dec): mid-onboarding, an app page sends the owner back to setup
+  // unless they came through one of setup's own links (then they've left: remembered).
+  if (brandOrg && quietPathEnabled()) await onboardingFirst(me.id, h);
   const orgId = brandOrg ?? openOrg?.id ?? null;
   const role = orgs.find((o) => o.id === orgId)?.role;
   if (!orgId || !role) return children;
@@ -206,6 +224,29 @@ async function PreCardSwitch({ children }: { children: React.ReactNode }) {
   return <PreCardShell pre={pre} />;
 }
 
+async function onboardingFirst(userId: string, h: Headers) {
+  const tenant = await getCurrentTenant();
+  const db = getServiceClient();
+  const { data: t } = await db
+    .from("tenants")
+    .select("onboarding_done_at, setup_done_at")
+    .eq("id", tenant.id)
+    .maybeSingle();
+  const gate = onboardingGate({
+    enabled: true,
+    done: !t || !!t.onboarding_done_at || !!t.setup_done_at,
+    path: h.get(PATH_HEADER) ?? "/",
+    referer: h.get("referer"),
+  });
+  if (gate.kind === "resume") redirect(gate.to);
+  // A prefetch of a link isn't the owner leaving; only a real visit is.
+  if (gate.kind === "leave" && !h.get("next-router-prefetch")) {
+    await markOnboardingDone(db, { tenantId: tenant.id, how: "left", userId }).catch((e) =>
+      Sentry.captureException(e, { extra: { tenantId: tenant.id, step: "onboarding_left" } }),
+    );
+  }
+}
+
 /**
  * No dashboard for Free (board "The Free flow, screen by screen", 12, approved 2 Dec): a Free
  * Owner's app pages open "What's waiting" instead, every time (Your plan opens the plan picker;
@@ -214,7 +255,9 @@ async function PreCardSwitch({ children }: { children: React.ReactNode }) {
  */
 async function missedFirst(input: { orgId: string; isOwner: boolean; path: string }) {
   if (!input.isOwner) return;
-  const to = freeGate(input.path);
+  // Combined onboarding, part 4 (decision 2): with QUIET_PATH_ENABLED, Free owners get the app
+  // with its tabs (Today is Walter's Free home); only Your plan opens the plan picker.
+  const to = freeGate(input.path, { freeApp: quietPathEnabled() });
   if (!to) return;
   const onFree = await orgOnFree(getServiceClient(), input.orgId).catch(() => false);
   if (onFree) redirect(to);
@@ -225,14 +268,43 @@ export default function DashboardLayout({ children }: LayoutProps<"/">) {
     <div className="flex min-h-dvh flex-col pb-16 md:pb-0 lg:has-[[data-fit-screen]]:h-dvh">
       <Suspense fallback={<div className="border-line h-14 border-b" />}>
         <PreCardSwitch>
-          <AppShell>{children}</AppShell>
+          {quietPathEnabled() ? (
+            <WalterShell>{children}</WalterShell>
+          ) : (
+            <AppShell>{children}</AppShell>
+          )}
         </PreCardSwitch>
       </Suspense>
     </div>
   );
 }
 
+/**
+ * Combined onboarding, part 4 (decision 8, approved 5 Dec; QUIET_PATH_ENABLED): Walter's shell.
+ * A computer: the sidebar (wordmark, six tabs, the plan chip at the bottom) and, beside it, the
+ * bars across the top of the content (his D1). A phone: his header (wordmark, the plan chip, the
+ * avatar) and five tabs at the bottom, Settings under the avatar. The content is the same.
+ */
+function WalterShell({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+      <Suspense
+        fallback={<div className="border-line hidden w-[232px] shrink-0 border-r md:block" />}
+      >
+        <Sidebar />
+      </Suspense>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <ShellParts header={<Header shell />}>{children}</ShellParts>
+      </div>
+    </div>
+  );
+}
+
 function AppShell({ children }: { children: React.ReactNode }) {
+  return <ShellParts header={<Header />}>{children}</ShellParts>;
+}
+
+function ShellParts({ children, header }: { children: React.ReactNode; header: React.ReactNode }) {
   return (
     // Phones: room under the content for the bottom tabs.
 
@@ -245,9 +317,7 @@ function AppShell({ children }: { children: React.ReactNode }) {
         <TopPromo />
       </Suspense>
 
-      <Suspense fallback={<div className="border-line h-14 border-b" />}>
-        <Header />
-      </Suspense>
+      <Suspense fallback={<div className="border-line h-14 border-b" />}>{header}</Suspense>
 
       <Suspense fallback={null}>
         <div className="mx-auto w-full max-w-[1240px] px-4 pt-4 empty:hidden md:px-8 md:pt-6">

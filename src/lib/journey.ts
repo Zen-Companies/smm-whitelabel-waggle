@@ -25,7 +25,16 @@ export const JOURNEY_STEPS = [
 export type JourneyStep = (typeof JOURNEY_STEPS)[number];
 
 /** The screens whose first view is a step (journey "screen_viewed", details.screen). */
-export const JOURNEY_SCREENS = ["plan_before_card", "welcome", "setup", "plan", "today"] as const;
+/** checkout and phone (3 Dec): our checkout page and the mobile-number screen after Google. */
+export const JOURNEY_SCREENS = [
+  "plan_before_card",
+  "welcome",
+  "setup",
+  "plan",
+  "today",
+  "checkout",
+  "phone",
+] as const;
 export type JourneyScreen = (typeof JOURNEY_SCREENS)[number];
 
 export interface JourneyInput {

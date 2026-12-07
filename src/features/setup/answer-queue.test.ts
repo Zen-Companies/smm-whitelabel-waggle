@@ -75,6 +75,22 @@ describe("answering what's waiting (Free flow, 1 Dec)", () => {
     expect(freeGate("/administrator")).toBe("/catch-up");
   });
 
+  it("with the switch on (combined part 4), Free owners use the app; only Your plan moves", () => {
+    const on = { freeApp: true };
+    expect(freeGate("/", on)).toBeNull();
+    expect(freeGate("/today", on)).toBeNull();
+    expect(freeGate("/inbox/items/abc", on)).toBeNull();
+    expect(freeGate("/posts", on)).toBeNull();
+    expect(freeGate("/insights", on)).toBeNull();
+    expect(freeGate("/teach/lab", on)).toBeNull();
+    expect(freeGate("/settings/team", on)).toBeNull();
+    expect(freeGate("/admin", on)).toBeNull();
+    expect(freeGate("/plan", on)).toBe("/connect-more");
+    expect(freeGate("/plan?start=solo", on)).toBe("/connect-more?start=solo");
+    // Off: exactly as before.
+    expect(freeGate("/today", { freeApp: false })).toBe("/catch-up");
+  });
+
   it("coming back: all caught up, the same sitting, or While you were away", () => {
     const now = new Date("2026-12-02T12:00:00Z");
     const hoursAgo = (h: number) => new Date(now.getTime() - h * 3_600_000);
@@ -89,9 +105,11 @@ describe("answering what's waiting (Free flow, 1 Dec)", () => {
   it("Facebook with no Page has its own fix (1 Dec)", () => {
     expect(connectProblem({ error: "no_facebook_pages", platform: "facebook" }, "x")).toEqual({
       kind: "facebook-no-page",
+      why: "unknown",
     });
     expect(connectProblem({ error: "x", error_reason: "no_pages_granted" }, "x")).toEqual({
       kind: "facebook-no-page",
+      why: "unknown",
     });
   });
 });

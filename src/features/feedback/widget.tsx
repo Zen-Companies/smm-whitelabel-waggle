@@ -45,11 +45,13 @@ export function FeedbackWidget({
   tenantId,
   earlier: initialEarlier,
   nudges,
+  hideOnPhone = false,
 }: {
   orgId: string | null;
   tenantId: string | null;
   earlier: EarlierNote[];
   nudges: NudgeKey[];
+  hideOnPhone?: boolean;
 }) {
   const pathname = usePathname();
   const info = pageInfo(pathname);
@@ -126,7 +128,13 @@ export function FeedbackWidget({
         : info.prompt;
 
   return (
-    <div className="fixed right-4 bottom-4 z-50 flex flex-col items-end gap-3 md:right-6 md:bottom-6">
+    <div
+      className={cn(
+        "fixed right-4 bottom-4 z-50 flex-col items-end gap-3 md:right-6 md:bottom-6",
+        // Hidden on a phone until "Need help?" opens the panel (it lives in this box).
+        hideOnPhone && !open ? "hidden md:flex" : "flex",
+      )}
+    >
       {nudge && !open && (
         <div
           role="status"

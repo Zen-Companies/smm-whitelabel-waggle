@@ -89,8 +89,10 @@ export {
   ensureReferralCode,
   grantReferralRewards,
   loadReferralStats,
+  offerTrialDays,
   ownerReferralLink,
 } from "./referrals";
+export { firstChargeAt } from "./first-charge";
 export { ReferralCard } from "./referral-card";
 export { StartCheckout } from "./start-checkout-section";
 export { InviteCard, InvitePanel, PromoBar, PromoPass } from "./promo-surfaces";
@@ -116,3 +118,17 @@ export { AccessGate, gateSkips, orgAccessNow, PreCardPage, preCardFor } from "./
 export type { PreCard } from "./locked-screen";
 export { SignupModeSwitch } from "./signup-mode-switch";
 export { loadSignupMode, signupModeNow } from "./signup-mode";
+export { CheckoutPageView } from "./checkout-page-view";
+export { CHECKOUT_PAGE, parseCheckoutPage } from "./checkout-page-link";
+// Quiet accounts, part 3 (4 Dec): the plan page opened from setup's 3 saved posts.
+export { NEXT_POSTS_FROM } from "./checkout-return";
+export { orgOnPaidPlan } from "./usage";
+
+// Combined onboarding, part 2 (approved 5 Dec): Walter's plan page words and Talk to us.
+export { checkoutAllowed } from "./plans";
+export { checkoutPageHref } from "./checkout-page-link";
+export type { CheckoutFrom } from "./checkout-page-link";
+export { chargeDay } from "./trial-reminder";
+export { TalkToUs } from "./talk-to-us";
+export { soloLock, soloLocks } from "./solo-locks";
+export type { SoloLock, SoloLockKey } from "./solo-locks";

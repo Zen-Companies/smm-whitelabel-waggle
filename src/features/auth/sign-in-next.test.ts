@@ -41,8 +41,18 @@ it("Google sign-up from the site's plan card goes to setup's first page with the
   expect(signInNext("/connect?start=solo&next=//evil.com")).toBe("/settings");
 });
 
+it("sign-in goes on to setup step 2, the results email's button (quiet accounts, 4 Dec)", () => {
+  expect(signInNext("/setup/first-post")).toBe("/setup/first-post");
+  expect(signInNext("/setup/first-post/../../settings")).toBe("/settings");
+  expect(signInNext("/setup/first-post?x=//evil.com")).toBe("/settings");
+  expect(signInNext("//evil.com/setup/first-post")).toBe("/settings");
+});
+
 describe("signedInAway (sign-up dead end, 1 Dec)", () => {
   const q = (s: string) => new URLSearchParams(s);
+  it("a signed-in owner from the results email goes straight to step 2", () => {
+    expect(signedInAway("/login", q("next=%2Fsetup%2Ffirst-post"))).toBe("/setup/first-post");
+  });
   it("sends a signed-in person from /signup and /login into the app", () => {
     expect(signedInAway("/signup", q(""))).toBe("/settings");
     expect(signedInAway("/login", q(""))).toBe("/settings");
@@ -59,4 +69,23 @@ describe("signedInAway (sign-up dead end, 1 Dec)", () => {
     expect(signedInAway("/forgot", q(""))).toBeNull();
     expect(signedInAway("/today", q(""))).toBeNull();
   });
+});
+
+it("confirm-and-open pages (fix 1) are followed; lookalikes aren't", () => {
+  expect(signInNext("/inbox")).toBe("/inbox");
+  expect(signInNext("/today")).toBe("/today");
+  const item = "/inbox/items/0d6f2c1a-3b4e-4f5a-9b8c-7d6e5f4a3b2c";
+  expect(signInNext(item)).toBe(item);
+  expect(signInNext("/inbox/items/x/../../settings/team")).toBe("/settings");
+  expect(signInNext("//evil.com/inbox")).toBe("/settings");
+});
+
+it("Fix 8: back to Connect after a used or expired sign-in link, exactly", () => {
+  expect(signInNext("/connect")).toBe("/connect");
+  expect(signInNext("/connect?switched=instagram")).toBe("/settings");
+  expect(signInNext("//evil.com/connect")).toBe("/settings");
+  expect(signInNext("https://evil.com/connect")).toBe("/settings");
+  expect(signedInAway("/login", new URLSearchParams("from=switch&next=%2Fconnect"))).toBe(
+    "/connect",
+  );
 });

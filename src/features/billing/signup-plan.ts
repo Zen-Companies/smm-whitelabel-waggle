@@ -41,8 +41,7 @@ export function signupPlanCard(
   if (!checkoutAllowed(plan)) return null;
   const otherStart: StartPlan = start === "solo" ? "team" : "solo";
   const other = plans[START_PLAN_ID[otherStart]];
-  // The real first charge (Jason, 30 Nov): 2 days before the free month ends, a weekend moved
-  // to the Friday before (first-charge.ts).
+  // The first charge (3 Dec): when the free month ends (first-charge.ts).
   const day = chargeDay(firstChargeAt({ start: now, freeDays: TRIAL.days, timeZone }), timeZone);
   const price = `$${n(plan.monthlyUsd)}`;
   return {

@@ -399,14 +399,72 @@ export type Database = {
         }
         Relationships: []
       }
+      business_requests: {
+        Row: {
+          business_name: string
+          created_at: string
+          id: string
+          locations: string
+          note: string | null
+          organization_id: string | null
+          reach_by: string
+          tenant_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          business_name: string
+          created_at?: string
+          id?: string
+          locations: string
+          note?: string | null
+          organization_id?: string | null
+          reach_by: string
+          tenant_id: string
+          user_id: string
+        }
+        Update: {
+          business_name?: string
+          created_at?: string
+          id?: string
+          locations?: string
+          note?: string | null
+          organization_id?: string | null
+          reach_by?: string
+          tenant_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "business_requests_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "business_requests_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       catch_ups: {
         Row: {
           account_key: string | null
           capped: boolean
           comments_found: number
+          comments_only_at: string | null
           comments_read: number
           dm_access_missing: boolean
           handle: string | null
+          own_post_comments: number | null
+          own_post_likes: number | null
+          own_post_times: string[] | null
+          own_posts_checked_at: string | null
+          own_posts_count: number | null
           read_at: string | null
           over_cap: number
           platform: string | null
@@ -431,12 +489,16 @@ export type Database = {
           facts_found_at: string | null
           dm_offset: number
           dms_created: number
+          dms_reread_at: string | null
           finished_at: string | null
           id: string
           locked_at: string | null
           next_run_at: string
           posts_cursor: string | null
+          reread: boolean
+          reread_of: string | null
           social_account_id: string | null
+          superseded_at: string | null
           stage: string
           tenant_id: string
         }
@@ -445,9 +507,15 @@ export type Database = {
           account_key?: string | null
           capped?: boolean
           comments_found?: number
+          comments_only_at?: string | null
           comments_read?: number
           dm_access_missing?: boolean
           handle?: string | null
+          own_post_comments?: number | null
+          own_post_likes?: number | null
+          own_post_times?: string[] | null
+          own_posts_checked_at?: string | null
+          own_posts_count?: number | null
           read_at?: string | null
           over_cap?: number
           platform?: string | null
@@ -472,12 +540,16 @@ export type Database = {
           facts_found_at?: string | null
           dm_offset?: number
           dms_created?: number
+          dms_reread_at?: string | null
           finished_at?: string | null
           id?: string
           locked_at?: string | null
           next_run_at?: string
           posts_cursor?: string | null
+          reread?: boolean
+          reread_of?: string | null
           social_account_id?: string | null
+          superseded_at?: string | null
           stage?: string
           tenant_id: string
         }
@@ -485,9 +557,15 @@ export type Database = {
           account_key?: string | null
           capped?: boolean
           comments_found?: number
+          comments_only_at?: string | null
           comments_read?: number
           dm_access_missing?: boolean
           handle?: string | null
+          own_post_comments?: number | null
+          own_post_likes?: number | null
+          own_post_times?: string[] | null
+          own_posts_checked_at?: string | null
+          own_posts_count?: number | null
           read_at?: string | null
           over_cap?: number
           platform?: string | null
@@ -512,12 +590,16 @@ export type Database = {
           facts_found_at?: string | null
           dm_offset?: number
           dms_created?: number
+          dms_reread_at?: string | null
           finished_at?: string | null
           id?: string
           locked_at?: string | null
           next_run_at?: string
           posts_cursor?: string | null
+          reread?: boolean
+          reread_of?: string | null
           social_account_id?: string | null
+          superseded_at?: string | null
           stage?: string
           tenant_id?: string
         }
@@ -814,10 +896,35 @@ export type Database = {
           },
         ]
       }
+      email_confirm_links: {
+        Row: {
+          created_at: string
+          email: string
+          expires_at: string
+          token_hash: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          email: string
+          expires_at: string
+          token_hash: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          email?: string
+          expires_at?: string
+          token_hash?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       email_confirmations: {
         Row: {
           confirmed_at: string | null
           email: string
+          first_alert_sent_at: string | null
           sent_at: string
           token_hash: string
           user_id: string
@@ -825,6 +932,7 @@ export type Database = {
         Insert: {
           confirmed_at?: string | null
           email: string
+          first_alert_sent_at?: string | null
           sent_at?: string
           token_hash: string
           user_id: string
@@ -832,6 +940,7 @@ export type Database = {
         Update: {
           confirmed_at?: string | null
           email?: string
+          first_alert_sent_at?: string | null
           sent_at?: string
           token_hash?: string
           user_id?: string
@@ -2942,6 +3051,120 @@ export type Database = {
         }
         Relationships: []
       }
+      setup_post_ideas: {
+        Row: {
+          best_hours: boolean
+          claim: string | null
+          claimed_at: string | null
+          content: string
+          created_at: string
+          id: string
+          plan_day: string
+          plan_time: string
+          planned_for: string
+          position: number
+          post_id: string | null
+          schedule_skip_reason: string | null
+          schedule_skipped_at: string | null
+          schedule_wanted_at: string | null
+          tenant_id: string
+          time_zone: string
+          title: string
+        }
+        ComputedFields: never
+        Insert: {
+          best_hours?: boolean
+          claim?: string | null
+          claimed_at?: string | null
+          content: string
+          created_at?: string
+          id?: string
+          plan_day: string
+          plan_time: string
+          planned_for: string
+          position: number
+          post_id?: string | null
+          schedule_skip_reason?: string | null
+          schedule_skipped_at?: string | null
+          schedule_wanted_at?: string | null
+          tenant_id: string
+          time_zone: string
+          title: string
+        }
+        Update: {
+          best_hours?: boolean
+          claim?: string | null
+          claimed_at?: string | null
+          content?: string
+          created_at?: string
+          id?: string
+          plan_day?: string
+          plan_time?: string
+          planned_for?: string
+          position?: number
+          post_id?: string | null
+          schedule_skip_reason?: string | null
+          schedule_skipped_at?: string | null
+          schedule_wanted_at?: string | null
+          tenant_id?: string
+          time_zone?: string
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "setup_post_ideas_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "posts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "setup_post_ideas_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sign_in_handoffs: {
+        Row: {
+          created_at: string
+          expires_at: string
+          organization_id: string | null
+          platform: string
+          token_hash: string
+          used_at: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          expires_at: string
+          organization_id?: string | null
+          platform: string
+          token_hash: string
+          used_at?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          expires_at?: string
+          organization_id?: string | null
+          platform?: string
+          token_hash?: string
+          used_at?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sign_in_handoffs_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       signup_settings: {
         Row: {
           id: boolean
@@ -3135,6 +3358,8 @@ export type Database = {
           business_profile_updated_at: string | null
           confidence_threshold: number
           created_at: string
+          first_free_post_at: string | null
+          first_post_id: string | null
           health_checked_at: string | null
           id: string
           is_test: boolean
@@ -3150,10 +3375,17 @@ export type Database = {
           purge_after: string | null
           purge_tried_at: string | null
           purged_at: string | null
+          read_answers: Json
+          read_path: string | null
+          read_path_at: string | null
+          results_email_at: string | null
+          results_email_state: string | null
           replies_paused: boolean
           setup_passed_at: string | null
           setup_done_at: string | null
           setup_screen: string | null
+          start_path: string | null
+          start_path_at: string | null
           setup_chat: Json
           setup_chat_log: Json | null
           ai_profile: Json | null
@@ -3163,6 +3395,8 @@ export type Database = {
           ask_first_topics: string[]
           setup_passed_by: string | null
           setup_passed_how: string | null
+          onboarding_done_at: string | null
+          onboarding_done_how: string | null
           stripe_customer_id: string | null
           subscription_status: string
           zernio_profile_id: string | null
@@ -3179,6 +3413,8 @@ export type Database = {
           business_profile_updated_at?: string | null
           confidence_threshold?: number
           created_at?: string
+          first_free_post_at?: string | null
+          first_post_id?: string | null
           health_checked_at?: string | null
           id?: string
           is_test?: boolean
@@ -3194,10 +3430,17 @@ export type Database = {
           purge_after?: string | null
           purge_tried_at?: string | null
           purged_at?: string | null
+          read_answers?: Json
+          read_path?: string | null
+          read_path_at?: string | null
+          results_email_at?: string | null
+          results_email_state?: string | null
           replies_paused?: boolean
           setup_passed_at?: string | null
           setup_done_at?: string | null
           setup_screen?: string | null
+          start_path?: string | null
+          start_path_at?: string | null
           setup_chat?: Json
           setup_chat_log?: Json | null
           ai_profile?: Json | null
@@ -3207,6 +3450,8 @@ export type Database = {
           ask_first_topics?: string[]
           setup_passed_by?: string | null
           setup_passed_how?: string | null
+          onboarding_done_at?: string | null
+          onboarding_done_how?: string | null
           stripe_customer_id?: string | null
           subscription_status?: string
           zernio_profile_id?: string | null
@@ -3222,6 +3467,8 @@ export type Database = {
           business_profile_updated_at?: string | null
           confidence_threshold?: number
           created_at?: string
+          first_free_post_at?: string | null
+          first_post_id?: string | null
           health_checked_at?: string | null
           id?: string
           is_test?: boolean
@@ -3237,10 +3484,17 @@ export type Database = {
           purge_after?: string | null
           purge_tried_at?: string | null
           purged_at?: string | null
+          read_answers?: Json
+          read_path?: string | null
+          read_path_at?: string | null
+          results_email_at?: string | null
+          results_email_state?: string | null
           replies_paused?: boolean
           setup_passed_at?: string | null
           setup_done_at?: string | null
           setup_screen?: string | null
+          start_path?: string | null
+          start_path_at?: string | null
           setup_chat?: Json
           setup_chat_log?: Json | null
           ai_profile?: Json | null
@@ -3250,11 +3504,20 @@ export type Database = {
           ask_first_topics?: string[]
           setup_passed_by?: string | null
           setup_passed_how?: string | null
+          onboarding_done_at?: string | null
+          onboarding_done_how?: string | null
           stripe_customer_id?: string | null
           subscription_status?: string
           zernio_profile_id?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "tenants_first_post_id_fkey"
+            columns: ["first_post_id"]
+            isOneToOne: false
+            referencedRelation: "posts"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "tenants_organization_id_fkey"
             columns: ["organization_id"]
@@ -3709,6 +3972,13 @@ export type Database = {
           id: string
           similarity: number
           title: string
+        }[]
+      }
+      next_posts_due: {
+        Args: { p_limit: number; p_since: string }
+        Returns: {
+          organization_id: string
+          tenant_id: string
         }[]
       }
       offboard_tenant: { Args: { p_actor: string; p_tenant_id: string }; Returns: string }

@@ -24,6 +24,7 @@ import {
   type AccountsHealthReport,
   type BusinessProfile,
   type AccountPicture,
+  type AccountPost,
   type CreatePostInput,
   type UpdatePostInput,
   type ProviderCommentReply,
@@ -416,6 +417,27 @@ const commentedPostsPageSchema = z.object({
     )
     .optional(),
   pagination: z.object({ nextCursor: z.string().nullish() }).nullish(),
+});
+// Quiet accounts (docs.zernio.com/accounts/get-account-posts, read 4 Dec). Every post field is
+// optional in the docs; `pagination.hasMore` and `nextCursor` are marked required, kept lenient.
+const accountPostsSchema = z.object({
+  posts: z
+    .array(
+      z.object({
+        id: z.string().min(1),
+        message: z.string().nullish(),
+        createdTime: z.string().nullish(),
+        permalink: z.string().nullish(),
+        picture: z.string().nullish(),
+        mediaType: z.string().nullish(),
+        commentCount: z.number().nullish(),
+        likeCount: z.number().nullish(),
+      }),
+    )
+    .nullish(),
+  pagination: z
+    .object({ hasMore: z.boolean().nullish(), nextCursor: z.string().nullish() })
+    .nullish(),
 });
 /** The earliest of the account's own inline replies (response score, 20 Nov); null if unknown. */
 function firstOwnerReplyAt(
@@ -4508,6 +4530,38 @@ export class ZernioSocialProvider implements SocialProvider {
         nextCursor: page.pagination?.hasMore ? (page.pagination.cursor ?? null) : null,
       };
     });
+  }
+
+  // docs.zernio.com/accounts/get-account-posts (read 4 Dec): GET /v1/accounts/{accountId}/posts,
+  // `limit` (up to 100, above returns 400) and `cursor`; the installed SDK's getAccountPosts has
+  // no query, so this goes through raw().
+  async listAccountPosts(input: {
+    accountId: string;
+    cursor?: string | null;
+    limit?: number;
+    signal?: AbortSignal;
+  }): Promise<{ posts: AccountPost[]; nextCursor: string | null }> {
+    const query = new URLSearchParams({ limit: String(Math.min(100, input.limit ?? 100)) });
+    if (input.cursor) query.set("cursor", input.cursor);
+    const page = await this.raw(
+      "listAccountPosts",
+      `/v1/accounts/${encodeURIComponent(input.accountId)}/posts?${query.toString()}`,
+      accountPostsSchema,
+      { method: "GET", signal: input.signal },
+    );
+    return {
+      posts: (page.posts ?? []).map((p) => ({
+        id: p.id,
+        message: p.message ?? null,
+        createdTime: p.createdTime ?? null,
+        permalink: p.permalink ?? null,
+        picture: p.picture ?? null,
+        mediaType: p.mediaType ?? null,
+        commentCount: p.commentCount ?? null,
+        likeCount: p.likeCount ?? null,
+      })),
+      nextCursor: page.pagination?.hasMore ? (page.pagination.nextCursor ?? null) : null,
+    };
   }
 
   async listConversations(input: {

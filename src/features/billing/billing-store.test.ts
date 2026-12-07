@@ -70,6 +70,10 @@ function fakeDb(stored: Record<string, unknown>) {
         writes.push(`${table} ${JSON.stringify(row)}`);
         return { eq: () => Promise.resolve({ error: null }) };
       },
+      insert: (row: Record<string, unknown>) => {
+        writes.push(`${table} insert ${String(row.action ?? "")}`);
+        return Promise.resolve({ error: null });
+      },
     };
     return q;
   };

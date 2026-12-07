@@ -97,16 +97,14 @@ export default function SignupPage({ searchParams }: { searchParams: SearchParam
   return (
     <AuthSplit
       kind="signup"
-      wall={
-        <Wall />
-      }
+      wall={<Wall />}
       aside={
         <Suspense fallback={null}>
           <WallAside searchParams={searchParams} />
         </Suspense>
       }
     >
-      <div className="flex w-full max-w-[420px] flex-col">
+      <div className="flex w-full max-w-[420px] min-w-0 flex-col">
         {/* Read at request time; the plain form is the prerendered stand-in until then. */}
         <Suspense fallback={null}>
           <FriendNote searchParams={searchParams} />

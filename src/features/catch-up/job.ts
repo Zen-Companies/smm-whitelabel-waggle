@@ -1,6 +1,7 @@
 import * as Sentry from "@sentry/nextjs";
 import { insertInboundItem, recordConversation } from "@/features/inbox";
 import { writeAudit } from "@/lib/audit";
+import { queueForOwners, queueQuietly } from "@/lib/crm";
 import { businessContext } from "@/lib/classifier/business-context";
 import type { Classifier } from "@/lib/classifier/types";
 import { getPlatformPause, recordPlatformPause } from "@/lib/social/platform-pause";
@@ -13,7 +14,10 @@ import {
 import { isPlatformPaused } from "@/lib/social/zernio";
 import type { ServiceClient } from "@/lib/supabase/service";
 import { missedToClassify } from "./missed-topics";
+import { addOwnPosts, emptyOwnPosts, OWN_POSTS_MAX_PAGES, OWN_POSTS_PAGE } from "./own-posts";
 import { readPostComments } from "./read";
+import { loadPastReads } from "./reread";
+import { rereadDecision } from "./reread-rules";
 import { SORT_CAP } from "./reveal-data";
 import {
   addTally,
@@ -30,6 +34,7 @@ import {
   underSortCap,
 } from "./reveal-rules";
 import {
+  CATCH_UP_MAX_ATTEMPTS,
   catchUpWindows,
   commentToDraft,
   DM_RESWEEP_AFTER_MS,
@@ -66,7 +71,7 @@ interface Deps {
 /** A run holding a catch-up longer than this is assumed dead; another may take it. */
 const LOCK_MS = 2 * 60 * 1000;
 /** Give up on a catch-up that keeps failing (the owner still has webhooks from now on). */
-const MAX_ATTEMPTS = 5;
+const MAX_ATTEMPTS = CATCH_UP_MAX_ATTEMPTS;
 const POSTS_PAGE = 25;
 const CONVERSATIONS = 100;
 const MESSAGES_PER_CONVERSATION = 50;
@@ -75,9 +80,11 @@ const POST_CAPTION_MAX = 300;
 
 /**
  * Asks for a catch-up of a newly connected account. Returns false when the platform has nothing
- * to pull, or the real account (platform + handle, or Zernio's account id) already had one: only
- * one per account, ever, even after its Waggle row was deleted and connected again (20 Nov), so
- * the AI work is never repeated. A reconnect keeps the 24-hour backfill.
+ * to pull, or the real account (platform + handle, or Zernio's account id) already had one: one
+ * read per account, so the AI work isn't repeated (20 Nov). Onboarding fix 6: it reads again on
+ * its own when the earlier read gave up or its business is gone, and with `reread: "owner"` (the
+ * owner tapped "Read the last 30 days again") once every 30 days (rereadDecision). A read again
+ * supersedes the earlier ones (kept for history). A reconnect keeps the 24-hour backfill.
  */
 export async function startCatchUp(
   db: ServiceClient,
@@ -87,6 +94,10 @@ export async function startCatchUp(
     platform: string;
     zernioAccountId: string;
     username: string | null;
+    /** The owner asked to read it again (the caller checked the role and the AI cap). */
+    reread?: "owner";
+    actor?: string;
+    now?: Date;
   },
 ): Promise<boolean> {
   const stage = firstStage({
@@ -94,24 +105,30 @@ export async function startCatchUp(
     dms: pullsPastDms(input.platform),
   });
   if (!stage) return false;
+  const now = input.now ?? new Date();
   const keys = catchUpAccountKeys(input);
-  const [byKey, byId, byRow] = await Promise.all([
-    db.from("catch_ups").select("id").in("account_key", keys.all).limit(1),
-    db
-      .from("catch_ups")
-      .select("id")
-      .eq("zernio_account_id", input.zernioAccountId)
-      .eq("platform", input.platform)
-      .limit(1),
+  const [byRow, past] = await Promise.all([
     db.from("catch_ups").select("id").eq("social_account_id", input.socialAccountId).limit(1),
+    loadPastReads(db, { ...input, exceptSocialAccountId: input.socialAccountId }),
   ]);
-  for (const r of [byKey, byId, byRow]) {
-    if (r.error) throw new Error(`catch_ups lookup failed: ${r.error.message}`);
-  }
+  if (byRow.error) throw new Error(`catch_ups lookup failed: ${byRow.error.message}`);
   // This Waggle row already has one (a repeated connect event): it is running.
   if ((byRow.data ?? []).length > 0) return true;
-  // The same real account had one before (deleted and connected again): never twice.
-  if ((byKey.data ?? []).length > 0 || (byId.data ?? []).length > 0) return false;
+
+  // The same real account was read before (deleted and connected again, or another business).
+  const decision = rereadDecision(past, now);
+  if (decision.kind !== "first") {
+    const ok = input.reread === "owner" ? decision.kind !== "wait" : decision.kind === "auto";
+    if (!ok) return false;
+    const open = past.map((p) => p.id);
+    const { error: supErr } = await db
+      .from("catch_ups")
+      .update({ superseded_at: now.toISOString() })
+      .in("id", open)
+      .is("superseded_at", null);
+    if (supErr) throw new Error(`catch_ups supersede failed: ${supErr.message}`);
+  }
+  const rereadOf = decision.kind === "first" ? null : decision.latestId;
 
   const { data, error } = await db
     .from("catch_ups")
@@ -123,21 +140,34 @@ export async function startCatchUp(
       account_key: keys.primary,
       zernio_account_id: input.zernioAccountId,
       handle: input.username,
+      reread: rereadOf !== null,
+      reread_of: rereadOf,
     })
     .select("id");
   // A concurrent connect of the same account already started it.
   if (error?.code === "23505") return true;
   if (error) throw new Error(`catch_ups insert failed: ${error.message}`);
+  const catchUpId = data[0]?.id ?? null;
   await writeAudit(db, {
     tenantId: input.tenantId,
     action: "catch_up_started",
-    actor: "system",
-    details: {
-      accountId: input.socialAccountId,
-      platform: input.platform,
-      catchUpId: data[0]?.id ?? null,
-    },
+    actor: input.actor ?? "system",
+    details: { accountId: input.socialAccountId, platform: input.platform, catchUpId },
   });
+  if (rereadOf) {
+    await writeAudit(db, {
+      tenantId: input.tenantId,
+      action: "catch_up_reread",
+      actor: input.actor ?? "system",
+      details: {
+        accountId: input.socialAccountId,
+        platform: input.platform,
+        catchUpId,
+        previousCatchUpId: rereadOf,
+        how: decision.kind === "auto" ? "auto" : "owner",
+      },
+    });
+  }
   return true;
 }
 
@@ -161,10 +191,12 @@ type CatchUpRow = {
   capped: boolean;
   response_messages: number;
   response_answered: number;
+  own_posts_checked_at: string | null;
+  dms_reread_at: string | null;
 };
 
 const ROW_COLUMNS =
-  "id, tenant_id, social_account_id, created_at, stage, attempts, posts_cursor, post_offset, dm_offset, comments_created, dms_created, posts_read, comments_read, comments_found, praise_and_tags, over_cap, capped, response_messages, response_answered";
+  "id, tenant_id, social_account_id, created_at, stage, attempts, posts_cursor, post_offset, dm_offset, comments_created, dms_created, posts_read, comments_read, comments_found, praise_and_tags, over_cap, capped, response_messages, response_answered, own_posts_checked_at, dms_reread_at";
 
 type Account = {
   id: string;
@@ -240,6 +272,8 @@ export async function runCatchUps(
       Sentry.captureException(err, { extra: { catchUpId: row.id } });
       const attempts = row.attempts + 1;
       if (attempts >= MAX_ATTEMPTS) {
+        // The attempts are kept, so the screens can tell a read that gave up (quiet accounts).
+        row.attempts = attempts;
         await finish(db, row, account, now, "gave_up");
       } else {
         await save(db, row.id, { attempts, next_run_at: later(now, attempts * 5 * 60_000) });
@@ -258,10 +292,17 @@ async function runStages(
   summary: { comments: number; dms: number; missed: number },
 ): Promise<boolean> {
   const { db } = deps;
-  const windows = catchUpWindows(new Date(row.created_at));
+  // Onboarding fix 4: message access came on after the read; its messages are the 30 days before
+  // the Check again (the same read carrying on).
+  const windows = catchUpWindows(new Date(row.dms_reread_at ?? row.created_at));
   const dms = pullsPastDms(account.platform);
   const more = () => !deps.shouldContinue || deps.shouldContinue();
   let stage = row.stage as CatchUpStage;
+
+  // Quiet accounts (4 Dec): the page's own posts, once, before the comments.
+  if (!row.own_posts_checked_at) {
+    await readOwnPosts(deps, row, account, windows.commentsSince, now);
+  }
 
   while (stage !== "done") {
     let finished: boolean;
@@ -308,6 +349,56 @@ async function runStages(
   }
   await finish(db, row, account, now, "done");
   return true;
+}
+
+/**
+ * Quiet accounts (board approved 4 Dec): how many posts the page made in the last 30 days, when,
+ * and their likes and comments (Zernio's account posts, docs.zernio.com/accounts/get-account-posts).
+ * Never fails the read: a failed listing leaves the count unknown (null) and is reported by ids
+ * only; it isn't asked again.
+ */
+async function readOwnPosts(
+  deps: Deps,
+  row: CatchUpRow,
+  account: Account,
+  since: Date,
+  now: Date,
+): Promise<void> {
+  const { db } = deps;
+  let found: ReturnType<typeof emptyOwnPosts> | null = emptyOwnPosts();
+  try {
+    let cursor: string | null = null;
+    for (let page = 0; page < OWN_POSTS_MAX_PAGES; page += 1) {
+      const listed = await deps.social().listAccountPosts({
+        accountId: account.zernio_account_id,
+        cursor,
+        limit: OWN_POSTS_PAGE,
+      });
+      const added = addOwnPosts(found, listed.posts, since);
+      found = added.summary;
+      cursor = listed.nextCursor;
+      if (added.older || !cursor) break;
+    }
+  } catch (err) {
+    if (isPlatformPaused(err)) throw err;
+    Sentry.captureException(err, {
+      extra: { catchUpId: row.id, accountId: account.id, step: "own_posts" },
+    });
+    found = null;
+  }
+  row.own_posts_checked_at = now.toISOString();
+  await save(
+    db,
+    row.id,
+    {
+      own_posts_checked_at: row.own_posts_checked_at,
+      own_posts_count: found?.count ?? null,
+      own_post_times: found?.times ?? null,
+      own_post_likes: found?.likes ?? null,
+      own_post_comments: found?.comments ?? null,
+    },
+    { keepLock: true },
+  );
 }
 
 async function pullComments(
@@ -703,7 +794,7 @@ async function finish(
   await save(db, row.id, {
     stage: "done",
     finished_at: now.toISOString(),
-    ...(outcome === "gave_up" ? { read_at: now.toISOString() } : {}),
+    ...(outcome === "gave_up" ? { read_at: now.toISOString(), attempts: row.attempts } : {}),
   });
   const { count } = await db
     .from("missed_messages")
@@ -725,6 +816,23 @@ async function finish(
       overCap: row.over_cap,
     },
   });
+  // Empty reads (audit, 3 Dec): nothing to answer is the most common first result, and the team
+  // and Walter's emails need to know. Never stops the read.
+  if (row.comments_created + row.dms_created === 0) {
+    await queueQuietly(async () => {
+      const { data: t } = await db
+        .from("tenants")
+        .select("organization_id")
+        .eq("id", account.tenant_id)
+        .maybeSingle();
+      if (!t?.organization_id) return;
+      await queueForOwners(db, t.organization_id, {
+        event: "scan_empty",
+        details: { platform: account.platform, missed: count ?? 0 },
+        dedupeKey: `scan_empty:${row.id}`,
+      });
+    });
+  }
 }
 
 /** Saves progress and lets go of the claim (unless the run carries on with it). */
@@ -751,6 +859,11 @@ async function save(
     read_at?: string;
     response_messages?: number;
     response_answered?: number;
+    own_posts_checked_at?: string;
+    own_posts_count?: number | null;
+    own_post_times?: string[] | null;
+    own_post_likes?: number | null;
+    own_post_comments?: number | null;
   },
   opts: { keepLock?: boolean } = {},
 ): Promise<void> {

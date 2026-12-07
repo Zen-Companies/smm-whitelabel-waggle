@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useFormStatus } from "react-dom";
-import { Clock, Lock, MessageCircle, Pause, Play, Plus, Star } from "lucide-react";
+import { Clock, Lock, MessageCircle, Plus, Star } from "lucide-react";
 import {
   useEffect,
   useMemo,
   useReducer,
   useRef,
+  useState,
   useSyncExternalStore,
   type ReactNode,
   type RefObject,
@@ -16,23 +18,29 @@ import { cn } from "cn";
 import { PlatformMark } from "@/components/app/platform-mark";
 // Straight to the server action module, not the accounts barrel (it re-exports server-only code).
 import { connectAccount } from "@/features/accounts/actions";
-// Straight to the pure modules, not the catch-up barrel (it re-exports server-only code).
-import { phaseProgress } from "@/features/catch-up/first-connect-copy";
 import type { CatchUpProgress } from "@/features/catch-up/reveal-data";
 import type { StripDay } from "./day-strip";
 import { DayStripView } from "./day-strip-view";
 import type { SetupScreen } from "./flow";
 import { ConnectSubmit } from "./connect-pending";
 import { ReadingPart, useReading } from "./reading-part";
+import { ChoiceCard, NoReadChoice, NothingToCatchUp, ScanLoader, ScanTop } from "./scan-view";
+import { OnboardingSteps } from "./onboarding-steps";
+import { SetupLoading } from "@/components/app/setup-loading";
+import { dmsLanding, type StartPath } from "./start-path";
 import { skipSetupAnswers } from "./actions";
 import { MarkMissedSeen } from "./missed-seen";
+import { MissedDms } from "./missed-dms";
+import { ReadAgainCard } from "./read-again";
+import type { ReadAgain } from "./reading";
 import { BeeDivider } from "./bee-divider";
 import { AddPlatformButton, MoreAccounts } from "./more-accounts";
 import { TrustBadge } from "./trust-badge";
 import { WaggleHandles } from "./waggle-handles";
-import { messagesSoFar } from "./card-first";
-import { Combs } from "./combs";
-import { PRIMARY, ScreenButton, ScreenTitle } from "./setup-frame";
+import { PRIMARY, QUIET, ScreenButton, ScreenTitle } from "./setup-frame";
+import { messagesOffShown } from "./quiet-path";
+import { MessagesOffView, MessagesReadingView } from "./messages-off";
+import { QuietView, type QuietScreen } from "./quiet-view";
 import {
   answerableLine,
   bandDelays,
@@ -74,6 +82,8 @@ export interface Step2StoryProps {
   handle: string;
   progress: CatchUpProgress | null;
   readBefore: string | null;
+  /** Onboarding fix 6: where it was read, and Read the last 30 days again. */
+  readAgain?: ReadAgain | null;
   pastDms: boolean;
   dmAccessMissing: boolean;
   locked: number;
@@ -105,6 +115,17 @@ export interface Step2StoryProps {
    * "Skip, add another account". `waiting`: what can still be answered.
    */
   freeAsk?: { waiting: number } | null;
+  /**
+   * Combined onboarding (5 Dec): after a fresh read, "Here's what Waggle found" and the owner's
+   * pick (null until picked), and where 5a's "Go to my home" goes. Null: today's results (no
+   * fresh read, or QUIET_PATH_ENABLED off, since engagement opens the quiet path's screens).
+   */
+  choice?: { startPath: StartPath | null; homeHref: string } | null;
+  /**
+   * Quiet accounts, step 1 (behind QUIET_PATH_ENABLED): "Your page is quiet" replaces the results
+   * when the read found fewer than 5 messages. Null: today's results.
+   */
+  quiet?: QuietScreen | null;
 }
 
 const REDUCE = "(prefers-reduced-motion: reduce)";
@@ -127,11 +148,16 @@ export function Step2Story(props: Step2StoryProps) {
     () => false,
   );
 
-  const scenes = useMemo(() => storyScenes(storyFactsOf(props, reading)), [props, reading]);
   const [state, dispatch] = useReducer(storyStep, undefined, () =>
     startStory(storyScenes(storyFactsOf(props, reading)), props.atResults),
   );
-  const shown: Scene = reduced ? "results" : currentScene(scenes, state.at);
+
+  // Combined onboarding (5 Dec): the loader holds until the read is done (no questions, no fixed
+  // wait), then the results show.
+  const scenes = useMemo(() => storyScenes(storyFactsOf(props, reading)), [props, reading]);
+
+  // Reduced motion keeps the loader (still) while reading, and skips it once read.
+  const shown: Scene = reduced && !reading ? "results" : currentScene(scenes, state.at);
   const running = shown !== "results" && !state.paused;
 
   useEffect(() => {
@@ -143,6 +169,15 @@ export function Step2Story(props: Step2StoryProps) {
     return () => clearInterval(id);
   }, [running, scenes, reading]);
 
+  // Onboarding fix 4: once the messages read is over, the server decides the sort: refresh once.
+  const router = useRouter();
+  const rereading = !!p?.messagesRereading;
+  const wasRereading = useRef(rereading);
+  useEffect(() => {
+    if (wasRereading.current && !rereading) router.refresh();
+    wasRereading.current = rereading;
+  }, [rereading, router]);
+
   const strip =
     reading && p ? (
       <ReadingPart initial={p} handle={props.handle} days={days} now={props.now} />
@@ -150,48 +185,22 @@ export function Step2Story(props: Step2StoryProps) {
       <DayStripView days={days} now={props.now} />
     );
 
+  if (rereading && p) {
+    return (
+      <div className="flex flex-1 flex-col gap-3.5">
+        <MessagesReadingView progress={p} />
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-1 flex-col gap-3.5">
-      {shown === "reading" ? (
-        // The reading stays one narrow column, also in Free's wide frame.
-        <div className="mx-auto flex w-full max-w-[608px] flex-col gap-3.5">
-          <div className="flex items-center gap-1.5">
-            <span className="bg-line h-1 flex-1 overflow-hidden rounded-full" aria-hidden>
-              <span
-                className="bg-ink block h-full transition-[width] duration-100 ease-linear"
-                style={{ width: `${reading && p ? phaseProgress(p.phase) : 100}%` }}
-              />
-            </span>
-            <button
-              type="button"
-              className="text-ink-3 hover:text-ink inline-flex size-9 items-center justify-center"
-              aria-label={state.paused ? "Play" : "Pause"}
-              onClick={() => dispatch({ type: "toggle" })}
-            >
-              {state.paused ? (
-                <Play className="size-3.5" aria-hidden />
-              ) : (
-                <Pause className="size-3.5" aria-hidden />
-              )}
-            </button>
-            <button
-              type="button"
-              className="text-ink-3 hover:text-ink min-h-9 px-1 text-[13px] font-medium"
-              onClick={() => dispatch({ type: "skip" })}
-            >
-              Skip
-            </button>
-          </div>
-          <div className="part-in flex flex-col gap-3.5" aria-live="polite">
-            <ScreenTitle
-              title={reading ? "Reading your last 30 days…" : "Waggle read your last 30 days"}
-              sub={reading ? "About two minutes." : undefined}
-            />
-            {props.bubbles && reading && p && (
-              <ReadingHive bubbles={props.bubbles} found={p} still={reduced} />
-            )}
-            {strip}
-          </div>
+      {shown === "reading" && p ? (
+        // Walter's Scan (combined onboarding, 5 Dec): the step bar, the waggle-dance loader with
+        // its rotating lines, and our number tiles counting up. One narrow column.
+        <div className="mx-auto flex w-full max-w-[608px] flex-col gap-4">
+          <ScanTop platformId={p.platform} platform={props.platform} />
+          <ScanLoader initial={p} platform={props.platform} handle={props.handle} />
         </div>
       ) : (
         <div className="part-in flex flex-col gap-3.5">
@@ -199,6 +208,20 @@ export function Step2Story(props: Step2StoryProps) {
         </div>
       )}
     </div>
+  );
+}
+
+/** "Your page is quiet"'s Skip: Free adds another account, others go on to step 3. */
+function QuietSkip({ props }: { props: Step2StoryProps }) {
+  // Part 3: Skip on Q1 opens Q1a "Pick up where you left off" (Free's home, /catch-up).
+  return props.freeAsk ? (
+    <Link href="/catch-up" className={`${SKIP} no-underline`}>
+      Skip
+    </Link>
+  ) : (
+    <ScreenButton to={props.into3} className={SKIP}>
+      Skip
+    </ScreenButton>
   );
 }
 
@@ -211,6 +234,123 @@ function Results({
   strip: ReactNode;
   reading: boolean;
 }) {
+  // A pick shows its path at once; the page's own (saved) pick follows on the refresh.
+  const [picked, setPicked] = useState<StartPath | null>(null);
+  // "Skip, use what's new from now" under Read again (owner, 7 Dec).
+  const [skippedReread, setSkippedReread] = useState(false);
+  const p = props.progress;
+  // Onboarding fix 4: Instagram kept the messages private: not "quiet" on comments alone. The
+  // third result of the scan (combined onboarding, 5 Dec), under the step bar.
+  if (!props.readBefore && p && messagesOffShown(p)) {
+    return (
+      <div className="mx-auto flex w-full max-w-[608px] flex-col gap-4">
+        <ScanTop platformId={p.platform} platform={props.platform} />
+        <MessagesOffView />
+      </div>
+    );
+  }
+  // Combined onboarding (5 Dec): the owner picks where to start, then that path opens.
+  if (props.choice && !props.readBefore && p && !reading) {
+    const path = props.choice.startPath ?? picked;
+    if (!path) {
+      return (
+        <div className="mx-auto flex w-full max-w-[608px] flex-col gap-4">
+          <ScanTop platformId={p.platform} platform={props.platform} />
+          <ChoiceCard
+            progress={p}
+            platform={props.platform}
+            brandName={props.brandName}
+            onPicked={setPicked}
+          />
+        </div>
+      );
+    }
+    if (path === "dms" && dmsLanding(p.waiting) === "nothing") {
+      return (
+        <div className="mx-auto flex w-full max-w-[608px] flex-1 flex-col gap-4">
+          <ScanTop platformId={p.platform} platform={props.platform} third="Answer them" />
+          {props.freeAsk && <MarkMissedSeen waiting={p.waiting} visit="first" />}
+          <NothingToCatchUp
+            progress={p}
+            platform={props.platform}
+            homeHref={props.choice.homeHref}
+          />
+        </div>
+      );
+    }
+    if (path === "engagement" && props.quiet) {
+      return <QuietView screen={props.quiet} skip={<QuietSkip props={props} />} fromChoice />;
+    }
+    // Picked engagement, its screen still on the way (the page loads it again with the pick):
+    // the loading bee, never the older results flashing first (owner, 7 Dec).
+    if (path === "engagement" && !props.choice.startPath) {
+      return (
+        <div className="mx-auto flex w-full max-w-[608px] flex-1 flex-col gap-4">
+          <ScanTop platformId={p.platform} platform={props.platform} />
+          <SetupLoading />
+        </div>
+      );
+    }
+    // DMs with 5 or more waiting: Walter's 5 What you missed (combined onboarding, part 2).
+    if (path === "dms") {
+      return (
+        <MissedDms
+          firstName={props.firstName}
+          brandName={props.brandName}
+          platformId={p.platform}
+          platform={props.platform}
+          locked={props.locked}
+          dms={props.pastDms ? props.closeToday : props.dmsOpen}
+          comments={props.commentsOpen}
+          closeToday={props.pastDms}
+          more={props.more}
+          onFree={!!props.freeAsk}
+        />
+      );
+    }
+  }
+  if (props.quiet && !props.choice && !props.readBefore && props.progress) {
+    return <QuietView screen={props.quiet} skip={<QuietSkip props={props} />} />;
+  }
+  // Read before elsewhere, combined flow on (owner, 7 Dec): read it again (the scan, then the
+  // choice with numbers), or skip to Walter's choice without numbers. Never a dead end.
+  if (props.readBefore && props.choice) {
+    const again = props.readAgain;
+    const line = again
+      ? `${again.line} New messages land in your Inbox from now on.`
+      : `${props.readBefore} was connected before, so its past messages aren’t read again. New messages land in your Inbox from now on.`;
+    const canRead = again && again.kind !== "wait";
+    if (canRead && !skippedReread) {
+      return (
+        <div className="mx-auto flex w-full max-w-[608px] flex-col gap-4">
+          <OnboardingSteps current={2} />
+          <ScreenTitle title="Waggle already read this account’s last 30 days" sub={line} />
+          <ReadAgainCard readAgain={again} />
+          <button
+            type="button"
+            onClick={() => setSkippedReread(true)}
+            className={cn(QUIET, "self-center")}
+          >
+            Skip, use what’s new from now
+          </button>
+        </div>
+      );
+    }
+    return (
+      <div className="mx-auto flex w-full max-w-[608px] flex-col gap-4">
+        <OnboardingSteps current={2} />
+        <NoReadChoice
+          homeHref={props.choice.homeHref}
+          top={
+            <>
+              <p className="text-ink-2 text-[14px]">{line}</p>
+              {again?.kind === "wait" && <ReadAgainCard readAgain={again} />}
+            </>
+          }
+        />
+      </div>
+    );
+  }
   if (props.readBefore || !props.progress) {
     return (
       <>
@@ -222,10 +362,13 @@ function Results({
           }
           sub={
             props.readBefore
-              ? `${props.readBefore} was connected before, so its past messages aren’t read again. New messages land in your Inbox from now on.`
+              ? props.readAgain
+                ? `${props.readAgain.line} New messages land in your Inbox from now on.`
+                : `${props.readBefore} was connected before, so its past messages aren’t read again. New messages land in your Inbox from now on.`
               : `Waggle reads the last 30 days on Instagram and Facebook. New ${props.platform} messages land in your Inbox from now on.`
           }
         />
+        {props.readBefore && props.readAgain && <ReadAgainCard readAgain={props.readAgain} />}
         {props.freeAsk ? (
           <>
             <MoreAccounts platform={props.platform} more={props.more} />
@@ -679,6 +822,9 @@ function Chips({ props, bare = false }: { props: Step2StoryProps; bare?: boolean
   );
 }
 
+const SKIP =
+  "border-line bg-surface hover:border-honey inline-flex min-h-11 items-center justify-center rounded-xl border px-4 text-sm font-semibold";
+
 function SkipButton() {
   const { pending } = useFormStatus();
   return (
@@ -690,59 +836,5 @@ function SkipButton() {
     >
       {pending ? "Loading…" : "Skip for now"}
     </button>
-  );
-}
-
-/**
- * Card-first (board "Card-first onboarding", 6 · approved 30 Nov): while Waggle reads, what
- * customers asked about (topics only, never names, handles or their words) drifts into the
- * honeycomb, each bubble about 1.8 s; with "N messages so far" from the reading's counters.
- * Reduced motion: the bubbles sit still beside the comb.
- */
-function ReadingHive({
-  bubbles,
-  found,
-  still,
-}: {
-  bubbles: string[];
-  found: { messagesFound: number; commentsFound: number };
-  still: boolean;
-}) {
-  const shown = bubbles.length > 0 ? bubbles : ["", "", ""];
-  return (
-    <div className="flex flex-col items-center gap-2" aria-hidden={false}>
-      <div className="relative flex h-[92px] w-full max-w-[320px] items-center justify-center overflow-hidden">
-        {shown.map((b, i) => (
-          <span
-            key={`${b}-${i}`}
-            aria-hidden
-            className={cn(
-              "border-line bg-surface absolute rounded-full border px-2.5 py-1 text-[12.5px] whitespace-nowrap shadow-sm",
-              !still && "hive-drift",
-            )}
-            style={
-              {
-                "--from-x": `${[-130, 0, 130][i % 3]}px`,
-                "--from-y": `${[-20, -40, -20][i % 3]}px`,
-                left: "50%",
-                top: "50%",
-                transform: still
-                  ? `translate(calc(-50% + ${[-110, 0, 110][i % 3]}px), calc(-50% + ${[-24, -34, -24][i % 3]}px))`
-                  : undefined,
-                animationDelay: `${i * 0.6}s`,
-              } as React.CSSProperties
-            }
-          >
-            💬{b ? ` ${b}` : ""}
-          </span>
-        ))}
-        <span className="relative z-[1] mt-8">
-          <Combs on={1} of={3} size={20} />
-        </span>
-      </div>
-      <span className="text-ink-2 text-[13.5px] font-semibold tabular-nums" aria-live="polite">
-        {messagesSoFar(found)}
-      </span>
-    </div>
   );
 }

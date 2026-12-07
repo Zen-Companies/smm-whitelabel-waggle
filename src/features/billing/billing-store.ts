@@ -346,8 +346,8 @@ export async function applyStripeEvent(db: ServiceClient, event: Stripe.Event): 
     }
     case "checkout.session.expired": {
       // Drop-offs (3 Dec): a plan checkout that was opened and left. Stripe expires an unpaid
-      // session after 24 hours; the timeline (Staff → Customers) shows when, and HighLevel hears
-      // checkout_abandoned for Walter's email. Stored only (rule 3).
+      // session after 24 hours; the timeline (Staff → Customers) shows when, and whether a card
+      // was ever entered (Stripe attaches no payment method to an untouched session).
       const s = event.data.object;
       const orgId = s.metadata?.organization_id;
       if (s.metadata?.kind !== "plan" || !orgId) return "ignored";
@@ -356,6 +356,7 @@ export async function applyStripeEvent(db: ServiceClient, event: Stripe.Event): 
         opened_at: new Date(s.created * 1000).toISOString(),
         free_month: s.metadata.card_check === "1",
       });
+      // Walter's checkout-abandoned email (3 Dec): stored for the sender, like every CRM event.
       await queueQuietly(() =>
         queueForOwners(db, orgId, {
           event: "checkout_abandoned",

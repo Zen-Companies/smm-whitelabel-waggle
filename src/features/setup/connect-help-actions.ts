@@ -3,7 +3,8 @@
 import * as Sentry from "@sentry/nextjs";
 import { headers } from "next/headers";
 import { z } from "zod";
-import { getOpenOrg } from "@/features/tenants";
+import { handoffPlatform, handoffUrl } from "@/features/auth";
+import { getOpenOrg, makeSignInHandoff } from "@/features/tenants";
 import { getCurrentUser } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import { blockedDetails, deviceOf, type InApp } from "./connect-help";
@@ -50,5 +51,31 @@ export async function recordConnectBlocked(app: InApp): Promise<void> {
     if (error) throw new Error(`organization_audit insert failed: ${error.message}`);
   } catch (err) {
     Sentry.captureException(err, { tags: { area: "connect-help" } });
+  }
+}
+
+export type SignInLinkResult = { url: string } | { error: "limit" | "failed" };
+
+/**
+ * Fix 8 (approved 4 Dec): the in-app card's "Open Waggle in Safari" at Connect copies a one-time
+ * sign-in link, made here on tap for this login (once, 10 minutes, a few an hour), landing on
+ * Connect for the platform the card stood in for. The token goes only into the copied link.
+ */
+export async function createSignInLink(app: InApp): Promise<SignInLinkResult> {
+  try {
+    const parsed = appSchema.safeParse(app);
+    if (!parsed.success) return { error: "failed" };
+    const [user, org] = await Promise.all([getCurrentUser(), getOpenOrg()]);
+    const made = await makeSignInHandoff(getServiceClient(), {
+      userId: user.id,
+      organizationId: org?.id ?? null,
+      platform: handoffPlatform(parsed.data),
+      now: new Date(),
+    });
+    if (!made.ok) return { error: "limit" };
+    return { url: handoffUrl(process.env.APP_URL ?? "", made.token) };
+  } catch (err) {
+    Sentry.captureException(err, { tags: { area: "signin-handoff" } });
+    return { error: "failed" };
   }
 }

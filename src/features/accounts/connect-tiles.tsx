@@ -2,6 +2,7 @@ import { PlatformMark } from "@/components/app/platform-mark";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
 import { hasSetupCard, PLATFORM_IDS, PLATFORMS, type Platform } from "@/lib/social/platforms";
+import { connectHint } from "@/lib/social/connect-hints";
 import { ConnectButton } from "./connect-button";
 import { StateLabel } from "@/components/app/state-mark";
 import { statusOf, type PlatformStatus, type PlatformStatuses } from "@/features/platforms";
@@ -34,12 +35,16 @@ function availability(p: Platform, status: PlatformStatus): "connect" | "form" |
   return "soon";
 }
 
-/** The tile's lines: what Waggle does there, honest about inbox waves not shipped yet. */
+/**
+ * The tile's lines: what Waggle does there, honest about inbox waves not shipped yet, and what's
+ * needed before connecting (the connect hint, 7 Dec; else the platform's own note).
+ */
 function lines(p: Platform): { line: string; note: string | null } {
+  const note = connectHint(p.id)?.needs ?? p.needs;
   if (p.kind === "answers" && !p.inboxLive && p.post) {
-    return { line: "Posting now. Answering messages comes in an update.", note: p.needs };
+    return { line: "Posting now. Answering messages comes in an update.", note };
   }
-  return { line: p.line, note: p.needs };
+  return { line: p.line, note };
 }
 
 function Tile({

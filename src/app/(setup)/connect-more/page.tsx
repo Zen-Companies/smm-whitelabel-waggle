@@ -1,11 +1,21 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { LOADING_WORDS, PageLoading } from "@/components/app/page-loading";
-import { PromoPass, YourPlanSection } from "@/features/billing";
+import { NEXT_POSTS_FROM, PromoPass, YourPlanSection } from "@/features/billing";
 import { can, listMyOrgs } from "@/features/orgs";
-import { PlatformsHook, WorkerBeeHook } from "@/features/setup";
+import {
+  DmsPlanView,
+  EngagementPlanView,
+  FIRST_POST_FROM,
+  PlatformsHook,
+  WorkerBeeHook,
+} from "@/features/setup";
 import { getCurrentTenant } from "@/features/tenants";
 import { parseStartParam } from "@/lib/checkout-link";
+import { quietPathEnabled } from "@/lib/flags/quiet-path";
+import { recordScreen } from "@/lib/journey";
+import { getCurrentUser } from "@/lib/supabase/server";
+import { getServiceClient } from "@/lib/supabase/service";
 
 export const metadata = { title: "Add more platforms" };
 
@@ -40,15 +50,98 @@ async function Body({ searchParams }: { searchParams: SearchParams }) {
         ? params.pick
         : null,
   );
+  // Combined onboarding, part 2 (approved 5 Dec): from the DMs path, Walter's 8 worded for adding
+  // accounts, and Business's Talk to us (8a) in place. Other entry points are unchanged.
+  if (quietPathEnabled() && params.from === "dms") {
+    await recordScreen(getServiceClient(), {
+      userId: tenant.userId,
+      screen: "plan",
+      part: params.talk === "1" ? "talk_to_us" : "dms",
+      organizationId: tenant.organizationId,
+      tenantId: tenant.id,
+    });
+    const user = await getCurrentUser();
+    const full = (user.user_metadata?.full_name as string | undefined)?.trim();
+    return (
+      <DmsPlanView
+        tenantId={tenant.id}
+        businessName={tenant.name || ""}
+        firstName={full ? (full.split(/\s+/)[0] ?? null) : null}
+        connect={typeof params.connect === "string" ? params.connect : null}
+        talk={params.talk === "1"}
+        cancelled={params.checkout === "cancelled"}
+      />
+    );
+  }
   const aiLead = params.why === "ai";
+  // From setup's "Your next 3 posts are ready" (6a, approved 4 Dec): a heading for posting, Solo
+  // alone, Team behind a quiet link. Everyone else's plan page is unchanged.
+  const posts = quietPathEnabled() && params.from === NEXT_POSTS_FROM;
+  const allPlans = params.all === "1";
+  const fromPost = quietPathEnabled() && params.from === FIRST_POST_FROM;
+  // Combined onboarding, part 3 (approved 5 Dec): Walter's Q6 on lane 3; "See Team and Business
+  // plans" (?all=1) opens the full plan page below.
+  if (posts && !allPlans) {
+    await recordScreen(getServiceClient(), {
+      userId: tenant.userId,
+      screen: "plan",
+      part: "posts",
+      organizationId: tenant.organizationId,
+      tenantId: tenant.id,
+    });
+    return <EngagementPlanView tenantId={tenant.id} cancelled={params.checkout === "cancelled"} />;
+  }
+  // "See Team and Business plans" (HIG pass, 7 Dec): the DMs path's plan page (Team opens in
+  // place, Business talks to us), with lane 3's returns, instead of the older full plan page.
+  if (posts && allPlans) {
+    const user = await getCurrentUser();
+    const full = (user.user_metadata?.full_name as string | undefined)?.trim();
+    return (
+      <DmsPlanView
+        tenantId={tenant.id}
+        businessName={tenant.name || ""}
+        firstName={full ? (full.split(/\s+/)[0] ?? null) : null}
+        connect={typeof params.connect === "string" ? params.connect : null}
+        talk={params.talk === "1"}
+        cancelled={params.checkout === "cancelled"}
+        lane="posts"
+      />
+    );
+  }
+  // Recorded by the page (audit, 3 Dec): moving here inside the app never re-runs the layout.
+  await recordScreen(getServiceClient(), {
+    userId: tenant.userId,
+    screen: "plan",
+    part: posts ? "posts" : aiLead ? "worker_bee" : "platforms",
+    organizationId: tenant.organizationId,
+    tenantId: tenant.id,
+  });
   return (
     <>
       {/* The way back sits on top (Febron, 2 Dec). */}
-      <Link href="/catch-up" className="text-ink-2 hover:text-ink self-start text-sm font-medium">
-        ← Back to what’s waiting
+      {/* From "+ Add" on the first post's preview (owner's feedback 4 Dec): back to that post. */}
+      <Link
+        href={posts ? "/setup/next-posts" : fromPost ? "/setup/first-post" : "/catch-up"}
+        className="text-ink-2 hover:text-ink self-start text-sm font-medium"
+      >
+        {posts
+          ? "← Back to your posts"
+          : fromPost
+            ? "← Back to your post"
+            : "← Back to what’s waiting"}
       </Link>
       {/* Two wordings by why they came (approved 2 Dec): ?why=ai from Worker Bee leads with it. */}
-      {aiLead ? <WorkerBeeHook /> : <PlatformsHook tenantId={tenant.id} connect={params.connect} />}
+      {posts ? (
+        <PlatformsHook
+          tenantId={tenant.id}
+          connect={null}
+          title="Post everywhere and plan your month"
+        />
+      ) : aiLead ? (
+        <WorkerBeeHook />
+      ) : (
+        <PlatformsHook tenantId={tenant.id} connect={params.connect} />
+      )}
       {params.checkout === "cancelled" && (
         <p
           role="status"
@@ -62,10 +155,20 @@ async function Body({ searchParams }: { searchParams: SearchParams }) {
       <YourPlanSection
         org={{ id: org.id, name: org.name, isOwner }}
         preCard
-        highlight={picked === "team" ? "business" : undefined}
-        connect={typeof params.connect === "string" ? params.connect : null}
-        lead={aiLead ? "ai" : "platforms"}
+        highlight={!posts && picked === "team" ? "business" : undefined}
+        connect={!posts && typeof params.connect === "string" ? params.connect : null}
+        lead={posts ? "posts" : aiLead ? "ai" : "platforms"}
+        only={posts && !allPlans ? "solo" : undefined}
+        next={posts ? NEXT_POSTS_FROM : undefined}
       />
+      {posts && !allPlans && (
+        <Link
+          href={`/connect-more?from=${NEXT_POSTS_FROM}&all=1`}
+          className="text-ink-2 hover:text-ink self-center text-sm font-medium underline"
+        >
+          Want Team instead?
+        </Link>
+      )}
     </>
   );
 }

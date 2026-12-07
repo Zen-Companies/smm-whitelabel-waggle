@@ -15,6 +15,7 @@ import { afterSignupPath } from "@/lib/checkout-link";
 import { ORG_COOKIE } from "@/features/orgs";
 import { BRAND_COOKIE } from "./brand-pick";
 import { PASSWORD_MIN } from "./password";
+import { isAlreadyRegistered } from "./existing-login";
 import { getTenantFor, NOT_ALLOWED } from "./current-tenant";
 import { recordSignupPlan, setupTenantForUser } from "./server";
 import { emailConfirmState, RESEND_AFTER_MS, sendEmailConfirmation } from "./email-confirm";
@@ -24,24 +25,23 @@ import { countryOf, normalizePhone } from "@/lib/phone";
 export interface AuthFormState {
   error?: string;
   message?: string;
+  /** Fix 9: the email already has a login; the form shows the three ways in under the field. */
+  existing?: boolean;
 }
 
 // T54: a login is just a person. The business comes in as a brand on /welcome.
-const signUpSchema = z
-  .object({
-    fullName: z.string().trim().min(1, "Enter your name").max(100, "Keep it under 100 characters"),
-    email: z.email("Enter a valid email"),
-    password: z.string().min(PASSWORD_MIN, `Use at least ${PASSWORD_MIN} characters`),
-    confirmPassword: z.string(),
-    // Mobile number (required) and SMS consent (optional, unticked) (approved 2 Dec).
-    phoneCountry: z.string().trim().max(2).optional(),
-    phone: z.string().trim().max(40).optional(),
-    smsConsent: z.literal("on").optional(),
-  })
-  .refine((v) => v.password === v.confirmPassword, {
-    message: "The passwords don't match",
-    path: ["confirmPassword"],
-  });
+// HIG pass (7 Dec, design.md §9.5): no "Confirm password"; the form's eye button shows what was
+// typed. A confirmPassword still posted by an old open tab is ignored.
+const signUpSchema = z.object({
+  fullName: z.string().trim().min(1, "Enter your name").max(100, "Keep it under 100 characters"),
+  email: z.email("Enter a valid email"),
+  password: z.string().min(PASSWORD_MIN, `Use at least ${PASSWORD_MIN} characters`),
+  // Combined onboarding (5 Dec): the mobile number is its own step after sign up (/phone, the
+  // layouts send new sign-ups there). A number still posted here (an old form) is saved.
+  phoneCountry: z.string().trim().max(2).optional(),
+  phone: z.string().trim().max(40).optional(),
+  smsConsent: z.literal("on").optional(),
+});
 
 /** The plan picked on the site's plan card (25 Nov); anything else is no plan. */
 const signupPlanSchema = z.enum(["solo", "team"]);
@@ -56,8 +56,8 @@ export async function signUp(_prev: AuthFormState, formData: FormData): Promise<
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const { fullName, email, password } = parsed.data;
   const country = countryOf(parsed.data.phoneCountry).code;
-  const phone = normalizePhone(country, parsed.data.phone ?? "");
-  if (!phone.ok) return { error: phone.error };
+  const phone = parsed.data.phone ? normalizePhone(country, parsed.data.phone) : null;
+  if (phone && !phone.ok) return { error: phone.error };
   const planParse = signupPlanSchema.safeParse(formData.get("plan"));
   const start = planParse.success ? planParse.data : null;
 
@@ -70,21 +70,28 @@ export async function signUp(_prev: AuthFormState, formData: FormData): Promise<
       emailRedirectTo: `${process.env.APP_URL}/auth/confirm`,
     },
   });
-  if (error) return { error: error.message };
+  if (error) {
+    // Fix 9: Supabase's "User already registered" becomes the three ways in (as the invite
+    // sign-up does). It says no more than Supabase's answer already did.
+    if (isAlreadyRegistered(error)) return { existing: true };
+    return { error: error.message };
+  }
 
   // With email confirmation on, an existing address comes back as a placeholder user with no
   // identities: nothing to set up. Otherwise the personal organization is made now, and again
   // (harmlessly) on login or confirmation if this request dies half-way.
   if (data.user?.identities?.length) {
     const { organizationId } = await setupTenantForUser(data.user);
-    await saveUserPhone(getServiceClient(), {
-      userId: data.user.id,
-      orgId: organizationId,
-      phone: phone.e164,
-      country,
-      smsConsent: parsed.data.smsConsent === "on",
-      source: "signup",
-    }).catch((e: unknown) => Sentry.captureException(e));
+    if (phone?.ok) {
+      await saveUserPhone(getServiceClient(), {
+        userId: data.user.id,
+        orgId: organizationId,
+        phone: phone.e164,
+        country,
+        smsConsent: parsed.data.smsConsent === "on",
+        source: "signup",
+      }).catch((e: unknown) => Sentry.captureException(e));
+    }
     if (start) {
       await recordSignupPlan({ organizationId, userId: data.user.id, start, via: "email" });
     }

@@ -23,7 +23,7 @@ import {
 import type { Json } from "@/lib/supabase/database.types";
 import type { ServiceClient } from "@/lib/supabase/service";
 import { moveContactEmail } from "./email-move";
-import { crmFields } from "./fields";
+import { crmFields, crmReadFields } from "./fields";
 import { loadContact, loadSnapshot, type CrmContact } from "./snapshot";
 
 export const CRM_MAX_ATTEMPTS = 6;
@@ -272,6 +272,14 @@ export async function deliverCrmEvents(deps: {
           fields: ph.fields,
           phone: ph.phone,
           smsDnd: ph.smsDnd,
+        }));
+      } else if (row.event === "read_answers") {
+        // The reading questions (quiet accounts, 4 Dec): their fields only, no trigger tag, so a
+        // tap never starts a workflow.
+        ({ contactId } = await client.upsertContact({
+          email: contact.email,
+          name: contact.name,
+          fields: crmReadFields(row.details),
         }));
       } else if (CRM_FIELDS_ONLY.has(row.event)) {
         // Fields only (the referral link): no trigger tag, so no workflow runs.

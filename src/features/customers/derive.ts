@@ -608,6 +608,8 @@ const SCREEN_TITLES: Record<string, string> = {
   setup: "Saw setup",
   plan: "Saw Your plan",
   today: "Saw Today",
+  checkout: "Saw the checkout page",
+  phone: "Saw the mobile number screen",
 };
 
 /**

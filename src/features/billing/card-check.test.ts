@@ -8,9 +8,8 @@ const store = vi.hoisted(() => ({
 }));
 vi.mock("./billing-store", () => store);
 
-const { CARD_CHECK_CENTS, CARD_REFUSED_LINE, checkFreeMonthCard, fundingRefusal } = await import(
-  "./card-check"
-);
+const { CARD_CHECK_CENTS, CARD_REFUSED_LINE, checkFreeMonthCard, fundingRefusal } =
+  await import("./card-check");
 
 // The card check at the start of the free month (Jason, 30 Nov): no prepaid cards, and a $1
 // hold that is released right away. A refused card never starts the free month and is never
@@ -41,11 +40,15 @@ function fakeStripe(opts: {
   funding?: string;
   confirm?: "requires_capture" | "requires_action" | { type: string; code?: string } | "down";
   pm?: boolean;
+  /** Another way to pay than a card ("us_bank_account", "cashapp"). */
+  type?: string;
 }) {
   const pm =
     opts.pm === false
       ? null
-      : { id: "pm_1", type: "card", card: { funding: opts.funding ?? "credit" } };
+      : opts.type
+        ? { id: "pm_1", type: opts.type }
+        : { id: "pm_1", type: "card", card: { funding: opts.funding ?? "credit" } };
   const raw = {
     subscriptions: {
       retrieve: vi.fn(async () => ({
@@ -57,7 +60,10 @@ function fakeStripe(opts: {
       cancel: vi.fn(async () => ({ id: "sub_1", status: "canceled" })),
     },
     customers: {
-      retrieve: vi.fn(async () => ({ id: "cus_1", invoice_settings: { default_payment_method: null } })),
+      retrieve: vi.fn(async () => ({
+        id: "cus_1",
+        invoice_settings: { default_payment_method: null },
+      })),
     },
     paymentIntents: {
       create: vi.fn(async () => {
@@ -134,12 +140,22 @@ describe("checkFreeMonthCard", () => {
     });
   });
 
+  it("another way to pay (a bank account, Cash App): passes without the $1 hold (3 Dec)", async () => {
+    const { stripe, raw } = fakeStripe({ type: "us_bank_account" });
+    const { db } = fakeDb();
+    await expect(checkFreeMonthCard(db, stripe, "org_1", { actor: "u1" })).resolves.toBe("passed");
+    expect(raw.paymentIntents.create).not.toHaveBeenCalled();
+    expect(raw.subscriptions.cancel).not.toHaveBeenCalled();
+    expect(store.auditOrg).toHaveBeenCalledWith(db, "org_1", "billing.card_checked", "u1", {
+      subscription: "sub_1",
+      funding: "us_bank_account",
+    });
+  });
+
   it("a prepaid card: no hold, the free month is cancelled at once (nothing invoiced) and the card removed", async () => {
     const { stripe, raw } = fakeStripe({ funding: "prepaid" });
     const { db, updates } = fakeDb();
-    await expect(checkFreeMonthCard(db, stripe, "org_1", { actor: "u1" })).resolves.toBe(
-      "refused",
-    );
+    await expect(checkFreeMonthCard(db, stripe, "org_1", { actor: "u1" })).resolves.toBe("refused");
     expect(raw.paymentIntents.create).not.toHaveBeenCalled();
     expect(raw.subscriptions.cancel).toHaveBeenCalledWith(
       "sub_1",
@@ -166,11 +182,11 @@ describe("checkFreeMonthCard", () => {
   });
 
   it("the $1 hold declined: refused the same way", async () => {
-    const { stripe, raw } = fakeStripe({ confirm: { type: "StripeCardError", code: "card_declined" } });
+    const { stripe, raw } = fakeStripe({
+      confirm: { type: "StripeCardError", code: "card_declined" },
+    });
     const { db, updates } = fakeDb();
-    await expect(checkFreeMonthCard(db, stripe, "org_1", { actor: "u1" })).resolves.toBe(
-      "refused",
-    );
+    await expect(checkFreeMonthCard(db, stripe, "org_1", { actor: "u1" })).resolves.toBe("refused");
     expect(raw.subscriptions.cancel).toHaveBeenCalled();
     expect(updates[0]).toMatchObject({ card_refused_reason: "declined" });
   });
@@ -178,9 +194,7 @@ describe("checkFreeMonthCard", () => {
   it("the bank wants a confirm we can't ask for here: refused (needs_action), the hold cancelled", async () => {
     const { stripe, raw } = fakeStripe({ confirm: "requires_action" });
     const { db, updates } = fakeDb();
-    await expect(checkFreeMonthCard(db, stripe, "org_1", { actor: "u1" })).resolves.toBe(
-      "refused",
-    );
+    await expect(checkFreeMonthCard(db, stripe, "org_1", { actor: "u1" })).resolves.toBe("refused");
     expect(raw.paymentIntents.cancel).toHaveBeenCalled();
     expect(updates[0]).toMatchObject({ card_refused_reason: "needs_action" });
   });
@@ -198,7 +212,10 @@ describe("checkFreeMonthCard", () => {
   it("already checked, or not a free month: nothing to do", async () => {
     const { stripe, raw } = fakeStripe({});
     const { db } = fakeDb();
-    store.loadBilling.mockResolvedValueOnce({ ...trialing, card_checked_at: "2026-11-30T00:00:00Z" });
+    store.loadBilling.mockResolvedValueOnce({
+      ...trialing,
+      card_checked_at: "2026-11-30T00:00:00Z",
+    });
     await expect(checkFreeMonthCard(db, stripe, "org_1", { actor: "u1" })).resolves.toBe("skipped");
     store.loadBilling.mockResolvedValueOnce({ ...trialing, status: "active" });
     await expect(checkFreeMonthCard(db, stripe, "org_1", { actor: "u1" })).resolves.toBe("skipped");

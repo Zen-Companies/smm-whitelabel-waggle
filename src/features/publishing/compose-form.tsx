@@ -1,12 +1,10 @@
 "use client";
 
-import { Camera, Check, ChevronDown, Film } from "lucide-react";
+import { Check, ChevronDown, Lock } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import { cn } from "cn";
-import { EmptyCell } from "@/components/app/empty-spot";
-import { StateLabel } from "@/components/app/state-mark";
 import { PlatformMark } from "@/components/app/platform-mark";
 import { Button } from "@/components/ui/button";
 import { platformLabel } from "@/lib/social/platforms";
@@ -46,10 +44,12 @@ import { PreviewRow, type PlatformMedia } from "./post-preview";
 import { CropSheet, type MadeCrop } from "./crop-sheet";
 import { FitRow } from "./fit-row";
 import { WriteWithWaggle } from "./write-with-waggle";
+import { FREE_SCHEDULE_LINE } from "./hand-posting";
 import { RepeatFields } from "./repeat-fields";
 import { repeatChoiceProblem, type RepeatEnds, type RepeatEvery } from "./repeat-rule";
 import { GoogleFields } from "./google-fields";
 import { googleProblems } from "./google-post";
+import { MediaDropZone } from "./media-drop";
 import { MediaStrip, type StripItem } from "./media-strip";
 import { clock12, dayKeyIn, fromWallClock, wallClockIn } from "./post-time";
 import {
@@ -209,6 +209,11 @@ export interface ComposeFormProps {
    * (an Owner or Admin approves it before it goes out).
    */
   needsApproval?: boolean;
+  /**
+   * Combined onboarding, part 4 (decision 6): the organization is on Free. Now only; a time, the
+   * next free slot and a repeat show locked in place with the plan page (the server refuses too).
+   */
+  handOnly?: boolean;
 }
 
 /**
@@ -289,6 +294,7 @@ function ComposeFields({
   busyDays,
   businessPhone = null,
   needsApproval = false,
+  handOnly = false,
   state,
   action,
   pending: actionPending,
@@ -302,7 +308,7 @@ function ComposeFields({
   const editing = mode === "edit";
   const today = dayKeyIn(new Date(), timeZone);
   const [when, setWhen] = useState<"now" | "queue" | "later" | "repeat">(
-    initial?.repeatPlan ? "repeat" : editing || day ? "later" : "now",
+    handOnly ? "now" : initial?.repeatPlan ? "repeat" : editing || day ? "later" : "now",
   );
   // Round 5: how a repeat goes on (its first time is the picked day and time).
   const [repeat, setRepeat] = useState<{
@@ -343,7 +349,6 @@ function ComposeFields({
     })),
   );
   const live = useRef(new Set(items.map((i) => i.key)));
-  const [dragging, setDragging] = useState(false);
   const [dropError, setDropError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
@@ -1037,42 +1042,14 @@ function ComposeFields({
                   onDropFiles={addFiles}
                 />
               ) : (
-                <div
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    setDragging(true);
-                  }}
-                  onDragLeave={() => setDragging(false)}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    setDragging(false);
-                    addFiles([...(e.dataTransfer.files ?? [])]);
-                  }}
-                  className={cn(
-                    "flex flex-col items-center gap-2.5 rounded-2xl border-[1.5px] border-dashed px-3.5 py-5 text-center transition-colors",
-                    dragging ? "border-honey bg-honey-tint" : "border-line-strong bg-honey-tint/40",
-                  )}
-                >
-                  <EmptyCell size={34} />
-                  <b className="text-[15px] font-semibold">Add photos or videos</b>
-                  <span className="text-ink-2 text-[13px]">
-                    Drop them here, or pick. Several make a carousel.
-                  </span>
-                  <div className="flex flex-wrap items-center justify-center gap-2">
-                    <label
-                      htmlFor="post-image"
-                      className="border-line-strong bg-surface hover:bg-subtle inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border px-3.5 text-sm font-semibold"
-                    >
-                      <Camera className="size-[18px]" strokeWidth={1.8} aria-hidden />
-                      Photos
-                    </label>
-                    <label
-                      htmlFor="post-video"
-                      className="border-line-strong bg-surface hover:bg-subtle inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border px-3.5 text-sm font-semibold"
-                    >
-                      <Film className="size-[18px]" strokeWidth={1.8} aria-hidden />
-                      Video
-                    </label>
+                <MediaDropZone
+                  imageFor="post-image"
+                  videoFor="post-video"
+                  onFiles={addFiles}
+                  imageMb={imageMb}
+                  max={CAROUSEL_MAX}
+                  soon
+                  extra={
                     <OneDrivePicker
                       disabled={pending}
                       showSoon={false}
@@ -1114,15 +1091,8 @@ function ComposeFields({
                         }
                       }}
                     />
-                  </div>
-                  <span className="text-ink-3 text-xs">
-                    Photos: JPG, PNG or WebP, up to {imageMb} MB · Videos: MP4, MOV or WebM · Up to{" "}
-                    {CAROUSEL_MAX} in one post
-                  </span>
-                  <StateLabel state="soon" className="text-[13px]">
-                    Google Drive, coming soon
-                  </StateLabel>
-                </div>
+                  }
+                />
               )}
               {uploading && (
                 <span className="meta">
@@ -1548,14 +1518,23 @@ function ComposeFields({
                     role="radio"
                     aria-checked={when === v}
                     data-active={when === v || undefined}
-                    disabled={v === "queue" && !nextSlot}
-                    title={v === "queue" && !nextSlot ? "Set posting times to use this" : undefined}
+                    disabled={(v === "queue" && !nextSlot) || (handOnly && v !== "now")}
+                    title={
+                      handOnly && v !== "now"
+                        ? "Comes with Solo"
+                        : v === "queue" && !nextSlot
+                          ? "Set posting times to use this"
+                          : undefined
+                    }
                     onClick={() => {
                       setWhen(v);
                       setPicking(v === "later" || v === "repeat");
                     }}
-                    className="disabled:opacity-50"
+                    className="inline-flex items-center gap-1 disabled:opacity-50"
                   >
+                    {handOnly && v !== "now" && (
+                      <Lock className="size-3.5" strokeWidth={2} aria-hidden />
+                    )}
                     {v === "now"
                       ? "Now"
                       : v === "queue"
@@ -1587,7 +1566,15 @@ function ComposeFields({
                 </a>
               </span>
             )}
-            {!nextSlot && !editing && when !== "later" && when !== "repeat" && (
+            {handOnly && !editing && (
+              <span className="meta">
+                {FREE_SCHEDULE_LINE}{" "}
+                <a href="/plan" className="link-inline">
+                  See plans
+                </a>
+              </span>
+            )}
+            {!handOnly && !nextSlot && !editing && when !== "later" && when !== "repeat" && (
               <span className="meta">
                 <a href="/posts/queue" className="link-inline">
                   Set posting times

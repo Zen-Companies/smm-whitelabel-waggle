@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { MenuSelect } from "@/components/ui/menu-select";
 import { cn } from "cn";
-import { COUNTRIES, DEFAULT_COUNTRY, flagOf, normalizePhone, SMS_CONSENT_TEXT } from "@/lib/phone";
+import { COUNTRIES, DEFAULT_COUNTRY, normalizePhone, SMS_CONSENT_TEXT } from "@/lib/phone";
 
 // The mobile number and the SMS consent checkbox (board "Mobile number and SMS consent",
 // approved 2 Dec): one piece for sign-up, the screen after Google and Settings → Account. The
@@ -43,23 +44,36 @@ export function PhoneFields({
             {why}
           </p>
         )}
-        <div className="flex gap-2">
-          <label htmlFor={`${id}-country`} className="sr-only">
-            Country
-          </label>
-          <select
-            id={`${id}-country`}
-            name="phoneCountry"
+        {/* One joined field (HIG pass, 7 Dec): the country picker (our MenuSelect, not the
+            browser's) and the number share one 44px box with a hairline between them. The code
+            sits in a small tile: flag emoji don't draw on Windows. */}
+        <div
+          className={cn(
+            "border-line-strong bg-surface focus-within:border-ink flex min-h-11 items-stretch rounded-xl border transition-colors",
+            error && "border-danger focus-within:border-danger",
+          )}
+        >
+          <input type="hidden" name="phoneCountry" value={country} />
+          <MenuSelect
             value={country}
-            onChange={(e) => setCountry(e.target.value)}
-            className="field w-[6.5rem] shrink-0"
-          >
-            {COUNTRIES.map((c) => (
-              <option key={c.code} value={c.code}>
-                {flagOf(c.code)} +{c.dial}
-              </option>
-            ))}
-          </select>
+            onChange={setCountry}
+            label="Country"
+            listWidth={240}
+            options={COUNTRIES.map((c) => ({ value: c.code, label: `${c.name}  +${c.dial}` }))}
+            display={(o) => {
+              const c = COUNTRIES.find((x) => x.code === o.value);
+              return (
+                <span className="flex items-center gap-1.5">
+                  <span className="bg-subtle text-ink-2 rounded-md px-1.5 py-0.5 text-[11px] font-bold tracking-wide">
+                    {o.value}
+                  </span>
+                  <span className="text-ink font-medium">+{c?.dial}</span>
+                </span>
+              );
+            }}
+            className="!min-h-0 w-auto shrink-0 rounded-r-none !border-0 bg-transparent pr-2 pl-3"
+          />
+          <span aria-hidden className="bg-line my-2.5 w-px shrink-0" />
           <input
             id={id}
             name="phone"
@@ -74,7 +88,7 @@ export function PhoneFields({
             aria-describedby={error ? `${id}-error` : undefined}
             onBlur={(e) => (e.target.value ? check(e.target.value) : setError(null))}
             onChange={(e) => error && check(e.target.value)}
-            className={cn("field min-w-0 flex-1", error && "border-danger")}
+            className="text-ink placeholder:text-ink-4 min-w-0 flex-1 rounded-r-xl bg-transparent px-3 text-base outline-none sm:text-sm"
           />
         </div>
         {error && (
@@ -83,12 +97,13 @@ export function PhoneFields({
           </p>
         )}
       </div>
-      <label className="border-line bg-surface flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 text-[13px] leading-snug">
+      {/* The whole row is the tap target (HIG: 44px and up); the box itself 20px (7 Dec). */}
+      <label className="border-line bg-surface flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border p-3 text-[13px] leading-snug">
         <input
           type="checkbox"
           name="smsConsent"
           defaultChecked={defaultConsent}
-          className="accent-honey mt-0.5 size-4 shrink-0"
+          className="accent-honey mt-px size-5 shrink-0"
         />
         <span className="text-ink-2">
           {consentLabel}{" "}

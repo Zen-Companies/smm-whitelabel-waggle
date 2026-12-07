@@ -28,8 +28,21 @@ import { Step2Story } from "./step2-story";
 import { SetupFrame } from "./setup-shell";
 import { PlatformMark } from "@/components/app/platform-mark";
 import { ConnectingScreen } from "./connecting-screen";
-import { ConnectProblemBox } from "./connect-step-parts";
+import { ConnectProblemBox, TryAgain } from "./connect-step-parts";
+import { HelpButton } from "@/features/feedback";
 import type { ConnectProblem } from "./first-connect";
+import * as Sentry from "@sentry/nextjs";
+import { quietPathEnabled } from "@/lib/flags/quiet-path";
+import type { ServiceClient } from "@/lib/supabase/service";
+import { postDays } from "./day-strip";
+import { messagesUnknown, wantTag } from "./quiet-path";
+import type { QuietScreen } from "./quiet-view";
+import { loadAnswerQueue } from "./answer-queue";
+import { loadConnected } from "./first-post-data";
+import { waitingFinding } from "./engagement-path";
+import { ensureReadPath, loadReadState } from "./read-answers";
+import { isStartPath, type StartPath } from "./start-path";
+import type { SetupData } from "./setup-data";
 
 // Setup steps 2 and 3 (Walter's flow, one screen at a time; boards approved 20 Nov), on the
 // first-connect engine. Step 1 (Connect) is /welcome.
@@ -95,11 +108,17 @@ export async function SetupView({
       <SetupFrame step={1} done={done} wayOut={!onFree}>
         {/* Free's "accounts used" only comes back to /welcome, never here. */}
         {problem && problem.kind !== "free-full" ? (
-          <ConnectProblemBox problem={problem} hasBrand />
+          <ConnectProblemBox
+            problem={problem}
+            hasBrand
+            finishHref={onFree ? "/catch-up" : "/today"}
+          />
         ) : (
           <ConnectingScreen
             label={platformLabel(platform)}
             mark={<PlatformMark platform={platform} size={44} />}
+            retry={platform ? <TryAgain platform={platform} hasBrand /> : null}
+            help={<HelpButton className="action-link font-semibold">Get help</HelpButton>}
           />
         )}
       </SetupFrame>
@@ -155,12 +174,21 @@ export async function SetupView({
         </SetupFrame>
       );
     }
+    // Quiet accounts (board approved 4 Dec): Worker Bee's questions while Waggle reads, the path
+    // saved once the read is done, and, behind QUIET_PATH_ENABLED, "Your page is quiet".
+    const read = await quietRead(db, {
+      tenantId: tenant.id,
+      organizationId: tenant.organizationId,
+      d,
+      now,
+      onFree,
+    });
     return (
       <SetupFrame
         step={2}
         done={done}
         wayOut={!onFree}
-        wide={onFree && can(tenant.role, "replies.approve")}
+        wide={onFree && can(tenant.role, "replies.approve") && !read.quiet}
         combs={cardFirst ? combsFilled("reading") : null}
       >
         {/* Around the story: the reading goes on whichever scene shows. */}
@@ -172,6 +200,7 @@ export async function SetupView({
             handle={handle}
             progress={p}
             readBefore={d.readBefore}
+            readAgain={d.readAgain}
             pastDms={!!p && pullsPastDms(p.platform)}
             dmAccessMissing={p?.dmAccessMissing ?? false}
             locked={d.missed.lostDms}
@@ -206,6 +235,8 @@ export async function SetupView({
                 : null
             }
             atResults={requested === "wanted" || requested === "replies"}
+            choice={read.choice}
+            quiet={read.quiet}
           />
         </ReadingProvider>
       </SetupFrame>
@@ -263,4 +294,98 @@ export async function SetupView({
 
   // Every screen opens as step 2's story or step 3's chat (old ones included).
   redirect("/setup");
+}
+
+/**
+ * What step 2 needs after a fresh read (not one read before): the owner's pick after the scan
+ * (combined onboarding, 5 Dec; with QUIET_PATH_ENABLED, since engagement opens the quiet path's
+ * screens) and, for engagement, "What Waggle found". The read's path (busy, quiet or new) is still
+ * saved from the data here, so the results email goes out as before. Never breaks the page: a
+ * failure leaves today's screens (ids only to Sentry).
+ */
+async function quietRead(
+  db: ServiceClient,
+  input: { tenantId: string; organizationId: string; d: SetupData; now: Date; onFree: boolean },
+): Promise<{
+  quiet: QuietScreen | null;
+  choice: { startPath: StartPath | null; homeHref: string } | null;
+}> {
+  const { d, now } = input;
+  const p = d.progress;
+  // Read before elsewhere (owner, 7 Dec): no numbers, but the owner still picks where to start
+  // (Walter's choice), so the screen isn't a dead end.
+  if (d.readBefore) {
+    return {
+      quiet: null,
+      choice: quietPathEnabled()
+        ? { startPath: null, homeHref: input.onFree ? "/catch-up" : "/today" }
+        : null,
+    };
+  }
+  if (!p) return { quiet: null, choice: null };
+  try {
+    const enabled = quietPathEnabled();
+    const [state, startPath] = await Promise.all([
+      loadReadState(db, input.tenantId),
+      loadStartPath(db, input.tenantId),
+    ]);
+    // Free's home is What's waiting; with a plan, Today.
+    const choice = enabled ? { startPath, homeHref: input.onFree ? "/catch-up" : "/today" } : null;
+    if (p.phase === "reading") return { quiet: null, choice };
+    const messages = p.commentsFound + p.messagesFound;
+    const postsFound = p.postsFound ?? null;
+    const path = await ensureReadPath(
+      db,
+      { tenantId: input.tenantId, organizationId: input.organizationId, actor: "system" },
+      { messages, postsFound, readOk: !p.readFailed, messagesUnknown: messagesUnknown(p) },
+      now,
+    );
+    // Onboarding fix 4: no path yet while Instagram keeps the messages private (step 2 shows "We
+    // couldn't read your messages") or the same read is reading them.
+    if (!path || !enabled) return { quiet: null, choice };
+    // A busy page shows its engagement screen only once the owner picks it.
+    if (path === "busy" && startPath !== "engagement") return { quiet: null, choice };
+    const { tag, guessed } = wantTag(state.answers, {
+      postsFound,
+      messagesFound: messages,
+      followers: null,
+    });
+    // Part 3 (Q1): what can still be answered now, and every place connected ("Only on …").
+    const [queue, accounts] = await Promise.all([
+      loadAnswerQueue(db, input.tenantId, now),
+      loadConnected(db, input.tenantId),
+    ]);
+    return {
+      choice,
+      quiet: {
+        path: path === "new" ? "new" : "quiet",
+        busy: path === "busy",
+        tag,
+        guessed,
+        brandName: d.namePending ? null : d.brandName,
+        postsFound,
+        postDays: postDays(p.postTimes ?? [], now),
+        messageDays: d.strip.map((day) => day.dms + day.comments),
+        messages,
+        platformId: p.platform,
+        platform: d.platform,
+        handle: p.handle ? `@${p.handle.replace(/^@/, "")}` : null,
+        connected: [...new Set(accounts.map((a) => a.platform))],
+        waitingNow: waitingFinding(
+          queue.map((q) => ({ receivedAt: q.receivedAt, text: q.text, hasDraft: !!q.draft })),
+          now,
+        ),
+      },
+    };
+  } catch (err) {
+    Sentry.captureException(err, { extra: { tenantId: input.tenantId, step: "quiet_read" } });
+    return { quiet: null, choice: null };
+  }
+}
+
+/** The owner's pick after the scan (tenants.start_path), or null before they pick. */
+async function loadStartPath(db: ServiceClient, tenantId: string): Promise<StartPath | null> {
+  const { data, error } = await db.from("tenants").select("start_path").eq("id", tenantId).single();
+  if (error) throw new Error(`tenants start_path lookup failed: ${error.message}`);
+  return isStartPath(data.start_path) ? data.start_path : null;
 }

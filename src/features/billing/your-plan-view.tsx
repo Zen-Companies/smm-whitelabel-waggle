@@ -24,6 +24,7 @@ import {
   isPaidPlanId,
   perDay,
   planBullets,
+  postingBullets,
   ordinal,
   workerBeeFirst,
   PLAN_IDS,
@@ -160,9 +161,18 @@ export async function YourPlanSection({
   highlight,
   connect = null,
   lead = "platforms",
+  only,
+  next,
 }: {
-  /** Before the card: why they came. From a paid feature the plans lead with Worker Bee (2 Dec). */
-  lead?: "platforms" | "ai";
+  /**
+   * Before the card: why they came. From a paid feature the plans lead with Worker Bee (2 Dec);
+   * from setup's 3 saved posts with posting (quiet accounts, 4 Dec).
+   */
+  lead?: "platforms" | "ai" | "posts";
+  /** Before the card: only this paid plan's card (the others behind a link on the page). */
+  only?: PaidPlanId;
+  /** Before the card: where the picker's checkout returns (setup's saved posts: "next-posts"). */
+  next?: string;
   org: YourPlanOrg;
   /** Before the card: the platform to connect right after it (a + chip's ?connect=). */
   connect?: string | null;
@@ -192,15 +202,22 @@ export async function YourPlanSection({
   const fields = { orgId: org.id };
 
   // No Free plan for new sign-ups (30 Nov): Free is offered only where the organization has it.
-  const cards: PlanCardData[] = PLAN_IDS.filter((id) => freePlan || id !== "free").map((id) => ({
-    id,
-    name: plans[id].name,
-    monthlyUsd: plans[id].monthlyUsd,
-    yearlyUsd: plans[id].yearlyUsd,
-    forSale: plans[id].forSale,
-    bullets: lead === "ai" ? workerBeeFirst(planBullets(plans[id])) : planBullets(plans[id]),
-    ...(isCustomPrice(id) ? { customLine: customPriceLine(plans[id]) } : {}),
-  }));
+  const cards: PlanCardData[] = PLAN_IDS.filter((id) => freePlan || id !== "free")
+    .filter((id) => !only || id === "free" || id === only)
+    .map((id) => ({
+      id,
+      name: plans[id].name,
+      monthlyUsd: plans[id].monthlyUsd,
+      yearlyUsd: plans[id].yearlyUsd,
+      forSale: plans[id].forSale,
+      bullets:
+        lead === "ai"
+          ? workerBeeFirst(planBullets(plans[id]))
+          : lead === "posts" && id !== "free"
+            ? postingBullets(plans[id])
+            : planBullets(plans[id]),
+      ...(isCustomPrice(id) ? { customLine: customPriceLine(plans[id]) } : {}),
+    }));
   // The first paid plan starts with its first month free, with a card (Pricing Bible, 24 Nov).
   const firstTime = checkoutTrialDays(bill) !== null;
   // Promotions and banked referral months can make it longer, said everywhere the trial is.
@@ -329,7 +346,9 @@ export async function YourPlanSection({
               highlight={highlight}
               // The picker (approved 2 Dec): Cancel comes back to it; paying connects the platform.
               extraFields={
-                preCard ? { from: "picker", ...(connect ? { connect } : {}) } : undefined
+                preCard
+                  ? { from: "picker", ...(connect ? { connect } : {}), ...(next ? { next } : {}) }
+                  : undefined
               }
               action={choosePlan}
             />
