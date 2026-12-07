@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { composeDigest, digestDue, digestLine, groupByPerson, IMMEDIATE_KINDS } from "./digest";
+import {
+  composeDigest,
+  digestDue,
+  digestLine,
+  groupByPerson,
+  IMMEDIATE_KINDS,
+  inQuietHours,
+} from "./digest";
 
 const ctx = { businessName: "Harbour Bean", appUrl: "https://app.test" };
 const esc = (itemId: string, authorName: string, platform = "instagram") =>
@@ -72,5 +79,70 @@ describe("summaries", () => {
     expect(
       digestLine({ kind: "disconnect", platform: "instagram", username: "x" }, ctx.appUrl),
     ).toBeNull();
+  });
+});
+
+describe("toned down (7 Dec): twice a day and quiet hours", () => {
+  const ny = "America/New_York"; // UTC-5 in December
+  it("twice a day sends after 8 AM and after 5 PM local, once per slot", () => {
+    // 10:00 local: 8 AM passed since 7:30 local → due; since 8:30 local → not yet (5 PM next).
+    expect(
+      digestDue(
+        new Date("2026-12-07T12:30:00Z"),
+        "twice_daily",
+        new Date("2026-12-07T15:00:00Z"),
+        ny,
+      ),
+    ).toBe(true);
+    expect(
+      digestDue(
+        new Date("2026-12-07T13:30:00Z"),
+        "twice_daily",
+        new Date("2026-12-07T15:00:00Z"),
+        ny,
+      ),
+    ).toBe(false);
+    // 5:05 PM local: what came in at noon goes now.
+    expect(
+      digestDue(
+        new Date("2026-12-07T17:00:00Z"),
+        "twice_daily",
+        new Date("2026-12-07T22:05:00Z"),
+        ny,
+      ),
+    ).toBe(true);
+  });
+  it("nothing goes out between 9 PM and 7 AM local; it waits for the morning", () => {
+    expect(inQuietHours(new Date("2026-12-08T03:00:00Z"), ny)).toBe(true); // 10 PM
+    expect(inQuietHours(new Date("2026-12-08T11:30:00Z"), ny)).toBe(true); // 6:30 AM
+    expect(inQuietHours(new Date("2026-12-08T12:00:00Z"), ny)).toBe(false); // 7 AM
+    expect(
+      digestDue(new Date("2026-12-08T01:00:00Z"), "hourly", new Date("2026-12-08T04:00:00Z"), ny),
+    ).toBe(false);
+    expect(
+      digestDue(new Date("2026-12-08T01:00:00Z"), "hourly", new Date("2026-12-08T12:01:00Z"), ny),
+    ).toBe(true);
+    // Overnight entries on twice a day go at 8 AM, not 7.
+    expect(
+      digestDue(
+        new Date("2026-12-08T04:00:00Z"),
+        "twice_daily",
+        new Date("2026-12-08T12:30:00Z"),
+        ny,
+      ),
+    ).toBe(false);
+    expect(
+      digestDue(
+        new Date("2026-12-08T04:00:00Z"),
+        "twice_daily",
+        new Date("2026-12-08T13:00:00Z"),
+        ny,
+      ),
+    ).toBe(true);
+  });
+  it("right away is never held, not even at night", () => {
+    expect(
+      digestDue(new Date("2026-12-08T04:00:00Z"), "now", new Date("2026-12-08T04:00:00Z"), ny),
+    ).toBe(true);
   });
 });
