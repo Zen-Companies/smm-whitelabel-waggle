@@ -121,7 +121,11 @@ function PickUp({ home }: { home: EngagementHome }) {
         <Link href="/setup/first-post" className={cn(PRIMARY, "w-full no-underline")}>
           Write my first post
         </Link>
-        <Link href="/setup" className="text-ink-2 self-center text-[13px] underline">
+        {/* Hotfix 8 Dec: what was found, in the app (not onboarding's screens again). */}
+        <Link
+          href="/inbox/missed"
+          className="text-ink-2 inline-flex min-h-11 items-center self-center text-[13px] underline"
+        >
           See what Waggle found
         </Link>
       </section>
