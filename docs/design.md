@@ -191,3 +191,4 @@ The owner's rule (7 Dec): the redesign follows **Apple's Human Interface Guideli
 
 ### 9.10 Applied so far
 - **Sign up (7 Dec):** one column (name, email, password), the hint "At least 10 characters." under the password, no "Confirm password" (the eye button shows what was typed), 44px fields with 16px text on phones. Phones: Walter's two stat cards side by side (no sideways swipe, nothing hidden off-screen); his third card ("0 made-up prices…") is a trust line under "No card needed to start."
+- **"You already have a Waggle login" (7 Dec):** a pop-up, not a box in the form (they can't go on without choosing; §9.7): bottom sheet on a phone, centred box on a computer, with Sign in, Continue with Google, Use a different email (closes it and selects the email field) and Forgot your password?. The shared frame is `components/app/sheet.tsx`.

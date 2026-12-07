@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { Brand, Mark } from "@/components/app/brand";
+import { Sheet } from "@/components/app/sheet";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { signIn, signUp, type AuthFormState } from "./actions";
@@ -87,11 +88,24 @@ export function AuthForm({
   const withPlan = isSignup ? plan : undefined;
   const googleNext = withPlan ? signupStartPath(withPlan) : next;
   const formError = edited ? undefined : state.error;
-  // Fix 9: this email already has a login; gone once the form changes, like an error.
+  // Fix 9: this email already has a login. HIG pass (7 Dec, design.md §9.7): they can't go on
+  // without choosing, so it's a pop-up (bottom sheet on a phone, centred box on a computer), not a
+  // box in the form. Closing it ("Use a different email", ×, Esc) hides it for this answer; the
+  // next submit's answer can open it again.
+  const [closedFor, setClosedFor] = useState<FormState | null>(null);
+  const emailRef = useRef<HTMLInputElement>(null);
   const existing =
-    isSignup && state.existing && !edited
+    isSignup && state.existing && closedFor !== state
       ? existingLoginLinks(state.values?.email ?? "", { plan: withPlan, next })
       : null;
+  const closeExisting = () => {
+    setClosedFor(state);
+    // Back to the email, selected, ready for another one.
+    requestAnimationFrame(() => {
+      emailRef.current?.focus();
+      emailRef.current?.select();
+    });
+  };
   // Analytics (30 Nov): where people stop on this form. Words only, never what was typed.
   const form = isSignup ? "signup" : "login";
   const started = useRef(false);
@@ -231,33 +245,45 @@ export function AuthForm({
                     autoComplete="email"
                     required
                     defaultValue={state.values?.email ?? email}
-                    aria-invalid={existing ? true : undefined}
-                    aria-describedby={existing ? "existing-login" : undefined}
+                    ref={emailRef}
                   />
                 </div>
                 {existing && (
-                  <div
-                    id="existing-login"
-                    role="alert"
-                    className="border-line bg-subtle flex flex-col gap-3 rounded-xl border p-3"
-                  >
-                    <p className="text-sm font-semibold">{EXISTING_LOGIN}</p>
-                    <Link
-                      href={existing.signIn}
-                      className={buttonVariants({ variant: "primary", className: "w-full" })}
-                    >
-                      Sign in
-                    </Link>
-                    <GoogleButton
-                      label="Continue with Google"
-                      next={googleNext}
-                      hint={state.values?.email}
-                      form="existing-google"
-                    />
-                    <Link href={existing.forgot} className="self-center text-sm font-medium">
-                      Forgot your password?
-                    </Link>
-                  </div>
+                  <Sheet labelledBy="existing-login-title" onClose={closeExisting}>
+                    <div className="flex flex-col gap-3">
+                      <h2
+                        id="existing-login-title"
+                        className="font-display pr-8 text-lg leading-snug font-semibold"
+                      >
+                        {EXISTING_LOGIN}
+                      </h2>
+                      <Link
+                        href={existing.signIn}
+                        className={buttonVariants({ variant: "primary", className: "w-full" })}
+                      >
+                        Sign in
+                      </Link>
+                      <GoogleButton
+                        label="Continue with Google"
+                        next={googleNext}
+                        hint={state.values?.email}
+                        form="existing-google"
+                      />
+                      <button
+                        type="button"
+                        onClick={closeExisting}
+                        className={buttonVariants({ variant: "secondary", className: "w-full" })}
+                      >
+                        Use a different email
+                      </button>
+                      <Link
+                        href={existing.forgot}
+                        className="inline-flex min-h-11 items-center self-center text-sm font-medium"
+                      >
+                        Forgot your password?
+                      </Link>
+                    </div>
+                  </Sheet>
                 )}
                 <div className="flex min-w-0 flex-col gap-1.5">
                   <span className="flex items-baseline justify-between">
