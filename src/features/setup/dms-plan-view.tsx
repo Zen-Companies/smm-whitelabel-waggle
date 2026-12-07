@@ -1,7 +1,13 @@
 import Link from "next/link";
 import { Check, ChevronDown, ChevronRight } from "lucide-react";
 import { cn } from "cn";
-import { checkoutAllowed, checkoutPageHref, loadPlans, TalkToUs } from "@/features/billing";
+import {
+  checkoutAllowed,
+  checkoutPageHref,
+  loadPlans,
+  NEXT_POSTS_FROM,
+  TalkToUs,
+} from "@/features/billing";
 import type { PaidPlanId } from "@/features/billing";
 import { isPlatformId, platformLabel } from "@/lib/social/platforms";
 import { getServiceClient } from "@/lib/supabase/service";
@@ -17,8 +23,22 @@ import { PRIMARY, SECONDARY } from "./setup-frame";
 /** Where the free month's checkout returns: 9b, Connect your next account. */
 export const NEXT_ACCOUNT_PATH = "/setup/next-account";
 
-function checkoutHref(plan: PaidPlanId, connect: string | null): string {
+function checkoutHref(
+  plan: PaidPlanId,
+  connect: string | null,
+  lane: "dms" | "posts" = "dms",
+): string {
   const q = connect ? `?connect=${encodeURIComponent(connect)}&` : "?";
+  // Lane 3's "See Team and Business plans" (HIG pass, 7 Dec): the same page, its own way back.
+  if (lane === "posts") {
+    return checkoutPageHref({
+      plan,
+      interval: "month",
+      returnTo: `/setup/scheduled${q}`,
+      cancelPath: `/connect-more?from=${NEXT_POSTS_FROM}&all=1&checkout=cancelled`,
+      from: "engagement",
+    });
+  }
   return checkoutPageHref({
     plan,
     interval: "month",
@@ -35,6 +55,7 @@ export async function DmsPlanView({
   connect: rawConnect,
   talk,
   cancelled,
+  lane = "dms",
 }: {
   tenantId: string;
   businessName: string;
@@ -44,6 +65,8 @@ export async function DmsPlanView({
   talk: boolean;
   /** Back from the checkout without a card. */
   cancelled: boolean;
+  /** "posts": lane 3's full plan page (its checkout returns, back link and heading). */
+  lane?: "dms" | "posts";
 }) {
   const db = getServiceClient();
   const [plans, places] = await Promise.all([loadPlans(db), loadMorePlaces(db, tenantId)]);
@@ -55,8 +78,11 @@ export async function DmsPlanView({
   const solo = plans.solo;
   // Shown as Team (its id stays "business").
   const team = plans.business;
-  const soloHref = checkoutHref("solo", connect);
-  const back = `/connect-more?from=${DMS_PLAN_FROM}${connect ? `&connect=${connect}` : ""}`;
+  const posts = lane === "posts";
+  const soloHref = checkoutHref("solo", connect, lane);
+  const back = posts
+    ? `/connect-more?from=${NEXT_POSTS_FROM}&all=1`
+    : `/connect-more?from=${DMS_PLAN_FROM}${connect ? `&connect=${connect}` : ""}`;
   if (talk) {
     return (
       <TalkToUs
@@ -68,11 +94,13 @@ export async function DmsPlanView({
       />
     );
   }
-  const teamHref = checkoutAllowed(team) ? checkoutHref("business", connect) : `${back}&talk=1`;
+  const teamHref = checkoutAllowed(team)
+    ? checkoutHref("business", connect, lane)
+    : `${back}&talk=1`;
   return (
     <div className="mx-auto flex w-full max-w-[520px] flex-col gap-4">
       <Link
-        href="/setup/answer"
+        href={posts ? `/connect-more?from=${NEXT_POSTS_FROM}` : "/setup/answer"}
         className="text-ink-2 hover:text-ink inline-flex min-h-11 items-center self-start text-sm font-medium"
       >
         ← Back
@@ -82,7 +110,9 @@ export async function DmsPlanView({
       </span>
       <div className="flex flex-col gap-1">
         <h1 className="font-display text-[26px] leading-tight font-semibold">
-          {planTitle(connect ? platformLabel(connect) : null)}
+          {posts
+            ? "Post everywhere and plan your month"
+            : planTitle(connect ? platformLabel(connect) : null)}
         </h1>
         <p className="text-ink-2 text-[14.5px]">Pick a plan to connect more accounts.</p>
       </div>

@@ -62,7 +62,7 @@ export function MediaDropZone({
         {!videoOnly && (
           <label
             htmlFor={imageFor}
-            className="border-line-strong bg-surface hover:bg-subtle inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border px-3.5 text-sm font-semibold"
+            className="border-line-strong bg-surface hover:bg-subtle inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border px-3.5 text-sm font-semibold"
           >
             <Camera className="size-[18px]" strokeWidth={1.8} aria-hidden />
             Photos
@@ -70,7 +70,7 @@ export function MediaDropZone({
         )}
         <label
           htmlFor={videoFor}
-          className="border-line-strong bg-surface hover:bg-subtle inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border px-3.5 text-sm font-semibold"
+          className="border-line-strong bg-surface hover:bg-subtle inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border px-3.5 text-sm font-semibold"
         >
           <Film className="size-[18px]" strokeWidth={1.8} aria-hidden />
           {videoOnly ? "Upload a video" : "Video"}

@@ -259,8 +259,18 @@ export function FlowFooter({ back, children }: { back?: ReactNode; children: Rea
   return (
     // Stuck to the bottom on every screen (owner's feedback 4 Dec): Post now never needs a scroll.
     <div className="border-line bg-page sticky bottom-0 z-10 -mx-4 mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 border-t px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))]">
-      <span className="mr-auto">{back}</span>
-      {children}
+      {back && <span className="mr-auto">{back}</span>}
+      {/* HIG pass (7 Dec): with no Back beside it, the main button is full width on a phone,
+          like every other onboarding screen; on the right from 640px up. */}
+      <div
+        className={
+          back
+            ? "contents"
+            : "ml-auto flex w-full flex-wrap justify-end gap-2 *:flex-1 sm:w-auto sm:*:flex-none"
+        }
+      >
+        {children}
+      </div>
     </div>
   );
 }

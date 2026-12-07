@@ -133,6 +133,13 @@ export async function EngagementPlanView({
       >
         See Team and Business plans
       </Link>
+      {/* Same way out as the DMs path's plan page (HIG pass, 7 Dec): never stuck on a sell. */}
+      <Link
+        href="/catch-up"
+        className="text-ink-2 hover:text-ink -mt-2 inline-flex min-h-11 items-center self-center text-sm font-medium underline"
+      >
+        Not now, stay on Free
+      </Link>
     </div>
   );
 }
