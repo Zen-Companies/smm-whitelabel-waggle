@@ -501,7 +501,8 @@ function ReplyCard({
               aria-label={ticked ? "Selected, tap to skip" : "Not selected, tap to send"}
               onClick={onToggle}
               className={cn(
-                "mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-md border-[1.5px]",
+                // 24px box, 44px tap area (HIG pass, 7 Dec).
+                "relative mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-md border-[1.5px] after:absolute after:-inset-[10px] after:content-['']",
                 ticked ? "bg-ink border-ink text-surface" : "border-line-strong bg-surface",
               )}
             >
@@ -516,7 +517,7 @@ function ReplyCard({
             <button
               type="button"
               onClick={onEdit}
-              className="border-line bg-surface hover:border-honey shrink-0 rounded-lg border px-3 py-1.5 text-[13px] font-semibold"
+              className="border-line bg-surface hover:border-honey inline-flex min-h-11 shrink-0 items-center rounded-xl border px-4 text-[13px] font-semibold"
             >
               Edit
             </button>
@@ -754,7 +755,7 @@ function EditSheet({
               type="button"
               disabled={pending}
               onClick={again}
-              className="border-line-strong bg-surface hover:border-honey rounded-full border px-3 py-1.5 text-[13px] font-semibold disabled:opacity-60"
+              className="border-line-strong bg-surface hover:border-honey inline-flex min-h-11 items-center rounded-full border px-4 text-[13px] font-semibold disabled:opacity-60"
             >
               {pending ? "Writing…" : "Write again"}
             </button>
@@ -881,36 +882,33 @@ function Sending({
             Changed your mind? Undo stops {n === 1 ? "it" : n === 2 ? "both" : "them"} before{" "}
             {n === 1 ? "it reaches" : "they reach"} your customers.
           </p>
-          <div
-            role="status"
-            className="bg-ink text-surface mt-auto flex flex-col gap-2 rounded-2xl p-3.5 shadow-[0_8px_24px_rgba(23,20,15,0.18)]"
-          >
+        </>
+      )}
+      {/* HIG pass (7 Dec): one pinned bar on a phone (the dark Undo box floated over it): while
+          the undo runs, "N replies sending" with Undo and the time left as a thin honey line,
+          then Continue, full width on a phone. On a computer it ends the page. */}
+      <div className="border-line bg-page sticky bottom-0 z-10 -mx-4 mt-auto flex flex-col gap-2 border-t px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))] sm:static sm:mx-0 sm:border-t-0 sm:px-0 sm:pb-0">
+        {left > 0 && n > 0 && (
+          <div role="status" className="flex flex-col gap-2">
             <div className="flex items-center justify-between gap-3">
               <span className="text-[14px] font-semibold">
                 {n === 1 ? "1 reply sending" : `${n} replies sending`}
               </span>
-              <button
-                type="button"
-                onClick={undo}
-                disabled={pending}
-                className="bg-honey rounded-lg px-3.5 py-1.5 text-[13.5px] font-bold text-[#17140F] disabled:opacity-60"
-              >
+              <button type="button" onClick={undo} disabled={pending} className={SECONDARY}>
                 {pending ? "Undoing…" : "Undo"}
               </button>
             </div>
-            <span className="block h-1 overflow-hidden rounded-full bg-white/20">
+            <span className="bg-line block h-1 overflow-hidden rounded-full">
               <span
                 className="bg-honey block h-full transition-[width] duration-200 ease-linear"
                 style={{ width: `${(left / undoMs) * 100}%` }}
               />
             </span>
           </div>
-        </>
-      )}
-      <div className="border-line bg-page sticky bottom-0 z-10 -mx-4 flex justify-end border-t px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))] sm:static sm:mx-0 sm:border-t-0 sm:px-0 sm:pb-0">
+        )}
         <button
           type="button"
-          className={PRIMARY}
+          className={cn(PRIMARY, "w-full sm:w-auto sm:self-end")}
           onClick={onContinue}
           disabled={pending || n === 0}
         >
@@ -1026,7 +1024,7 @@ function Done({
                 key={o.platform}
                 href={add(o.platform)}
                 aria-label={`Add ${o.label}`}
-                className="border-line bg-surface hover:border-honey inline-flex size-10 items-center justify-center rounded-xl border"
+                className="border-line bg-surface hover:border-honey inline-flex size-11 items-center justify-center rounded-xl border"
               >
                 <PlatformMark platform={o.platform} size={22} />
               </Link>
@@ -1150,10 +1148,10 @@ function Fixed({
             : "Next: your first post. More posts bring more messages, and Waggle has a reply ready for each."}
         </p>
       </section>
-      <div className="border-line bg-page sticky bottom-0 z-10 -mx-4 mt-auto flex justify-end border-t px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))] sm:static sm:mx-0 sm:border-t-0 sm:px-0 sm:pb-0">
+      <div className="border-line bg-page sticky bottom-0 z-10 -mx-4 mt-auto flex flex-col border-t px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))] sm:static sm:mx-0 sm:border-t-0 sm:px-0 sm:pb-0">
         <Link
           href={firstPostLive ? "/setup/next-posts" : "/setup/first-post"}
-          className={cn(PRIMARY, "no-underline")}
+          className={cn(PRIMARY, "w-full no-underline sm:w-auto sm:self-end")}
         >
           {firstPostLive ? "Plan my next posts" : "Write my first post"}
         </Link>
