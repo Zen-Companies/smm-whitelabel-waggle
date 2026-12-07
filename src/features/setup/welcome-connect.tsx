@@ -21,6 +21,7 @@ import {
   platformLabel,
   type PlatformId,
 } from "@/lib/social/platforms";
+import { connectHint } from "@/lib/social/connect-hints";
 import { connectFirstAccount } from "./actions";
 import { ConnectSubmit, ConnectTileSubmit } from "./connect-pending";
 import {
@@ -61,20 +62,12 @@ import { SwitchHelp } from "./switch-steps";
 const MAIN: PlatformId[] = ["facebook", "instagram", "tiktok", "linkedin"];
 /** Walter's Connect: the first row is the suggested one (honey). */
 const SUGGESTED = "facebook";
-/** Walter's lines under the four main places (combined onboarding, 5 Dec); the rest keep theirs. */
-const ROW_LINE: Partial<Record<string, string>> = {
-  facebook: "Page messages, comments, reviews",
-  instagram: "Business or creator account",
-  tiktok: "Business account comments",
-  linkedin: "Page comments",
-};
 /**
- * The two connects that fail most for owners (production, 28 Nov to 1 Dec; launch plan P1): said
- * on the tile before they tap.
+ * Facebook's connect fails most for owners (production, 28 Nov to 1 Dec; launch plan P1): said on
+ * the tile before they tap. TikTok's line moved to its connect hint (7 Dec).
  */
 const TILE_HINT: Partial<Record<string, string>> = {
   facebook: "Tick your business Page in the window that opens.",
-  tiktok: "Needs a TikTok business account.",
 };
 
 /** Platforms that connect through a sign-in and come back here, with their switch. */
@@ -117,7 +110,8 @@ function ConnectTile({
     ? "Coming soon"
     : connected
       ? "Connected"
-      : (ROW_LINE[id] ?? (id in PLATFORMS ? PLATFORMS[id as PlatformId].line : ""));
+      : // What's needed before connecting (7 Dec), else what Waggle does there.
+        (connectHint(id)?.needs ?? (id in PLATFORMS ? PLATFORMS[id as PlatformId].line : ""));
   const inner = (
     <>
       {id in PLATFORMS ? (
@@ -296,6 +290,11 @@ export function WelcomeConnect({
         <UnfinishedNote
           unfinished={retry}
           label={labelOf(retry.platform)}
+          other={
+            <Link href="/connect" scroll={false} className="action-link text-sm">
+              Connect another platform
+            </Link>
+          }
           tryAgain={
             <form action={connectAccount}>
               <input type="hidden" name="platform" value={retry.platform} />
@@ -397,6 +396,7 @@ export function WelcomeConnect({
             problem={problem}
             hasBrand={hasBrand}
             finishHref={free ? "/catch-up" : "/today"}
+            ios={device === "ios"}
           />
         )}
         {free && (free.full || problem?.kind === "free-full") ? (
@@ -414,7 +414,7 @@ export function WelcomeConnect({
             )}
           </>
         ) : problem?.kind === "instagram-personal" ? null : beforeOpen ? (
-          <BeforeConnect platform={beforeOpen} hasBrand={hasBrand} />
+          <BeforeConnect platform={beforeOpen} hasBrand={hasBrand} ios={device === "ios"} />
         ) : (
           tiles
         )}

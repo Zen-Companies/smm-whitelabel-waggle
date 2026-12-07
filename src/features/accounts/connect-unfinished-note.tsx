@@ -3,6 +3,7 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { StateMark } from "@/components/app/state-mark";
+import { appSwitchTip, connectHint, isIosAgent } from "@/lib/social/connect-hints";
 import {
   connectTroubleTips,
   unfinishedNoteText,
@@ -33,24 +34,30 @@ function rememberDismissed(id: string) {
 /**
  * The note for a connect that never came back: shows once the try is a minute old, goes at 2
  * hours, and × hides it for that try on this device. `tryAgain` starts a new connect the normal
- * way (the Connect button's own start, or the setup tile's form).
+ * way (the Connect button's own start, or the setup tile's form); `other` is setup's "Connect
+ * another platform". Under the note, what the platform needs (7 Dec) and, on an iPhone, the
+ * Instagram tip.
  */
 export function UnfinishedNote({
   unfinished,
   label,
   tryAgain,
+  other = null,
 }: {
   unfinished: UnfinishedConnect;
   label: string;
   tryAgain: ReactNode;
+  other?: ReactNode;
 }) {
   const [due, setDue] = useState(unfinished.showInMs === 0);
   const [over, setOver] = useState(false);
   const [dismissed, setDismissed] = useState(false);
+  const [ios, setIos] = useState(false);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reads browser storage once
     setDismissed(wasDismissed(unfinished.id));
+    setIos(isIosAgent(navigator.userAgent));
     const show = window.setTimeout(() => setDue(true), unfinished.showInMs);
     const hide = window.setTimeout(() => setOver(true), unfinished.hideInMs);
     return () => {
@@ -60,6 +67,8 @@ export function UnfinishedNote({
   }, [unfinished.id, unfinished.showInMs, unfinished.hideInMs]);
 
   if (!due || over || dismissed) return null;
+  const detail = connectHint(unfinished.platform)?.detail;
+  const tip = appSwitchTip(unfinished.platform, ios);
   const dismiss = () => {
     rememberDismissed(unfinished.id);
     setDismissed(true);
@@ -83,7 +92,16 @@ export function UnfinishedNote({
           <X className="size-4" aria-hidden />
         </button>
       </div>
-      <div className="flex flex-wrap items-center gap-3">{tryAgain}</div>
+      {(detail || tip) && (
+        <div className="text-ink-2 flex flex-col gap-1 pl-[22px] text-[13px]">
+          {detail && <p>{detail}</p>}
+          {tip && <p>{tip}</p>}
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-3">
+        {tryAgain}
+        {other}
+      </div>
     </div>
   );
 }

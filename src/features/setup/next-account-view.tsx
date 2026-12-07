@@ -15,6 +15,7 @@ import {
 import { can } from "@/features/orgs";
 import { getCurrentTenant } from "@/features/tenants";
 import { isPlatformId, platformLabel } from "@/lib/social/platforms";
+import { connectHint } from "@/lib/social/connect-hints";
 import { getServiceClient } from "@/lib/supabase/service";
 import { viewerTimeZone } from "@/lib/time/viewer-zone";
 import { nextPlatform, roomLine } from "./dms-path";
@@ -29,6 +30,7 @@ import { PRIMARY, QUIET } from "./setup-frame";
 /** Where each Connect comes back to: Walter's 10, the waggle dance, then Today. */
 export const CONNECTED_PATH = "/setup/connected";
 
+/** Used where a platform has no connect hint (connect-hints.ts says what's needed first). */
 const SUBLINE: Record<string, string> = {
   instagram: "Business or creator account",
   facebook: "Your Facebook Page",
@@ -161,7 +163,11 @@ export async function NextAccountView({
                 <PlatformMark platform={p} size={32} />
                 <span className="flex min-w-0 flex-1 flex-col">
                   <b className="text-[15px] font-semibold">{platformLabel(p)}</b>
-                  {SUBLINE[p] && <span className="text-ink-2 text-[13px]">{SUBLINE[p]}</span>}
+                  {(connectHint(p)?.needs ?? SUBLINE[p]) && (
+                    <span className="text-ink-2 text-[13px]">
+                      {connectHint(p)?.needs ?? SUBLINE[p]}
+                    </span>
+                  )}
                 </span>
                 <ConnectForm
                   platform={p}
