@@ -524,7 +524,7 @@ function SubmitButton({ label, className }: { label: string; className?: string 
 function Shell({ children }: { children: ReactNode }) {
   return (
     <main className="mx-auto flex w-full max-w-[720px] flex-col gap-4 px-4 pt-6 pb-4 sm:pb-16 md:pt-8">
-      <Lane3Top at={4} />
+      <Lane3Top />
       {children}
     </main>
   );

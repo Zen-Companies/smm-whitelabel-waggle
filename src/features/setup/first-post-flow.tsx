@@ -639,7 +639,7 @@ export function FirstPostFlow({
     const action = saved ? "Next" : picked ? "Use this" : "Write it for me";
     return (
       <Shell>
-        {lane3 && <Lane3Top at={1} />}
+        {lane3 && <Lane3Top />}
         <Link href={saved ? "/setup/waiting" : "/setup"} className={TOP_BACK}>
           ← Back
         </Link>
@@ -869,7 +869,7 @@ export function FirstPostFlow({
     const writing = busy === "write";
     return (
       <Shell wide>
-        {lane3 && <Lane3Top at={2} />}
+        {lane3 && <Lane3Top />}
         <button
           type="button"
           className={TOP_BACK}
@@ -1008,7 +1008,7 @@ export function FirstPostFlow({
   const isLive = post?.status === "published" || post?.status === "partial";
   return (
     <Shell wide>
-      {lane3 && <Lane3Top at={3} />}
+      {lane3 && <Lane3Top />}
       <div className="grid gap-5 md:grid-cols-[1fr_0.95fr]">
         <div className="relative flex min-w-0 flex-col gap-3">
           {lane3 && !failed && <Confetti />}
