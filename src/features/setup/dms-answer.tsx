@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { Check, X } from "lucide-react";
+import { Check, ChevronRight, X } from "lucide-react";
 import { cn } from "cn";
 import { BeeBody } from "@/components/app/bee";
 import { PlatformMark } from "@/components/app/platform-mark";
@@ -954,53 +954,35 @@ function Done({
         {copy.more && (
           <p className="text-ink-2 text-[14.5px]">
             Nice. <b className="text-ink font-semibold">{copy.more}</b>{" "}
-            <button type="button" onClick={onKeep} className="link-inline cursor-pointer">
+            <button
+              type="button"
+              onClick={onKeep}
+              className="text-ink decoration-line-strong hover:decoration-ink -my-3 cursor-pointer py-3 font-semibold underline underline-offset-2"
+            >
               Keep answering
             </button>
           </p>
         )}
       </div>
-      <ul aria-label="Your setup" className="flex flex-col gap-2">
+      {/* HIG pass (7 Dec): one grouped list (hairlines between rows) instead of six boxes in
+          three styles; rows that open something end in a chevron; nothing that isn't a button
+          looks like one. */}
+      <ul
+        aria-label="Your setup"
+        className="border-line bg-surface divide-line divide-y overflow-hidden rounded-2xl border"
+      >
         <Row done>Account created</Row>
         <Row done>{platform} connected</Row>
         {sent > 0 && <Row done>{answeredLine(sent)}</Row>}
         <Row current>Add your next account</Row>
-        <li>
-          <Link
-            href="/setup/first-post"
-            className="border-line bg-surface hover:border-honey text-ink flex items-center gap-3 rounded-xl border px-3.5 py-3 no-underline"
-          >
-            <span
-              aria-hidden
-              className="border-line-strong size-5 shrink-0 rounded-full border-[1.5px]"
-            />
-            <span className="flex min-w-0 flex-1 flex-col">
-              <b className="text-[14px] font-semibold">Next fix: more engagement</b>
-              {postsLine && <span className="text-danger text-[12.5px]">{postsLine}</span>}
-            </span>
-            <span className="text-honey-text shrink-0 text-[13px] font-semibold">
-              Write a post →
-            </span>
-          </Link>
-        </li>
-        <li>
-          <Link
-            href="/teach/business-info"
-            className="border-line bg-surface hover:border-honey text-ink flex items-center gap-3 rounded-xl border border-dashed px-3.5 py-3 no-underline"
-          >
-            <span
-              aria-hidden
-              className="border-line-strong size-5 shrink-0 rounded-full border-[1.5px]"
-            />
-            <span className="flex min-w-0 flex-1 flex-col">
-              <b className="text-[14px] font-semibold">
-                Next fix: teach Waggle your prices and hours
-              </b>
-              {teachLine && <span className="text-ink-2 text-[12.5px]">{teachLine}</span>}
-            </span>
-            <span className="text-honey-text shrink-0 text-[13px] font-semibold">Teach →</span>
-          </Link>
-        </li>
+        <LinkRow href="/setup/first-post" action="Write a post">
+          <b className="text-[14px] font-semibold">Next fix: more engagement</b>
+          {postsLine && <span className="text-ink-2 text-[12.5px]">{postsLine}</span>}
+        </LinkRow>
+        <LinkRow href="/teach/business-info" action="Teach">
+          <b className="text-[14px] font-semibold">Next fix: teach Waggle your prices and hours</b>
+          {teachLine && <span className="text-ink-2 text-[12.5px]">{teachLine}</span>}
+        </LinkRow>
       </ul>
       {next && (
         <div className="border-honey-border bg-honey-tint flex items-start gap-3 rounded-2xl border p-4">
@@ -1048,12 +1030,8 @@ function Row({
   return (
     <li
       className={cn(
-        "flex items-center gap-3 rounded-xl border px-3.5 py-3 text-[14px]",
-        done
-          ? "border-success/25 bg-success-soft text-success"
-          : current
-            ? "border-honey bg-surface font-semibold"
-            : "border-line bg-surface",
+        "flex min-h-11 items-center gap-3 px-3.5 py-3 text-[14px]",
+        current ? "font-semibold" : done ? "text-ink-2" : "",
       )}
     >
       {done ? (
@@ -1061,9 +1039,37 @@ function Row({
           <Check className="size-3.5" strokeWidth={3} aria-hidden />
         </span>
       ) : (
-        <span aria-hidden className="border-honey size-5 shrink-0 rounded-full border-[1.5px]" />
+        <span aria-hidden className="border-honey size-5 shrink-0 rounded-full border-2" />
       )}
       {children}
+    </li>
+  );
+}
+
+/** A row of the grouped list that opens a page: its words, a quiet action and a chevron. */
+function LinkRow({
+  href,
+  action,
+  children,
+}: {
+  href: string;
+  action: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <li>
+      <Link
+        href={href}
+        className="hover:bg-subtle text-ink flex min-h-11 items-center gap-3 px-3.5 py-3 no-underline"
+      >
+        <span
+          aria-hidden
+          className="border-line-strong size-5 shrink-0 rounded-full border-[1.5px]"
+        />
+        <span className="flex min-w-0 flex-1 flex-col">{children}</span>
+        <span className="text-honey-text shrink-0 text-[13px] font-semibold">{action}</span>
+        <ChevronRight className="text-ink-3 -ml-1.5 size-4 shrink-0" aria-hidden />
+      </Link>
     </li>
   );
 }
