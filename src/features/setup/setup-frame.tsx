@@ -147,6 +147,7 @@ export function StatRow({
   stats,
   accent,
   label,
+  compact = false,
 }: {
   stats: {
     key: string;
@@ -158,13 +159,22 @@ export function StatRow({
   accent: string | null;
   /** The row's name for screen readers. */
   label: string;
+  /**
+   * HIG pass (7 Dec): on a phone, all four in one short row with small numbers, so the decision
+   * under it is on the first screen. From sm: up, the usual tiles.
+   */
+  compact?: boolean;
 }) {
   return (
     <ul
       aria-label={label}
       aria-live="polite"
       className={cn(
-        "grid grid-cols-2 gap-2",
+        compact
+          ? stats.length >= 4
+            ? "grid grid-cols-4 gap-1.5 sm:gap-2"
+            : "grid grid-cols-3 gap-1.5 sm:gap-2"
+          : "grid grid-cols-2 gap-2",
         stats.length >= 4 ? "sm:grid-cols-4" : stats.length === 3 ? "sm:grid-cols-3" : "",
       )}
     >
@@ -174,19 +184,28 @@ export function StatRow({
           <li
             key={s.key}
             className={cn(
-              "flex min-w-0 flex-col gap-1 rounded-2xl border px-3.5 py-3",
+              "flex min-w-0 flex-col gap-1 rounded-2xl border",
+              compact ? "px-2.5 py-2 sm:px-3.5 sm:py-3" : "px-3.5 py-3",
               on ? "border-honey-border bg-honey-tint" : "border-line bg-surface",
             )}
           >
             <b
               className={cn(
-                "font-display text-[34px] leading-none font-semibold tabular-nums md:text-[40px]",
+                "font-display leading-none font-semibold tabular-nums md:text-[40px]",
+                compact ? "text-[22px] sm:text-[34px]" : "text-[34px]",
                 s.tone === "lost" ? "text-danger" : on ? "text-honey-text" : "text-ink",
               )}
             >
               {s.value}
             </b>
-            <span className="text-ink-2 text-[13.5px] leading-snug font-medium">{s.label}</span>
+            <span
+              className={cn(
+                "text-ink-2 leading-snug font-medium",
+                compact ? "text-[12px] sm:text-[13.5px]" : "text-[13.5px]",
+              )}
+            >
+              {s.label}
+            </span>
             {s.note && <span className="text-ink-3 text-[12px] italic">{s.note}</span>}
           </li>
         );

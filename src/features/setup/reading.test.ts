@@ -150,6 +150,11 @@ describe("readStateOf", () => {
 });
 
 describe("statAccent", () => {
+  it("follows the suggested path once there is one", () => {
+    const tiles = readingTiles(progress({ postsFound: 3, phase: "ready", waiting: 5 }));
+    expect(statAccent(tiles, "dms")).toBe("waiting");
+    expect(statAccent(tiles, "engagement")).toBe("posts");
+  });
   it("puts the page's own posts in honey when they were counted", () => {
     expect(statAccent(readingTiles(progress({ postsFound: 2 })))).toBe("posts");
   });
