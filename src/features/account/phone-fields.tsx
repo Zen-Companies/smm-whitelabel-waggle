@@ -83,12 +83,13 @@ export function PhoneFields({
           </p>
         )}
       </div>
-      <label className="border-line bg-surface flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 text-[13px] leading-snug">
+      {/* The whole row is the tap target (HIG: 44px and up); the box itself 20px (7 Dec). */}
+      <label className="border-line bg-surface flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border p-3 text-[13px] leading-snug">
         <input
           type="checkbox"
           name="smsConsent"
           defaultChecked={defaultConsent}
-          className="accent-honey mt-0.5 size-4 shrink-0"
+          className="accent-honey mt-px size-5 shrink-0"
         />
         <span className="text-ink-2">
           {consentLabel}{" "}

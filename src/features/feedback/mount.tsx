@@ -7,12 +7,24 @@ import { FeedbackWidget } from "./widget";
 export async function Feedback({
   orgId,
   tenantId,
+  hideOnPhone = false,
 }: {
   orgId: string | null;
   tenantId: string | null;
+  /** Onboarding steps (HIG pass, 7 Dec): on a phone the button would cover the pinned main
+   *  action; "Need help?" in the header is the way in there. */
+  hideOnPhone?: boolean;
 }) {
   const user = await getCurrentUser();
   const db = getServiceClient();
   const [earlier, nudges] = await Promise.all([loadEarlier(db, user.id), eligibleNudges(db, user)]);
-  return <FeedbackWidget orgId={orgId} tenantId={tenantId} earlier={earlier} nudges={nudges} />;
+  return (
+    <FeedbackWidget
+      orgId={orgId}
+      tenantId={tenantId}
+      earlier={earlier}
+      nudges={nudges}
+      hideOnPhone={hideOnPhone}
+    />
+  );
 }
