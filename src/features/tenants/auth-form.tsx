@@ -13,6 +13,7 @@ import {
   InAppGuard,
   OrDivider,
   SignupStatCards,
+  TRUST_LINE,
 } from "@/features/auth";
 import { authErrorType, SiteAnalytics, trackSiteEvent } from "@/features/ad-tracking/client";
 import { recordInAppSwitch } from "./in-app-actions";
@@ -319,9 +320,15 @@ export function AuthForm({
                 </p>
               ) : (
                 isSignup && (
-                  <p className="text-ink-2 -mt-2 text-center text-[13px]">
-                    No card needed to start.
-                  </p>
+                  <>
+                    <p className="text-ink-2 -mt-2 text-center text-[13px]">
+                      No card needed to start.
+                    </p>
+                    {/* Walter's third stat card, as the trust line on phones (HIG pass, 7 Dec). */}
+                    <p className="text-ink-2 -mt-2 text-center text-[13px] lg:hidden">
+                      <b className="text-ink font-semibold">{TRUST_LINE.num}</b> {TRUST_LINE.text}
+                    </p>
+                  </>
                 )
               )}
               <p className="text-ink-2 text-center text-sm">

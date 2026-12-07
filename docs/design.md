@@ -190,4 +190,4 @@ The owner's rule (7 Dec): the redesign follows **Apple's Human Interface Guideli
 - Checked at 390px wide and on desktop, in light and dark.
 
 ### 9.10 Applied so far
-- **Sign up (7 Dec):** one column (name, email, password), the hint "At least 10 characters." under the password, no "Confirm password" (the eye button shows what was typed), 44px fields with 16px text on phones.
+- **Sign up (7 Dec):** one column (name, email, password), the hint "At least 10 characters." under the password, no "Confirm password" (the eye button shows what was typed), 44px fields with 16px text on phones. Phones: Walter's two stat cards side by side (no sideways swipe, nothing hidden off-screen); his third card ("0 made-up prices…") is a trust line under "No card needed to start."
