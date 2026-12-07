@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useEffectEvent, useRef, useState, useTransition } from "react";
 import { Check, ChevronRight, X } from "lucide-react";
 import { cn } from "cn";
 import { BeeBody } from "@/components/app/bee";
@@ -30,7 +30,7 @@ import {
   nextWhy,
   sendLabel,
 } from "./dms-path";
-import { OnboardingSteps } from "./onboarding-steps";
+import { Confetti, OnboardingSteps } from "./onboarding-steps";
 import { LANE3_SECOND, SEND_ONE, waitedTitle, waitingFinding } from "./engagement-path";
 import { PRIMARY, QUIET, SECONDARY } from "./setup-frame";
 
@@ -835,6 +835,14 @@ function Sending({
   }, [left, undoMs, screen.startedAt]);
   const live = screen.sent.filter((s) => !undone.has(s.item.itemId));
   const n = live.length;
+  // Owner, 7 Dec: once the undo time is over, on to "Replies sent" by itself (a moment on
+  // "On its way" first); Continue only skips the wait.
+  const moveOn = useEffectEvent(() => onContinue());
+  useEffect(() => {
+    if (left > 0 || n === 0 || pending) return;
+    const t = setTimeout(moveOn, 900);
+    return () => clearTimeout(t);
+  }, [left, n, pending]);
   const undo = () =>
     start(async () => {
       setNote(null);
@@ -965,7 +973,9 @@ function Done({
     p ? `/connect-more?from=dms&connect=${encodeURIComponent(p)}` : "/connect-more?from=dms";
   return (
     <div className="mx-auto flex w-full max-w-[608px] flex-1 flex-col gap-4">
-      <div className="flex flex-col items-center gap-2 pt-2 text-center">
+      <div className="relative flex flex-col items-center gap-2 pt-2 text-center">
+        {/* Walter's screen 7: confetti over the header, once (none with reduced motion). */}
+        {sent > 0 && <Confetti />}
         <span className="bg-success-soft inline-flex size-16 items-center justify-center rounded-full">
           <span className="bg-success text-surface inline-flex size-11 items-center justify-center rounded-full">
             <Check className="size-6" strokeWidth={3} aria-hidden />
@@ -1014,26 +1024,28 @@ function Done({
           </span>
         </div>
       )}
+      {/* HIG pass (7 Dec): "or pick another" sits on the page; the pinned bar on a phone holds
+          only the main action (it was ~150px and hid the tip above). */}
+      {others.length > 0 && (
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <span className="text-ink-3 text-[12.5px]">or pick another</span>
+          {others.slice(0, 4).map((o) => (
+            <Link
+              key={o.platform}
+              href={add(o.platform)}
+              aria-label={`Add ${o.label}`}
+              className="border-line bg-surface hover:border-honey inline-flex size-11 items-center justify-center rounded-xl border"
+            >
+              <PlatformMark platform={o.platform} size={22} />
+            </Link>
+          ))}
+        </div>
+      )}
       <div className="border-line bg-page sticky bottom-0 z-10 -mx-4 mt-auto flex flex-col items-stretch gap-2 border-t px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))] sm:static sm:mx-0 sm:border-t-0 sm:px-0 sm:pb-0">
         <Link href={add(next?.platform ?? null)} className={cn(PRIMARY, "gap-2 no-underline")}>
           {next && <PlatformMark platform={next.platform} size={20} />}
           {next ? `Add ${next.label} next` : "Add your next account"}
         </Link>
-        {others.length > 0 && (
-          <div className="flex flex-wrap items-center justify-center gap-2">
-            <span className="text-ink-3 text-[12.5px]">or pick another</span>
-            {others.slice(0, 4).map((o) => (
-              <Link
-                key={o.platform}
-                href={add(o.platform)}
-                aria-label={`Add ${o.label}`}
-                className="border-line bg-surface hover:border-honey inline-flex size-11 items-center justify-center rounded-xl border"
-              >
-                <PlatformMark platform={o.platform} size={22} />
-              </Link>
-            ))}
-          </div>
-        )}
       </div>
     </div>
   );
