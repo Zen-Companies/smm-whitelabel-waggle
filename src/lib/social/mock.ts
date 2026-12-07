@@ -2133,7 +2133,8 @@ export class MockSocialProvider implements SocialProvider {
       accounts: added.map((a) => ({
         accountId: a.accountId,
         platform: a.platform,
-        username: "Sample Café",
+        // Its own name per test business (7 Dec), so a new one is never "read before".
+        username: `Sample Café ${input!.profileId.slice(-4)}`,
         status: "healthy" as const,
         needsReconnect: false,
         canPost: true,

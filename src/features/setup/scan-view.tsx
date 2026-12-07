@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState, useTransition, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { Check, ChevronRight, Heart, MessageCircle } from "lucide-react";
 import { cn } from "cn";
 import { BeeLoading } from "@/components/app/bee";
@@ -145,7 +146,8 @@ function ChoiceButton({
   onPick,
 }: {
   path: StartPath;
-  line: ChoiceLine;
+  /** No stat when nothing was read (read before elsewhere): the body only. */
+  line: ChoiceLine | { stat: null; tone: ChoiceLine["tone"]; body: string };
   suggested: boolean;
   disabled: boolean;
   onPick: () => void;
@@ -173,9 +175,11 @@ function ChoiceButton({
         <b className="text-[16px] font-semibold">
           {path === "dms" ? "Get on top of my DMs" : "Get more engagement"}
         </b>
-        <b className={cn("text-[14px] font-semibold", suggested ? "" : STAT_TONE[line.tone])}>
-          {line.stat}
-        </b>
+        {line.stat && (
+          <b className={cn("text-[14px] font-semibold", suggested ? "" : STAT_TONE[line.tone])}>
+            {line.stat}
+          </b>
+        )}
         <span className={cn("text-[13.5px]", suggested ? "text-[#17140F]/80" : "text-ink-2")}>
           {line.body}
         </span>
@@ -390,5 +394,66 @@ export function NothingToCatchUp({
         </Link>
       </div>
     </div>
+  );
+}
+
+/**
+ * Walter's choice when the account was read before elsewhere (owner, 7 Dec): nothing new was
+ * read, so no numbers and nothing SUGGESTED. DMs goes home (new messages land there with a reply
+ * ready), engagement to the first post; the pick is saved like the scan's.
+ */
+export function NoReadChoice({ homeHref, top }: { homeHref: string; top?: ReactNode }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [failed, setFailed] = useState(false);
+  const pick = (path: StartPath) =>
+    start(async () => {
+      setFailed(false);
+      const r = await pickStartPathAction({ path, from: "read_before", suggested: null }).catch(
+        () => ({ ok: false }),
+      );
+      if (!r.ok) {
+        setFailed(true);
+        return;
+      }
+      router.push(path === "dms" ? homeHref : "/setup/first-post");
+    });
+  const lines: Record<StartPath, { stat: null; tone: "plain"; body: string }> = {
+    dms: { stat: null, tone: "plain", body: "Waggle will catch every new DM from here on." },
+    engagement: {
+      stat: null,
+      tone: "plain",
+      body: "Write one post and Waggle shares it to all your socials at once. More likes, more comments, more people finding you.",
+    },
+  };
+  return (
+    <section aria-labelledby="no-read-title" className="flex flex-col gap-4">
+      <div className="flex flex-col gap-1">
+        <h1
+          id="no-read-title"
+          className="font-display text-[22px] leading-tight font-semibold md:text-[24px]"
+        >
+          What do you want to fix first?
+        </h1>
+        {top}
+      </div>
+      <div className="flex flex-col gap-4 pt-1">
+        {(["dms", "engagement"] as const).map((path) => (
+          <ChoiceButton
+            key={path}
+            path={path}
+            line={lines[path]}
+            suggested={false}
+            disabled={pending}
+            onPick={() => pick(path)}
+          />
+        ))}
+      </div>
+      {failed && (
+        <p role="alert" className="text-danger text-sm">
+          Couldn&apos;t save your pick. Try again.
+        </p>
+      )}
+    </section>
   );
 }

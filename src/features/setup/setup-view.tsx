@@ -312,7 +312,17 @@ async function quietRead(
 }> {
   const { d, now } = input;
   const p = d.progress;
-  if (!p || d.readBefore) return { quiet: null, choice: null };
+  // Read before elsewhere (owner, 7 Dec): no numbers, but the owner still picks where to start
+  // (Walter's choice), so the screen isn't a dead end.
+  if (d.readBefore) {
+    return {
+      quiet: null,
+      choice: quietPathEnabled()
+        ? { startPath: null, homeHref: input.onFree ? "/catch-up" : "/today" }
+        : null,
+    };
+  }
+  if (!p) return { quiet: null, choice: null };
   try {
     const enabled = quietPathEnabled();
     const [state, startPath] = await Promise.all([
@@ -320,9 +330,7 @@ async function quietRead(
       loadStartPath(db, input.tenantId),
     ]);
     // Free's home is What's waiting; with a plan, Today.
-    const choice = enabled
-      ? { startPath, homeHref: input.onFree ? "/catch-up" : "/today" }
-      : null;
+    const choice = enabled ? { startPath, homeHref: input.onFree ? "/catch-up" : "/today" } : null;
     if (p.phase === "reading") return { quiet: null, choice };
     const messages = p.commentsFound + p.messagesFound;
     const postsFound = p.postsFound ?? null;
@@ -377,11 +385,7 @@ async function quietRead(
 
 /** The owner's pick after the scan (tenants.start_path), or null before they pick. */
 async function loadStartPath(db: ServiceClient, tenantId: string): Promise<StartPath | null> {
-  const { data, error } = await db
-    .from("tenants")
-    .select("start_path")
-    .eq("id", tenantId)
-    .single();
+  const { data, error } = await db.from("tenants").select("start_path").eq("id", tenantId).single();
   if (error) throw new Error(`tenants start_path lookup failed: ${error.message}`);
   return isStartPath(data.start_path) ? data.start_path : null;
 }
