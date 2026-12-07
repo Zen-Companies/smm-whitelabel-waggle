@@ -37,7 +37,9 @@ export type {
 
 export { MOCK_MEDIA_DIR, MockSocialProvider, resolveSocialProviderMode } from "./mock";
 
-const providers: Partial<Record<"mock" | "zernio", SocialProvider>> = {};
+// On globalThis so `next dev`'s separate server bundles share one mock (its state is in memory).
+const g = globalThis as { __socialProviders?: Partial<Record<"mock" | "zernio", SocialProvider>> };
+const providers = (g.__socialProviders ??= {});
 
 /**
  * Zernio, or the in-process mock when `SOCIAL_PROVIDER_MODE=mock` (default under Vitest). The
@@ -48,7 +50,9 @@ export function getSocialProvider(): SocialProvider {
   const mode = resolveSocialProviderMode(process.env);
   if (!providers[mode]) {
     if (mode === "mock") {
-      providers.mock = new MockSocialProvider();
+      providers.mock = new MockSocialProvider(undefined, {
+        sampleInbox: process.env.MOCK_SAMPLE_INBOX === "1",
+      });
     } else {
       const apiKey = process.env.ZERNIO_API_KEY;
       if (!apiKey) throw new Error("ZERNIO_API_KEY must be set");

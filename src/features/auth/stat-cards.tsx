@@ -46,7 +46,6 @@ export function SignupStatCards({ className }: { className?: string }) {
             "flex min-h-[132px] min-w-0 flex-col gap-1 rounded-[18px] border p-3.5",
             c.tone === "honey" && "border-honey-border bg-honey text-[#17140F]",
             c.tone === "ink" && "border-transparent bg-[#17140F] text-[#F3EFE6]",
-            c.tone === "plain" && "border-line bg-surface text-ink",
           )}
         >
           <span className="text-xs font-bold tracking-[0.06em] uppercase opacity-80">{c.kick}</span>
