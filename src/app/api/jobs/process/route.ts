@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import * as Sentry from "@sentry/nextjs";
+import { after } from "next/server";
 import {
   backfillComments,
   checkAccountsHealth,
@@ -60,8 +61,25 @@ function authorized(request: Request): boolean {
   return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
+/**
+ * Keeps the Zernio webhook warm (hotfix 8 Dec): after a quiet spell its first request took ~6 s
+ * on staging, over Zernio's 5 s, so deliveries timed out and Zernio paused the endpoint. This job
+ * runs every minute; a cheap GET after each run keeps that function awake. Never blocks the job.
+ */
+function warmZernioWebhook(): void {
+  const appUrl = process.env.APP_URL;
+  if (!appUrl) return;
+  after(async () => {
+    await fetch(`${appUrl}/api/webhooks/zernio`, {
+      method: "GET",
+      signal: AbortSignal.timeout(10_000),
+    }).catch(() => undefined);
+  });
+}
+
 export async function POST(request: Request): Promise<Response> {
   if (!authorized(request)) return Response.json({ error: "unauthorized" }, { status: 401 });
+  warmZernioWebhook();
   try {
     const db = getServiceClient();
     const deadline = createDeadline();
