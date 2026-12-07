@@ -5,6 +5,7 @@ import { decideDraft, undoApprovalAction } from "@/features/approvals";
 import { draftPulledItem, redraftPulledItem } from "@/features/catch-up";
 import { getTenantFor, NOT_ALLOWED } from "@/features/tenants";
 import { recordJourney } from "@/lib/journey";
+import { markOnboardingDone } from "@/lib/setup/onboarding";
 import { getServiceClient } from "@/lib/supabase/service";
 import { answerWaitingMessage } from "./actions";
 import { saveChatFact, saveChatHours } from "./chat-actions";
@@ -100,6 +101,15 @@ export async function sendAnswer(input: {
   if (parsed.data.body) fd.set("body", parsed.data.body);
   const r = await decideDraft({}, fd);
   if (r.error) return { error: r.error, gone: true };
+  // A reply sent is the owner's first win: through onboarding (owner, 7 Dec).
+  const tenant = await getTenantFor("replies.approve");
+  if (tenant) {
+    await markOnboardingDone(getServiceClient(), {
+      tenantId: tenant.id,
+      how: "first_win",
+      userId: tenant.userId,
+    }).catch(() => false);
+  }
   return { ok: true };
 }
 
