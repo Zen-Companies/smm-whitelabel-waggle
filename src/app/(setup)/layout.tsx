@@ -12,7 +12,7 @@ import { touchActivity } from "@/features/crm";
 import { Feedback, HelpButton } from "@/features/feedback";
 import { headerExit, showsOrgSwitcher } from "@/features/setup";
 import { can, listMyOrgs, loadPendingInvites, OrgMenu, PendingInvites } from "@/features/orgs";
-import { ConfirmEmailQuietLine, getOpenOrg, signOut } from "@/features/tenants";
+import { getOpenOrg, signOut } from "@/features/tenants";
 import { PATH_HEADER } from "@/lib/routes";
 import { getCurrentUser } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/service";
@@ -123,21 +123,12 @@ async function SetupGate({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * The quiet confirm line, except on What's waiting (/catch-up), which shows the full one, and on
- * Connect (owner, 7 Dec): connecting the first account is the one job there, nothing else asks.
+ * No floating Feedback button on a phone during onboarding (HIG pass, 7 Dec): it covered the
+ * screen's content, and the header has Need help?.
  */
-async function SetupConfirmLine() {
-  const h = await headers();
-  const path = (h.get(PATH_HEADER) ?? "").split("?")[0];
-  if (path.startsWith("/catch-up") || path === "/connect") return null;
-  return <ConfirmEmailQuietLine />;
-}
-
-/** On Connect, no floating Feedback button on a phone (HIG pass, 7 Dec): the header has Need help?. */
 async function SetupFeedback() {
-  const [open, h] = await Promise.all([getOpenOrg(), headers()]);
-  const path = (h.get(PATH_HEADER) ?? "").split("?")[0];
-  return <Feedback orgId={open?.id ?? null} tenantId={null} hideOnPhone={path === "/connect"} />;
+  const open = await getOpenOrg();
+  return <Feedback orgId={open?.id ?? null} tenantId={null} hideOnPhone />;
 }
 
 // Pages with no brand open (T54, design v3 "Organizations", OrgSignup): Walter's onboarding header
@@ -149,12 +140,8 @@ export default function SetupLayout({ children }: LayoutProps<"/">) {
       <Suspense fallback={<div className="border-line bg-surface min-h-14 border-b" />}>
         <SetupHeader />
       </Suspense>
-      {/* Confirm later's full line shows in the app, once setup is done (21 Nov): during
-          onboarding "Wrong email?" led to Settings, which sends you back to setup. Onboarding
-          fix 1 (4 Dec): here, a quiet line with Send again only (What's waiting has the full one). */}
-      <Suspense fallback={null}>
-        <SetupConfirmLine />
-      </Suspense>
+      {/* No "Confirm your email" line during onboarding (owner, 7 Dec): one job per screen. The
+          app shows it once setup is done. */}
       <Suspense fallback={null}>
         <SetupGate>{children}</SetupGate>
       </Suspense>

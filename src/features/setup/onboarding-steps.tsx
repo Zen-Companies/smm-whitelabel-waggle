@@ -19,10 +19,11 @@ export function OnboardingSteps({
 }) {
   const labels = ["Connect", second, third];
   // HIG pass (7 Dec, owner's pick): on a phone one line "Step 1 of 3 · Connect" with a thin bar
-  // showing how far along; from sm: up the numbered steps with every label.
+  // showing how far along; from sm: up the numbered steps with every label. The phone line is
+  // full width wherever it sits (it shrank inside the scan's row, 7 Dec).
   return (
     <>
-      <div className="flex flex-col gap-2 sm:hidden" aria-hidden>
+      <div className="flex w-full flex-col gap-2 sm:hidden" aria-hidden>
         <p className="text-ink-2 text-[13px] font-medium">{stepPhoneLine(labels, current)}</p>
         <span className="flex gap-1">
           {labels.map((l, i) => (
