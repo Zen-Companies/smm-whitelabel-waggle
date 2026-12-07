@@ -160,21 +160,20 @@ export function StatRow({
   /** The row's name for screen readers. */
   label: string;
   /**
-   * HIG pass (7 Dec): on a phone, all four in one short row with small numbers, so the decision
-   * under it is on the first screen. From sm: up, the usual tiles.
+   * HIG pass (7 Dec): one summary strip instead of separate tiles (like the App Store's info row):
+   * one rounded panel, the numbers in columns split by hairlines, number over a small label, all
+   * centred. Short enough that the decision under it is on a phone's first screen. The accent
+   * number is honey with a short honey bar under it, not a tinted box.
    */
   compact?: boolean;
 }) {
+  if (compact) return <StatStrip stats={stats} accent={accent} label={label} />;
   return (
     <ul
       aria-label={label}
       aria-live="polite"
       className={cn(
-        compact
-          ? stats.length >= 4
-            ? "grid grid-cols-4 gap-1.5 sm:gap-2"
-            : "grid grid-cols-3 gap-1.5 sm:gap-2"
-          : "grid grid-cols-2 gap-2",
+        "grid grid-cols-2 gap-2",
         stats.length >= 4 ? "sm:grid-cols-4" : stats.length === 3 ? "sm:grid-cols-3" : "",
       )}
     >
@@ -184,24 +183,65 @@ export function StatRow({
           <li
             key={s.key}
             className={cn(
-              "flex min-w-0 flex-col gap-1 rounded-2xl border",
-              compact ? "px-2.5 py-2 sm:px-3.5 sm:py-3" : "px-3.5 py-3",
+              "flex min-w-0 flex-col gap-1 rounded-2xl border px-3.5 py-3",
               on ? "border-honey-border bg-honey-tint" : "border-line bg-surface",
             )}
           >
             <b
               className={cn(
-                "font-display leading-none font-semibold tabular-nums md:text-[40px]",
-                compact ? "text-[22px] sm:text-[34px]" : "text-[34px]",
+                "font-display text-[34px] leading-none font-semibold tabular-nums md:text-[40px]",
+                s.tone === "lost" ? "text-danger" : on ? "text-honey-text" : "text-ink",
+              )}
+            >
+              {s.value}
+            </b>
+            <span className="text-ink-2 text-[13.5px] leading-snug font-medium">{s.label}</span>
+            {s.note && <span className="text-ink-3 text-[12px] italic">{s.note}</span>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function StatStrip({
+  stats,
+  accent,
+  label,
+}: {
+  stats: { key: string; value: string; label: string; note?: string | null; tone?: string }[];
+  accent: string | null;
+  label: string;
+}) {
+  return (
+    <ul
+      aria-label={label}
+      aria-live="polite"
+      className="border-line bg-surface divide-line flex divide-x rounded-2xl border py-3 sm:py-4"
+    >
+      {stats.map((s) => {
+        const on = s.key === accent;
+        return (
+          <li
+            key={s.key}
+            className="flex min-w-0 flex-1 flex-col items-center gap-1 px-1.5 text-center sm:px-3"
+          >
+            <b
+              className={cn(
+                "font-display text-[24px] leading-none font-semibold tabular-nums sm:text-[32px]",
                 s.tone === "lost" ? "text-danger" : on ? "text-honey-text" : "text-ink",
               )}
             >
               {s.value}
             </b>
             <span
+              aria-hidden
+              className={cn("h-[3px] w-4 rounded-full", on ? "bg-honey" : "bg-transparent")}
+            />
+            <span
               className={cn(
-                "text-ink-2 leading-snug font-medium",
-                compact ? "text-[12px] sm:text-[13.5px]" : "text-[13.5px]",
+                "text-[12px] leading-tight sm:text-[13px]",
+                on ? "text-ink font-semibold" : "text-ink-2 font-medium",
               )}
             >
               {s.label}
