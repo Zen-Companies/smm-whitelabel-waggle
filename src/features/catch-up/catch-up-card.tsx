@@ -50,6 +50,10 @@ export async function CatchUpCard() {
       waiting: reveal?.waiting ?? progress.waiting,
       draftsReady: reveal?.draftsReady ?? 0,
     });
+    // Hotfix 8 Dec: in the app, never onboarding's step 2 again. What's still waiting is in the
+    // Inbox; with nothing waiting, the messages too old to answer.
+    const waiting = reveal?.waiting ?? progress.waiting;
+    const missedHref = waiting > 0 ? "/inbox" : "/inbox/missed";
     return (
       <section className="card relative p-6" aria-labelledby="catch-up-title">
         <DismissButton id={summary.id} />
@@ -61,14 +65,11 @@ export async function CatchUpCard() {
         </div>
         <p className="text-ink-2 mt-2 text-[15px]">{copy.line}</p>
         {progress.phase === "ready" ? (
-          <Link
-            href="/setup?screen=missed"
-            className={`${buttonVariants({ variant: "primary" })} mt-4`}
-          >
+          <Link href={missedHref} className={`${buttonVariants({ variant: "primary" })} mt-4`}>
             {copy.link}
           </Link>
         ) : (
-          <ActionLink href="/setup?screen=missed" className="mt-3 inline-flex">
+          <ActionLink href={missedHref} className="mt-3 inline-flex">
             {copy.link}
           </ActionLink>
         )}

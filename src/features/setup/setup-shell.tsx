@@ -12,7 +12,10 @@ export function SetupFrame({
   combs = null,
   note = null,
   wide = false,
+  back = null,
 }: {
+  /** In the app (onboarding done, hotfix 8 Dec): "← Today" on top instead of the honeycomb. */
+  back?: ReactNode;
   /** Free's results in catch-up's three columns on a computer (approved 2 Dec). */
   wide?: boolean;
   /** Which step it is (kept for callers; no stepper is drawn since the agreed Dec 1 flow). */
@@ -35,6 +38,7 @@ export function SetupFrame({
       )}
     >
       <WayOutProvider>
+        {back && <div className="mb-1">{back}</div>}
         {combs !== null && (
           <div className="mb-3">
             <SetupCombs on={combs} />

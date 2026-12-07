@@ -72,6 +72,22 @@ export async function SetupView({
   }
   const db = getServiceClient();
   const now = new Date();
+  // Hotfix 8 Dec (owner: "the disconnection of context makes users confused"): once onboarding is
+  // done, /setup never replays onboarding's screens. It opens the Worker Bee assistant ("Check
+  // Waggle's answers") as an app screen, or Today when that's done too.
+  const [{ data: ob }, { count: accounts }] = await Promise.all([
+    db.from("tenants").select("onboarding_done_at, setup_done_at").eq("id", tenant.id).single(),
+    db
+      .from("social_accounts")
+      .select("id", { count: "exact", head: true })
+      .eq("tenant_id", tenant.id)
+      .eq("status", "active"),
+  ]);
+  // Nothing connected (every account removed later): setup still starts at Connect.
+  const inApp = quietPathEnabled() && !!ob?.onboarding_done_at && (accounts ?? 0) > 0;
+  if (inApp && requested !== "chat" && requested !== "done") {
+    redirect(ob?.setup_done_at ? "/today" : "/setup?screen=chat");
+  }
   const [user, firstLoad, onFree] = await Promise.all([
     getCurrentUser(),
     loadSetupData(db, { tenantId: tenant.id, organizationId: tenant.organizationId, now }),
@@ -253,9 +269,19 @@ export async function SetupView({
       <SetupFrame
         step={3}
         done={done}
-        wayOut={!d.finished && !onFree}
-        combs={cardFirst ? combsFilled(d.finished ? "done" : "answers") : null}
+        wayOut={!inApp && !d.finished && !onFree}
+        combs={!inApp && cardFirst ? combsFilled(d.finished ? "done" : "answers") : null}
         note={savedLine}
+        back={
+          inApp ? (
+            <Link
+              href="/today"
+              className="text-ink-2 hover:text-ink inline-flex min-h-11 items-center text-sm font-medium no-underline"
+            >
+              ← Today
+            </Link>
+          ) : null
+        }
       >
         <SetupChat
           cardFirst={cardFirst}
