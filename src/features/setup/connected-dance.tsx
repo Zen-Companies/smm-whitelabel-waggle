@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { cn } from "cn";
 import { BeeLoading } from "@/components/app/bee";
@@ -25,6 +26,19 @@ export function ConnectedDance({ label, connected }: { label: string; connected:
   }, [connected, lines.length]);
   const at = connected ? Math.max(1, step) : 0;
   const done = connected && step >= lines.length;
+  // Owner, 7 Dec: once it's ready, on to Today by itself (no tap needed). Open Today shows only if
+  // that hasn't happened a few seconds later.
+  const router = useRouter();
+  const [stalled, setStalled] = useState(false);
+  useEffect(() => {
+    if (!done) return;
+    const go = window.setTimeout(() => router.replace("/today"), 700);
+    const late = window.setTimeout(() => setStalled(true), 4_000);
+    return () => {
+      window.clearTimeout(go);
+      window.clearTimeout(late);
+    };
+  }, [done, router]);
   const pct = connected ? Math.min(100, Math.round(((at + (done ? 1 : 0)) / 3) * 100)) : 15;
   return (
     <div className="mx-auto flex w-full max-w-[420px] flex-1 flex-col items-center justify-center gap-4 py-10 text-center">
@@ -64,9 +78,9 @@ export function ConnectedDance({ label, connected }: { label: string; connected:
       </span>
       <Link
         href="/today"
-        className={cn(PRIMARY, "mt-2 no-underline transition-opacity", !done && "invisible")}
-        aria-hidden={!done}
-        tabIndex={done ? 0 : -1}
+        className={cn(PRIMARY, "mt-2 no-underline transition-opacity", !stalled && "invisible")}
+        aria-hidden={!stalled}
+        tabIndex={stalled ? 0 : -1}
       >
         Open Today
       </Link>
