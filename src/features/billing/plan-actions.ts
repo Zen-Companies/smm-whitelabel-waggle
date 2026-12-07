@@ -288,7 +288,7 @@ async function openPlanCheckout(
   choice: { plan: PaidPlanId; interval: Interval },
   bill: Awaited<ReturnType<typeof loadBilling>>,
   opts: CheckoutWayBack,
-): Promise<{ url: string | null; clientSecret: string | null }> {
+): Promise<{ url: string | null; clientSecret: string | null; returnUrl: string | null }> {
   const { db, orgId, user } = who;
   const customer = await ensureCustomer(stripe, db, orgId, user.email, bill);
   // The Owner's time zone (QA, 25 Nov): the reminder email and HighLevel say the charge date
@@ -411,7 +411,12 @@ async function openPlanCheckout(
     firstChargeAt: firstCharge ? firstCharge.toISOString() : null,
     page: opts.ui,
   });
-  return { url: session.url, clientSecret: session.client_secret };
+  return {
+    url: session.url,
+    clientSecret: session.client_secret,
+    // Our own page (7 Dec): where the form goes once the card is in, the session id filled.
+    returnUrl: session.return_url ? session.return_url.replace(SESSION, session.id) : null,
+  };
 }
 
 /**
@@ -425,7 +430,7 @@ export async function startPageCheckout(input: {
   interval: string;
   ok: string | null;
   no: string;
-}): Promise<{ clientSecret: string } | { error: string }> {
+}): Promise<{ clientSecret: string; returnUrl: string | null } | { error: string }> {
   const who = await ownerOf(input.orgId);
   if (!who) return { error: NOT_OWNER };
   const page = parseCheckoutPage({
@@ -451,7 +456,7 @@ export async function startPageCheckout(input: {
       { ui: "elements", returnTo: page.returnTo, quietCancel: page.cancelPath },
     );
     if (!opened.clientSecret) return { error: STRIPE_DOWN };
-    return { clientSecret: opened.clientSecret };
+    return { clientSecret: opened.clientSecret, returnUrl: opened.returnUrl };
   } catch (e) {
     console.error("billing: opening the checkout page failed", {
       orgId: who.orgId,

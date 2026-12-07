@@ -48,6 +48,7 @@ export function CheckoutPageForm({
   // render ("Server Functions cannot be called during initial render") and opened two sessions.
   const [clientSecret, setClientSecret] = useState<Promise<string> | null>(null);
   const started = useRef<string | null>(null);
+  const returnUrl = useRef<string | null>(null);
   useEffect(() => {
     const key = JSON.stringify([orgId, plan, interval, ok, no]);
     if (started.current === key) return;
@@ -55,6 +56,7 @@ export function CheckoutPageForm({
     setClientSecret(
       startPageCheckout({ orgId, plan, interval, ok, no }).then((r) => {
         if ("error" in r) throw new Error(r.error);
+        returnUrl.current = r.returnUrl;
         return r.clientSecret;
       }),
     );
@@ -86,7 +88,7 @@ export function CheckoutPageForm({
         },
       }}
     >
-      <PayForm label={label} declined={declined} />
+      <PayForm label={label} declined={declined} returnUrl={returnUrl} />
     </CheckoutElementsProvider>
   );
 }
@@ -124,9 +126,12 @@ function SecureByStripe() {
 function PayForm({
   label,
   declined = null,
+  returnUrl,
 }: {
   label: string;
   declined?: { line: string } | null;
+  /** Where to go once the card is in (Stripe's return_url, session id filled). */
+  returnUrl: React.RefObject<string | null>;
 }) {
   const state = useCheckoutElements();
   const [busy, setBusy] = useState(false);
@@ -151,8 +156,15 @@ function PayForm({
         e.preventDefault();
         setBusy(true);
         setError(null);
-        const result = await checkout.confirm();
+        // 7 Dec: we go on ourselves once the card is in (Stripe's own redirect could leave the
+        // button on "Starting…"); Stripe still redirects when the bank needs a check (3-D Secure).
+        const result = await checkout.confirm({ redirect: "if_required" });
         // Success leaves for the card check and the next page; an error stays here, in place.
+        if (result.type === "success") {
+          if (returnUrl.current) window.location.assign(returnUrl.current);
+          else window.location.reload();
+          return;
+        }
         if (result.type === "error") {
           const bankSaidNo = !!declined && result.error.code === "paymentFailed";
           setRefused(bankSaidNo);
@@ -185,7 +197,15 @@ function PayForm({
         onReady={(e) => setWallets(Object.values(e.availablePaymentMethods ?? {}).some(Boolean))}
         onConfirm={async (event) => {
           setError(null);
-          const result = await checkout.confirm({ expressCheckoutConfirmEvent: event });
+          const result = await checkout.confirm({
+            expressCheckoutConfirmEvent: event,
+            redirect: "if_required",
+          });
+          if (result.type === "success") {
+            if (returnUrl.current) window.location.assign(returnUrl.current);
+            else window.location.reload();
+            return;
+          }
           if (result.type === "error") setError(result.error.message);
         }}
       />
