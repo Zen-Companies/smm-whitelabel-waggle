@@ -105,7 +105,7 @@ export function factAsk(text: string): {
 /** Screen 7's title and the line under it. */
 export function doneCopy(sent: number, left: number): { title: string; more: string | null } {
   return {
-    title: sent === 1 ? "1 reply sent" : `${sent} replies sent`,
+    title: sent === 0 ? "Nothing sent yet" : sent === 1 ? "1 reply sent" : `${sent} replies sent`,
     more: left > 0 ? `${left} more ${left === 1 ? "is" : "are"} still waiting.` : null,
   };
 }

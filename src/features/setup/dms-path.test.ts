@@ -169,3 +169,9 @@ describe("limitLine", () => {
     ).toBeNull();
   });
 });
+
+describe("doneCopy with nothing sent", () => {
+  it("never says 0 replies sent", () => {
+    expect(doneCopy(0, 3).title).toBe("Nothing sent yet");
+  });
+});

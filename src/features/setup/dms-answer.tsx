@@ -369,7 +369,9 @@ export function DmsAnswer({
             {sendError}
           </p>
         )}
-        {open.length > 0 ? (
+        {/* Not stuck (7 Dec): when no card has a reply to send (every one still needs a fact),
+            Continue goes on, like when nothing is waiting. */}
+        {open.some((q) => cards[q.itemId]?.draft) ? (
           <button
             type="button"
             className={PRIMARY}
