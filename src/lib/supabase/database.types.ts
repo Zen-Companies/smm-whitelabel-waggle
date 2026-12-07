@@ -3395,6 +3395,8 @@ export type Database = {
           ask_first_topics: string[]
           setup_passed_by: string | null
           setup_passed_how: string | null
+          onboarding_done_at: string | null
+          onboarding_done_how: string | null
           stripe_customer_id: string | null
           subscription_status: string
           zernio_profile_id: string | null
@@ -3448,6 +3450,8 @@ export type Database = {
           ask_first_topics?: string[]
           setup_passed_by?: string | null
           setup_passed_how?: string | null
+          onboarding_done_at?: string | null
+          onboarding_done_how?: string | null
           stripe_customer_id?: string | null
           subscription_status?: string
           zernio_profile_id?: string | null
@@ -3500,6 +3504,8 @@ export type Database = {
           ask_first_topics?: string[]
           setup_passed_by?: string | null
           setup_passed_how?: string | null
+          onboarding_done_at?: string | null
+          onboarding_done_how?: string | null
           stripe_customer_id?: string | null
           subscription_status?: string
           zernio_profile_id?: string | null

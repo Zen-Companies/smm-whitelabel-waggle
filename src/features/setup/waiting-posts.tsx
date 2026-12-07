@@ -65,7 +65,7 @@ export function WaitingPostsBlock({ screen }: { screen: WaitingPostsScreen }) {
                   p.mayPost ? (
                     <Link
                       href={`/setup/first-post?saved=${p.id}`}
-                      className={cn(PRIMARY, "min-h-9 shrink-0 px-3 no-underline")}
+                      className={cn(PRIMARY, "shrink-0 px-3 no-underline")}
                     >
                       {needsMedia?.button ?? "Post now"}
                     </Link>
@@ -177,7 +177,7 @@ export async function WaitingPostsView() {
                   p.mayPost ? (
                     <Link
                       href={`/setup/first-post?saved=${p.id}`}
-                      className={cn(PRIMARY, "min-h-9 shrink-0 gap-1.5 px-3 no-underline")}
+                      className={cn(PRIMARY, "shrink-0 gap-1.5 px-3 no-underline")}
                     >
                       <PlatformMark platform={home.platformId} size={16} />
                       {screen.needsMedia?.button ?? "Post now"}
@@ -211,10 +211,7 @@ export async function WaitingPostsView() {
         <OnlyPostingCard platformId={home.platformId} platformName={home.platformName} />
       )}
       <div className="border-line bg-page sticky bottom-0 z-10 -mx-4 mt-auto flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))]">
-        <Link
-          href={screen.noCard ? "/catch-up" : "/today"}
-          className={cn(QUIET, "no-underline")}
-        >
+        <Link href={screen.noCard ? "/catch-up" : "/today"} className={cn(QUIET, "no-underline")}>
           Go to my home
         </Link>
         {next && !screen.needsMedia && (

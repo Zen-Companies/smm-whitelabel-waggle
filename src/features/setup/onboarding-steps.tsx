@@ -1,7 +1,7 @@
 import { Check } from "lucide-react";
 import { cn } from "cn";
 import { LANE3_SECOND, LANE3_THIRD } from "./engagement-path";
-import { stepBarLabel, stepItems, stepPhoneLine } from "./step-bar";
+import { stepBarLabel, stepItems } from "./step-bar";
 
 // Walter's step bar (combined onboarding, approved 5 Dec): "1 Connect — 2 See what you found —
 // 3 First win" on Connect, the read and what it found. Steps before the current one show a tick.
@@ -18,28 +18,13 @@ export function OnboardingSteps({
   third?: string;
 }) {
   const labels = ["Connect", second, third];
-  // HIG pass (7 Dec, owner's pick): on a phone one line "Step 1 of 3 · Connect" with a thin bar
-  // showing how far along; from sm: up the numbered steps with every label. The phone line is
-  // full width wherever it sits (it shrank inside the scan's row, 7 Dec).
+  // One progress display everywhere (owner, 7 Dec): the numbered steps, done ones ticked. On a
+  // phone only the current step's name shows beside its number; from sm: up every name.
   return (
     <>
-      <div className="flex w-full flex-col gap-2 sm:hidden" aria-hidden>
-        <p className="text-ink-2 text-[13px] font-medium">{stepPhoneLine(labels, current)}</p>
-        <span className="flex gap-1">
-          {labels.map((l, i) => (
-            <span
-              key={l}
-              className={cn(
-                "h-1 flex-1 rounded-full",
-                i + 1 < current ? "bg-ink" : i + 1 === current ? "bg-honey" : "bg-line-strong",
-              )}
-            />
-          ))}
-        </span>
-      </div>
       <ol
         aria-label={stepBarLabel(labels, current)}
-        className="sr-only flex-wrap items-center gap-x-2 gap-y-1.5 text-[12.5px] sm:not-sr-only sm:flex"
+        className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[12.5px]"
       >
         {stepItems(labels, current).map(({ n, label, state }) => {
           const done = state === "done";
@@ -60,7 +45,7 @@ export function OnboardingSteps({
               >
                 <span
                   className={cn(
-                    "inline-flex size-5 items-center justify-center rounded-full text-[11px] font-bold",
+                    "inline-flex size-5 items-center justify-center rounded-full text-[12px] font-bold",
                     done
                       ? "bg-ink text-surface"
                       : on
@@ -70,7 +55,8 @@ export function OnboardingSteps({
                 >
                   {done ? <Check className="size-3" strokeWidth={2.6} aria-hidden /> : n}
                 </span>
-                <span>{label}</span>
+                {/* Phone: only the current step's name (the others are read to screen readers). */}
+                <span className={on ? undefined : "sr-only sm:not-sr-only"}>{label}</span>
                 {done && <span className="sr-only"> (done)</span>}
               </span>
             </li>
@@ -104,24 +90,6 @@ export function TrustBand({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** Walter's progress dots on lane 3 ("2 of 4"): one per screen, the current one wide in honey. */
-export function ProgressDots({ at, of }: { at: number; of: number }) {
-  return (
-    <span className="inline-flex items-center gap-1.5" role="img" aria-label={`${at} of ${of}`}>
-      {Array.from({ length: of }, (_, i) => (
-        <span
-          key={i}
-          aria-hidden
-          className={cn(
-            "h-1.5 rounded-full",
-            i + 1 === at ? "bg-honey w-5" : i + 1 < at ? "bg-ink w-1.5" : "bg-line-strong w-1.5",
-          )}
-        />
-      ))}
-    </span>
-  );
-}
-
 const CONFETTI_COLORS = ["#F5B700", "#C98A00", "#17140F", "#2E7D4F", "#FFD36B"];
 
 /** Q4's confetti: a short fall, once (CSS .q4-confetti; none with reduced motion). */
@@ -145,12 +113,11 @@ export function Confetti() {
   );
 }
 
-/** Lane 3's top (part 3): the step bar (Connect — What you found — First post) and the dots. */
-export function Lane3Top({ at }: { at: number }) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <OnboardingSteps current={3} second={LANE3_SECOND} third={LANE3_THIRD} />
-      <ProgressDots at={at} of={4} />
-    </div>
-  );
+/**
+ * Lane 3's top (part 3): the step bar (Connect — What you found — First post). Owner, 7 Dec: one
+ * progress display only, so the "2 of 4" dots that sat beside it are gone (`at` is kept for the
+ * screens that pass it).
+ */
+export function Lane3Top() {
+  return <OnboardingSteps current={3} second={LANE3_SECOND} third={LANE3_THIRD} />;
 }

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { cn } from "cn";
+import { BackToChoice } from "./back-to-choice";
 import { PlatformMark } from "@/components/app/platform-mark";
 import {
   findings,
@@ -54,7 +55,16 @@ export const ENGAGEMENT_ANSWER_HREF = "/setup/answer?from=engagement";
 /** Every platform Waggle posts to; the row wraps on a phone, "+N" past this many. */
 const MARKS = marksRow(POSTING_PLATFORMS, 6);
 
-export function QuietView({ screen, skip }: { screen: QuietScreen; skip: ReactNode }) {
+export function QuietView({
+  screen,
+  skip,
+  fromChoice = false,
+}: {
+  screen: QuietScreen;
+  skip: ReactNode;
+  /** Opened from the choice after the scan: ← Back returns to it (else to Connect). */
+  fromChoice?: boolean;
+}) {
   const fresh = screen.path === "new";
   const copy = quietCopy({ path: screen.path, tag: screen.tag, brandName: screen.brandName });
   const list = findings({
@@ -131,7 +141,10 @@ export function QuietView({ screen, skip }: { screen: QuietScreen; skip: ReactNo
           <b className="font-semibold">3 · Ready when the replies come in</b>{" "}
           <span className="text-ink-2">One inbox with a reply ready.</span>{" "}
           {w && (
-            <Link href={ENGAGEMENT_ANSWER_HREF} className="text-ink font-semibold underline">
+            <Link
+              href={ENGAGEMENT_ANSWER_HREF}
+              className="text-ink -my-3 inline-block py-3 font-semibold underline"
+            >
               {startWithLabel(w.count)}
             </Link>
           )}
@@ -139,12 +152,16 @@ export function QuietView({ screen, skip }: { screen: QuietScreen; skip: ReactNo
       </section>
 
       <div className="border-line bg-page sticky bottom-0 z-10 -mx-4 mt-auto flex flex-wrap items-center gap-3 border-t px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))]">
-        <Link
-          href="/connect"
-          className="text-ink-2 hover:text-ink mr-auto inline-flex min-h-11 items-center px-1 text-sm font-medium no-underline"
-        >
-          ← Back
-        </Link>
+        {fromChoice ? (
+          <BackToChoice className="text-ink-2 hover:text-ink mr-auto inline-flex min-h-11 cursor-pointer items-center px-1 text-sm font-medium" />
+        ) : (
+          <Link
+            href="/connect"
+            className="text-ink-2 hover:text-ink mr-auto inline-flex min-h-11 items-center px-1 text-sm font-medium no-underline"
+          >
+            ← Back
+          </Link>
+        )}
         {skip}
         <Link href="/setup/first-post" className={`${PRIMARY} no-underline`}>
           Write my first post
@@ -165,8 +182,8 @@ function PostsStrip({ posts, messages }: { posts: number[]; messages: number[] }
           <span aria-hidden className="bg-ink inline-block size-2.5 rounded-[2px]" /> Your posts
         </span>
         <span className="inline-flex items-center gap-1">
-          <span aria-hidden className="bg-honey inline-block size-2.5 rounded-[2px]" /> Comments
-          and messages
+          <span aria-hidden className="bg-honey inline-block size-2.5 rounded-[2px]" /> Comments and
+          messages
         </span>
       </p>
     </section>

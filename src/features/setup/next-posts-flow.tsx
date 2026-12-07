@@ -34,9 +34,9 @@ const TITLE = "Your next 3 posts are ready";
 function DateTile({ post }: { post: SavedPostView }) {
   return (
     <span className="border-line bg-surface flex w-12 shrink-0 flex-col items-center rounded-xl border py-1.5 leading-tight">
-      <span className="text-ink-3 text-[11px] font-semibold uppercase">{post.weekday}</span>
+      <span className="text-ink-3 text-[12px] font-semibold uppercase">{post.weekday}</span>
       <span className="font-display text-[20px] font-semibold">{post.date}</span>
-      <span className="text-ink-3 text-[11px]">{post.month}</span>
+      <span className="text-ink-3 text-[12px]">{post.month}</span>
     </span>
   );
 }
@@ -135,12 +135,7 @@ export function NextPostsFlow({ screen }: { screen: NextPostsScreen }) {
         {error ? (
           <ProblemBox>
             <span className="min-w-[200px] flex-1">{error}</span>
-            <button
-              type="button"
-              className={cn(PRIMARY, "min-h-9")}
-              disabled={writing}
-              onClick={write}
-            >
+            <button type="button" className={PRIMARY} disabled={writing} onClick={write}>
               Try again
             </button>
           </ProblemBox>
@@ -286,7 +281,7 @@ function NeedsMedia({
               ) : (
                 <Link
                   href={`/setup/first-post?saved=${p.id}`}
-                  className={cn(PRIMARY, "min-h-9 shrink-0 px-3 no-underline")}
+                  className={cn(PRIMARY, "shrink-0 px-3 no-underline")}
                 >
                   {words.button}
                 </Link>
@@ -352,7 +347,7 @@ function FreeOffer({
               key={p.id}
               className="border-line bg-surface flex min-w-0 items-center gap-2 rounded-xl border px-2.5 py-2 text-[14px]"
             >
-              <span className="bg-honey-tint text-honey-text shrink-0 rounded-md px-1.5 py-1 text-[11px] font-extrabold tracking-wide uppercase">
+              <span className="bg-honey-tint text-honey-text shrink-0 rounded-md px-1.5 py-1 text-[12px] font-extrabold tracking-wide uppercase">
                 {p.weekday} {p.date}
               </span>
               <b className="min-w-0 truncate font-semibold">{p.title}</b>
@@ -366,7 +361,7 @@ function FreeOffer({
       <button
         type="button"
         aria-expanded={unfolded}
-        className="text-ink-2 hover:text-ink -mt-2 inline-flex min-h-9 items-center gap-1 self-start text-[13.5px] font-semibold sm:hidden"
+        className="text-ink-2 hover:text-ink -mt-2 inline-flex min-h-11 items-center gap-1 self-start text-[13.5px] font-semibold sm:hidden"
         onClick={() => setUnfolded((u) => !u)}
       >
         {unfolded ? "Fold the posts" : "See the posts"}
@@ -389,7 +384,7 @@ function FreeOffer({
             p.connected ? (
               <li
                 key={p.platform}
-                className="border-line bg-surface inline-flex min-h-9 items-center gap-1.5 rounded-full border py-1 pr-3 pl-1 text-[13.5px] font-medium"
+                className="border-line bg-surface inline-flex min-h-11 items-center gap-1.5 rounded-full border py-1 pr-3 pl-1 text-[13.5px] font-medium"
               >
                 <PlatformMark platform={p.platform} size={22} />
                 {platformLabel(p.platform)}
@@ -401,7 +396,7 @@ function FreeOffer({
               <li key={p.platform}>
                 <Link
                   href={p.href ?? "/connect-more"}
-                  className="border-line-strong text-ink-2 hover:text-ink hover:border-ink inline-flex min-h-9 items-center gap-1.5 rounded-full border border-dashed py-1 pr-3 pl-1 text-[13.5px] font-medium no-underline"
+                  className="border-line-strong text-ink-2 hover:text-ink hover:border-ink inline-flex min-h-11 items-center gap-1.5 rounded-full border border-dashed py-1 pr-3 pl-1 text-[13.5px] font-medium no-underline"
                 >
                   <PlatformMark platform={p.platform} size={22} />
                   <span className="hidden sm:inline">{platformLabel(p.platform)} · </span>+ Add
@@ -450,7 +445,7 @@ function FreeOffer({
       </section>
       <Link
         href={NOT_NOW_HREF}
-        className="text-ink-2 hover:text-ink hidden min-h-9 items-center self-center text-[13.5px] font-medium underline sm:inline-flex"
+        className="text-ink-2 hover:text-ink hidden min-h-11 items-center self-center text-[13.5px] font-medium underline sm:inline-flex"
       >
         Not now · post them yourself, one at a time
       </Link>
@@ -460,11 +455,11 @@ function FreeOffer({
         <FreeMonthButton className="w-full" />
         <Link
           href={NOT_NOW_HREF}
-          className="text-ink-2 hover:text-ink inline-flex min-h-9 items-center self-center text-[13.5px] font-medium underline"
+          className="text-ink-2 hover:text-ink inline-flex min-h-11 items-center self-center text-[13.5px] font-medium underline"
         >
           Not now
         </Link>
-        <span className="text-ink-3 text-center text-[11.5px]">
+        <span className="text-ink-3 text-center text-[12px]">
           We email you 3 days before · Cancel any time
         </span>
       </div>
@@ -529,7 +524,7 @@ function SubmitButton({ label, className }: { label: string; className?: string 
 function Shell({ children }: { children: ReactNode }) {
   return (
     <main className="mx-auto flex w-full max-w-[720px] flex-col gap-4 px-4 pt-6 pb-4 sm:pb-16 md:pt-8">
-      <Lane3Top at={4} />
+      <Lane3Top />
       {children}
     </main>
   );

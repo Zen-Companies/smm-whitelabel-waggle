@@ -188,13 +188,13 @@ function WelcomeBack({ home }: { home: EngagementHome }) {
         </div>
         {next ? (
           <div className="flex items-center gap-3">
-            <span className="bg-honey-tint text-honey-text shrink-0 rounded-md px-1.5 py-1 text-[11px] font-extrabold tracking-wide uppercase">
+            <span className="bg-honey-tint text-honey-text shrink-0 rounded-md px-1.5 py-1 text-[12px] font-extrabold tracking-wide uppercase">
               {next.weekday} {next.date}
             </span>
             <b className="min-w-0 flex-1 truncate text-[14px] font-semibold">{next.title}</b>
             <Link
               href={`/setup/first-post?saved=${next.id}`}
-              className={cn(PRIMARY, "min-h-9 shrink-0 gap-1.5 px-3 no-underline")}
+              className={cn(PRIMARY, "shrink-0 gap-1.5 px-3 no-underline")}
             >
               <PlatformMark platform={home.platformId} size={16} />
               Post it<span className="sr-only"> to {home.platformName}</span>
@@ -207,7 +207,7 @@ function WelcomeBack({ home }: { home: EngagementHome }) {
             </span>
             <Link
               href="/setup/first-post?new=1"
-              className={cn(PRIMARY, "min-h-9 shrink-0 gap-1.5 px-3 no-underline")}
+              className={cn(PRIMARY, "shrink-0 gap-1.5 px-3 no-underline")}
             >
               <PlatformMark platform={home.platformId} size={16} />
               Write a post

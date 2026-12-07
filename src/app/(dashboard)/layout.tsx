@@ -50,7 +50,9 @@ import {
   signOut,
 } from "@/features/tenants";
 
+import * as Sentry from "@sentry/nextjs";
 import { quietPathEnabled } from "@/lib/flags/quiet-path";
+import { markOnboardingDone, onboardingGate } from "@/lib/setup/onboarding";
 import { PATH_HEADER } from "@/lib/routes";
 import { getServiceClient } from "@/lib/supabase/service";
 import { getCurrentUser } from "@/lib/supabase/server";
@@ -199,6 +201,9 @@ async function PreCardSwitch({ children }: { children: React.ReactNode }) {
     path: h.get(PATH_HEADER) ?? "/",
   });
   if (phoneFirst) redirect(phoneFirst);
+  // Onboarding gate (owner, 7 Dec): mid-onboarding, an app page sends the owner back to setup
+  // unless they came through one of setup's own links (then they've left: remembered).
+  if (brandOrg && quietPathEnabled()) await onboardingFirst(me.id, h);
   const orgId = brandOrg ?? openOrg?.id ?? null;
   const role = orgs.find((o) => o.id === orgId)?.role;
   if (!orgId || !role) return children;
@@ -217,6 +222,29 @@ async function PreCardSwitch({ children }: { children: React.ReactNode }) {
   }
   if (pre.route.kind === "redirect") redirect(pre.route.to);
   return <PreCardShell pre={pre} />;
+}
+
+async function onboardingFirst(userId: string, h: Headers) {
+  const tenant = await getCurrentTenant();
+  const db = getServiceClient();
+  const { data: t } = await db
+    .from("tenants")
+    .select("onboarding_done_at, setup_done_at")
+    .eq("id", tenant.id)
+    .maybeSingle();
+  const gate = onboardingGate({
+    enabled: true,
+    done: !t || !!t.onboarding_done_at || !!t.setup_done_at,
+    path: h.get(PATH_HEADER) ?? "/",
+    referer: h.get("referer"),
+  });
+  if (gate.kind === "resume") redirect(gate.to);
+  // A prefetch of a link isn't the owner leaving; only a real visit is.
+  if (gate.kind === "leave" && !h.get("next-router-prefetch")) {
+    await markOnboardingDone(db, { tenantId: tenant.id, how: "left", userId }).catch((e) =>
+      Sentry.captureException(e, { extra: { tenantId: tenant.id, step: "onboarding_left" } }),
+    );
+  }
 }
 
 /**

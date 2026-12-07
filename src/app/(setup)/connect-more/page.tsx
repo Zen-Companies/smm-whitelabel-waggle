@@ -91,6 +91,23 @@ async function Body({ searchParams }: { searchParams: SearchParams }) {
     });
     return <EngagementPlanView tenantId={tenant.id} cancelled={params.checkout === "cancelled"} />;
   }
+  // "See Team and Business plans" (HIG pass, 7 Dec): the DMs path's plan page (Team opens in
+  // place, Business talks to us), with lane 3's returns, instead of the older full plan page.
+  if (posts && allPlans) {
+    const user = await getCurrentUser();
+    const full = (user.user_metadata?.full_name as string | undefined)?.trim();
+    return (
+      <DmsPlanView
+        tenantId={tenant.id}
+        businessName={tenant.name || ""}
+        firstName={full ? (full.split(/\s+/)[0] ?? null) : null}
+        connect={typeof params.connect === "string" ? params.connect : null}
+        talk={params.talk === "1"}
+        cancelled={params.checkout === "cancelled"}
+        lane="posts"
+      />
+    );
+  }
   // Recorded by the page (audit, 3 Dec): moving here inside the app never re-runs the layout.
   await recordScreen(getServiceClient(), {
     userId: tenant.userId,

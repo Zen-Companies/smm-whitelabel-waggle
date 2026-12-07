@@ -26,6 +26,7 @@ import { ConnectSubmit } from "./connect-pending";
 import { ReadingPart, useReading } from "./reading-part";
 import { ChoiceCard, NoReadChoice, NothingToCatchUp, ScanLoader, ScanTop } from "./scan-view";
 import { OnboardingSteps } from "./onboarding-steps";
+import { SetupLoading } from "@/components/app/setup-loading";
 import { dmsLanding, type StartPath } from "./start-path";
 import { skipSetupAnswers } from "./actions";
 import { MarkMissedSeen } from "./missed-seen";
@@ -278,7 +279,17 @@ function Results({
       );
     }
     if (path === "engagement" && props.quiet) {
-      return <QuietView screen={props.quiet} skip={<QuietSkip props={props} />} />;
+      return <QuietView screen={props.quiet} skip={<QuietSkip props={props} />} fromChoice />;
+    }
+    // Picked engagement, its screen still on the way (the page loads it again with the pick):
+    // the loading bee, never the older results flashing first (owner, 7 Dec).
+    if (path === "engagement" && !props.choice.startPath) {
+      return (
+        <div className="mx-auto flex w-full max-w-[608px] flex-1 flex-col gap-4">
+          <ScanTop platformId={p.platform} platform={props.platform} />
+          <SetupLoading />
+        </div>
+      );
     }
     // DMs with 5 or more waiting: Walter's 5 What you missed (combined onboarding, part 2).
     if (path === "dms") {

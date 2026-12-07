@@ -31,7 +31,7 @@ import {
   sendLabel,
 } from "./dms-path";
 import { Confetti, OnboardingSteps } from "./onboarding-steps";
-import { LANE3_SECOND, SEND_ONE, waitedTitle, waitingFinding } from "./engagement-path";
+import { LANE3_SECOND, LANE3_THIRD, SEND_ONE, waitedTitle, waitingFinding } from "./engagement-path";
 import { PRIMARY, QUIET, SECONDARY } from "./setup-frame";
 
 // Combined onboarding, part 2 (approved 5 Dec, board RCombinedFlow1): Walter's 6 "Answer them",
@@ -287,7 +287,11 @@ export function DmsAnswer({
 
   return (
     <div className="mx-auto flex w-full max-w-[608px] flex-1 flex-col gap-4">
-      <OnboardingSteps current={3} second={lane3 ? LANE3_SECOND : undefined} third="Answer them" />
+      <OnboardingSteps
+        current={3}
+        second={lane3 ? LANE3_SECOND : undefined}
+        third={lane3 ? LANE3_THIRD : "Answer them"}
+      />
       {lane3 ? (
         <div className="flex flex-col gap-1">
           <span className="font-display text-honey-text text-[12.5px] font-bold tracking-[0.1em] uppercase">
@@ -746,7 +750,7 @@ function EditSheet({
             type="button"
             aria-label="Close"
             onClick={() => ref.current?.close()}
-            className="text-ink-2 hover:text-ink inline-flex size-9 items-center justify-center"
+            className="text-ink-2 hover:text-ink inline-flex size-11 items-center justify-center"
           >
             <X className="size-5" aria-hidden />
           </button>
@@ -861,7 +865,11 @@ function Sending({
     });
   return (
     <div className="mx-auto flex w-full max-w-[608px] flex-1 flex-col gap-4">
-      <OnboardingSteps current={3} second={lane3 ? LANE3_SECOND : undefined} third="Answer them" />
+      <OnboardingSteps
+        current={3}
+        second={lane3 ? LANE3_SECOND : undefined}
+        third={lane3 ? LANE3_THIRD : "Answer them"}
+      />
       <div className="flex flex-col gap-1">
         <h1 className="font-display text-[24px] leading-tight font-semibold md:text-[28px]">
           {left > 0 ? "Sending" : "Sent"} {n === 1 ? "1 reply" : `${n} replies`}
@@ -1128,7 +1136,7 @@ function Fixed({
   const fixes = (firstPostLive ? 1 : 0) + (left === 0 ? 1 : 0);
   return (
     <div className="mx-auto flex w-full max-w-[608px] flex-1 flex-col gap-4">
-      <OnboardingSteps current={3} second={LANE3_SECOND} third="First post" />
+      <OnboardingSteps current={3} second={LANE3_SECOND} third={LANE3_THIRD} />
       <div className="flex flex-col items-center gap-2 pt-2 text-center">
         <span className="bg-success-soft inline-flex size-16 items-center justify-center rounded-full">
           <span className="bg-success text-surface inline-flex size-11 items-center justify-center rounded-full">
@@ -1145,7 +1153,11 @@ function Fixed({
             <>
               {" "}
               {left} more {left === 1 ? "is" : "are"} still waiting.{" "}
-              <button type="button" onClick={onKeep} className="link-inline cursor-pointer">
+              <button
+                type="button"
+                onClick={onKeep}
+                className="text-ink decoration-line-strong hover:decoration-ink -my-3 cursor-pointer py-3 font-semibold underline underline-offset-2"
+              >
                 Keep answering
               </button>
             </>

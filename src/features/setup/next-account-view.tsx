@@ -172,7 +172,7 @@ export async function NextAccountView({
                 <ConnectForm
                   platform={p}
                   className={cn(
-                    "min-h-10 rounded-xl px-4 text-sm font-semibold",
+                    "min-h-11 rounded-xl px-4 text-sm font-semibold",
                     on
                       ? "bg-honey hover:bg-honey-hover text-[#17140F]"
                       : "border-line-strong bg-surface hover:border-honey border",

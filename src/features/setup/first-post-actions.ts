@@ -19,6 +19,7 @@ import { getSocialProvider, resolveSocialProviderMode } from "@/lib/social";
 import { platformLabel } from "@/lib/social/platforms";
 import { textLimitFor } from "@/features/publishing/client";
 import type { Json } from "@/lib/supabase/database.types";
+import { markOnboardingDone } from "@/lib/setup/onboarding";
 import { getServiceClient, type ServiceClient } from "@/lib/supabase/service";
 import { chatSavedOf } from "./chat";
 import { fieldValue } from "./chat-fields";
@@ -548,6 +549,12 @@ export async function postFirstPost(input: unknown): Promise<PostNowState> {
     if (first) {
       await db.from("tenants").update({ first_post_id: result.postId }).eq("id", tenant.id);
     }
+    // The first post live is the owner's first win: through onboarding (owner, 7 Dec).
+    await markOnboardingDone(db, {
+      tenantId: tenant.id,
+      how: "first_win",
+      userId: tenant.userId,
+    }).catch(() => false);
     await writeAudit(db, {
       tenantId: tenant.id,
       action: "first_post_published",
