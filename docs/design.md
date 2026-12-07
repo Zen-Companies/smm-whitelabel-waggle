@@ -163,7 +163,7 @@ The owner's rule (7 Dec): the redesign follows **Apple's Human Interface Guideli
 ### 9.5 Forms
 - One column, a real `<label>` above each field, no placeholder-only labels.
 - The right keyboard and autofill: `type="email"`, `type="tel"`, `inputmode`, and `autocomplete` (`name`, `email`, `new-password`, `current-password`, `tel`, `one-time-code`).
-- Ask only what's needed now. **No "confirm password"**: a show/hide button lets people check what they typed.
+- Ask only what's needed now. **No "confirm password"** (our decision, 7 Dec, from the HIG's "minimise typing" and AutoFill guidance, not an Apple rule): a show/hide button lets people check what they typed, and password AutoFill fills it once.
 - Rules are said before typing (the hint right under the field), errors are said in place, under the field, in plain words, and the field keeps its value.
 - The submit button is full width on phones, says what it does ("Create my account"), and shows progress ("Creating your account…").
 
