@@ -1,6 +1,6 @@
-// The onboarding step bar's model (HIG pass, 7 Dec): on a phone only the current step keeps its
-// label ("① Connect — ② — ③") so the bar fits one line; from sm: up every label shows. Screen
-// readers always hear every step and which one is current.
+// The onboarding step bar's model (HIG pass, 7 Dec): on a phone one line "Step 1 of 3 · Connect"
+// with a thin progress bar under it (owner's pick: it always fits and says how many are left);
+// from sm: up the numbered steps with every label. Screen readers hear every step and the current.
 
 export type StepState = "done" | "current" | "next";
 
@@ -18,6 +18,12 @@ export function stepItems(labels: readonly string[], current: number): StepItem[
     const state: StepState = n < current ? "done" : n === current ? "current" : "next";
     return { n, label, state, labelOnPhone: state === "current" };
   });
+}
+
+/** Pure: the phone line, "Step 1 of 3 · Connect". */
+export function stepPhoneLine(labels: readonly string[], current: number): string {
+  const now = labels[current - 1];
+  return now ? `Step ${current} of ${labels.length} · ${now}` : "";
 }
 
 /** The bar's accessible name: "Setup steps: step 1 of 3, Connect". */

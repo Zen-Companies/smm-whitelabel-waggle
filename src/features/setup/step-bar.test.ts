@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { stepBarLabel, stepItems } from "./step-bar";
+import { stepBarLabel, stepItems, stepPhoneLine } from "./step-bar";
 
 const LABELS = ["Connect", "See what you found", "First win"];
 
@@ -12,6 +12,17 @@ describe("stepItems", () => {
   it("marks steps before the current one done and after it next", () => {
     expect(stepItems(LABELS, 2).map((s) => s.state)).toEqual(["done", "current", "next"]);
     expect(stepItems(LABELS, 3).map((s) => s.n)).toEqual([1, 2, 3]);
+  });
+});
+
+describe("stepPhoneLine", () => {
+  it("says which step of how many, and its name", () => {
+    expect(stepPhoneLine(LABELS, 1)).toBe("Step 1 of 3 · Connect");
+    expect(stepPhoneLine(LABELS, 2)).toBe("Step 2 of 3 · See what you found");
+  });
+
+  it("says nothing when the step is out of range", () => {
+    expect(stepPhoneLine(LABELS, 0)).toBe("");
   });
 });
 
