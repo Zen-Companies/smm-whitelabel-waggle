@@ -162,8 +162,6 @@ function writeKept(businessId: string, kept: KeptPost | null) {
   }
 }
 
-let uploadSeq = 0;
-
 /**
  * A saved post from step 5, posted by hand (6b, Option A, approved 4 Dec): the same writing page
  * with Worker Bee's text in the box and the photo area, then the preview and Post now.
@@ -221,6 +219,7 @@ export function FirstPostFlow({
   const [media, setMedia] = useState<Media | null>(null);
   const [preview, setPreview] = useState<PreviewMedia | null>(null);
   const uploadKey = useRef<string | null>(null);
+  const uploadSeq = useRef(0);
 
   const [text, setText] = useState(saved?.text ?? "");
   const [editing, setEditing] = useState(false);
@@ -414,7 +413,8 @@ export function FirstPostFlow({
     dropUpload();
     setPagePick(null);
     const { file, kind: fileKind } = one;
-    const key = `u${(uploadSeq += 1)}`;
+    uploadSeq.current += 1;
+    const key = `u${uploadSeq.current}`;
     uploadKey.current = key;
     const src = fileKind === "image" ? URL.createObjectURL(file) : null;
     setUpload({
@@ -565,9 +565,10 @@ export function FirstPostFlow({
       write("write", r.media, "");
     });
 
+  // Owner, 7 Dec: "Use this" on an idea only picks it (tap again to unpick), so the photo below
+  // can still be added; the footer's "Use this" goes on, as it does for a written line.
   const pickDraft = (d: IdeaDraft) => {
-    setPicked(d);
-    goOn(d);
+    setPicked((p) => (p && p.title === d.title && p.text === d.text ? null : d));
   };
 
   // --- Step 3 ---------------------------------------------------------------------------------
