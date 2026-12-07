@@ -131,7 +131,8 @@ export function FeedbackWidget({
     <div
       className={cn(
         "fixed right-4 bottom-4 z-50 flex-col items-end gap-3 md:right-6 md:bottom-6",
-        hideOnPhone ? "hidden md:flex" : "flex",
+        // Hidden on a phone until "Need help?" opens the panel (it lives in this box).
+        hideOnPhone && !open ? "hidden md:flex" : "flex",
       )}
     >
       {nudge && !open && (

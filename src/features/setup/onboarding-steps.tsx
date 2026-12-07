@@ -1,6 +1,7 @@
 import { Check } from "lucide-react";
 import { cn } from "cn";
 import { LANE3_SECOND, LANE3_THIRD } from "./engagement-path";
+import { stepBarLabel, stepItems } from "./step-bar";
 
 // Walter's step bar (combined onboarding, approved 5 Dec): "1 Connect — 2 See what you found —
 // 3 First win" on Connect, the read and what it found. Steps before the current one show a tick.
@@ -17,18 +18,19 @@ export function OnboardingSteps({
   third?: string;
 }) {
   const labels = ["Connect", second, third];
+  // HIG pass (7 Dec): on a phone only the current step keeps its label, so the bar fits one line;
+  // the others stay for screen readers (sr-only), and every label shows from sm: up.
   return (
     <ol
-      aria-label="Setup steps"
+      aria-label={stepBarLabel(labels, current)}
       className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[12.5px]"
     >
-      {labels.map((label, i) => {
-        const n = i + 1;
-        const done = n < current;
-        const on = n === current;
+      {stepItems(labels, current).map(({ n, label, state, labelOnPhone }) => {
+        const done = state === "done";
+        const on = state === "current";
         return (
           <li key={label} className="flex items-center gap-2">
-            {i > 0 && (
+            {n > 1 && (
               <span aria-hidden className="text-line-strong">
                 —
               </span>
@@ -52,7 +54,7 @@ export function OnboardingSteps({
               >
                 {done ? <Check className="size-3" strokeWidth={2.6} aria-hidden /> : n}
               </span>
-              {label}
+              <span className={labelOnPhone ? "inline" : "sr-only sm:not-sr-only"}>{label}</span>
               {done && <span className="sr-only"> (done)</span>}
             </span>
           </li>

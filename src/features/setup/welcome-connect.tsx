@@ -46,7 +46,6 @@ import { combsFilled } from "./card-first";
 import { SetupCombs } from "./combs";
 import { PRIMARY } from "./setup-frame";
 import { OnboardingSteps, TrustBand } from "./onboarding-steps";
-import { HelpButton } from "@/features/feedback";
 import { SwitchHelp } from "./switch-steps";
 
 // Setup step 1, Connect (/welcome; Walter's flow, approved 20 Nov): the 4 main places first,
@@ -62,13 +61,8 @@ import { SwitchHelp } from "./switch-steps";
 const MAIN: PlatformId[] = ["facebook", "instagram", "tiktok", "linkedin"];
 /** Walter's Connect: the first row is the suggested one (honey). */
 const SUGGESTED = "facebook";
-/**
- * Facebook's connect fails most for owners (production, 28 Nov to 1 Dec; launch plan P1): said on
- * the tile before they tap. TikTok's line moved to its connect hint (7 Dec).
- */
-const TILE_HINT: Partial<Record<string, string>> = {
-  facebook: "Tick your business Page in the window that opens.",
-};
+// One requirement line per tile, its connect hint (HIG pass, 7 Dec): Facebook's "Tick your
+// business Page…" lives on the connect-problem screen (ConnectProblemBox), not on the tile.
 
 /** Platforms that connect through a sign-in and come back here, with their switch. */
 function oauthPlatforms(statuses: PlatformStatuses, status: "available" | "soon"): PlatformId[] {
@@ -122,14 +116,9 @@ function ConnectTile({
       <span className="flex min-w-0 flex-1 flex-col gap-0.5 text-left">
         <b className="text-[15px] font-semibold">{label}</b>
         {available ? (
-          <>
-            <span className={cn("text-[13px]", connected ? "text-success" : "text-ink-2")}>
-              {line}
-            </span>
-            {!connected && TILE_HINT[id] && (
-              <span className="text-honey-text text-[12.5px] font-medium">{TILE_HINT[id]}</span>
-            )}
-          </>
+          <span className={cn("text-[13px]", connected ? "text-success" : "text-ink-2")}>
+            {line}
+          </span>
         ) : (
           <span className="text-ink-3 inline-flex items-center gap-1.5 text-[13px]">
             <StateMark state="soon" />
@@ -168,7 +157,10 @@ function ConnectTile({
       </div>
     );
   }
-  const tap = cn(box, "hover:border-honey min-h-[68px] cursor-pointer transition-colors duration-150");
+  const tap = cn(
+    box,
+    "hover:border-honey min-h-[68px] cursor-pointer transition-colors duration-150",
+  );
   // Instagram and Facebook: "Before you connect" first, in place (23 Nov).
   if (BEFORE_CONNECT.has(id)) {
     return (
@@ -268,8 +260,8 @@ export function WelcomeConnect({
     !connected.includes(before)
       ? before
       : null;
-  // Connect fix 2: the rule above the Instagram, Facebook and TikTok buttons (TikTok: launch plan
-  // P1-10, 2 Dec), with their switch steps.
+  // Connect fix 2: "How to switch (30 sec)" for Instagram, Facebook and TikTok (TikTok: launch plan
+  // P1-10, 2 Dec), under the platform list (HIG pass, 7 Dec).
   const meta = (["instagram", "facebook", "tiktok"] as const).filter(
     (id) => main.includes(id) && !connected.includes(id),
   );
@@ -285,13 +277,17 @@ export function WelcomeConnect({
       ? unfinished
       : null;
   const tiles = (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-2 sm:gap-3">
       {retry && (
         <UnfinishedNote
           unfinished={retry}
           label={labelOf(retry.platform)}
           other={
-            <Link href="/connect" scroll={false} className="action-link text-sm">
+            <Link
+              href="/connect"
+              scroll={false}
+              className="action-link inline-flex min-h-11 items-center text-sm"
+            >
               Connect another platform
             </Link>
           }
@@ -304,15 +300,6 @@ export function WelcomeConnect({
               </ConnectSubmit>
             </form>
           }
-        />
-      )}
-      {meta.length > 0 && (
-        <SwitchHelp
-          platforms={[...meta]}
-          initial={lastTapped ?? null}
-          connect={Object.fromEntries(
-            meta.map((p) => [p, <SwitchedConnect key={p} platform={p} hasBrand={hasBrand} />]),
-          )}
         />
       )}
       <ul className="flex flex-col gap-2.5" aria-label="Where to connect">
@@ -333,7 +320,7 @@ export function WelcomeConnect({
         <Link
           href={all ? "/connect" : "/connect?all=1"}
           scroll={false}
-          className="action-link inline-flex items-center gap-2.5 self-start text-sm"
+          className="action-link inline-flex min-h-11 items-center gap-2.5 self-start text-sm"
         >
           {all ? "Show fewer places" : "Show more places"}
           {!all && (
@@ -347,6 +334,15 @@ export function WelcomeConnect({
             </span>
           )}
         </Link>
+      )}
+      {meta.length > 0 && (
+        <SwitchHelp
+          platforms={[...meta]}
+          initial={lastTapped ?? null}
+          connect={Object.fromEntries(
+            meta.map((p) => [p, <SwitchedConnect key={p} platform={p} hasBrand={hasBrand} />]),
+          )}
+        />
       )}
       <ConnectTrouble className="self-start" />
       {later.length > 0 && (
@@ -371,13 +367,10 @@ export function WelcomeConnect({
       {cardFirst && <SetupCombs on={combsFilled("connect")} />}
       {/* Walter's Connect (combined onboarding, approved 5 Dec): the 3-step bar, one account to
           start, every live place as a row, the green trust band. */}
-      <section aria-labelledby="connect-title" className="flex flex-col gap-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <OnboardingSteps current={1} />
-          <HelpButton className="text-ink-2 hover:text-ink min-h-9 text-sm font-medium">
-            Need help?
-          </HelpButton>
-        </div>
+      <section aria-labelledby="connect-title" className="flex flex-col gap-4 sm:gap-5">
+        {/* One line on a phone (HIG pass, 7 Dec): only the current step's label shows there.
+            "Need help?" is in the setup header (owner, 7 Dec), once per screen. */}
+        <OnboardingSteps current={1} />
         <div className="flex flex-col gap-1.5">
           <h1 id="connect-title" className="page-title">
             Where do customers message you most?
