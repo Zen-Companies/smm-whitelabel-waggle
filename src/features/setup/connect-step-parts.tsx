@@ -61,36 +61,48 @@ export function BeforeConnect({
 }) {
   const label = platformLabel(platform);
   const tip = appSwitchTip(platform, ios);
+  // The account this platform needs: the same line as its tile (connect-hints, from Zernio's
+  // docs). It said "business or creator account" for every platform, Instagram's rule (7 Dec).
+  const needs = connectHint(platform)?.needs ?? null;
   return (
-    <section aria-labelledby="before-connect-title" className="card flex flex-col gap-4 p-5 md:p-6">
+    <section aria-labelledby="before-connect-title" className="flex flex-col gap-4">
       <span className="bee-bob self-center">
         <Bee width={44} />
       </span>
-      <h2 id="before-connect-title" className="font-display text-[22px] font-semibold">
+      <h2 id="before-connect-title" className="font-display pr-8 text-[22px] font-semibold">
         Before you connect {label}
       </h2>
       <ul className="border-line bg-surface flex flex-col gap-2 rounded-xl border px-4 py-3 text-sm">
-        <li className="flex items-center gap-2">
-          <StateMark state="working" />
-          <span>
-            Use a <b className="font-semibold">business or creator</b> account
-          </span>
-        </li>
+        {needs && (
+          <li className="flex items-center gap-2">
+            <StateMark state="working" />
+            <span>{needs}</span>
+          </li>
+        )}
         <li className="flex items-center gap-2">
           <StateMark state="working" />
           <span>Log in to your business’s {label}, the one customers message</span>
         </li>
       </ul>
       {tip && <p className="text-ink-2 text-[13px]">{tip}</p>}
-      <div className="flex flex-wrap items-center justify-end gap-3">
-        <Link href="/connect" scroll={false} className="action-link text-sm">
-          Pick another
-        </Link>
-        <ConnectForm platform={platform} hasBrand={hasBrand}>
-          <ConnectSubmit platform={label} className={PRIMARY}>
+      {/* HIG (7 Dec): on a phone the main action full width, "Pick another" a full-width quiet
+          button under it; on a computer side by side, both 44px. */}
+      <div className="flex flex-col gap-2 sm:flex-row-reverse sm:items-center sm:justify-start sm:gap-3">
+        <ConnectForm platform={platform} hasBrand={hasBrand} className="w-full sm:w-auto">
+          <ConnectSubmit platform={label} className={`${PRIMARY} w-full sm:w-auto`}>
             Continue to {label}
           </ConnectSubmit>
         </ConnectForm>
+        <Link
+          href="/connect"
+          scroll={false}
+          className={buttonVariants({
+            variant: "secondary",
+            className: "min-h-11 w-full sm:w-auto",
+          })}
+        >
+          Pick another
+        </Link>
       </div>
       <ConnectTrouble className="self-start" />
     </section>
@@ -282,8 +294,8 @@ export function ConnectProblemBox({
           Facebook didn&apos;t give us access
         </h2>
         <p className="text-ink-2 max-w-[440px] text-sm">
-          Some boxes were unticked in the Facebook window, so Waggle can&apos;t see your
-          Page&apos;s messages yet.
+          Some boxes were unticked in the Facebook window, so Waggle can&apos;t see your Page&apos;s
+          messages yet.
         </p>
         <div className="border-line bg-page w-full max-w-[440px] rounded-xl border p-3.5 text-left">
           <p className="text-sm font-semibold">Try it like this</p>
@@ -311,7 +323,9 @@ export function ConnectProblemBox({
     return (
       <section role="alert" className={PROBLEM_BOX}>
         <ProblemMark />
-        <h2 className="font-display text-[22px] leading-tight font-semibold">No Page came back from Facebook</h2>
+        <h2 className="font-display text-[22px] leading-tight font-semibold">
+          No Page came back from Facebook
+        </h2>
         <p className="text-ink-2 max-w-[440px] text-sm">
           In the Facebook window, tap <b>Edit previous settings</b> and tick your business Page. No
           Page yet? Create one at facebook.com/pages/create first.
@@ -332,7 +346,9 @@ export function ConnectProblemBox({
     return (
       <section role="alert" className={PROBLEM_BOX}>
         <ProblemMark />
-        <h2 className="font-display text-[22px] leading-tight font-semibold">{label} sign-in was cancelled</h2>
+        <h2 className="font-display text-[22px] leading-tight font-semibold">
+          {label} sign-in was cancelled
+        </h2>
         <NeedsHint platform={problem.platform} ios={ios} />
         <span className="flex flex-wrap items-center justify-center gap-3">
           <Link href="/connect" className={QUIET}>

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BeforeConnectSheet } from "./before-connect-sheet";
 import type { ReactNode } from "react";
 import { cn } from "cn";
 import { BrandMark, PlatformMark } from "@/components/app/platform-mark";
@@ -407,7 +408,12 @@ export function WelcomeConnect({
             )}
           </>
         ) : problem?.kind === "instagram-personal" ? null : beforeOpen ? (
-          <BeforeConnect platform={beforeOpen} hasBrand={hasBrand} ios={device === "ios"} />
+          <>
+            {tiles}
+            <BeforeConnectSheet>
+              <BeforeConnect platform={beforeOpen} hasBrand={hasBrand} ios={device === "ios"} />
+            </BeforeConnectSheet>
+          </>
         ) : (
           tiles
         )}
