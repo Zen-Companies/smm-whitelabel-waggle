@@ -124,3 +124,70 @@ The bee (black outline, honey body, white wing) stays for loading (a page waitin
   - A customer's message or Waggle's reply is never cut to a few words to make room for a label. Put the label on the name's line and the text on its own line.
 - **Plan pop-ups and banners** (Walter, 20 Nov): the price a day ("about $1.61 a day") sits on a dark strip with a honey glow (`DayBanner`) on the pop-ups and as a small dark pill (`DayPill`) on Your plan's cards, never on Business. "Try Solo free" is the same dark family, on Free only, × hides it 3 days. Out of replies is a honey banner with the honest line; its numbers are plain ink tiles, never alarm red. On a phone the pop-ups open as a sheet from the bottom.
 - Page titles "… · Waggle".
+
+## 9. Apple Human Interface Guidelines, applied to Waggle (7 Dec)
+
+The owner's rule (7 Dec): the redesign follows **Apple's Human Interface Guidelines** (HIG), adapted to a web app. Onboarding first, then the whole app. Source: developer.apple.com/design/human-interface-guidelines (design principles, layout, typography, accessibility). This section wins over older notes in this file where they disagree; tokens (§3) and voice (§7) stay.
+
+### 9.1 Principles (check every screen against them)
+
+| Principle | In Waggle |
+|---|---|
+| **Hierarchy** | One obvious main action per screen (honey). Importance comes from order, size, spacing and contrast, not decoration. The most important thing sits at the top and, on phones, the main action at the bottom where the thumb rests. |
+| **Consistency** | An element that looks or behaves one way does so everywhere: Back always top-left, the primary action always in the same place, sheets always open from the bottom on phones. Reuse the shared components; never restyle one locally. |
+| **Familiarity** | Use patterns people know from their phone: bottom tab bar, bottom sheets, standard form layout, standard switches and segmented controls. Don't invent a control when a standard one fits. |
+| **Feedback** | Every tap answers in place within 100ms: pressed state, "Sending…", a check, Undo (§5). Never silent, never a toast. |
+| **Simplicity** | Remove what doesn't serve the task: fewer fields, fewer words, one question at a time, defaults that are right for most owners. If a screen needs explaining, simplify the screen. |
+| **Flexibility (accessibility)** | Works at any text size, in light and dark, with a screen reader, with a keyboard, with reduced motion. |
+
+### 9.2 Touch and layout
+- **Touch targets at least 44×44px** for anything tappable: buttons, chips, tabs, rows, checkboxes (pad the hit area if the visible mark is smaller). At least 8px between targets.
+- **Inputs are 44px tall** (`.field`), 12px radius, and use **16px text on phones** so iOS never zooms into a field (14px from 640px up).
+- **Safe areas:** respect `env(safe-area-inset-*)`; sticky bars add the bottom inset.
+- **Margins:** 16px on phones, 24px on tablets and desktop; content up to 1320px (§8).
+- **Thumb zone:** on phones the primary action is in a sticky bottom bar or at the end of the content, full width; destructive actions are never next to the primary one.
+- **One column on phones** for forms and settings. Two columns only when each field is still comfortably wide (never for email, name or password).
+
+### 9.3 Typography
+- A fixed scale, used everywhere: Large title (Outfit 32–36 / 600), Title (Outfit 24–26 / 600), Headline (Inter 17 / 600), Body (Inter 16 on phones, 14–15 on desktop / 400, line-height 1.5), Callout/secondary (Inter 14–15), Footnote/caption (Inter 12–13, never below 12).
+- Body text never below 14px; on phones prefer 16px. Line length about 60–75 characters on desktop.
+- Respect the browser/OS text size: sizes in rem where possible, layouts that wrap instead of clipping (§8 "never squeezed").
+- Weight and size carry hierarchy; don't use colour alone or ALL CAPS for emphasis (small uppercase eyebrows are the exception).
+
+### 9.4 Colour, contrast and dark mode
+- **WCAG AA at least:** 4.5:1 for body text, 3:1 for large text and for icons/control borders. `--ink-4` is for large text only.
+- Colour is never the only signal: pair it with a word, icon or shape (honeycomb states, §4).
+- Honey is for the primary action and what matters (rule 4); red only for problems.
+- Every screen is designed and checked in **light and dark**; no hard-coded colours outside tokens.
+
+### 9.5 Forms
+- One column, a real `<label>` above each field, no placeholder-only labels.
+- The right keyboard and autofill: `type="email"`, `type="tel"`, `inputmode`, and `autocomplete` (`name`, `email`, `new-password`, `current-password`, `tel`, `one-time-code`).
+- Ask only what's needed now. **No "confirm password"**: a show/hide button lets people check what they typed.
+- Rules are said before typing (the hint right under the field), errors are said in place, under the field, in plain words, and the field keeps its value.
+- The submit button is full width on phones, says what it does ("Create my account"), and shows progress ("Creating your account…").
+
+### 9.6 Navigation and structure
+- **Phone:** bottom tab bar, at most 5 tabs, icon + short label, the current tab clearly marked; more goes under the avatar or More.
+- **Desktop:** a sidebar instead of the tab bar (combined onboarding, 5 Dec); the same destinations and order.
+- **Back** sits top-left and goes one step back, never somewhere surprising (staging fixes, 4 Dec).
+- Setup and onboarding show progress (step bar or dots) and always offer a way out that keeps the work.
+
+### 9.7 Sheets, pop-ups and alerts
+- Phones: **bottom sheets** with a grab handle, dismissible by swipe, ×, or tapping outside; desktop: centred boxes (Walter's D3).
+- One decision per sheet; the main action at the bottom; a quiet way to leave.
+- No browser dialogs (`alert`, `confirm`); confirmations happen in place (§4 bulk actions).
+
+### 9.8 Motion
+- Short and purposeful: 150–250ms for state changes, longer only for the moments that celebrate or explain (the waggle dance, confetti on a first post).
+- Motion explains where something came from or went; never decoration that delays a task.
+- **`prefers-reduced-motion` stops all of it** (rule 8).
+
+### 9.9 Accessibility checklist (every new screen)
+- Keyboard: every action reachable with Tab, visible focus ring, Escape closes sheets.
+- Screen readers: buttons and icons have names, live regions for changing counts and status (`aria-live="polite"`), images have alt text.
+- 44px targets, AA contrast, text that grows, reduced motion respected.
+- Checked at 390px wide and on desktop, in light and dark.
+
+### 9.10 Applied so far
+- **Sign up (7 Dec):** one column (name, email, password), the hint "At least 10 characters." under the password, no "Confirm password" (the eye button shows what was typed), 44px fields with 16px text on phones.

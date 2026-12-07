@@ -28,8 +28,6 @@ type FormState = AuthFormState & {
   };
 };
 
-const MISMATCH = "The passwords don't match";
-
 /** Messages for `?error=` on the sign-in page (Google and email links come back with these). */
 const LINK_ERRORS: Record<string, string> = {
   google_cancelled: "Google sign-in didn't finish. Try again, or use your email and password.",
@@ -65,7 +63,7 @@ export function AuthForm({
   plan?: StartPlan;
 }) {
   // A failed submit resets the form (React 19), so the name and email come back as its defaults.
-  // Passwords never travel back; a mismatch is caught here before submitting, so nothing clears.
+  // Passwords never travel back.
   const [state, formAction, pending] = useActionState<FormState, FormData>(
     async (prev, formData) => {
       const result = await (mode === "signup" ? signUp : signIn)(prev, formData);
@@ -81,14 +79,13 @@ export function AuthForm({
     },
     {},
   );
-  const [mismatch, setMismatch] = useState(false);
   // The last submit's error goes once the form changes after it (it's about what was sent), and
   // comes back with the next submit's answer.
   const [edited, setEdited] = useState(false);
   const isSignup = mode === "signup";
   const withPlan = isSignup ? plan : undefined;
   const googleNext = withPlan ? signupStartPath(withPlan) : next;
-  const formError = mismatch ? MISMATCH : edited ? undefined : state.error;
+  const formError = edited ? undefined : state.error;
   // Fix 9: this email already has a login; gone once the form changes, like an error.
   const existing =
     isSignup && state.existing && !edited
@@ -127,9 +124,15 @@ export function AuthForm({
         <InAppGuard where={isSignup ? "signup" : "signin"} record={recordInAppSwitch}>
           <div>
             {isSignup && <SignupStatCards className="mb-5 lg:hidden" />}
-            <div className={`mb-6 flex flex-col gap-2${isSignup ? "" : " text-center"}`}>
+            <div
+              className={
+                isSignup ? "mb-6 flex flex-col gap-2" : "mb-6 flex flex-col gap-2 text-center"
+              }
+            >
               <h1 className="display-title">
-                {isSignup ? "Answer every message in under a minute, in your words" : "Welcome back"}
+                {isSignup
+                  ? "Answer every message in under a minute, in your words"
+                  : "Welcome back"}
               </h1>
               <p className="text-ink-2">
                 {isSignup
@@ -166,20 +169,10 @@ export function AuthForm({
             </div>
             <form
               action={formAction}
-              onSubmit={(e) => {
+              onSubmit={() => {
                 setEdited(false);
                 if (!isSignup) {
                   trackSiteEvent("login_submit");
-                  return;
-                }
-                const fd = new FormData(e.currentTarget);
-                if (fd.get("password") !== fd.get("confirmPassword")) {
-                  e.preventDefault();
-                  setMismatch(true);
-                  trackSiteEvent("signup_blocked", {
-                    field: "confirmPassword",
-                    reason: "mismatch",
-                  });
                   return;
                 }
                 trackSiteEvent("signup_submit");
@@ -201,16 +194,16 @@ export function AuthForm({
               }}
               onChange={() => {
                 markStarted();
-                if (mismatch) setMismatch(false);
                 if (state.error) setEdited(true);
               }}
               className="flex flex-col gap-4"
             >
               {next && <input type="hidden" name="next" value={next} />}
               {withPlan && <input type="hidden" name="plan" value={withPlan} />}
-              {/* Sign up: name and email, then the two passwords, two to a row (Walter's 2x2);
-                  "You already have a login" (fix 9) spans the row under them. */}
-              <div className={isSignup ? "grid gap-x-3 gap-y-4 sm:grid-cols-2" : "contents"}>
+              {/* Sign up (design.md §9, HIG forms, 7 Dec): one column, full width: name, email,
+                  password with its hint right under it. No "Confirm password": the eye button
+                  shows what was typed. "You already have a login" (fix 9) sits under the email. */}
+              <div className={isSignup ? "flex flex-col gap-4" : "contents"}>
                 {isSignup && (
                   <div className="flex min-w-0 flex-col gap-1.5">
                     <label htmlFor="fullName" className="text-sm font-medium">
@@ -245,7 +238,7 @@ export function AuthForm({
                   <div
                     id="existing-login"
                     role="alert"
-                    className="border-line bg-subtle flex flex-col gap-3 rounded-xl border p-3 sm:col-span-2"
+                    className="border-line bg-subtle flex flex-col gap-3 rounded-xl border p-3"
                   >
                     <p className="text-sm font-semibold">{EXISTING_LOGIN}</p>
                     <Link
@@ -290,21 +283,7 @@ export function AuthForm({
                   />
                 </div>
                 {isSignup && (
-                  <div className="flex min-w-0 flex-col gap-1.5">
-                    <label htmlFor="confirmPassword" className="text-sm font-medium">
-                      Confirm password
-                    </label>
-                    <PasswordInput
-                      id="confirmPassword"
-                      name="confirmPassword"
-                      autoComplete="new-password"
-                      aria-invalid={formError ? true : undefined}
-                      required
-                    />
-                  </div>
-                )}
-                {isSignup && (
-                  <p id="password-hint" className="text-ink-3 -mt-2 text-xs sm:col-span-2">
+                  <p id="password-hint" className="text-ink-3 -mt-2.5 text-xs">
                     At least {PASSWORD_MIN} characters.
                   </p>
                 )}
