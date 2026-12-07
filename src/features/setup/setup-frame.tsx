@@ -85,6 +85,9 @@ export { ScreenButton } from "./screen-pager";
 
 export const PRIMARY =
   "bg-honey hover:bg-honey-hover inline-flex min-h-11 items-center justify-center rounded-xl px-4 text-sm font-semibold text-[#17140F] disabled:opacity-60";
+/** The second action beside PRIMARY: same height, corners, padding and weight (HIG pass, 7 Dec). */
+export const SECONDARY =
+  "border-line-strong bg-surface hover:bg-subtle text-ink inline-flex min-h-11 items-center justify-center rounded-xl border px-4 text-sm font-semibold";
 export const QUIET =
   "text-ink-2 hover:text-ink inline-flex min-h-11 cursor-pointer items-center px-1 text-sm font-medium";
 

@@ -13,6 +13,7 @@ export function BeforeConnectSheet({ children }: { children: React.ReactNode }) 
   return (
     <Sheet
       labelledBy="before-connect-title"
+      wide
       onClose={() => router.push("/connect", { scroll: false })}
     >
       {children}

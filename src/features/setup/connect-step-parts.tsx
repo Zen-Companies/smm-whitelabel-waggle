@@ -9,7 +9,7 @@ import { connectFirstAccount } from "./actions";
 import { ConnectSubmit } from "./connect-pending";
 import { didntConnectTitle, type ConnectProblem } from "./first-connect";
 import { switchSteps } from "./connect-help";
-import { PRIMARY, QUIET } from "./setup-frame";
+import { PRIMARY, QUIET, SECONDARY } from "./setup-frame";
 import { OkLine, PROGRESS_SAVED, StepRow } from "@/features/auth";
 import { HelpButton } from "@/features/feedback";
 
@@ -85,26 +85,31 @@ export function BeforeConnect({
         </li>
       </ul>
       {tip && <p className="text-ink-2 text-[13px]">{tip}</p>}
-      {/* HIG (7 Dec): on a phone the main action full width, "Pick another" a full-width quiet
-          button under it; on a computer side by side, both 44px. */}
-      <div className="flex flex-col gap-2 sm:flex-row-reverse sm:items-center sm:justify-start sm:gap-3">
-        <ConnectForm platform={platform} hasBrand={hasBrand} className="w-full sm:w-auto">
-          <ConnectSubmit platform={label} className={`${PRIMARY} w-full sm:w-auto`}>
-            Continue to {label}
-          </ConnectSubmit>
-        </ConnectForm>
+      {/* HIG (7 Dec): on a phone the main action full width, "Pick another" full width under
+          it, "Having trouble?" last. On a computer one footer row: "Having trouble?" on the left,
+          Pick another · Continue on the right, the same height, corners and weight. */}
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+        <ConnectTrouble className="order-3 self-start whitespace-nowrap sm:order-1 sm:mr-auto sm:self-center" />
         <Link
           href="/connect"
           scroll={false}
-          className={buttonVariants({
-            variant: "secondary",
-            className: "min-h-11 w-full sm:w-auto",
-          })}
+          className={`${SECONDARY} order-2 w-full whitespace-nowrap sm:w-auto`}
         >
           Pick another
         </Link>
+        <ConnectForm
+          platform={platform}
+          hasBrand={hasBrand}
+          className="order-1 w-full sm:order-3 sm:w-auto"
+        >
+          <ConnectSubmit
+            platform={label}
+            className={`${PRIMARY} w-full whitespace-nowrap sm:w-auto`}
+          >
+            Continue to {label}
+          </ConnectSubmit>
+        </ConnectForm>
       </div>
-      <ConnectTrouble className="self-start" />
     </section>
   );
 }

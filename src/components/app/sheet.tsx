@@ -2,6 +2,7 @@
 
 import { X } from "lucide-react";
 import { useEffect, useEffectEvent, useRef } from "react";
+import { cn } from "cn";
 
 // The app's pop-up frame (design.md §9.7, HIG): a bottom sheet with a grab handle on a phone, a
 // centred box with × on a computer. Esc and the backdrop close it when `closable`. Moved here from
@@ -12,11 +13,14 @@ export function Sheet({
   labelledBy,
   onClose,
   closable = true,
+  wide = false,
   children,
 }: {
   labelledBy: string;
   onClose: () => void;
   closable?: boolean;
+  /** 480px on a computer instead of 400 (a footer row with three actions, 7 Dec). */
+  wide?: boolean;
   children: React.ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -44,7 +48,10 @@ export function Sheet({
         aria-modal="true"
         aria-labelledby={labelledBy}
         tabIndex={-1}
-        className="bg-surface border-line text-ink fixed inset-x-0 bottom-0 z-[90] flex max-h-[92dvh] flex-col overflow-y-auto rounded-t-[24px] border px-[18px] pt-3 pb-[max(18px,env(safe-area-inset-bottom))] shadow-[0_12px_32px_rgba(23,20,15,0.14)] outline-none sm:inset-x-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:w-[calc(100%-32px)] sm:max-w-[400px] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-[20px] sm:p-5"
+        className={cn(
+          "bg-surface border-line text-ink fixed inset-x-0 bottom-0 z-[90] flex max-h-[92dvh] flex-col overflow-y-auto rounded-t-[24px] border px-[18px] pt-3 pb-[max(18px,env(safe-area-inset-bottom))] shadow-[0_12px_32px_rgba(23,20,15,0.14)] outline-none sm:inset-x-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:w-[calc(100%-32px)] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-[20px] sm:p-5",
+          wide ? "sm:max-w-[480px]" : "sm:max-w-[400px]",
+        )}
       >
         <span
           aria-hidden
