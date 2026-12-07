@@ -947,12 +947,12 @@ export function FirstPostFlow({
               noCard={screen.noCard}
             />
             {consentNeeded && (
-              <label className="flex items-start gap-3 text-sm">
+              <label className="flex min-h-11 cursor-pointer items-start gap-3 py-1 text-sm">
                 <input
                   type="checkbox"
                   checked={consent}
                   onChange={(e) => setConsent(e.target.checked)}
-                  className="mt-0.5 size-4"
+                  className="accent-ink mt-0.5 size-5 shrink-0"
                 />
                 <span>{CONSENT_LINE}</span>
               </label>
@@ -964,7 +964,11 @@ export function FirstPostFlow({
           <ProblemBox>
             <span className="min-w-[200px] flex-1">{postError.text}</span>
             {postError.plan ? (
-              <Link href="/plan" className={`${PRIMARY} no-underline`}>
+              <Link
+                // In onboarding, the onboarding's own plan page (HIG pass, 7 Dec), not Your plan.
+                href={screen.combined ? "/connect-more?from=next-posts" : "/plan"}
+                className={`${PRIMARY} no-underline`}
+              >
                 See plans
               </Link>
             ) : (

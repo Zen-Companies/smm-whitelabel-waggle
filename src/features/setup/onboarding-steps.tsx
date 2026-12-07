@@ -60,7 +60,7 @@ export function OnboardingSteps({
               >
                 <span
                   className={cn(
-                    "inline-flex size-5 items-center justify-center rounded-full text-[11px] font-bold",
+                    "inline-flex size-5 items-center justify-center rounded-full text-[12px] font-bold",
                     done
                       ? "bg-ink text-surface"
                       : on

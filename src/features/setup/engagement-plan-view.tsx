@@ -51,7 +51,7 @@ export async function EngagementPlanView({
     <div className="mx-auto flex w-full max-w-[520px] flex-col gap-4">
       <Link
         href="/setup/next-posts"
-        className="text-ink-2 hover:text-ink self-start text-sm font-medium"
+        className="text-ink-2 hover:text-ink inline-flex min-h-11 items-center self-start text-sm font-medium"
       >
         ← Back to your posts
       </Link>
@@ -129,7 +129,7 @@ export async function EngagementPlanView({
       </section>
       <Link
         href={`/connect-more?from=${NEXT_POSTS_FROM}&all=1`}
-        className="text-ink-2 hover:text-ink self-center text-sm font-medium underline"
+        className="text-ink-2 hover:text-ink inline-flex min-h-11 items-center self-center text-sm font-medium underline"
       >
         See Team and Business plans
       </Link>

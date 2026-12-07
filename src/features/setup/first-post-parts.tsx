@@ -18,9 +18,9 @@ import { BUSINESS_KINDS } from "./starter";
 // shows it, "Where it goes", Worker Bee's missing-fact card and the bottom bar.
 
 export const CHIP =
-  "border-line-strong bg-surface text-ink hover:border-ink inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-left text-sm font-semibold disabled:opacity-60";
+  "border-line-strong bg-surface text-ink hover:border-ink inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-left text-sm font-semibold disabled:opacity-60";
 export const OUTLINE =
-  "border-line-strong bg-surface text-ink hover:border-ink inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border px-3.5 text-sm font-semibold disabled:opacity-60";
+  "border-line-strong bg-surface text-ink hover:border-ink inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border px-3.5 text-sm font-semibold disabled:opacity-60";
 
 const initials = (name: string) =>
   name
@@ -152,7 +152,7 @@ export function WhereItGoes({
               key={o.platform}
               href={addPlaceHref(o.platform, noCard)}
               aria-label={`Add ${o.label}`}
-              className="border-line-strong text-ink inline-flex min-h-9 items-center gap-1.5 rounded-full border border-dashed px-2.5 text-[13px] font-semibold no-underline"
+              className="border-line-strong text-ink inline-flex min-h-11 items-center gap-1.5 rounded-full border border-dashed px-2.5 text-[13px] font-semibold no-underline"
             >
               <PlatformMark platform={o.platform} size={16} />+ Add
             </Link>
@@ -201,7 +201,7 @@ export function FactCard({
           type="button"
           disabled={saving}
           onClick={onSkip}
-          className="text-ink-2 hover:text-ink min-h-9 px-1 text-[13px] font-medium underline disabled:opacity-60"
+          className="text-ink-2 hover:text-ink min-h-11 px-1 text-[13px] font-medium underline disabled:opacity-60"
         >
           Skip
         </button>
@@ -266,7 +266,8 @@ export function FlowFooter({ back, children }: { back?: ReactNode; children: Rea
 }
 
 /** "← Back" on top of the page, like the plan page's (owner's feedback 4 Dec: one place for it). */
-export const TOP_BACK = "text-ink-2 hover:text-ink self-start text-sm font-medium no-underline";
+export const TOP_BACK =
+  "text-ink-2 hover:text-ink inline-flex min-h-11 items-center self-start text-sm font-medium no-underline";
 
 /** A problem said in place, with its fix (design.md §5). */
 export function ProblemBox({ children }: { children: ReactNode }) {

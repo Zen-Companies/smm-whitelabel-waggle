@@ -49,3 +49,31 @@ export async function pickStartPathAction(input: unknown): Promise<{ ok: boolean
     return { ok: false };
   }
 }
+
+/**
+ * "← Back" on the engagement path's first screen (HIG pass, 7 Dec): back to the choice (DMs or
+ * engagement) instead of Connect. Clears the saved pick; the scan's numbers stay.
+ */
+export async function clearStartPathAction(): Promise<{ ok: boolean }> {
+  const tenant = await getTenantFor("brand.settings");
+  if (!tenant) return { ok: false };
+  const db = getServiceClient();
+  try {
+    const { error } = await db
+      .from("tenants")
+      .update({ start_path: null, start_path_at: null })
+      .eq("id", tenant.id);
+    if (error) throw new Error(`tenants start_path clear failed: ${error.message}`);
+    await writeAudit(db, {
+      tenantId: tenant.id,
+      action: "start_path_cleared",
+      actor: tenant.userId,
+      details: {},
+    });
+    revalidatePath("/setup");
+    return { ok: true };
+  } catch (err) {
+    Sentry.captureException(err, { extra: { tenantId: tenant.id, step: "start_path_clear" } });
+    return { ok: false };
+  }
+}

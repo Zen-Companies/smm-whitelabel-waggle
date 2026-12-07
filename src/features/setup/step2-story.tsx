@@ -278,7 +278,7 @@ function Results({
       );
     }
     if (path === "engagement" && props.quiet) {
-      return <QuietView screen={props.quiet} skip={<QuietSkip props={props} />} />;
+      return <QuietView screen={props.quiet} skip={<QuietSkip props={props} />} fromChoice />;
     }
     // DMs with 5 or more waiting: Walter's 5 What you missed (combined onboarding, part 2).
     if (path === "dms") {
