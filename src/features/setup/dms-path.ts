@@ -232,3 +232,20 @@ export function limitLine(input: {
   if (r?.level === "warn") return `You've used ${r.used} of ${r.allowance} replies this month.`;
   return null;
 }
+
+/**
+ * A DM's reply window, said on its card (owner, 7 Dec): "closes in 3 h" / "closes in 40 min",
+ * only while it's open and under a day away. Real urgency only: null once closed or unknown.
+ */
+export function closesIn(closesAt: string | null, now: Date): string | null {
+  if (!closesAt) return null;
+  const mins = Math.floor((new Date(closesAt).getTime() - now.getTime()) / 60_000);
+  if (mins <= 0 || mins >= 24 * 60) return null;
+  if (mins < 60) return `closes in ${Math.max(1, mins)} min`;
+  return `closes in ${Math.floor(mins / 60)} h`;
+}
+
+/** "1 of 4 answered": replies sent here out of what was waiting when the screen opened. */
+export function answeredOf(sent: number, total: number): string | null {
+  return total > 1 ? `${Math.min(sent, total)} of ${total} answered` : null;
+}

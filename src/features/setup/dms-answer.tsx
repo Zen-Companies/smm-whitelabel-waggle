@@ -21,6 +21,8 @@ import {
 import { openDaysFromText } from "./chat-hours";
 import {
   answeredLine,
+  answeredOf,
+  closesIn,
   defaultTicked,
   doneCopy,
   factAsk,
@@ -150,6 +152,9 @@ export function DmsAnswer({
     now,
   );
   const pick = open.filter((q) => ticked.has(q.itemId) && cards[q.itemId]?.draft);
+  // "1 of 4 answered", out of what was waiting when the screen opened.
+  const [total] = useState(queue.length);
+  const progress = open.length > 0 ? answeredOf(sentTotal, total) : null;
 
   const patch = (id: string, p: Partial<CardState>) =>
     setCards((c) => ({ ...c, [id]: { ...c[id]!, ...p } }));
@@ -369,8 +374,13 @@ export function DmsAnswer({
             {sendError}
           </p>
         )}
-        {/* Not stuck (7 Dec): when no card has a reply to send (every one still needs a fact),
-            Continue goes on, like when nothing is waiting. */}
+        {/* Owner, 7 Dec (HIG: one main action). A reply ready → honey "Send N replies" (it
+            switches the moment a fact turns into a reply, already ticked). None ready → the open
+            card's "Tell Waggle" is the main action and this is a quiet "Continue without
+            sending", so nobody is stuck. */}
+        {progress && (
+          <p className="text-ink-2 text-center text-[12.5px] font-semibold">{progress}</p>
+        )}
         {open.some((q) => cards[q.itemId]?.draft) ? (
           <button
             type="button"
@@ -383,10 +393,10 @@ export function DmsAnswer({
         ) : (
           <button
             type="button"
-            className={PRIMARY}
+            className={SECONDARY}
             onClick={() => setScreen({ at: "done", sent: [] })}
           >
-            Continue
+            {open.length > 0 ? "Continue without sending" : "Continue"}
           </button>
         )}
         <p className="text-ink-3 text-center text-[12.5px]">
@@ -490,6 +500,12 @@ function ReplyCard({
           <PlatformMark platform={item.platform} size={16} />
           <b className="text-ink font-semibold">{item.author}</b> ·{" "}
           {kindAgo(item.kind, item.receivedAt, now)}
+          {item.kind === "dm" && closesIn(item.closesAt, now) && (
+            <span className="text-honey-text font-semibold">
+              {" · "}
+              {closesIn(item.closesAt, now)}
+            </span>
+          )}
         </span>
         <p className="text-[14px]">&ldquo;{item.text.trim() || "(a photo or a sticker)"}&rdquo;</p>
       </div>
