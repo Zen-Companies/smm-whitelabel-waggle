@@ -8,7 +8,7 @@ import {
   useCheckoutElements,
 } from "@stripe/react-stripe-js/checkout";
 import { Lock } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { startPageCheckout } from "./plan-actions";
 
 // Our own checkout page (board "Embedded checkout", approved 3 Dec): Stripe's form on
@@ -43,15 +43,22 @@ export function CheckoutPageForm({
    */
   declined?: { line: string } | null;
 }) {
-  // One checkout per page open (each is recorded as checkout_opened).
-  const clientSecret = useMemo(
-    () =>
+  // One checkout per page open (each is recorded as checkout_opened). Started in the browser
+  // after the first render (7 Dec): calling the server action while rendering failed the server
+  // render ("Server Functions cannot be called during initial render") and opened two sessions.
+  const [clientSecret, setClientSecret] = useState<Promise<string> | null>(null);
+  const started = useRef<string | null>(null);
+  useEffect(() => {
+    const key = JSON.stringify([orgId, plan, interval, ok, no]);
+    if (started.current === key) return;
+    started.current = key;
+    setClientSecret(
       startPageCheckout({ orgId, plan, interval, ok, no }).then((r) => {
         if ("error" in r) throw new Error(r.error);
         return r.clientSecret;
       }),
-    [orgId, plan, interval, ok, no],
-  );
+    );
+  }, [orgId, plan, interval, ok, no]);
   if (!stripePromise) {
     return (
       <p role="alert" className="danger-box m-0">
@@ -59,6 +66,7 @@ export function CheckoutPageForm({
       </p>
     );
   }
+  if (!clientSecret) return <FormLoading />;
   return (
     <CheckoutElementsProvider
       stripe={stripePromise}
@@ -83,6 +91,16 @@ export function CheckoutPageForm({
   );
 }
 
+function FormLoading() {
+  return (
+    <div className="flex flex-col gap-3" aria-busy>
+      <div className="skeleton h-12 rounded-xl" />
+      <div className="skeleton h-40 rounded-xl" />
+      <p className="text-ink-3 m-0 text-center text-sm">Loading Stripe&apos;s secure form…</p>
+    </div>
+  );
+}
+
 /**
  * Trust at the button (Febron, 3 Dec): Stripe's form on our page shows no Stripe branding of its
  * own, so the page says who handles the card, and the ways to pay.
@@ -95,12 +113,9 @@ function SecureByStripe() {
         Secure payment by Stripe
       </span>
       <span>Your card details go straight to Stripe, never to Waggle.</span>
-      <span className="text-ink-3 flex flex-wrap justify-center gap-1.5" aria-label="Ways to pay">
-        {["Visa", "Mastercard", "Amex", "Apple Pay", "Google Pay"].map((m) => (
-          <span key={m} className="border-line rounded-md border px-1.5 py-0.5 font-medium">
-            {m}
-          </span>
-        ))}
+      {/* HIG pass (7 Dec): plain text, not outlined chips that look like buttons. */}
+      <span className="text-ink-3" aria-label="Ways to pay">
+        {["Visa", "Mastercard", "Amex", "Apple Pay", "Google Pay"].join(" · ")}
       </span>
     </div>
   );
@@ -120,15 +135,7 @@ function PayForm({
   const [refused, setRefused] = useState(false);
   const [wallets, setWallets] = useState(false);
 
-  if (state.type === "loading") {
-    return (
-      <div className="flex flex-col gap-3" aria-busy>
-        <div className="skeleton h-12 rounded-xl" />
-        <div className="skeleton h-40 rounded-xl" />
-        <p className="text-ink-3 m-0 text-center text-sm">Loading Stripe&apos;s secure form…</p>
-      </div>
-    );
-  }
+  if (state.type === "loading") return <FormLoading />;
   if (state.type === "error") {
     return (
       <p role="alert" className="danger-box m-0">
