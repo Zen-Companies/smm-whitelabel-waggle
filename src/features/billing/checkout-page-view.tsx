@@ -7,6 +7,7 @@ import { platformLabel } from "@/lib/social/platforms";
 import { getServiceClient } from "@/lib/supabase/service";
 import { viewerTimeZone } from "@/lib/time/viewer-zone";
 import { checkoutPageHref, type CheckoutPageParams } from "./checkout-page-link";
+import { quietCancelPath } from "./checkout-return";
 import { CheckoutPageForm } from "./checkout-page-form";
 import { firstChargeAt } from "./first-charge";
 import {
@@ -235,16 +236,22 @@ function WalterCheckout({
   const next = nextFrom(page.returnTo);
   // Lane 3 (part 3): from the posts' plan page, in the engagement words.
   const lane3 = page.from === "engagement";
+  // Owner, 7 Dec: Back returns to the page the checkout came from (the plan page, the post's
+  // "+ Add", What you missed), not always a plan page; "Back to plans" only when it is one.
+  const back =
+    quietCancelPath(page.cancelPath) ??
+    (lane3 ? "/connect-more?from=next-posts" : "/connect-more?from=dms");
+  const backToPlans = back.startsWith("/connect-more");
   const free = days === 30 ? "FIRST MONTH FREE" : `FIRST ${days} DAYS FREE`;
   const after = days === 30 ? "After 30 days" : `After ${days} days`;
   return (
     <main className="mx-auto flex w-full max-w-[520px] flex-col gap-4 px-4 py-5 md:py-8">
       <div className="flex items-center justify-between gap-3">
         <Link
-          href={lane3 ? "/connect-more?from=next-posts" : "/connect-more?from=dms"}
+          href={back}
           className="text-ink-2 hover:text-ink inline-flex min-h-11 items-center text-sm font-medium"
         >
-          ← Back to plans
+          {backToPlans ? "← Back to plans" : "← Back"}
         </Link>
         <span className="text-success inline-flex items-center gap-1.5 text-[13px] font-semibold">
           <Lock className="size-3.5" aria-hidden strokeWidth={2.5} />
