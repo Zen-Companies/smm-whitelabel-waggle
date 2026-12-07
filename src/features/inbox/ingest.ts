@@ -160,6 +160,35 @@ async function resolveTenant(
   return { tenantId: data.id, profileId: profile.id };
 }
 
+/**
+ * Pure: the Zernio profile an event's account belongs to (`account.profileId`). Hotfix 8 Dec:
+ * Zernio's stored copy of a delivery (what "Re-run delivery" replays) has no `profiles`, only
+ * the account's profileId. The body is already signed, so it can be trusted.
+ */
+export function accountProfileId(payload: unknown): string | null {
+  const parsed = z
+    .object({ account: z.object({ profileId: z.string().min(1).max(64) }) })
+    .safeParse(payload);
+  return parsed.success ? parsed.data.account.profileId : null;
+}
+
+/** The business whose Zernio profile is the event's account's (when `profiles` is missing). */
+async function resolveAccountProfileTenant(
+  db: ServiceClient,
+  payload: unknown,
+): Promise<{ tenantId: string; profileId: string } | null> {
+  const profileId = accountProfileId(payload);
+  if (!profileId) return null;
+  const { data } = await db
+    .from("tenants")
+    .select("id, zernio_profile_id")
+    .eq("zernio_profile_id", profileId)
+    .limit(2);
+  // Exactly one business owns a profile; anything else is left alone.
+  if (!data || data.length !== 1 || !data[0].zernio_profile_id) return null;
+  return { tenantId: data[0].id, profileId: data[0].zernio_profile_id };
+}
+
 function parse<S extends z.ZodType>(schema: S, payload: unknown): z.infer<S> | null {
   const parsed = schema.safeParse(payload);
   return parsed.success ? parsed.data : null;
@@ -196,6 +225,7 @@ async function mapEvent(
 
   const tenant =
     (await resolveTenant(deps.db, event.profiles)) ??
+    (await resolveAccountProfileTenant(deps.db, payload)) ??
     (POST_EVENTS.has(event.event) ? await resolvePostTenant(deps.db, payload) : null);
   if (!tenant) return rejected("unknown_tenant");
   return handler(tenant);

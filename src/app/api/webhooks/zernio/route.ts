@@ -3,6 +3,11 @@ import { handleAccountConnected, handleAccountDisconnected } from "@/features/ac
 import { InvalidWebhookError, receiveZernioEvent, verifyZernioSignature } from "@/features/inbox";
 import { getServiceClient } from "@/lib/supabase/service";
 
+/** The every-minute job's warm-up ping (hotfix 8 Dec): wakes this function, does nothing. */
+export function GET(): Response {
+  return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
+}
+
 // Verify, dedupe, store (CLAUDE.md rules 3-4). DB writes only, so it answers well within
 // Zernio's 5 s; any non-2xx makes Zernio retry (up to 7 attempts).
 export async function POST(request: Request): Promise<Response> {
