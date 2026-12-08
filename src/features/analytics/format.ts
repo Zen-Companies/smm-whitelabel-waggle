@@ -18,21 +18,21 @@ export const percent = (n: number, digits = 1) =>
 
 export interface Delta {
   direction: "up" | "down" | "flat";
-  /** Always carries ▲/▼ or words: never color alone. */
+  /** Always carries ↑/↓ or words: never color alone. */
   text: string;
 }
 
-/** "▲ 12%" against the previous period; null when there is nothing to compare with. */
+/** "↑ 12%" against the previous period; null when there is nothing to compare with. */
 export function percentDelta(current: number, previous: number | null | undefined): Delta | null {
   if (previous === null || previous === undefined || previous <= 0) return null;
   const pct = Math.round(((current - previous) / previous) * 100);
   if (pct === 0) return { direction: "flat", text: "No change" };
   return pct > 0
-    ? { direction: "up", text: `▲ ${pct}%` }
-    : { direction: "down", text: `▼ ${Math.abs(pct)}%` };
+    ? { direction: "up", text: `↑ ${pct}%` }
+    : { direction: "down", text: `↓ ${Math.abs(pct)}%` };
 }
 
-/** Rates change in points, not percent: "▼ 0.3 points". */
+/** Rates change in points, not percent: "↓ 0.3 points". */
 export function pointsDelta(current: number, previous: number | null | undefined): Delta | null {
   if (previous === null || previous === undefined) return null;
   const diff = Math.round((current - previous) * 10) / 10;
@@ -40,16 +40,16 @@ export function pointsDelta(current: number, previous: number | null | undefined
   const size = Math.abs(diff);
   const unit = size === 1 ? "point" : "points";
   return diff > 0
-    ? { direction: "up", text: `▲ ${size} ${unit}` }
-    : { direction: "down", text: `▼ ${size} ${unit}` };
+    ? { direction: "up", text: `↑ ${size} ${unit}` }
+    : { direction: "down", text: `↓ ${size} ${unit}` };
 }
 
-/** Followers gained: "▲ 114 new", "▼ 3 fewer", "No new followers". */
+/** Followers gained: "↑ 114 new", "↓ 3 fewer", "No new followers". */
 export function gainedDelta(gained: number): Delta {
   if (gained === 0) return { direction: "flat", text: "No new followers" };
   return gained > 0
-    ? { direction: "up", text: `▲ ${full(gained)} new` }
-    : { direction: "down", text: `▼ ${full(-gained)} fewer` };
+    ? { direction: "up", text: `↑ ${full(gained)} new` }
+    : { direction: "down", text: `↓ ${full(-gained)} fewer` };
 }
 
 /** The middle value (mean of the two middle ones for an even count); null for none. */

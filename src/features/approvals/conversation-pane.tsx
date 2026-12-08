@@ -89,7 +89,7 @@ export function ConversationPane({
             className={
               entry.reviewRecommends
                 ? "text-ink-2 px-5 pt-4 text-[13px] font-medium"
-                : "text-danger px-5 pt-4 text-[13px] font-medium"
+                : "text-honey-text px-5 pt-4 text-[13px] font-medium"
             }
           >
             {entry.reviewRecommends ? "Recommends your Page" : "Doesn't recommend your Page"}
@@ -99,7 +99,7 @@ export function ConversationPane({
           <p
             className={
               entry.reviewRating <= 2
-                ? "text-danger px-5 pt-4 text-[13px] font-medium"
+                ? "text-honey-text px-5 pt-4 text-[13px] font-medium"
                 : "text-ink-2 px-5 pt-4 text-[13px] font-medium"
             }
           >
@@ -309,12 +309,12 @@ export function ContextPanel({ context }: { context: ConversationContext }) {
 
 /** The subject of the customer message before `i`, for a divider only where it changes. */
 function prevSubject(thread: ThreadMessage[], i: number): string | null {
-  for (let j = i - 1; j >= 0; j--) if (thread[j].from === "customer") return thread[j].subject ?? null;
+  for (let j = i - 1; j >= 0; j--)
+    if (thread[j].from === "customer") return thread[j].subject ?? null;
   return null;
 }
 
-const postKey = (post: NonNullable<ThreadMessage["post"]>) =>
-  post.permalink ?? post.caption ?? "";
+const postKey = (post: NonNullable<ThreadMessage["post"]>) => post.permalink ?? post.caption ?? "";
 
 /** The post of the comment before `i`: "Comment on …" shows where the post changes. */
 function prevPost(thread: ThreadMessage[], i: number): string | null {

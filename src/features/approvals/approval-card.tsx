@@ -320,7 +320,8 @@ export function ApprovalCard({
       )}
       <p className="flex flex-wrap items-center gap-2 text-[13px]">
         <span
-          className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${reason.urgent ? "bg-danger-soft text-danger" : "bg-honey-tint text-honey-text"}`}
+          // HIG part 2 (8 Dec): an upset customer or unhappy review is honey too, never red.
+          className="bg-honey-tint text-honey-text rounded-full px-2.5 py-0.5 text-xs font-semibold"
         >
           {reason.tag}
         </span>

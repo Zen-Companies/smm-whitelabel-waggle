@@ -4,7 +4,7 @@ import Link from "next/link";
 
 import { Suspense } from "react";
 
-import { ArrowRight, BookOpen } from "lucide-react";
+import { BookOpen, ChevronRight } from "lucide-react";
 
 import { ActionLink } from "@/components/app/action-link";
 
@@ -18,6 +18,8 @@ import { buttonVariants } from "@/components/ui/button";
 
 import {
   CaughtUpCard,
+  CHIP_TONE_CLASS,
+  chipTone,
   decideDraft,
   loadTodayActivity,
   messageWords,
@@ -27,10 +29,14 @@ import {
   SendingProgress,
   undoApprovalAction,
   UNDO_WINDOW_MS,
-  URGENT_CHIPS,
 } from "@/features/approvals";
 
-import { CatchUpCard, TopQuestionsNotice } from "@/features/catch-up";
+import {
+  CatchUpCardView,
+  CatchUpRow,
+  loadCatchUpView,
+  TopQuestionsNotice,
+} from "@/features/catch-up";
 
 import { can } from "@/features/orgs";
 
@@ -112,7 +118,7 @@ function Tile({
       <span className="flex items-center justify-between">
         <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${tone}`}>{chip}</span>
 
-        <ArrowRight className="text-ink-3 size-[18px]" aria-hidden />
+        <ChevronRight className="text-ink-3 size-[18px]" aria-hidden />
       </span>
 
       <span className="font-display mt-4 mb-1 block text-[44px] leading-none font-semibold">
@@ -140,6 +146,15 @@ export async function TodayView() {
   const chips = data.onlyYou.map((e) => reasonChip(e));
 
   const name = firstName(user.user_metadata?.full_name);
+
+  const onlyYouRows: OnlyYouRow[] = data.onlyYou.slice(0, SHOWN).map((e, i) => ({
+    itemId: e.itemId,
+    platform: e.platform,
+    name: e.authorName ?? "Someone",
+    chip: chips[i],
+    text: e.text.trim() ? `"${e.text}"` : messageWords(e.text, e.attachments ?? []),
+    ago: shortAgo(e.receivedAt, now),
+  }));
 
   const ready: ReadyItem[] = data.ready.slice(0, SHOWN).flatMap((e) =>
     e.draft
@@ -208,6 +223,45 @@ export async function TodayView() {
 
   const areIn = walter ? areInLine(watching) : null;
 
+  // First connect's catch-up (19/20 Nov), loaded once: a card on a computer; on a phone the
+  // first-connect one is the first row of the grouped list (HIG part 2, approved 8 Dec).
+  const catchUp = noAccounts ? null : await loadCatchUpView();
+  const catchUpRow = catchUp?.kind === "progress" ? catchUp : null;
+
+  // HIG part 2 (approved 8 Dec, "Today as one grouped list"): on a phone the tiles are rows of
+  // one grouped panel (hairlines, count, ›). The computer keeps the tiles.
+  const phoneRows: PhoneRow[] = walter
+    ? [
+        { href: "/inbox", title: "New messages", count: data.ready.length + data.onlyYou.length },
+        { href: "#ready", title: "Drafts to approve", count: data.ready.length, strong: true },
+        { href: "/posts", title: "Posts this week", count: postsThisWeek },
+      ]
+    : quiet
+      ? []
+      : [
+          {
+            href: "/contacts/leads",
+            title: "New leads",
+            line: leadsLine(data.newLeads),
+            count: data.newLeads.length,
+          },
+          {
+            href: "#ready",
+            title: "Ready to send",
+            line: data.ready.length
+              ? "Replies Waggle wrote from your answers. Read, tap Send, done."
+              : "Nothing waiting. Waggle sent what it could.",
+            count: data.ready.length,
+            strong: data.ready.length > 0,
+          },
+          {
+            href: "#only-you",
+            title: "Only you can answer",
+            line: onlyYouLine(chips),
+            count: data.onlyYou.length,
+          },
+        ];
+
   return (
     <main className="mx-auto flex w-full max-w-[1320px] flex-col gap-7 px-4 py-6 md:px-6 md:py-9">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -240,8 +294,16 @@ export async function TodayView() {
 
       {!noAccounts && <ReadyLine />}
 
-      {/* First connect (approved 19 Nov): what Waggle caught up on, until dismissed. */}
-      {!noAccounts && <CatchUpCard />}
+      {/* First connect (approved 19 Nov): what Waggle caught up on, until dismissed. On a phone
+          the first-connect catch-up is a row of the grouped list below instead. */}
+      {catchUp &&
+        (catchUpRow ? (
+          <div className="hidden md:contents">
+            <CatchUpCardView view={catchUp} />
+          </div>
+        ) : (
+          <CatchUpCardView view={catchUp} />
+        ))}
 
       {/* Busy accounts (20 Nov): the customers' top questions came in after setup's step 3. */}
       {!noAccounts && <TopQuestionsNotice />}
@@ -293,8 +355,19 @@ export async function TodayView() {
         </section>
       ) : (
         <>
+          {(catchUpRow || phoneRows.length > 0) && (
+            <GroupPanel className="md:hidden">
+              <ul className="divide-line flex flex-col divide-y">
+                {catchUpRow && <CatchUpRow view={catchUpRow} />}
+                {phoneRows.map((r) => (
+                  <PhoneTileRow key={r.title} row={r} />
+                ))}
+              </ul>
+            </GroupPanel>
+          )}
+
           {walter && (
-            <div className="grid grid-cols-3 gap-3">
+            <div className="hidden grid-cols-3 gap-3 md:grid">
               <WalterTile
                 href="/inbox"
                 count={data.ready.length + data.onlyYou.length}
@@ -320,7 +393,7 @@ export async function TodayView() {
           )}
 
           {!quiet && !walter && (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-[repeat(auto-fit,minmax(260px,1fr))]">
+            <div className="hidden grid-cols-1 gap-4 sm:grid-cols-[repeat(auto-fit,minmax(260px,1fr))] md:grid">
               <Tile
                 href="/contacts/leads"
 
@@ -356,7 +429,8 @@ export async function TodayView() {
 
                 chip="Only you can answer"
 
-                tone="bg-danger-soft text-danger"
+                // HIG part 2 (8 Dec): not an error, so honey, not red.
+                tone="bg-honey-tint text-honey-text"
 
                 count={data.onlyYou.length}
 
@@ -433,57 +507,48 @@ export async function TodayView() {
                   )}
 
                   {data.onlyYou.length > 0 && (
-                    <section className="card p-6" id="only-you" aria-labelledby="only-you-title">
-                      <h2 id="only-you-title" className="section-title">
-                        Only you can answer
-                      </h2>
+                    <div id="only-you" className="flex flex-col">
+                      {/* A computer: the card. */}
+                      <section
+                        className="card hidden p-6 md:block"
+                        aria-labelledby="only-you-title"
+                      >
+                        <h2 id="only-you-title" className="section-title">
+                          Only you can answer
+                        </h2>
 
-                      <p className="text-ink-3 mt-1 text-sm">
-                        Waggle never answers these on its own.
-                      </p>
+                        <p className="text-ink-3 mt-1 text-sm">
+                          Waggle never answers these on its own.
+                        </p>
 
-                      <ul className="mt-3 flex flex-col">
-                        {data.onlyYou.slice(0, SHOWN).map((e, i) => (
-                          <li key={e.itemId} className="border-line border-b last:border-b-0">
-                            <Link
-                              href={`/inbox/items/${e.itemId}`}
+                        <OnlyYouRows
+                          rows={onlyYouRows}
+                          className="divide-line mt-3 flex flex-col divide-y"
+                        />
 
-                              className="text-ink flex items-center gap-3.5 py-3.5 no-underline"
-                            >
-                              <PlatformMark platform={e.platform} size={32} />
+                        {data.onlyYou.length > SHOWN && (
+                          <ActionLink href="/inbox" className="mt-3 inline-flex">
+                            See all {data.onlyYou.length} in the Inbox
+                          </ActionLink>
+                        )}
+                      </section>
 
-                              <span className="min-w-0 flex-1">
-                                <span className="flex flex-wrap items-center gap-1.5 text-[15px] font-semibold">
-                                  {e.authorName ?? "Someone"}
-
-                                  <span
-                                    className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${URGENT_CHIPS.has(chips[i]) ? "bg-danger-soft text-danger" : "bg-subtle text-ink-2"}`}
-                                  >
-                                    {chips[i]}
-                                  </span>
-                                </span>
-
-                                <span className="text-ink-2 mt-1 block truncate text-sm">
-                                  {e.text.trim()
-                                    ? `"${e.text}"`
-                                    : messageWords(e.text, e.attachments ?? [])}
-                                </span>
-                              </span>
-
-                              <span className="text-ink-3 shrink-0 text-[13px]">
-                                {shortAgo(e.receivedAt, now)}
-                              </span>
-                            </Link>
-                          </li>
-                        ))}
-                      </ul>
-
-                      {data.onlyYou.length > SHOWN && (
-                        <ActionLink href="/inbox" className="mt-3 inline-flex">
-                          See all {data.onlyYou.length} in the Inbox
-                        </ActionLink>
-                      )}
-                    </section>
+                      {/* A phone (HIG part 2, 8 Dec): a small label over one grouped panel. */}
+                      <GroupPanel
+                        label="Only you can answer"
+                        note="Waggle never answers these on its own."
+                        className="md:hidden"
+                        after={
+                          data.onlyYou.length > SHOWN ? (
+                            <ActionLink href="/inbox" className="mt-2 inline-flex">
+                              See all {data.onlyYou.length} in the Inbox
+                            </ActionLink>
+                          ) : null
+                        }
+                      >
+                        <OnlyYouRows rows={onlyYouRows} inset />
+                      </GroupPanel>
+                    </div>
                   )}
                 </>
               )}
@@ -580,10 +645,13 @@ function WalterTile({
   return (
     <Link
       href={href}
-      className={`card text-ink flex flex-col gap-1 px-4 py-3.5 no-underline ${strong ? "border-honey ring-honey ring-1" : ""}`}
+      className={`card text-ink flex items-center gap-2 px-4 py-3.5 no-underline ${strong ? "border-honey ring-honey ring-1" : ""}`}
     >
-      <span className="font-display text-[30px] leading-none font-semibold">{count}</span>
-      <span className="text-ink-2 text-[13px] leading-snug">{line}</span>
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="font-display text-[30px] leading-none font-semibold">{count}</span>
+        <span className="text-ink-2 text-[13px] leading-snug">{line}</span>
+      </span>
+      <ChevronRight className="text-ink-3 size-[18px] shrink-0" aria-hidden />
     </Link>
   );
 }
@@ -628,7 +696,115 @@ function Line({ href, title, text }: { href: string; title: string; text: string
         <span className="text-ink-3 text-sm">{text}</span>
       </span>
 
-      <ArrowRight className="text-ink-3 size-[18px] shrink-0" aria-hidden />
+      <ChevronRight className="text-ink-3 size-[18px] shrink-0" aria-hidden />
     </Link>
+  );
+}
+
+type OnlyYouRow = {
+  itemId: string;
+  platform: string;
+  name: string;
+  chip: string;
+  text: string;
+  ago: string;
+};
+
+/**
+ * "Only you can answer" rows (HIG part 2, 8 Dec): 56px+, ending in ›; the chip is honey for an
+ * upset customer or bad review, red only for an error ("Couldn't send").
+ */
+function OnlyYouRows({
+  rows,
+  className = "divide-line flex flex-col divide-y",
+  inset = false,
+}: {
+  rows: OnlyYouRow[];
+  className?: string;
+  inset?: boolean;
+}) {
+  return (
+    <ul className={className}>
+      {rows.map((r) => (
+        <li key={r.itemId}>
+          <Link
+            href={`/inbox/items/${r.itemId}`}
+            className={`text-ink flex min-h-14 items-center gap-3.5 py-3 no-underline ${inset ? "px-4" : ""}`}
+          >
+            <PlatformMark platform={r.platform} size={32} />
+
+            <span className="min-w-0 flex-1">
+              <span className="flex flex-wrap items-center gap-1.5 text-[15px] font-semibold">
+                {r.name}
+
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${CHIP_TONE_CLASS[chipTone(r.chip)]}`}
+                >
+                  {r.chip}
+                </span>
+              </span>
+
+              <span className="text-ink-2 mt-1 block truncate text-sm">{r.text}</span>
+            </span>
+
+            <span className="text-ink-3 shrink-0 text-[13px]">{r.ago}</span>
+
+            <ChevronRight className="text-ink-3 size-[18px] shrink-0" aria-hidden />
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+type PhoneRow = { href: string; title: string; count: number; line?: string; strong?: boolean };
+
+/**
+ * Today on a phone (HIG part 2, approved 8 Dec): a small label above one rounded panel, hairlines
+ * between rows, like iPhone Settings.
+ */
+function GroupPanel({
+  label,
+  note,
+  after,
+  className,
+  children,
+}: {
+  label?: string;
+  note?: string;
+  after?: React.ReactNode;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section aria-label={label} className={`flex flex-col ${className ?? ""}`}>
+      {label && <h2 className="text-ink-3 px-4 pb-1.5 text-[13px] font-semibold">{label}</h2>}
+      <div className="bg-surface border-line overflow-hidden rounded-xl border">{children}</div>
+      {note && <p className="text-ink-3 px-4 pt-1.5 text-[13px]">{note}</p>}
+      {after}
+    </section>
+  );
+}
+
+/** One of Today's tiles as a grouped-list row: the words, the count, ›. */
+function PhoneTileRow({ row }: { row: PhoneRow }) {
+  return (
+    <li>
+      <Link
+        href={row.href}
+        className="text-ink flex min-h-14 items-center gap-3 px-4 py-3 no-underline"
+      >
+        <span className="min-w-0 flex-1">
+          <b className="block text-[15px] font-semibold">{row.title}</b>
+          {row.line && <span className="text-ink-3 block text-[13px]">{row.line}</span>}
+        </span>
+        <b
+          className={`font-display text-[20px] leading-none font-semibold ${row.strong ? "text-honey-text" : ""}`}
+        >
+          {row.count}
+        </b>
+        <ChevronRight className="text-ink-3 size-[18px] shrink-0" aria-hidden />
+      </Link>
+    </li>
   );
 }

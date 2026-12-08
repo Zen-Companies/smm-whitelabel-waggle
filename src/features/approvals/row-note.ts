@@ -123,9 +123,12 @@ export function rowNote(entry: InboxEntry & { status: string }): RowNote {
 export function rowState(
   status: string,
   tone: RowTone,
-): "needs" | "waiting" | "working" | "off" | "busy" {
+): "needs" | "attention" | "waiting" | "working" | "off" | "busy" {
   if (tone === "busy") return "busy";
-  if (tone === "complaint") return "needs";
+  // A send that failed is an error: red, whatever the message is.
+  if (status === "failed") return "needs";
+  // A complaint is a person who needs the owner, not an error: honey (HIG pass part 2, 8 Dec).
+  if (tone === "complaint") return "attention";
   if (tone === "lead" || tone === "done") return "working";
   if (needsOwner(status) || status === "sending") return "waiting";
   return "off";

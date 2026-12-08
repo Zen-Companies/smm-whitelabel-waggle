@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { X } from "lucide-react";
+import { ChevronRight, X } from "lucide-react";
 import { ActionLink } from "@/components/app/action-link";
 import { PlatformMark } from "@/components/app/platform-mark";
 import { buttonVariants } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import { dismissCatchUp } from "./actions";
 import { loadCatchUp } from "./data";
 import { atHandle, todayCatchUpCopy } from "./first-connect-copy";
 import { loadCatchUpProgress, loadReveal } from "./reveal-data";
+import type { CatchUpPhase } from "./reveal-data";
 import { accountHandle, catchUpCopy, pullsPastDms } from "./rules";
 
 function DismissButton({ id }: { id: string }) {
@@ -28,13 +29,25 @@ function DismissButton({ id }: { id: string }) {
   );
 }
 
-/**
- * Today, right after the first connect (approved 19 Nov): what Waggle caught up on, and the DMs
- * too old to answer. Dismissable; nothing shows once dismissed. With first connect (board
- * approved 20 Nov) it is the way back to the reveal: "Waggle is catching up on @x" while reading,
- * then "Your inbox catch-up is ready" until the reveal is seen.
- */
-export async function CatchUpCard() {
+/** What Today's catch-up shows, loaded once so the card (computer) and the row (phone) share it. */
+export type CatchUpView =
+  | {
+      kind: "progress";
+      id: string;
+      platform: string;
+      phase: CatchUpPhase;
+      copy: { title: string; line: string; link: string };
+      href: string;
+    }
+  | {
+      kind: "summary";
+      id: string;
+      platform: string;
+      finished: boolean;
+      copy: ReturnType<typeof catchUpCopy>;
+    };
+
+export async function loadCatchUpView(): Promise<CatchUpView | null> {
   const tenant = await getCurrentTenant();
   const supabase = await createServerSupabase();
   const summary = await loadCatchUp(supabase, tenant.id);
@@ -53,23 +66,66 @@ export async function CatchUpCard() {
     // Hotfix 8 Dec: in the app, never onboarding's step 2 again. What's still waiting is in the
     // Inbox; with nothing waiting, the messages too old to answer.
     const waiting = reveal?.waiting ?? progress.waiting;
-    const missedHref = waiting > 0 ? "/inbox" : "/inbox/missed";
+    return {
+      kind: "progress",
+      id: summary.id,
+      platform: progress.platform,
+      phase: progress.phase,
+      copy,
+      href: waiting > 0 ? "/inbox" : "/inbox/missed",
+    };
+  }
+
+  return {
+    kind: "summary",
+    id: summary.id,
+    platform: summary.platform,
+    finished: summary.finished,
+    copy: catchUpCopy({
+      handle: accountHandle(summary.username, platformLabel(summary.platform)),
+      finished: summary.finished,
+      comments: summary.comments,
+      dms: summary.dms,
+      missed: summary.missed,
+      pullsDms: pullsPastDms(summary.platform),
+    }),
+  };
+}
+
+/**
+ * Today, right after the first connect (approved 19 Nov): what Waggle caught up on, and the DMs
+ * too old to answer. Dismissable; nothing shows once dismissed. With first connect (board
+ * approved 20 Nov) it is the way back to the reveal: "Waggle is catching up on @x" while reading,
+ * then "Your inbox catch-up is ready" until the reveal is seen.
+ */
+export async function CatchUpCard() {
+  const view = await loadCatchUpView();
+  return view ? <CatchUpCardView view={view} /> : null;
+}
+
+/**
+ * The card. HIG part 2 (8 Dec): Today's one honey button is Approve and send, so "See what you
+ * missed" and "Review drafts" are outlined.
+ */
+export function CatchUpCardView({ view }: { view: CatchUpView }) {
+  if (view.kind === "progress") {
+    const { copy } = view;
     return (
       <section className="card relative p-6" aria-labelledby="catch-up-title">
-        <DismissButton id={summary.id} />
+        <DismissButton id={view.id} />
         <div className="flex items-center gap-3 pr-10">
-          <PlatformMark platform={progress.platform} size={32} />
+          <PlatformMark platform={view.platform} size={32} />
           <h2 id="catch-up-title" className="section-title">
             {copy.title}
           </h2>
         </div>
         <p className="text-ink-2 mt-2 text-[15px]">{copy.line}</p>
-        {progress.phase === "ready" ? (
-          <Link href={missedHref} className={`${buttonVariants({ variant: "primary" })} mt-4`}>
+        {view.phase === "ready" ? (
+          <Link href={view.href} className={`${buttonVariants({ variant: "secondary" })} mt-4`}>
             {copy.link}
           </Link>
         ) : (
-          <ActionLink href={missedHref} className="mt-3 inline-flex">
+          <ActionLink href={view.href} className="mt-3 inline-flex">
             {copy.link}
           </ActionLink>
         )}
@@ -77,21 +133,13 @@ export async function CatchUpCard() {
     );
   }
 
-  const copy = catchUpCopy({
-    handle: accountHandle(summary.username, platformLabel(summary.platform)),
-    finished: summary.finished,
-    comments: summary.comments,
-    dms: summary.dms,
-    missed: summary.missed,
-    pullsDms: pullsPastDms(summary.platform),
-  });
-
+  const { copy } = view;
   return (
     <section className="card relative p-6" aria-labelledby="catch-up-title">
-      <DismissButton id={summary.id} />
+      <DismissButton id={view.id} />
 
       <div className="flex items-center gap-3 pr-10">
-        <PlatformMark platform={summary.platform} size={32} />
+        <PlatformMark platform={view.platform} size={32} />
         <h2 id="catch-up-title" className="section-title">
           {copy.title}
         </h2>
@@ -105,9 +153,9 @@ export async function CatchUpCard() {
         ))}
       </ul>
 
-      {summary.finished && (
+      {view.finished && (
         <>
-          <Link href="/inbox" className={`${buttonVariants({ variant: "primary" })} mt-4`}>
+          <Link href="/inbox" className={`${buttonVariants({ variant: "secondary" })} mt-4`}>
             Review drafts
           </Link>
           <p className="meta mt-2">Replies only count toward your plan when you approve them.</p>
@@ -128,5 +176,39 @@ export async function CatchUpCard() {
         </div>
       )}
     </section>
+  );
+}
+
+/**
+ * Today on a phone (HIG part 2, approved 8 Dec, "Today as one grouped list"): the catch-up as the
+ * first row of the grouped list, the whole row opening it (›), with its × to dismiss. Only the
+ * first-connect catch-up is a row; the older summary stays a card.
+ */
+export function CatchUpRow({ view }: { view: Extract<CatchUpView, { kind: "progress" }> }) {
+  return (
+    <li className="flex items-center">
+      <Link
+        href={view.href}
+        aria-label={`${view.copy.title}. ${view.copy.link}`}
+        className="text-ink flex min-h-14 min-w-0 flex-1 items-center gap-3 py-3 pl-4 no-underline"
+      >
+        <PlatformMark platform={view.platform} size={28} />
+        <span className="min-w-0 flex-1">
+          <b className="block text-[15px] font-semibold">{view.copy.title}</b>
+          <span className="text-ink-3 block text-[13px]">{view.copy.line}</span>
+        </span>
+        <ChevronRight className="text-ink-3 size-[18px] shrink-0" aria-hidden />
+      </Link>
+      <form action={dismissCatchUp} className="shrink-0 pr-1">
+        <input type="hidden" name="id" value={view.id} />
+        <button
+          type="submit"
+          aria-label="Dismiss"
+          className={buttonVariants({ variant: "quiet", size: "icon" })}
+        >
+          <X className="size-[18px]" aria-hidden />
+        </button>
+      </form>
+    </li>
   );
 }

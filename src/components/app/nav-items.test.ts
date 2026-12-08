@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BOTTOM_TABS, isActive, NAV_ITEMS, shellTabs } from "./nav-items";
+import { BOTTOM_TABS, isActive, NAV_ITEMS, shellTabs, tabLabel } from "./nav-items";
 
 const tab = (label: string) => NAV_ITEMS.find((i) => i.label === label)!;
 
@@ -51,7 +51,7 @@ describe("nav items", () => {
       ["Today", "/today"],
       ["Inbox", "/inbox"],
       ["Posts", "/posts"],
-      ["Results", "/insights"],
+      ["Insights", "/insights"],
       ["Teach Waggle", "/teach"],
       ["Settings", "/settings"],
     ]);
@@ -59,11 +59,30 @@ describe("nav items", () => {
       "Today",
       "Inbox",
       "Posts",
-      "Results",
+      "Insights",
       "Teach Waggle",
     ]);
-    const results = shellTabs("phone")[3];
-    expect(isActive(results, "/insights/posts")).toBe(true);
+    const insights = shellTabs("phone")[3];
+    expect(isActive(insights, "/insights/posts")).toBe(true);
     expect(isActive(shellTabs("desktop")[5], "/settings/account")).toBe(true);
+  });
+
+  it("HIG part 2 (8 Dec): the tab is Insights; the phone's bar says Teach, the sidebar Teach Waggle", () => {
+    expect(shellTabs("desktop").map((i) => tabLabel(i, "desktop"))).toEqual([
+      "Today",
+      "Inbox",
+      "Posts",
+      "Insights",
+      "Teach Waggle",
+      "Settings",
+    ]);
+    expect(shellTabs("phone").map((i) => tabLabel(i, "phone"))).toEqual([
+      "Today",
+      "Inbox",
+      "Posts",
+      "Insights",
+      "Teach",
+    ]);
+    expect(shellTabs("desktop").some((i) => i.label === "Results")).toBe(false);
   });
 });

@@ -548,7 +548,9 @@ export async function YourPlanSection({
                   label={`+${EXTRAS.topUp.replies} replies for $${EXTRAS.topUp.usd}`}
                   usd={EXTRAS.topUp.usd}
                   replies={EXTRAS.topUp.replies}
-                  honey
+                  // HIG part 2 (8 Dec): with the card declined, Update card is the one honey
+                  // button (the top-up charges that same card); alone, the top-up stays honey.
+                  honey={bill.status !== "past_due"}
                 />
                 {planId === "solo" && (
                   <PlanButton

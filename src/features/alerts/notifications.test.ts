@@ -68,7 +68,7 @@ describe("describeNotification", () => {
 
   it("needs you: amber, who and why", () => {
     expect(describeNotification(row({ kind: "needs_you", item_id: "i1" }), lookups)).toMatchObject({
-      tone: "attention",
+      tone: "needs",
       title: "jen.dc needs you",
       meta: "It looks like a complaint.",
       action: "Review",

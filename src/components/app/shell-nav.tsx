@@ -12,7 +12,7 @@ import {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "cn";
-import { isActive, shellTabs } from "./nav-items";
+import { isActive, shellTabs, tabLabel } from "./nav-items";
 
 // Combined onboarding, part 4 (decision 8, approved 5 Dec; QUIET_PATH_ENABLED): Walter's tabs.
 // A computer gets the sidebar with all six (his D1); a phone the bottom bar with five, Settings
@@ -94,6 +94,7 @@ export function ShellBottomTabs({ inboxCount }: { inboxCount: number }) {
             key={item.href}
             href={item.href}
             aria-current={active ? "page" : undefined}
+            aria-label={tabLabel(item, "phone") === item.label ? undefined : item.label}
             className={cn(
               "relative flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 text-center text-xs leading-tight font-semibold no-underline",
               active ? "text-ink" : "text-ink-3",
@@ -106,7 +107,7 @@ export function ShellBottomTabs({ inboxCount }: { inboxCount: number }) {
               />
             )}
             <Icon className="size-[21px]" strokeWidth={active ? 2.2 : 1.8} aria-hidden />
-            <span className="max-w-full truncate">{item.label}</span>
+            <span className="max-w-full truncate">{tabLabel(item, "phone")}</span>
             {item.href === "/inbox" && (
               <Count n={inboxCount} className="absolute top-1.5 left-[calc(50%+6px)]" />
             )}

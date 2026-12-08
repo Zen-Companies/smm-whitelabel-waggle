@@ -505,7 +505,8 @@
     color: var(--honey-text);
   }
   .status-complaint {
-    color: var(--danger);
+    /* A complaint isn't an error: honey, red stays for errors (HIG pass part 2, 8 Dec). */
+    color: var(--honey-text);
   }
   .status-plain {
     color: var(--ink-3);
