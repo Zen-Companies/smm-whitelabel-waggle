@@ -319,7 +319,7 @@ function OwnReply({ entry }: { entry: InboxEntry }) {
           </span>
           <Link
             href="/settings/accounts"
-            className="bg-honey text-ink hover:bg-honey-hover inline-flex min-h-9 items-center rounded-md px-3.5 font-semibold no-underline"
+            className="bg-honey text-ink hover:bg-honey-hover inline-flex min-h-11 items-center rounded-md px-3.5 font-semibold no-underline"
           >
             Reconnect
           </Link>

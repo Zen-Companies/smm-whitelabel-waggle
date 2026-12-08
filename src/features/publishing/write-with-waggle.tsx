@@ -72,7 +72,7 @@ export function WriteWithWaggle({
           type="button"
           aria-expanded={open}
           onClick={() => setOpen((o) => !o)}
-          className="border-honey-border bg-honey-tint text-ink hover:bg-subtle inline-flex min-h-10 items-center gap-1.5 rounded-xl border px-3.5 text-sm font-semibold"
+          className="border-honey-border bg-honey-tint text-ink hover:bg-subtle inline-flex min-h-11 items-center gap-1.5 rounded-xl border px-3.5 text-sm font-semibold"
         >
           <span aria-hidden className="text-honey-text">
             ✦
@@ -84,7 +84,7 @@ export function WriteWithWaggle({
             type="button"
             onClick={() => run("improve")}
             disabled={busy}
-            className="border-line-strong bg-surface hover:bg-subtle inline-flex min-h-10 items-center gap-1.5 rounded-xl border px-3.5 text-sm font-semibold disabled:opacity-60"
+            className="border-line-strong bg-surface hover:bg-subtle inline-flex min-h-11 items-center gap-1.5 rounded-xl border px-3.5 text-sm font-semibold disabled:opacity-60"
           >
             <span aria-hidden className="text-honey-text">
               ✦
@@ -125,7 +125,7 @@ export function WriteWithWaggle({
                 aria-checked={tone === t.key}
                 onClick={() => setTone(t.key)}
                 className={cn(
-                  "inline-flex min-h-9 items-center rounded-full border px-3 text-[13px] font-semibold",
+                  "inline-flex min-h-11 items-center rounded-full border px-3 text-[13px] font-semibold",
                   tone === t.key
                     ? "border-honey bg-honey-tint text-ink border-[1.5px]"
                     : "border-line-strong bg-surface text-ink-2 hover:bg-subtle",

@@ -197,7 +197,7 @@ export function CarryOnLine({
         <button
           type="button"
           onClick={onStay}
-          className="text-ink-2 hover:text-ink mt-1 min-h-9 text-[13px] font-semibold underline"
+          className="text-ink-2 hover:text-ink mt-1 min-h-11 text-[13px] font-semibold underline"
         >
           Stay here instead
         </button>
@@ -270,7 +270,7 @@ export function CheckoutSuccess({
         )}
       </div>
       <div className="border-line flex flex-col gap-[7px] border-t pt-[11px]">
-        <span className="text-ink-3 text-[10.5px] font-bold tracking-[0.6px] uppercase">
+        <span className="text-ink-3 text-xs font-bold tracking-[0.6px] uppercase">
           Now unlocked
         </span>
         <ul className="m-0 flex list-none flex-col gap-[7px] p-0 text-[13px]">

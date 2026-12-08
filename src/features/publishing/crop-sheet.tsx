@@ -213,7 +213,7 @@ export function CropSheet({
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={t.src} alt={`Photo ${i + 1}`} className="size-full object-cover" />
                   {t.done && (
-                    <span className="bg-success absolute right-0.5 bottom-0.5 flex size-3.5 items-center justify-center rounded-full text-[9px] font-bold text-white">
+                    <span className="bg-success absolute right-0.5 bottom-0.5 flex size-3.5 items-center justify-center rounded-full text-xs font-bold text-white">
                       ✓
                     </span>
                   )}
@@ -308,7 +308,7 @@ export function CropSheet({
                     setZoom(1);
                   }}
                   className={cn(
-                    "inline-flex min-h-9 items-center rounded-full border px-3 text-xs font-semibold",
+                    "inline-flex min-h-11 items-center rounded-full border px-3 text-xs font-semibold",
                     on
                       ? "border-honey bg-honey-tint text-ink border-[1.5px]"
                       : "border-line-strong bg-surface text-ink-2 hover:bg-subtle",

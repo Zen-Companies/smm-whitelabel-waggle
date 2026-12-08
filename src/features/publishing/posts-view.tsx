@@ -455,7 +455,7 @@ export async function PostsView({
                     scroll={false}
                     aria-current={platform === p ? "true" : undefined}
                     className={cn(
-                      "inline-flex min-h-9 items-center rounded-full border px-3 text-[13px] font-semibold",
+                      "inline-flex min-h-11 items-center rounded-full border px-3 text-[13px] font-semibold",
                       platform === p
                         ? "bg-ink text-surface border-ink"
                         : "border-line-strong bg-surface text-ink-2 hover:bg-subtle",

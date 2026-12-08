@@ -31,7 +31,7 @@ export function BottomTabs({ inboxCount }: { inboxCount: number }) {
             href={item.href}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "relative flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold",
+              "relative flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-semibold",
               active ? "text-ink" : "text-ink-3",
             )}
           >
@@ -40,7 +40,7 @@ export function BottomTabs({ inboxCount }: { inboxCount: number }) {
             {item.href === "/inbox" && inboxCount > 0 && (
               <span
                 aria-label={`${inboxCount} need you`}
-                className="bg-honey absolute top-1.5 left-[calc(50%+6px)] rounded-full px-1.5 text-[10px] leading-4 font-bold text-[#17140f]"
+                className="bg-honey absolute top-1.5 left-[calc(50%+6px)] rounded-full px-1.5 text-xs leading-4 font-bold text-[#17140f]"
               >
                 {inboxCount}
               </span>

@@ -19,7 +19,7 @@ import { previewFrame } from "./preview";
 
 /** The small bordered buttons in a fit tile: Crop for…, Change crop, Remove crop, choose (1 Dec). */
 const TILE_BUTTON =
-  "border-line bg-surface hover:bg-subtle inline-flex min-h-9 items-center self-start rounded-lg border px-3 text-[13px] font-semibold transition-colors";
+  "border-line bg-surface hover:bg-subtle inline-flex min-h-11 items-center self-start rounded-lg border px-3 text-[13px] font-semibold transition-colors";
 
 const TILE: Record<Fit["level"], string> = {
   fits: "border-line bg-surface",
@@ -212,7 +212,7 @@ export function FitRow({
                 aria-checked={on}
                 onClick={() => onAllShape(c)}
                 className={cn(
-                  "inline-flex min-h-9 items-center rounded-full border px-3 text-xs font-semibold",
+                  "inline-flex min-h-11 items-center rounded-full border px-3 text-xs font-semibold",
                   on
                     ? "border-honey bg-honey-tint text-ink border-[1.5px]"
                     : "border-line-strong bg-surface text-ink-2 hover:bg-subtle",

@@ -130,12 +130,21 @@ describe("alerts", () => {
       const [alert] = (await alertsFor("escalation")).filter((a) => a.item_id === id);
       expect(alert.status).toBe("batched");
 
+      // Daytime for the business (no zone saved: US Eastern), so the quiet hours (9 PM to 7 AM,
+      // 7 Dec) never decide this test: the entry is dated 10 AM Eastern, the runs follow it.
+      const base = new Date();
+      base.setUTCHours(15, 0, 0, 0); // 10:00 in New York (winter), 11:00 in summer
+      await db
+        .from("alert_digest_entries")
+        .update({ created_at: base.toISOString() })
+        .eq("tenant_id", tenantId)
+        .is("sent_at", null);
       // Not yet due: nothing goes out.
       const run = (at: Date) =>
         deliverDueDigests({ db, mailer, appUrl: APP, tenantId, now: () => at });
-      expect((await run(new Date())).sent).toBe(0);
+      expect((await run(new Date(base.getTime() + 5 * 60_000))).sent).toBe(0);
       // An hour later: one summary, grouped by person, no message text.
-      expect((await run(new Date(Date.now() + 61 * 60_000))).sent).toBe(1);
+      expect((await run(new Date(base.getTime() + 61 * 60_000))).sent).toBe(1);
       const digest = sent[sent.length - 1];
       expect(digest.to).toEqual([ownerEmail]);
       expect(digest.subject).toBe("Alerts Cafe: 1 person needs you");
@@ -143,7 +152,7 @@ describe("alerts", () => {
       expect(digest.text).toContain(`${APP}/inbox/items/${id}`);
       expect(digest.text).not.toContain("halal");
       // Sent once.
-      expect((await run(new Date(Date.now() + 3 * 3600_000))).sent).toBe(0);
+      expect((await run(new Date(base.getTime() + 3 * 3600_000))).sent).toBe(0);
     } finally {
       await db.from("notification_prefs").update({ email_frequency: "now" }).eq("user_id", userId);
     }

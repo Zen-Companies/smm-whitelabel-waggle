@@ -14,7 +14,7 @@ const ITEM =
   "data-[highlighted]:bg-subtle flex min-h-11 cursor-default items-center gap-2.5 rounded-lg p-2.5 outline-none";
 
 function Avatar({ org, size }: { org: OrgSummary; size: 26 | 32 }) {
-  const dim = size === 26 ? "size-[26px] rounded-[6px] text-[11px]" : "size-8 rounded-md text-xs";
+  const dim = size === 26 ? "size-[26px] rounded-[6px] text-xs" : "size-8 rounded-md text-xs";
   if (org.pictureUrl) {
     // eslint-disable-next-line @next/next/no-img-element -- our own storage, 512 px squares
     return <img src={org.pictureUrl} alt="" className={cn("shrink-0 object-cover", dim)} />;
@@ -92,7 +92,7 @@ export function OrgMenu({ orgs, currentId }: { orgs: OrgSummary[]; currentId: st
             >
               <span
                 aria-hidden
-                className="border-line-strong inline-flex size-8 items-center justify-center rounded-md border border-dashed"
+                className="border-line-strong inline-flex size-11 items-center justify-center rounded-md border border-dashed"
               >
                 <Plus className="text-ink-2 size-3.5" strokeWidth={2} />
               </span>

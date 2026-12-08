@@ -8,7 +8,10 @@ export async function Feedback({
   orgId,
   tenantId,
   hideOnPhone = false,
+  hideButton = false,
 }: {
+  /** No floating button (the app shell has its own ways in). */
+  hideButton?: boolean;
   orgId: string | null;
   tenantId: string | null;
   /** Onboarding steps (HIG pass, 7 Dec): on a phone the button would cover the pinned main
@@ -25,6 +28,7 @@ export async function Feedback({
       earlier={earlier}
       nudges={nudges}
       hideOnPhone={hideOnPhone}
+      hideButton={hideButton}
     />
   );
 }

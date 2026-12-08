@@ -4,7 +4,7 @@ import { cn } from "cn";
 
 // Buttons (docs/design.md §4). Honey only for the primary action.
 const buttonVariants = cva(
-  "group/button inline-flex min-h-10 shrink-0 items-center justify-center gap-2 text-sm font-medium whitespace-nowrap transition-colors duration-150 ease-out outline-none select-none focus-visible:ring-3 focus-visible:ring-ink/10 disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/button inline-flex min-h-11 shrink-0 items-center justify-center gap-2 text-sm font-medium whitespace-nowrap transition-colors duration-150 ease-out outline-none select-none focus-visible:ring-3 focus-visible:ring-ink/10 disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
@@ -34,7 +34,7 @@ const buttonVariants = cva(
         default: "",
         sm: "",
         lg: "",
-        icon: "size-10 rounded-md px-0",
+        icon: "size-11 rounded-md px-0",
       },
     },
     defaultVariants: {

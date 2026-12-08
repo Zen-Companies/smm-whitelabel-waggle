@@ -87,7 +87,7 @@ export function UnfinishedNote({
           type="button"
           onClick={dismiss}
           aria-label="Hide this note"
-          className="text-ink-2 hover:text-ink hover:bg-subtle -m-1 grid size-8 shrink-0 place-items-center rounded-md"
+          className="text-ink-2 hover:text-ink hover:bg-subtle -m-1 grid size-11 shrink-0 place-items-center rounded-md"
         >
           <X className="size-4" aria-hidden />
         </button>
