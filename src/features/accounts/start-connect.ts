@@ -22,6 +22,7 @@ import {
   withParams,
 } from "./connect-return";
 import { recordConnectStart, traceQuietly } from "./connect-trace-store";
+import { facebookReturnHref, usesOwnPicker } from "./facebook-page";
 import { isFirstAccount } from "./first-account";
 
 // Connecting without losing your place (design "Your plan next to your profile, and connecting
@@ -107,8 +108,12 @@ export async function startConnect(
   // Only social accounts count: the first one lands on setup step 2 (reading the inbox).
   const firstAccount = social && (await isFirstAccount(db, tenant.id));
   const after = firstAccount ? firstConnectHref(id) : null;
-  const redirectUrl =
-    mode === "tab"
+  // Facebook comes back to Waggle's own one-Page picker first (approved 8 Dec), which then goes
+  // on to the same return address as below.
+  const ownPicker = social && usesOwnPicker(id);
+  const redirectUrl = ownPicker
+    ? `${appUrl}${facebookReturnHref({ via: mode === "tab" ? "tab" : "here", origin, firstAccount })}`
+    : mode === "tab"
       ? `${appUrl}${withParams("/connect/done", { platform: id, back: after ?? origin })}`
       : `${appUrl}${connectReturnHref({ origin, platform: id, firstAccount })}`;
   let authUrl: string;
@@ -119,6 +124,7 @@ export async function startConnect(
         platform: id as PlatformId,
         profileId,
         redirectUrl,
+        ...(ownPicker ? { headless: true } : {}),
       }));
     } else {
       const r = await getSocialProvider().getIntegrationConnectUrl({

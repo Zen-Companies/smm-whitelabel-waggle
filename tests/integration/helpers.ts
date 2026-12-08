@@ -47,6 +47,9 @@ export function fakeZernio() {
       return { profileId: id, alreadyExisted: false };
     },
     getConnectUrl: notImplemented,
+    listFacebookPages: notImplemented,
+    selectFacebookPage: notImplemented,
+    listFacebookAccounts: notImplemented,
     getBusinessProfile: notImplemented,
     getAccountCategory: notImplemented,
     connectBluesky: notImplemented,

@@ -18,6 +18,12 @@ describe("Before you connect (18 Nov)", () => {
     expect(needsConnectNote("slack", "https://slack.com/oauth/v2/authorize?x", APP)).toBe(true);
   });
 
+  it("Facebook's headless sign-in (own Page picker, 8 Dec): no note", () => {
+    expect(needsConnectNote("facebook", "https://www.facebook.com/v21.0/dialog/oauth?x", APP)).toBe(
+      false,
+    );
+  });
+
   it("X always shows the note, for its costs", () => {
     expect(needsConnectNote("twitter", "https://zernio.com/connect/welcome?x=1", APP)).toBe(true);
     expect(connectNoteCopy("twitter", "X").costs?.length).toBeGreaterThan(0);
