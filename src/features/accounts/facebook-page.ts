@@ -95,22 +95,53 @@ export function passThroughHref(ctx: ReturnContext, params: URLSearchParams): st
   return withParams(normalReturnHref(ctx), theirs);
 }
 
+/**
+ * Zernio's correlation params from the sign-in's return (`request_id`, `stage`), carried on to the
+ * picker's final redirect so the connect trace keeps them (8 Dec). Empty when Zernio sent none.
+ */
+export interface ZernioTrace {
+  requestId: string | null;
+  stage: string | null;
+}
+
+const traceValue = (v: string | null | undefined, max: number): string | null =>
+  v && v.length <= max && /^[A-Za-z0-9_.:-]+$/.test(v) ? v : null;
+
+/** Pure: `request_id` and `stage` from the return's params (ids and short codes only). */
+export function traceOf(params: URLSearchParams): ZernioTrace {
+  return {
+    requestId: traceValue(params.get("request_id"), 100),
+    stage: traceValue(params.get("stage"), 40),
+  };
+}
+
+const traceParams = (t: Partial<ZernioTrace> | null | undefined) => ({
+  request_id: t?.requestId ?? null,
+  stage: t?.stage ?? null,
+});
+
 /** Pure: after the pick, today's return address with what Zernio sends on a success. */
 export function pickedHref(
   ctx: ReturnContext,
   account: { accountId: string; username: string | null; profileId: string },
+  trace?: Partial<ZernioTrace> | null,
 ): string {
   return withParams(normalReturnHref(ctx), {
     connected: "facebook",
     accountId: account.accountId,
     username: account.username,
     profileId: account.profileId,
+    ...traceParams(trace),
   });
 }
 
 /** Pure: today's return address with a connect error, said in place there. */
-export function pickErrorHref(ctx: ReturnContext, error: string): string {
-  return withParams(normalReturnHref(ctx), { error, platform: "facebook" });
+export function pickErrorHref(
+  ctx: ReturnContext,
+  error: string,
+  trace?: Partial<ZernioTrace> | null,
+): string {
+  return withParams(normalReturnHref(ctx), { error, platform: "facebook", ...traceParams(trace) });
 }
 
 const userProfileSchema = z.object({
@@ -183,6 +214,9 @@ export const pickCookieSchema = z.object({
   origin: z.string(),
   firstAccount: z.boolean(),
   createdAt: z.number().int(),
+  // Zernio's correlation params (8 Dec); older cookies have none.
+  requestId: z.string().max(100).nullish(),
+  stage: z.string().max(40).nullish(),
 });
 export type PickCookie = z.infer<typeof pickCookieSchema>;
 

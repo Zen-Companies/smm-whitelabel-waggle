@@ -20,6 +20,7 @@ import {
   DEFAULT_RETURN,
   firstConnectHref,
 } from "./connect-return";
+import { connectStartDetails } from "./connect-start-details";
 import { recordConnectStart, traceQuietly } from "./connect-trace-store";
 import { facebookReturnHref, usesOwnPicker } from "./facebook-page";
 import { isFirstAccount } from "./first-account";
@@ -104,8 +105,9 @@ export async function connectAccount(formData: FormData): Promise<void> {
       details: { platform },
     });
     // Fix 1 (24 Nov): every connect is recorded, so a failed or abandoned one leaves a trace.
+    // 8 Dec: with the device, the screen it started from and the try's context.
     const userAgent = (await headers()).get("user-agent");
-    await traceQuietly(() =>
+    await traceQuietly(async () =>
       recordConnectStart(db, {
         tenantId: tenant.id,
         organizationId: tenant.organizationId,
@@ -113,6 +115,12 @@ export async function connectAccount(formData: FormData): Promise<void> {
         platform: platform,
         mode: "form",
         userAgent,
+        details: await connectStartDetails({
+          userAgent,
+          origin,
+          firstAccount,
+          welcomeScreen: !ownPicker,
+        }),
       }),
     );
   } catch (error) {

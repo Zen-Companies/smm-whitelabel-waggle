@@ -104,7 +104,7 @@ async function Body() {
   }
   const decision = pickDecision(pages);
   // No Page: today's "Facebook didn't share a Page", where the connect started.
-  if (decision.kind === "none") redirect(pickErrorHref(ctx, "no_facebook_pages"));
+  if (decision.kind === "none") redirect(pickErrorHref(ctx, "no_facebook_pages", pick));
   return (
     <>
       <Title business={tenant.name} />

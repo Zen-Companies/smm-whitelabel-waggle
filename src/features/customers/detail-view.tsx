@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { ChevronLeft } from "lucide-react";
 import { z } from "zod";
 import { Chip } from "@/components/app/chip";
+import { deviceLine, readStoredClient } from "@/features/accounts";
 import { requirePermission } from "@/features/staff";
 import { writeAudit } from "@/lib/audit";
 import { ghlConfig } from "@/lib/ghl/client";
@@ -12,7 +13,11 @@ import { getServiceClient } from "@/lib/supabase/service";
 import { type ConnectLogs, LOGS_MAX_TRIES, loadConnectLogs } from "./connect-logs";
 import {
   buildStory,
+  cameBackLine,
   connectStatusLabel,
+  contextLine,
+  ownerSaidLine,
+  reasonWords,
   groupLabel,
   groupTries,
   type StepState,
@@ -29,6 +34,7 @@ import {
   SOURCE_LABEL,
   STAFF_AUDIT,
   STAGE_LABEL,
+  stuckLine,
   TIMELINE_KINDS,
   TIMELINE_LABEL,
   type TimelineEvent,
@@ -148,6 +154,23 @@ export async function CustomerDetailView({
               </Chip>
             ))}
         </div>
+        {(d.row.stuck ?? []).map((st) => {
+          const last = d.attempts.find((a) => a.platform === st.platform);
+          const device = last ? deviceLine(readStoredClient(last.client), last.userAgent) : null;
+          const said = st.reasons.map((r) => `"${reasonWords(r)}"`).join(", ");
+          return (
+            <div
+              key={st.platform}
+              className="border-danger/40 flex flex-col gap-0.5 rounded-xl border px-3 py-2"
+            >
+              <p className="font-semibold">{stuckLine(st)}</p>
+              <p className="text-ink-2 text-[13px]">
+                {said ? `They said: ${said}` : "They haven't said what happened."}
+                {device ? ` · Last try on ${device}` : ""}
+              </p>
+            </div>
+          );
+        })}
         <p className="text-ink-2">
           {d.row.lastActivityAt ? `Last seen ${ago(d.row.lastActivityAt, now)}` : "Not seen yet"}
           {lastBrowser ? ` · last connect try in ${lastBrowser}` : ""}
@@ -612,6 +635,7 @@ function AttemptLine({
   const secs = a.returnedAt
     ? Math.round((Date.parse(a.returnedAt) - Date.parse(a.startedAt)) / 1000)
     : null;
+  const client = readStoredClient(a.client);
   const kv = (k: string, v: string | null | boolean) =>
     v === null || v === "" ? null : (
       <div key={k} className="flex gap-2">
@@ -647,6 +671,7 @@ function AttemptLine({
             ? ` · opened ${a.mode === "here" ? "in this tab" : a.mode === "tab" ? "in a new tab" : "from the form"}`
             : ""}
         </p>
+        <AfterTheTap a={a} />
         <dl className="flex flex-col gap-1">
           {kv("error", a.error)}
           {kv("error_reason", a.errorReason)}
@@ -660,12 +685,40 @@ function AttemptLine({
           {kv("Zernio request", a.zernioRequestId)}
           {kv("Zernio profile", a.zernioProfileId ?? profileId)}
           {kv("Zernio account", a.zernioAccountId)}
+          {kv("language", client?.language ?? null)}
+          {kv("time zone", client?.timezone ?? null)}
+          {kv("pixel ratio", client?.dpr != null ? String(client.dpr) : null)}
+          {kv("cookies on", client?.cookies ?? null)}
+          {kv("home-screen app", client?.standalone ?? null)}
+          {kv("plan", a.plan)}
+          {kv("welcome screen", a.welcomeScreen)}
         </dl>
         <p className="meta">
           Error text is Zernio&apos;s or Meta&apos;s, never anything the customer typed.
         </p>
       </div>
     </details>
+  );
+}
+
+/**
+ * What staff know about the try besides Zernio's side (8 Dec): the device, where the tap was, the
+ * try number, a come-back without finishing, and what the owner said happened.
+ */
+function AfterTheTap({ a }: { a: AttemptRow }) {
+  const lines = [
+    deviceLine(readStoredClient(a.client), a.userAgent),
+    contextLine(a),
+    cameBackLine(a),
+    ownerSaidLine(a.ownerReason, a.ownerNote),
+  ].filter((l): l is string => !!l);
+  if (!lines.length) return null;
+  return (
+    <ul className="flex flex-col gap-0.5">
+      {lines.map((l) => (
+        <li key={l}>{l}</li>
+      ))}
+    </ul>
   );
 }
 

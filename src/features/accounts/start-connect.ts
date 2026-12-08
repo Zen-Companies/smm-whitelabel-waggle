@@ -21,6 +21,7 @@ import {
   safeReturnPath,
   withParams,
 } from "./connect-return";
+import { connectStartDetails } from "./connect-start-details";
 import { recordConnectStart, traceQuietly } from "./connect-trace-store";
 import { facebookReturnHref, usesOwnPicker } from "./facebook-page";
 import { isFirstAccount } from "./first-account";
@@ -137,24 +138,38 @@ export async function startConnect(
       if ("alreadyConnected" in r) return { kind: "connected" };
       authUrl = r.authUrl;
     }
-    await writeAudit(db, {
-      tenantId: tenant.id,
-      action: "account_connect_started",
-      actor: tenant.userId,
-      details: { platform: id, mode },
-    });
-    // Fix 1 (24 Nov): every connect is recorded, so a failed or abandoned one leaves a trace.
-    const userAgent = (await headers()).get("user-agent");
-    await traceQuietly(() =>
-      recordConnectStart(db, {
+    // "Before you connect" first (this tab): the sign-in hasn't started yet. Continue asks again
+    // (mode "tab"), and that is the try recorded, so the note no longer leaves a try behind that
+    // reads as abandoned (8 Dec).
+    const noteFirst = mode === "here" && needsConnectNote(id, authUrl, appUrl);
+    if (!noteFirst) {
+      await writeAudit(db, {
         tenantId: tenant.id,
-        organizationId: tenant.organizationId,
-        userId: tenant.userId,
-        platform: id,
-        mode: mode,
-        userAgent,
-      }),
-    );
+        action: "account_connect_started",
+        actor: tenant.userId,
+        details: { platform: id, mode },
+      });
+      // Fix 1 (24 Nov): every connect is recorded, so a failed or abandoned one leaves a trace.
+      // 8 Dec: with the device, the screen it started from and the try's context.
+      const userAgent = (await headers()).get("user-agent");
+      await traceQuietly(async () =>
+        recordConnectStart(db, {
+          tenantId: tenant.id,
+          organizationId: tenant.organizationId,
+          userId: tenant.userId,
+          platform: id,
+          mode: mode,
+          userAgent,
+          details: await connectStartDetails({
+            userAgent,
+            origin,
+            firstAccount: social ? firstAccount : null,
+            // Zernio's welcome screen is asked for on every sign-in but Facebook's headless one.
+            welcomeScreen: social && !ownPicker,
+          }),
+        }),
+      );
+    }
   } catch (error) {
     Sentry.captureException(error, { extra: { tenantId: tenant.id, platform: id } });
     const planLimit = error instanceof SocialProviderError && error.details.status === 402;

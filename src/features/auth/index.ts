@@ -13,6 +13,7 @@ export {
   deviceOf,
   inAppName,
   isInAppBrowser,
+  namedApp,
 } from "./in-app-browser";
 export type { BreakerApp, Device, InAppHit, NamedApp, UserAgentClass } from "./in-app-browser";
 // Leaving an in-app browser (27 Nov): sign-up, sign-in, setup's Connect and Settings → Accounts.

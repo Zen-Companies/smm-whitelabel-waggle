@@ -44,11 +44,15 @@ export async function connectFacebookPage(
       { db },
       { tenantId: tenant.id, userId: tenant.userId, pick, pageId: page.id, auto: false },
     );
-    href = pickedHref(contextOf(pick), {
-      accountId: account.accountId,
-      username: account.username,
-      profileId: pick.profileId,
-    });
+    href = pickedHref(
+      contextOf(pick),
+      {
+        accountId: account.accountId,
+        username: account.username,
+        profileId: pick.profileId,
+      },
+      pick,
+    );
   } catch (error) {
     // Ids only (rule 10): never the sign-in token.
     Sentry.captureException(error, { extra: { tenantId: tenant.id, platform: "facebook" } });

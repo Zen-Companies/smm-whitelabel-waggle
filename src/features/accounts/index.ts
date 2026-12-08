@@ -40,6 +40,17 @@ export { CONNECT_COOKIE } from "./connect-go";
 export { safeContinueUrl } from "./connect-note";
 export { loadUnfinishedConnect } from "./connect-unfinished-load";
 export { ConnectTrouble, UnfinishedNote } from "./connect-unfinished-note";
+export { ConnectAsk } from "./connect-ask";
+export { ConnectComeBack } from "./connect-come-back";
+export {
+  OWNER_REASON_LABEL,
+  isOwnerReason,
+  stuckPlatforms,
+  type OwnerReason,
+  type Stuck,
+  type StuckTry,
+} from "./connect-insight";
+export { deviceLine, readStoredClient } from "./connect-device";
 export type { UnfinishedConnect } from "./connect-unfinished";
 export { sweepEndedFreeMonths } from "./free-month-sweep";
 export {
@@ -55,6 +66,7 @@ export {
   pickDecision,
   pickErrorHref,
   pickedHref,
+  traceOf,
 } from "./facebook-page";
 export type { PickCookie, PickerPage } from "./facebook-page";
 export {

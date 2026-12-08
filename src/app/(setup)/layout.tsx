@@ -5,7 +5,7 @@ import { Suspense } from "react";
 import { Brand } from "@/components/app/brand";
 import { requirePhone } from "@/features/account";
 import { isStaffAdmin } from "@/features/staff";
-import { ConnectTrace, connectAccount } from "@/features/accounts";
+import { ConnectComeBack, ConnectTrace, connectAccount } from "@/features/accounts";
 import { updateAutonomyMode, writeRepliesAfterUpgrade } from "@/features/approvals";
 import { AccessGate, BillingHost } from "@/features/billing";
 import { touchActivity } from "@/features/crm";
@@ -148,6 +148,10 @@ export default function SetupLayout({ children }: LayoutProps<"/">) {
       {/* Fix 1 (24 Nov): a connect that came back here is recorded (renders nothing). */}
       <Suspense fallback={null}>
         <ConnectTrace />
+      </Suspense>
+      {/* 8 Dec: a connect's details at the tap, and coming back without finishing. */}
+      <Suspense fallback={null}>
+        <ConnectComeBack />
       </Suspense>
       <Suspense fallback={null}>
         <SetupOffers />
