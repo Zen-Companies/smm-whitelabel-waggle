@@ -3,7 +3,7 @@ import { cache } from "react";
 import { BottomTabs } from "@/components/app/bottom-tabs";
 import { ShellBottomTabs, SideNav } from "@/components/app/shell-nav";
 import { Brand } from "@/components/app/brand";
-import { HelpButton } from "@/features/feedback";
+import { SidebarFeedback } from "@/features/feedback";
 import { TopNav } from "@/components/app/top-nav";
 import { can, listMyOrgs } from "@/features/orgs";
 import { firstStaffPage, staffAccess } from "@/features/staff";
@@ -146,9 +146,9 @@ export async function AppSidebar({
       {/* Option B (owner, 8 Dec), Larpr-style: the offer, Send feedback, then the plan at the foot. */}
       <div className="mt-auto flex flex-col gap-2 px-1 pb-1">
         <div className="empty:hidden">{promo}</div>
-        <HelpButton className="text-ink-2 hover:text-ink hover:bg-subtle flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-xl px-3 text-left text-sm font-medium">
-          Send feedback
-        </HelpButton>
+        <div className="pt-3">
+          <SidebarFeedback />
+        </div>
         <div className="empty:hidden">{plan}</div>
       </div>
     </aside>
