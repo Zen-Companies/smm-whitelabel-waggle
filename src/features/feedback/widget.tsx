@@ -46,12 +46,18 @@ export function FeedbackWidget({
   earlier: initialEarlier,
   nudges,
   hideOnPhone = false,
+  hideButton = false,
 }: {
   orgId: string | null;
   tenantId: string | null;
   earlier: EarlierNote[];
   nudges: NudgeKey[];
   hideOnPhone?: boolean;
+  /**
+   * App HIG pass option B (owner, 8 Dec): no floating button at all; "Send feedback" in the
+   * sidebar and "Feedback" in the account menu open the panel instead.
+   */
+  hideButton?: boolean;
 }) {
   const pathname = usePathname();
   const info = pageInfo(pathname);
@@ -132,7 +138,7 @@ export function FeedbackWidget({
       className={cn(
         "fixed right-4 bottom-4 z-50 flex-col items-end gap-3 md:right-6 md:bottom-6",
         // Hidden on a phone until "Need help?" opens the panel (it lives in this box).
-        hideOnPhone && !open ? "hidden md:flex" : "flex",
+        hideButton && !open ? "hidden" : hideOnPhone && !open ? "hidden md:flex" : "flex",
       )}
     >
       {nudge && !open && (

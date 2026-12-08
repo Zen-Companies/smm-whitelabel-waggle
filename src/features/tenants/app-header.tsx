@@ -3,6 +3,7 @@ import { cache } from "react";
 import { BottomTabs } from "@/components/app/bottom-tabs";
 import { ShellBottomTabs, SideNav } from "@/components/app/shell-nav";
 import { Brand } from "@/components/app/brand";
+import { HelpButton } from "@/features/feedback";
 import { TopNav } from "@/components/app/top-nav";
 import { can, listMyOrgs } from "@/features/orgs";
 import { firstStaffPage, staffAccess } from "@/features/staff";
@@ -77,7 +78,9 @@ export async function AppHeader({
 
   if (shell) {
     return (
-      <header className="border-line bg-surface sticky top-0 z-40 border-b">
+      // Option B (owner, 8 Dec): no bar on a computer, just the bell and the account menu at the
+      // top right of the page; phones keep the small header and the bottom tabs.
+      <header className="border-line bg-surface sticky top-0 z-40 border-b md:static md:border-b-0 md:bg-transparent">
         <div className="flex items-center gap-x-3 px-4 md:px-8">
           <Link
             href="/today"
@@ -86,7 +89,7 @@ export async function AppHeader({
           >
             <Brand />
           </Link>
-          <div className="ml-auto flex min-h-14 items-center gap-1.5 md:gap-2">
+          <div className="ml-auto flex min-h-14 items-center gap-2 md:min-h-16">
             {bell}
             {/* The chip sits at the bottom of the sidebar on a computer (Walter's D1). */}
             <span className="md:hidden">{plan}</span>
@@ -124,9 +127,12 @@ export async function AppHeader({
  */
 export async function AppSidebar({
   plan,
+  promo,
   needsYouStatuses,
 }: {
   plan?: React.ReactNode;
+  /** Option B: the running offer as a black pill (PromoBar variant "pill"). */
+  promo?: React.ReactNode;
   needsYouStatuses: readonly string[];
 }) {
   const tenant = await getCurrentTenant();
@@ -137,7 +143,14 @@ export async function AppSidebar({
         <Brand />
       </Link>
       <SideNav inboxCount={count} />
-      <div className="mt-auto px-1 pb-1 empty:hidden">{plan}</div>
+      {/* Option B (owner, 8 Dec), Larpr-style: the offer, Send feedback, then the plan at the foot. */}
+      <div className="mt-auto flex flex-col gap-2 px-1 pb-1">
+        <div className="empty:hidden">{promo}</div>
+        <HelpButton className="text-ink-2 hover:text-ink hover:bg-subtle flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-xl px-3 text-left text-sm font-medium">
+          Send feedback
+        </HelpButton>
+        <div className="empty:hidden">{plan}</div>
+      </div>
     </aside>
   );
 }

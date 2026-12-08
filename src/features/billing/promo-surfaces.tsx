@@ -38,7 +38,16 @@ async function neverPaid(orgId: string): Promise<boolean> {
 }
 
 /** 1 · The moving bar above the navbar (dashboard and setup layouts). */
-export async function PromoBar({ orgId, isOwner }: { orgId: string; isOwner: boolean }) {
+export async function PromoBar({
+  orgId,
+  isOwner,
+  variant = "strip",
+}: {
+  orgId: string;
+  isOwner: boolean;
+  /** strip across the top (phones), or the sidebar's pill (computers, option B). */
+  variant?: "strip" | "pill";
+}) {
   const shown = await loadBar(orgId, isOwner).catch((e: unknown) => {
     console.error("billing: promo bar failed", {
       orgId,
@@ -46,7 +55,9 @@ export async function PromoBar({ orgId, isOwner }: { orgId: string; isOwner: boo
     });
     return null;
   });
-  return shown ? <PromoBarView bar={shown.bar} timeZone={shown.zone} popup={shown.popup} /> : null;
+  return shown ? (
+    <PromoBarView bar={shown.bar} timeZone={shown.zone} popup={shown.popup} variant={variant} />
+  ) : null;
 }
 
 async function loadBar(orgId: string, isOwner: boolean) {

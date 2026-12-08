@@ -82,11 +82,17 @@ export function PromoBarView({
   bar,
   timeZone,
   popup,
+  variant = "strip",
 }: {
   bar: ActiveBar;
   timeZone: string;
   /** The upgrade pop-up opens for this viewer (an Owner on Free); otherwise Your plan. */
   popup: boolean;
+  /**
+   * strip: the bar across the top (phones). pill: a black card in the desktop sidebar (App HIG
+   * pass option B, owner 8 Dec: no top bar on a computer), the same offer and Hide for today.
+   */
+  variant?: "strip" | "pill";
 }) {
   const [hidden, setHidden] = useState(false);
   const path = usePathname();
@@ -110,6 +116,44 @@ export function PromoBarView({
     }
     setHidden(true);
   };
+  const open = (e: React.MouseEvent) => {
+    // The pop-up opens from the address on this same page: change it in the browser only.
+    if (!samePage(href, path) || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+    e.preventDefault();
+    window.history.pushState(null, "", href);
+  };
+  if (variant === "pill") {
+    const first = (phoneLines ?? lines)[0];
+    return (
+      <div role="region" aria-label={label} className="relative">
+        <Link
+          href={href}
+          scroll={false}
+          onClick={open}
+          aria-label={`${plain(label, lines)}. ${cta.replace(/\s*→$/, "")}`}
+          className={`flex min-h-11 flex-col gap-1 rounded-2xl ${look === "cyber" ? "cm-strip" : "bg-[#0d0b08]"} px-3.5 py-3 pr-11 text-[13px] leading-snug text-[#fff6e6] no-underline`}
+        >
+          <b className={`${s.label} uppercase`}>{label}</b>
+          {first && (
+            <span>
+              {first.text}
+              {first.honey && <span className={s.accent}>{first.honey}</span>}
+            </span>
+          )}
+          <span className={`${s.accent} font-bold`}>{phoneCta ?? cta}</span>
+        </Link>
+        <button
+          type="button"
+          onClick={hide}
+          aria-label="Hide for today"
+          title="Hide for today"
+          className="absolute top-0 right-0 grid size-11 place-items-center rounded-full text-[#d9ccb0] hover:text-[#fff6e6]"
+        >
+          <X className="size-3.5" aria-hidden />
+        </button>
+      </div>
+    );
+  }
   return (
     <div
       role="region"

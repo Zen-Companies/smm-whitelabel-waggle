@@ -1,7 +1,16 @@
 "use client";
 
 import { Menu } from "@base-ui/react/menu";
-import { Check, ChevronDown, LogOut, Plus, Settings, Users, Wrench } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  LogOut,
+  MessageSquare,
+  Plus,
+  Settings,
+  Users,
+  Wrench,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTransition } from "react";
@@ -194,6 +203,16 @@ export function BusinessMenu({
               <Settings className="text-ink-2 size-[18px]" strokeWidth={1.75} aria-hidden />
               Settings
             </Menu.LinkItem>
+            {contactsHref && (
+              // Option B (owner, 8 Dec): the floating Feedback button is gone; it opens from here.
+              <Menu.Item
+                className={ITEM}
+                onClick={() => window.dispatchEvent(new Event("waggle:open-feedback"))}
+              >
+                <MessageSquare className="text-ink-2 size-[18px]" strokeWidth={1.75} aria-hidden />
+                Feedback
+              </Menu.Item>
+            )}
             <div className="px-3 pt-2 pb-2">
               <p className="text-ink-2 mb-1.5 text-xs font-medium">Appearance</p>
               <ThemeChoice className="flex w-full" />

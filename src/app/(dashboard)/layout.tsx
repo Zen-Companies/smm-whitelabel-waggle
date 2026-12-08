@@ -91,7 +91,12 @@ async function Sidebar() {
   const org = orgs.find((o) => o.id === tenant.organizationId);
   const viewer = { orgId: tenant.organizationId, isOwner: !!org && can(org.role, "billing.view") };
   return (
-    <AppSidebar plan={<PlanChip {...viewer} look="sidebar" />} needsYouStatuses={NEEDS_OWNER} />
+    <AppSidebar
+      plan={<PlanChip {...viewer} look="sidebar" />}
+      // Option B (owner, 8 Dec): the offer lives in the sidebar on a computer, not across the top.
+      promo={<PromoBar orgId={tenant.organizationId} isOwner={viewer.isOwner} variant="pill" />}
+      needsYouStatuses={NEEDS_OWNER}
+    />
   );
 }
 
@@ -171,7 +176,11 @@ async function DashboardGate({ children }: { children: React.ReactNode }) {
 async function DashboardFeedback() {
   const tenant = await getCurrentTenant();
 
-  return <Feedback orgId={tenant.organizationId} tenantId={tenant.id} />;
+  // App HIG pass option B (owner, 8 Dec): with the new shell, no floating Feedback button; the
+  // sidebar's "Send feedback" and the account menu's "Feedback" open the panel.
+  return (
+    <Feedback orgId={tenant.organizationId} tenantId={tenant.id} hideButton={quietPathEnabled()} />
+  );
 }
 
 // App shell (docs/design.md §8): the top bar, then content centered up to ~1240px with 32px
@@ -294,7 +303,9 @@ function WalterShell({ children }: { children: React.ReactNode }) {
         <Sidebar />
       </Suspense>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <ShellParts header={<Header shell />}>{children}</ShellParts>
+        <ShellParts header={<Header shell />} promoPhoneOnly>
+          {children}
+        </ShellParts>
       </div>
     </div>
   );
@@ -304,7 +315,16 @@ function AppShell({ children }: { children: React.ReactNode }) {
   return <ShellParts header={<Header />}>{children}</ShellParts>;
 }
 
-function ShellParts({ children, header }: { children: React.ReactNode; header: React.ReactNode }) {
+function ShellParts({
+  children,
+  header,
+  promoPhoneOnly = false,
+}: {
+  children: React.ReactNode;
+  header: React.ReactNode;
+  /** Option B: on a computer the offer is in the sidebar, so the strip shows on phones only. */
+  promoPhoneOnly?: boolean;
+}) {
   return (
     // Phones: room under the content for the bottom tabs.
 
@@ -314,7 +334,9 @@ function ShellParts({ children, header }: { children: React.ReactNode; header: R
 
     <>
       <Suspense fallback={null}>
-        <TopPromo />
+        <div className={promoPhoneOnly ? "md:hidden" : undefined}>
+          <TopPromo />
+        </div>
       </Suspense>
 
       <Suspense fallback={<div className="border-line h-14 border-b" />}>{header}</Suspense>
