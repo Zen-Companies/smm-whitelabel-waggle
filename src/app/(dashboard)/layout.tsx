@@ -92,7 +92,7 @@ async function Sidebar() {
   const viewer = { orgId: tenant.organizationId, isOwner: !!org && can(org.role, "billing.view") };
   return (
     <AppSidebar
-      plan={<PlanChip {...viewer} look="sidebar" />}
+      plan={<PlanChip {...viewer} look="card" name={tenant.name} />}
       // Option B (owner, 8 Dec): the offer lives in the sidebar on a computer, not across the top.
       promo={<PromoBar orgId={tenant.organizationId} isOwner={viewer.isOwner} variant="pill" />}
       needsYouStatuses={NEEDS_OWNER}
