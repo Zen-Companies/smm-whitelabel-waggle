@@ -15,6 +15,7 @@ import {
   SocialProviderError,
   EMPTY_ACCOUNT_CATEGORY,
   type AccountCategory,
+  type FacebookUserProfile,
   type TelegramConnectStatus,
   mediaKindOf,
   postMediaOf,
@@ -113,6 +114,26 @@ const DEFAULT_TIMEOUT_MS = 60_000;
 const profileSchema = z.object({ profile: z.object({ _id: z.string().min(1) }) });
 const profileConflictSchema = z.object({ existingProfileId: z.string().min(1) });
 const connectSchema = z.object({ authUrl: z.url() });
+// docs.zernio.com/connect/list-facebook-pages. `access_token` is left out on purpose: never kept.
+const facebookPagesSchema = z.object({
+  pages: z
+    .array(
+      z.object({
+        id: z.string().nullish(),
+        name: z.string().nullish(),
+        username: z
+          .string()
+          .nullish()
+          .transform((v) => v?.trim() || null),
+        category: z
+          .string()
+          .nullish()
+          .transform((v) => v?.trim() || null),
+      }),
+    )
+    .catch([]),
+  truncated: z.boolean().catch(false),
+});
 const validationSchema = z.object({
   valid: z.boolean().optional(),
   errors: z
@@ -739,7 +760,12 @@ export class ZernioSocialProvider implements SocialProvider {
     }
   }
 
-  async getConnectUrl(input: { platform: SocialPlatform; profileId: string; redirectUrl: string }) {
+  async getConnectUrl(input: {
+    platform: SocialPlatform;
+    profileId: string;
+    redirectUrl: string;
+    headless?: boolean;
+  }) {
     return call("getConnectUrl", async (withFetch) => {
       const { data } = await this.zernio.connect.getConnectUrl(
         withFetch({
@@ -747,11 +773,119 @@ export class ZernioSocialProvider implements SocialProvider {
           query: {
             profileId: input.profileId,
             redirect_url: input.redirectUrl,
-            ...connectBranding(process.env.APP_URL ?? ""),
+            // docs.zernio.com/connect/get-connect-url: `welcome=true` (and the branding that
+            // needs it) can't be combined with `headless=true` (400 INVALID_FIELD_VALUE).
+            ...(input.headless ? { headless: true } : connectBranding(process.env.APP_URL ?? "")),
           },
         }),
       );
       return { authUrl: parse(connectSchema, data, "getConnectUrl").authUrl };
+    });
+  }
+
+  /** See SocialProvider.listFacebookPages. Page access tokens are dropped by the schema. */
+  async listFacebookPages(input: {
+    profileId: string;
+    tempToken: string;
+    connectToken: string;
+    signal?: AbortSignal;
+  }) {
+    return call("listFacebookPages", async (withFetch) => {
+      // docs.zernio.com/connect/list-facebook-pages: the user token in X-Temp-Token (a query
+      // string ends up in request logs); X-Connect-Token for a headless connect.
+      const { data } = await this.zernio.connect.facebook.listFacebookPages(
+        withFetch({
+          signal: input.signal,
+          headers: { "X-Temp-Token": input.tempToken, "X-Connect-Token": input.connectToken },
+          query: { profileId: input.profileId },
+        }),
+      );
+      const found = parse(facebookPagesSchema, data, "listFacebookPages");
+      return {
+        pages: found.pages.flatMap((p) =>
+          p.id
+            ? [{ id: p.id, name: p.name || p.id, username: p.username, category: p.category }]
+            : [],
+        ),
+        truncated: found.truncated,
+      };
+    });
+  }
+
+  /** See SocialProvider.selectFacebookPage. Exactly one `pageId`. */
+  async selectFacebookPage(input: {
+    profileId: string;
+    pageId: string;
+    tempToken: string;
+    connectToken: string;
+    userProfile: FacebookUserProfile;
+    signal?: AbortSignal;
+  }) {
+    return call("selectFacebookPage", async (withFetch) => {
+      // docs.zernio.com/connect/select-facebook-page.
+      const { data } = await this.zernio.connect.facebook.selectFacebookPage(
+        withFetch({
+          signal: input.signal,
+          headers: { "X-Temp-Token": input.tempToken, "X-Connect-Token": input.connectToken },
+          body: {
+            profileId: input.profileId,
+            pageId: input.pageId,
+            userProfile: input.userProfile,
+          },
+        }),
+      );
+      const { account } = parse(
+        z.object({
+          account: z.object({
+            accountId: z.string().min(1),
+            username: z.string().nullish(),
+            displayName: z.string().nullish(),
+          }),
+        }),
+        data,
+        "selectFacebookPage",
+      );
+      return {
+        accountId: account.accountId,
+        username: account.username ?? null,
+        displayName: account.displayName ?? null,
+      };
+    });
+  }
+
+  /** See SocialProvider.listFacebookAccounts. */
+  async listFacebookAccounts(input: { profileId: string; signal?: AbortSignal }) {
+    return call("listFacebookAccounts", async (withFetch) => {
+      const { data } = await this.zernio.accounts.listAccounts(
+        withFetch({
+          signal: input.signal,
+          query: { profileId: input.profileId, platform: "facebook", limit: 100 },
+        }),
+      );
+      const accounts = parse(
+        z.object({
+          accounts: z
+            .array(
+              z.object({
+                _id: z.string().min(1),
+                platform: z.string().catch(""),
+                platformUserId: z.string().nullish(),
+                displayName: z.string().nullish(),
+                username: z.string().nullish(),
+              }),
+            )
+            .catch([]),
+        }),
+        data,
+        "listFacebookAccounts",
+      ).accounts;
+      return accounts
+        .filter((a) => a.platform === "facebook")
+        .map((a) => ({
+          accountId: a._id,
+          pageId: a.platformUserId || null,
+          name: a.displayName || a.username || null,
+        }));
     });
   }
 

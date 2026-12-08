@@ -5,6 +5,8 @@
 // straight to the platform's own page (which names Zernio), Waggle says so first, in place.
 // Platforms with pay-per-use always get the note, for the costs.
 
+import { usesOwnPicker } from "./facebook-page";
+
 /** The link opens Zernio's welcome page with our brand (or, under the mock, comes straight back). */
 export function opensWelcome(authUrl: string, appUrl: string | undefined): boolean {
   let url: URL;
@@ -139,7 +141,11 @@ export function connectNoteCopy(id: string, label: string): ConnectNoteCopy {
 
 /** Whether the owner sees the note before going on. */
 export function needsConnectNote(id: string, authUrl: string, appUrl: string | undefined): boolean {
-  return !!NOTES[id]?.costs || !opensWelcome(authUrl, appUrl);
+  if (NOTES[id]?.costs) return true;
+  // Facebook's headless sign-in (8 Dec) can't show Zernio's welcome page (Zernio refuses the
+  // two together) and comes back to Waggle's own Page picker: no note, as before.
+  if (usesOwnPicker(id)) return false;
+  return !opensWelcome(authUrl, appUrl);
 }
 
 /** Where Continue may send the browser: a web address on https (never javascript: or our own). */

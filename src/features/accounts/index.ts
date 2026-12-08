@@ -42,3 +42,28 @@ export { loadUnfinishedConnect } from "./connect-unfinished-load";
 export { ConnectTrouble, UnfinishedNote } from "./connect-unfinished-note";
 export type { UnfinishedConnect } from "./connect-unfinished";
 export { sweepEndedFreeMonths } from "./free-month-sweep";
+export {
+  asksForPage,
+  contextOf,
+  FACEBOOK_PICKER_PATH,
+  normalReturnHref,
+  pageInitials,
+  pageSubline,
+  parseReturnContext,
+  parseSelectPageReturn,
+  passThroughHref,
+  pickDecision,
+  pickErrorHref,
+  pickedHref,
+} from "./facebook-page";
+export type { PickCookie, PickerPage } from "./facebook-page";
+export {
+  connectPickedPage,
+  loadPickerPages,
+  PICK_COOKIE,
+  pickCookieOptions,
+  readPick,
+  sealPick,
+} from "./facebook-page-server";
+export { connectFacebookPage } from "./facebook-page-actions";
+export { FacebookPagePicker } from "./facebook-page-picker";
