@@ -1,9 +1,11 @@
 "use client";
 
-import { Bell, CircleAlert, CircleCheck, Inbox, Megaphone, UserRound, X } from "lucide-react";
+import { Bell, CircleAlert, CircleCheck, Inbox, Megaphone, UserRound } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useId, useRef, useState, useTransition } from "react";
+import { createPortal } from "react-dom";
+import { Sheet } from "@/components/app/sheet";
 import { shortTime } from "@/components/app/time";
 import { cn } from "cn";
 import {
@@ -24,6 +26,7 @@ const TABS: { key: Tab; label: string }[] = [
 /** 36px type circles (design.md §6). */
 const TONE: Record<NotificationTone, string> = {
   lead: "bg-honey-tint text-honey-text",
+  needs: "bg-honey-tint text-honey-text",
   attention: "bg-danger-soft text-danger",
   success: "bg-success-soft text-success",
   post: "bg-subtle text-ink",
@@ -55,19 +58,19 @@ function TypeIcon({ n }: { n: NotificationView }) {
 const isToday = (iso: string) => new Date(iso).toDateString() === new Date().toDateString();
 
 /**
- * The bell (40px icon button) with a honey dot for unread items that need the owner, and the
- * notification panel (overlay, 22px radius, ~420px): All / For you / Updates, grouped
- * Today / Earlier (docs/design.md §6).
+ * The bell (44px icon button) with a honey dot for unread items that need the owner, and the
+ * notifications in the shared Sheet (bottom sheet on a phone, 480px centred box on a computer):
+ * All / For you / Updates, grouped Today / Earlier (docs/design.md §6, §9.7).
  */
 export function NotificationBell({ initialUnread }: { initialUnread: number }) {
   const router = useRouter();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<Tab>("all");
+  const titleId = useId();
   const [items, setItems] = useState<NotificationView[] | null>(null);
   const [unread, setUnread] = useState(initialUnread);
   const [, startTransition] = useTransition();
-  const panelRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   // The bell wiggles once when something new needs the owner (design.md §6).
   const seen = useRef(initialUnread);
@@ -99,25 +102,10 @@ export function NotificationBell({ initialUnread }: { initialUnread: number }) {
     return () => clearInterval(t);
   }, [pathname]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setOpen(false);
-        buttonRef.current?.focus();
-      }
-    };
-    const onClick = (e: MouseEvent) => {
-      const t = e.target as Node;
-      if (!panelRef.current?.contains(t) && !buttonRef.current?.contains(t)) setOpen(false);
-    };
-    window.addEventListener("keydown", onKey);
-    window.addEventListener("mousedown", onClick);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("mousedown", onClick);
-    };
-  }, [open]);
+  const close = () => {
+    setOpen(false);
+    buttonRef.current?.focus();
+  };
 
   const shown = (items ?? []).filter((n) =>
     tab === "all" ? true : tab === "needs" ? n.needsAction : !n.needsAction,
@@ -149,123 +137,120 @@ export function NotificationBell({ initialUnread }: { initialUnread: number }) {
         )}
       </button>
 
-      {open && (
-        <div
-          ref={panelRef}
-          role="dialog"
-          aria-label="Notifications"
-          className="overlay fixed inset-x-3 top-16 z-50 flex max-h-[min(640px,calc(100dvh-5rem))] flex-col md:absolute md:inset-x-auto md:top-12 md:right-0 md:w-[420px]"
-        >
-          <div className="flex items-center justify-between gap-2 px-5 pt-5">
-            <h2 className="section-title">Notifications</h2>
-            <span className="flex items-center gap-1">
-              <button
-                type="button"
-                className="action-link mx-0"
-                onClick={() =>
-                  startTransition(async () => {
-                    await markAllNotificationsRead();
-                    reload();
-                    router.refresh();
-                  })
-                }
-              >
-                Mark all read
-              </button>
-              <button
-                type="button"
-                aria-label="Close"
-                className="text-ink-2 hover:bg-subtle inline-flex size-11 items-center justify-center rounded-md"
-                onClick={() => setOpen(false)}
-              >
-                <X strokeWidth={1.75} className="size-5" aria-hidden />
-              </button>
-            </span>
-          </div>
-          <div className="segmented mx-5 mt-3 self-start" role="tablist">
-            {TABS.map((t) => (
-              <button
-                key={t.key}
-                type="button"
-                role="tab"
-                aria-selected={tab === t.key}
-                data-active={tab === t.key || undefined}
-                onClick={() => setTab(t.key)}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
+      {open &&
+        // The shared pop-up (design.md §9.7, HIG pass part 2, 8 Dec): a bottom sheet on a phone,
+        // a centred box on a computer (was a panel dropping from the bell, off a phone's edge).
+        // Portalled to <body> so the sticky header's stacking doesn't cap it.
+        createPortal(
+          <Sheet labelledBy={titleId} onClose={close} wide>
+            <div className="flex items-center justify-between gap-2 pr-10">
+              <h2 id={titleId} className="section-title">
+                Notifications
+              </h2>
+              <span className="flex items-center gap-1">
+                <button
+                  type="button"
+                  className="action-link mx-0"
+                  onClick={() =>
+                    startTransition(async () => {
+                      await markAllNotificationsRead();
+                      reload();
+                      router.refresh();
+                    })
+                  }
+                >
+                  Mark all read
+                </button>
+              </span>
+            </div>
+            <div className="segmented mt-3 self-start" role="tablist">
+              {TABS.map((t) => (
+                <button
+                  key={t.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === t.key}
+                  data-active={tab === t.key || undefined}
+                  onClick={() => setTab(t.key)}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
 
-          <div className="mt-3 flex-1 overflow-y-auto px-3 pb-4">
-            {items === null ? (
-              <div className="flex flex-col gap-3 p-2" aria-busy="true">
-                {[0, 1, 2].map((i) => (
-                  <div key={i} className="flex gap-3">
-                    <div className="skeleton size-9 rounded-full" />
-                    <div className="flex flex-1 flex-col gap-2">
-                      <div className="skeleton h-4 w-2/3" />
-                      <div className="skeleton h-3 w-1/2" />
+            <div className="-mx-2 mt-3">
+              {items === null ? (
+                <div className="flex flex-col gap-3 p-2" aria-busy="true">
+                  {[0, 1, 2].map((i) => (
+                    <div key={i} className="flex gap-3">
+                      <div className="skeleton size-9 rounded-full" />
+                      <div className="flex flex-1 flex-col gap-2">
+                        <div className="skeleton h-4 w-2/3" />
+                        <div className="skeleton h-3 w-1/2" />
+                      </div>
                     </div>
-                  </div>
-                ))}
-              </div>
-            ) : groups.length === 0 ? (
-              <p className="meta px-2 py-8 text-center">
-                {tab === "needs" ? "Nothing needs you right now." : "No notifications yet."}
-              </p>
-            ) : (
-              groups.map((g) => (
-                <section key={g.label} aria-label={g.label}>
-                  <h3 className="meta px-2 pt-3 pb-1">{g.label}</h3>
-                  <ul className="flex flex-col">
-                    {g.list.map((n) => (
-                      <li key={n.id}>
-                        <Link
-                          href={n.href}
-                          onClick={() => {
-                            setOpen(false);
-                            if (n.unread) {
-                              markNotificationRead(n.id).then(() =>
-                                fetchUnreadCount().then(setUnread),
-                              );
-                            }
-                          }}
-                          className="hover:bg-subtle flex items-start gap-3 rounded-md px-2 py-3"
-                        >
-                          <TypeIcon n={n} />
-                          <span className="flex min-w-0 flex-1 flex-col">
-                            <span
-                              className={cn("text-sm", n.unread ? "font-semibold" : "font-medium")}
-                            >
-                              {n.title}
-                            </span>
-                            <span className="meta truncate">
-                              {n.meta ? `${n.meta} · ` : ""}
-                              {shortTime(n.at)}
-                            </span>
-                            {n.action && (
-                              <span className="text-honey-text mt-1 text-sm font-medium">
-                                {n.action}
+                  ))}
+                </div>
+              ) : groups.length === 0 ? (
+                <p className="meta px-2 py-8 text-center">
+                  {tab === "needs" ? "Nothing needs you right now." : "No notifications yet."}
+                </p>
+              ) : (
+                groups.map((g) => (
+                  <section key={g.label} aria-label={g.label}>
+                    <h3 className="meta px-2 pt-3 pb-1">{g.label}</h3>
+                    <ul className="flex flex-col">
+                      {g.list.map((n) => (
+                        <li key={n.id}>
+                          <Link
+                            href={n.href}
+                            onClick={() => {
+                              setOpen(false);
+                              if (n.unread) {
+                                markNotificationRead(n.id).then(() =>
+                                  fetchUnreadCount().then(setUnread),
+                                );
+                              }
+                            }}
+                            className="hover:bg-subtle flex items-start gap-3 rounded-md px-2 py-3"
+                          >
+                            <TypeIcon n={n} />
+                            <span className="flex min-w-0 flex-1 flex-col">
+                              <span
+                                className={cn(
+                                  "text-sm",
+                                  n.unread ? "font-semibold" : "font-medium",
+                                )}
+                              >
+                                {n.title}
                               </span>
+                              <span className="meta truncate">
+                                {n.meta ? `${n.meta} · ` : ""}
+                                {shortTime(n.at)}
+                              </span>
+                              {n.action && (
+                                <span className="text-honey-text mt-1 text-sm font-medium">
+                                  {n.action}
+                                </span>
+                              )}
+                            </span>
+                            {n.unread && (
+                              <span
+                                aria-label="Unread"
+                                className="bg-honey mt-2 size-2 shrink-0 rounded-full"
+                              />
                             )}
-                          </span>
-                          {n.unread && (
-                            <span
-                              aria-label="Unread"
-                              className="bg-honey mt-2 size-2 shrink-0 rounded-full"
-                            />
-                          )}
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              ))
-            )}
-          </div>
-        </div>
-      )}
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ))
+              )}
+            </div>
+          </Sheet>,
+          document.body,
+        )}
     </div>
   );
 }

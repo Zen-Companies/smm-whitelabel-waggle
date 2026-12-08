@@ -43,8 +43,24 @@ export function reasonChip(entry: {
   return "For you";
 }
 
-/** Chips that are bad news get the danger tone; the rest stay calm. */
-export const URGENT_CHIPS: ReadonlySet<string> = new Set(["Upset customer", "Couldn't send"]);
+/**
+ * How a chip looks (HIG part 2, decided 8 Dec): red only for a real error ("Couldn't send"); an
+ * upset customer or a bad review is honey (it matters, but a mood isn't an error); the rest calm.
+ */
+export type ChipTone = "error" | "attention" | "calm";
+
+export function chipTone(chip: string): ChipTone {
+  if (chip === "Couldn't send") return "error";
+  if (chip === "Upset customer" || chip === "Unhappy review") return "attention";
+  return "calm";
+}
+
+/** The chip's colours for each tone (tokens only). */
+export const CHIP_TONE_CLASS: Record<ChipTone, string> = {
+  error: "bg-danger-soft text-danger",
+  attention: "bg-honey-tint text-honey-text",
+  calm: "bg-subtle text-ink-2",
+};
 
 /**
  * Over a reply waiting for approval: what kind of message it is, and why it waited ("New lead ·

@@ -6,6 +6,7 @@ import {
   earlyShareLine,
   filterPosts,
   postMeta,
+  postRowNumbers,
   postsCsv,
   sortPosts,
   timelineStale,
@@ -136,5 +137,24 @@ describe("timeline", () => {
         now,
       ),
     ).toBe(false);
+  });
+});
+
+describe("postRowNumbers", () => {
+  it("shows reached, likes and comments", () => {
+    expect(postRowNumbers(post({ reach: 812, likes: 64, comments: 9 }))).toBe(
+      "812 reached · 64 likes · 9 comments",
+    );
+  });
+  it("says one like and one comment", () => {
+    expect(postRowNumbers(post({ reach: 1, likes: 1, comments: 1 }))).toBe(
+      "1 reached · 1 like · 1 comment",
+    );
+  });
+  it("shows only reach for a story", () => {
+    expect(postRowNumbers(post({ format: "story", reach: 40 }))).toBe("40 reached");
+  });
+  it("shows … while the platform is still counting", () => {
+    expect(postRowNumbers(post({ syncStatus: "pending" }))).toBe("…");
   });
 });

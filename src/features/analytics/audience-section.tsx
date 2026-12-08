@@ -83,12 +83,8 @@ export function AudienceSection({
                     style={{ background: platformColor(s.platform ?? "") }}
                   />
                   {platformName(s.platform)} {full(last)}{" "}
-                  <b
-                    className={
-                      gained >= 0 ? "text-success font-semibold" : "text-danger font-semibold"
-                    }
-                  >
-                    {gained >= 0 ? `▲ ${full(gained)}` : `▼ ${full(-gained)}`}
+                  <b className="text-ink font-semibold">
+                    {gained >= 0 ? `↑ ${full(gained)}` : `↓ ${full(-gained)}`}
                   </b>
                 </span>
               );

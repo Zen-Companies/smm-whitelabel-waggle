@@ -62,9 +62,12 @@ export function Sheet({
             type="button"
             aria-label="Close"
             onClick={onClose}
-            className="bg-subtle text-ink-2 hover:text-ink absolute top-2.5 right-3 hidden size-[30px] place-items-center rounded-full sm:grid"
+            // HIG: a 44px tap area on every screen (the visible circle stays 30px).
+            className="text-ink-2 hover:text-ink absolute top-1 right-1.5 grid size-11 place-items-center rounded-full sm:top-1.5 sm:right-2"
           >
-            <X className="size-4" aria-hidden />
+            <span className="bg-subtle grid size-[30px] place-items-center rounded-full">
+              <X className="size-4" aria-hidden />
+            </span>
           </button>
         )}
         {children}

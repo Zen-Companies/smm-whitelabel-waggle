@@ -34,8 +34,8 @@ describe("number formatting", () => {
 
 describe("changes vs the previous period", () => {
   it("percent changes carry an arrow and words", () => {
-    expect(percentDelta(112, 100)).toEqual({ direction: "up", text: "▲ 12%" });
-    expect(percentDelta(92, 100)).toEqual({ direction: "down", text: "▼ 8%" });
+    expect(percentDelta(112, 100)).toEqual({ direction: "up", text: "↑ 12%" });
+    expect(percentDelta(92, 100)).toEqual({ direction: "down", text: "↓ 8%" });
     expect(percentDelta(100, 100)).toEqual({ direction: "flat", text: "No change" });
   });
 
@@ -46,14 +46,14 @@ describe("changes vs the previous period", () => {
   });
 
   it("rates change in points", () => {
-    expect(pointsDelta(4.6, 4.9)).toEqual({ direction: "down", text: "▼ 0.3 points" });
-    expect(pointsDelta(5, 4)).toEqual({ direction: "up", text: "▲ 1 point" });
+    expect(pointsDelta(4.6, 4.9)).toEqual({ direction: "down", text: "↓ 0.3 points" });
+    expect(pointsDelta(5, 4)).toEqual({ direction: "up", text: "↑ 1 point" });
     expect(pointsDelta(4.61, 4.6)).toEqual({ direction: "flat", text: "No change" });
   });
 
   it("followers gained or lost", () => {
-    expect(gainedDelta(114)).toEqual({ direction: "up", text: "▲ 114 new" });
-    expect(gainedDelta(-3)).toEqual({ direction: "down", text: "▼ 3 fewer" });
+    expect(gainedDelta(114)).toEqual({ direction: "up", text: "↑ 114 new" });
+    expect(gainedDelta(-3)).toEqual({ direction: "down", text: "↓ 3 fewer" });
     expect(gainedDelta(0).direction).toBe("flat");
   });
 });

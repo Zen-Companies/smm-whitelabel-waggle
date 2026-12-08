@@ -8,7 +8,7 @@ import { cn } from "cn";
 import type { Delta } from "./format";
 import type { AnalyticsAccount } from "./data";
 
-/** A total with its change (design: Analytics tiles). Changes carry ▲/▼ and words, never color alone. */
+/** A total with its change (design: Analytics tiles). Changes carry ↑/↓ and words, never color alone. */
 export function Tile({
   label,
   value,
@@ -35,9 +35,8 @@ export function Tile({
         <span
           className={cn(
             "text-[13px] font-medium",
-            delta.direction === "up" && "text-success",
-            delta.direction === "down" && "text-danger",
-            delta.direction === "flat" && "text-ink-3",
+            // Ink with ↑/↓ (HIG pass part 2, 8 Dec): a fall isn't an error, so never red.
+            delta.direction === "flat" ? "text-ink-3" : "text-ink",
           )}
         >
           {delta.text}
