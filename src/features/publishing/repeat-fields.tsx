@@ -85,7 +85,7 @@ export function RepeatFields({
           id="repeat-ends"
           value={value.ends}
           onChange={(e) => onChange({ ...value, ends: e.target.value as RepeatEnds })}
-          className="field min-h-10 w-auto"
+          className="field min-h-11 w-auto"
         >
           {ENDS.map((e) => (
             <option key={e.key} value={e.key}>
@@ -103,7 +103,7 @@ export function RepeatFields({
               type="date"
               value={value.endDate}
               onChange={(e) => onChange({ ...value, endDate: e.target.value })}
-              className="field min-h-10 w-auto"
+              className="field min-h-11 w-auto"
             />
           </>
         )}
@@ -122,7 +122,7 @@ export function RepeatFields({
               onChange={(e) =>
                 onChange({ ...value, count: Math.max(0, Math.round(Number(e.target.value) || 0)) })
               }
-              className="field min-h-10 w-20"
+              className="field min-h-11 w-20"
             />
             times in all
           </span>

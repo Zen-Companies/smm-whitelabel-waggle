@@ -184,7 +184,7 @@ export function PlanCards({
               aria-checked={interval === i}
               onClick={() => setInterval(i)}
               className={cn(
-                "min-h-9 rounded-full px-4 text-sm font-medium",
+                "min-h-11 rounded-full px-4 text-sm font-medium",
                 interval === i ? "bg-ink text-white" : "text-ink-2",
               )}
             >

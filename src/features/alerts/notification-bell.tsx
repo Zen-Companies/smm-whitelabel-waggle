@@ -43,7 +43,7 @@ function TypeIcon({ n }: { n: NotificationView }) {
     <span
       aria-hidden
       className={cn(
-        "inline-flex size-9 shrink-0 items-center justify-center rounded-full",
+        "inline-flex size-11 shrink-0 items-center justify-center rounded-full",
         TONE[n.tone],
       )}
     >
@@ -139,7 +139,7 @@ export function NotificationBell({ initialUnread }: { initialUnread: number }) {
           setOpen((v) => !v);
           if (!open) reload();
         }}
-        className="hover:bg-subtle relative inline-flex size-10 items-center justify-center rounded-md transition-colors duration-150"
+        className="hover:bg-subtle relative inline-flex size-11 items-center justify-center rounded-md transition-colors duration-150"
       >
         <span key={wiggle} className={wiggle ? "bee-wiggle inline-flex" : "inline-flex"}>
           <Bell strokeWidth={1.5} className="text-ink-2 size-[18px]" aria-hidden />

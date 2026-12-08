@@ -36,7 +36,7 @@ function BrandsPicker({
   return (
     <fieldset className="m-0 flex flex-col gap-1 border-0 p-0" aria-invalid={invalid || undefined}>
       <legend className="pb-2 text-sm font-semibold">Brands</legend>
-      <label className="flex min-h-9 items-center gap-2.5">
+      <label className="flex min-h-11 items-center gap-2.5">
         <input
           type="radio"
           name="brands"
@@ -47,7 +47,7 @@ function BrandsPicker({
         />
         All brands, including new ones
       </label>
-      <label className="flex min-h-9 items-center gap-2.5">
+      <label className="flex min-h-11 items-center gap-2.5">
         <input
           type="radio"
           name="brands"
@@ -67,7 +67,7 @@ function BrandsPicker({
             <label
               key={b.id}
               htmlFor={`${idPrefix}-${b.id}`}
-              className="flex min-h-9 items-center gap-2.5"
+              className="flex min-h-11 items-center gap-2.5"
             >
               <input
                 id={`${idPrefix}-${b.id}`}
@@ -228,7 +228,7 @@ export function RoleSelect({
         key={state.saved ?? role}
         disabled={pending}
         onChange={() => form.current?.requestSubmit()}
-        className="field min-h-9 w-auto py-0 text-sm"
+        className="field min-h-11 w-auto py-0 text-sm"
       >
         {roles.map((r) => (
           <option key={r} value={r}>
@@ -287,7 +287,7 @@ export function MemberManage({
           type="button"
           aria-expanded={shown === "brands"}
           onClick={() => toggle("brands")}
-          className="text-ink-2 hover:bg-subtle hover:text-ink min-h-9 rounded-md px-2.5 text-sm"
+          className="text-ink-2 hover:bg-subtle hover:text-ink min-h-11 rounded-md px-2.5 text-sm"
         >
           Change brands
         </button>
@@ -295,7 +295,7 @@ export function MemberManage({
           type="button"
           aria-expanded={shown === "remove"}
           onClick={() => toggle("remove")}
-          className="text-danger hover:bg-subtle min-h-9 rounded-md px-2.5 text-sm"
+          className="text-danger hover:bg-subtle min-h-11 rounded-md px-2.5 text-sm"
         >
           Remove
         </button>
@@ -375,7 +375,7 @@ export function InviteActions({
   );
   const [copied, setCopied] = useState(false);
   const small =
-    "border-line-strong hover:bg-subtle min-h-8 rounded-md border bg-surface px-2.5 text-xs font-medium disabled:opacity-50";
+    "border-line-strong hover:bg-subtle min-h-11 rounded-md border bg-surface px-2.5 text-xs font-medium disabled:opacity-50";
   return (
     <div className="flex flex-col items-end gap-1">
       <div className="flex flex-wrap justify-end gap-1.5">

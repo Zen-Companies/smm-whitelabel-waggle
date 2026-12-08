@@ -33,7 +33,7 @@ function Count({ n, className }: { n: number; className?: string }) {
     <span
       aria-label={`${n} need you`}
       className={cn(
-        "bg-honey rounded-full px-1.5 text-[11px] leading-4 font-bold text-[#17140f]",
+        "bg-honey rounded-full px-1.5 text-xs leading-4 font-bold text-[#17140f]",
         className,
       )}
     >
@@ -95,7 +95,7 @@ export function ShellBottomTabs({ inboxCount }: { inboxCount: number }) {
             href={item.href}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "relative flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 text-center text-[10.5px] leading-tight font-semibold no-underline",
+              "relative flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 text-center text-xs leading-tight font-semibold no-underline",
               active ? "text-ink" : "text-ink-3",
             )}
           >

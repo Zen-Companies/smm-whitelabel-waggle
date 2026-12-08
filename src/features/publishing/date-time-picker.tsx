@@ -131,7 +131,7 @@ export function DateTimePicker({
             aria-label="Previous month"
             disabled={month <= monthOf(today)}
             onClick={() => setMonth(shiftMonthKey(month, -1))}
-            className="border-line-strong bg-surface flex size-9 items-center justify-center rounded-md border disabled:opacity-40"
+            className="border-line-strong bg-surface flex size-11 items-center justify-center rounded-md border disabled:opacity-40"
           >
             <ChevronLeft className="size-4" strokeWidth={1.75} aria-hidden />
           </button>
@@ -142,7 +142,7 @@ export function DateTimePicker({
             type="button"
             aria-label="Next month"
             onClick={() => setMonth(shiftMonthKey(month, 1))}
-            className="border-line-strong bg-surface flex size-9 items-center justify-center rounded-md border"
+            className="border-line-strong bg-surface flex size-11 items-center justify-center rounded-md border"
           >
             <ChevronRight className="size-4" strokeWidth={1.75} aria-hidden />
           </button>
@@ -184,7 +184,7 @@ export function DateTimePicker({
                         setFocusDay(d);
                       }}
                       className={cn(
-                        "relative flex size-9 items-center justify-center rounded-full text-sm tabular-nums transition-colors",
+                        "relative flex size-11 items-center justify-center rounded-full text-sm tabular-nums transition-colors",
                         d === day
                           ? "bg-ink text-surface font-semibold"
                           : d === today
@@ -240,7 +240,7 @@ export function DateTimePicker({
                       setTime(c.time);
                     }}
                     className={cn(
-                      "inline-flex min-h-8 items-center rounded-full border px-3 text-xs font-semibold",
+                      "inline-flex min-h-11 items-center rounded-full border px-3 text-xs font-semibold",
                       on
                         ? "border-honey bg-honey-tint text-ink"
                         : "border-line-strong bg-surface hover:bg-subtle",

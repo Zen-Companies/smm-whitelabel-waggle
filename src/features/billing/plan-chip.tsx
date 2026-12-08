@@ -154,19 +154,23 @@ export async function PlanChip({
   orgId,
   isOwner,
   look,
+  name,
 }: PlanViewer & {
+  /** look "card": the business's name on the card (option B's profile card, owner 8 Dec). */
+  name?: string;
   /**
    * Combined onboarding, part 4 (QUIET_PATH_ENABLED): Walter's chip, "Free" / "Solo · free
    * month", shown on phones too. "sidebar" sits at the bottom of the desktop sidebar, no peek.
    */
-  look?: "header" | "sidebar";
+  look?: "header" | "sidebar" | "card";
 }) {
   const { state, peek, soloReplies } = await loadChip(orgId);
   if (!state || !isOwner) return null;
+  if (look === "card") return <ProfileCard state={state} name={name ?? ""} />;
   if (look) return <ShellChip state={state} look={look} />;
   // On a phone the pill stays 36px tall but taps over 44px (design.md: 44px targets).
   const pillClass = cn(
-    "relative min-h-9 items-center gap-2 rounded-full border px-3 text-[13px] font-semibold whitespace-nowrap transition-colors duration-150 before:absolute before:inset-x-0 before:-inset-y-1 before:content-[''] hover:opacity-90 md:before:hidden",
+    "relative min-h-11 items-center gap-2 rounded-full border px-3 text-[13px] font-semibold whitespace-nowrap transition-colors duration-150 before:absolute before:inset-x-0 before:-inset-y-1 before:content-[''] hover:opacity-90 md:before:hidden",
     showOnPhone(state) ? "inline-flex" : "hidden md:inline-flex",
     TONE[state.kind],
   );
@@ -212,11 +216,61 @@ export async function PlanChip({
   );
 }
 
+/**
+ * Option B (owner, 8 Dec), Larpr-style: the foot of the desktop sidebar is a profile card, the
+ * business's initials and name with the plan as a small line under it ("Free", "Solo · free
+ * month"), instead of a lone "Free" pill. Opens Your plan (out of replies on Free: its pop-up).
+ */
+function ProfileCard({ state, name }: { state: PlanChipState; name: string }) {
+  const text = shellChipText(state);
+  const initials =
+    name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0]?.toUpperCase() ?? "")
+      .join("") || "W";
+  const urgent = state.kind !== "free" && TONE[state.kind].includes("danger");
+  const body = (
+    <>
+      <span
+        aria-hidden
+        className="bg-honey-tint text-honey-text grid size-9 shrink-0 place-items-center rounded-full text-[13px] font-bold"
+      >
+        {initials}
+      </span>
+      <span className="flex min-w-0 flex-col text-left">
+        <b className="text-ink truncate text-[14px] leading-tight font-semibold">{name}</b>
+        <span
+          className={cn(
+            "truncate text-[12.5px]",
+            urgent ? "text-danger font-semibold" : "text-ink-2",
+          )}
+        >
+          {text}
+        </span>
+      </span>
+    </>
+  );
+  const className =
+    "bg-subtle hover:bg-line/60 flex min-h-14 w-full items-center gap-3 rounded-2xl px-3 py-2.5 no-underline transition-colors duration-150";
+  const label = `${name}. Your plan: ${text}`;
+  return outOnFree(state) ? (
+    <UpgradeLink reason="out" instant aria-label={label} className={className}>
+      {body}
+    </UpgradeLink>
+  ) : (
+    <Link href={PLAN_HREF} aria-label={label} className={className}>
+      {body}
+    </Link>
+  );
+}
+
 /** Walter's chip: the plan in plain words; out of replies on Free still opens its pop-up. */
 function ShellChip({ state, look }: { state: PlanChipState; look: "header" | "sidebar" }) {
   const text = shellChipText(state);
   const className = cn(
-    "relative inline-flex min-h-9 items-center gap-2 rounded-full border px-3 text-[13px] font-semibold whitespace-nowrap transition-colors duration-150 hover:opacity-90",
+    "relative inline-flex min-h-11 items-center gap-2 rounded-full border px-3 text-[13px] font-semibold whitespace-nowrap transition-colors duration-150 hover:opacity-90",
     look === "sidebar" && "w-full justify-center",
     TONE[state.kind],
   );
@@ -262,7 +316,7 @@ function PeekComb({ used, allowance }: { used: number; allowance: number }) {
 }
 
 const PEEK_BUTTON =
-  "bg-ink inline-flex min-h-9 items-center rounded-xl px-3 text-[13px] font-semibold whitespace-nowrap text-white no-underline";
+  "bg-ink inline-flex min-h-11 items-center rounded-xl px-3 text-[13px] font-semibold whitespace-nowrap text-white no-underline";
 
 function PeekAction({ peek, soloReplies }: { peek: PlanPeek; soloReplies: number }) {
   switch (peek.action.kind) {

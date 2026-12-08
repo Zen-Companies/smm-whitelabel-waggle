@@ -230,11 +230,11 @@ export function MediaStrip({
                     ) : null}
                   </span>
                 )}
-                <span className="bg-ink/75 absolute top-1 left-1 rounded-full px-1.5 text-[10px] leading-4 font-semibold text-white tabular-nums">
+                <span className="bg-ink/75 absolute top-1 left-1 rounded-full px-1.5 text-xs leading-4 font-semibold text-white tabular-nums">
                   {i + 1}
                 </span>
                 {i === 0 && max > 1 && (
-                  <span className="bg-honey absolute right-1 bottom-1 rounded-full px-1.5 text-[10px] leading-4 font-semibold text-[#17140F]">
+                  <span className="bg-honey absolute right-1 bottom-1 rounded-full px-1.5 text-xs leading-4 font-semibold text-[#17140F]">
                     Cover
                   </span>
                 )}

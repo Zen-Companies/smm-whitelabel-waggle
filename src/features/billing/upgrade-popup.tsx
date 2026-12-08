@@ -78,7 +78,7 @@ function Strip({ boxes }: { boxes: StripBox[] }) {
         <div
           key={i}
           className={cn(
-            "flex min-w-0 flex-1 flex-col items-center gap-px rounded-xl border-[1.5px] px-1.5 py-2 text-center text-[11.5px]",
+            "flex min-w-0 flex-1 flex-col items-center gap-px rounded-xl border-[1.5px] px-1.5 py-2 text-center text-xs",
             TONE[b.tone],
           )}
         >
@@ -249,7 +249,7 @@ export function UpgradePopup({
             <button
               type="button"
               onClick={onDone}
-              className="text-ink-2 hover:text-ink min-h-10 self-center text-[13.5px] font-semibold underline"
+              className="text-ink-2 hover:text-ink min-h-11 self-center text-[13.5px] font-semibold underline"
             >
               Done
             </button>
@@ -335,7 +335,7 @@ export function UpgradePopup({
           <Link
             href="/inbox"
             onClick={onClose}
-            className="text-ink-2 hover:text-ink inline-flex min-h-10 items-center self-center text-[13.5px] font-semibold underline"
+            className="text-ink-2 hover:text-ink inline-flex min-h-11 items-center self-center text-[13.5px] font-semibold underline"
           >
             {content.keep.label}
           </Link>
@@ -343,7 +343,7 @@ export function UpgradePopup({
           <button
             type="button"
             onClick={onClose}
-            className="text-ink-2 hover:text-ink min-h-10 self-center text-[13.5px] font-semibold underline"
+            className="text-ink-2 hover:text-ink min-h-11 self-center text-[13.5px] font-semibold underline"
           >
             {content.keep.label}
           </button>

@@ -235,7 +235,7 @@ export function ChatGptAdForm({ currency, account }: { currency: string; account
               <span className="bg-honey-tint size-[72px] flex-none rounded-lg" aria-hidden />
             )}
             <span className="min-w-0 text-sm">
-              <span className="text-ink-3 block text-[11px]">
+              <span className="text-ink-3 block text-xs">
                 Sponsored{linkHost(link) ? ` · ${linkHost(link)}` : ""}
               </span>
               <b className="block font-semibold">{title || "Your title"}</b>

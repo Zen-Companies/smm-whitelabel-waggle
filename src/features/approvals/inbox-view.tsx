@@ -725,7 +725,7 @@ export async function InboxView({
               aria-current={f.active ? "page" : undefined}
 
               className={cn(
-                "flex min-h-9 items-center",
+                "flex min-h-11 items-center",
 
                 f.active ? "text-ink font-semibold" : "hover:text-ink text-ink-2",
               )}
@@ -796,7 +796,7 @@ export async function InboxView({
               key={a.key}
               href={a.href}
               aria-label={`Remove ${a.label}`}
-              className="bg-honey-tint border-honey-border text-ink inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 text-xs font-semibold no-underline"
+              className="bg-honey-tint border-honey-border text-ink inline-flex min-h-11 items-center gap-1 rounded-full border px-2.5 text-xs font-semibold no-underline"
             >
               {a.label}
               <X className="size-3.5" aria-hidden />

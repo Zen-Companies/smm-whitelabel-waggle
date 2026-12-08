@@ -1,11 +1,19 @@
 "use client";
 
 import { Menu } from "@base-ui/react/menu";
-import { Check, ChevronDown, LogOut, Plus, Settings, Users, Wrench } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  LogOut,
+  MessageSquare,
+  Plus,
+  Settings,
+  Users,
+  Wrench,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTransition } from "react";
-import { ThemeChoice } from "@/components/app/theme-choice";
 import { cn } from "cn";
 import { switchOrg, type OrgSummary } from "@/features/orgs/client";
 import { switchBrand } from "./brand-actions";
@@ -31,8 +39,9 @@ function Status({ brand }: { brand: BrandSummary }) {
 /**
  * The account button (design.md §4, the redesign's header): the open business's initials and
  * name on the right. Its menu: who's signed in, the businesses to switch between (and other
- * organizations, when there are any), + Add another business, Settings, Appearance, Staff tools
- * (staff only) and Log out. Replaces the separate brand switcher by the wordmark.
+ * organizations, when there are any), + Add another business, Settings, Staff tools (staff only)
+ * and Log out. Appearance lives in Settings › Your account and Create an organization in Settings
+ * (moved out 8 Dec to keep the menu short). Replaces the separate brand switcher by the wordmark.
  */
 export function BusinessMenu({
   signedInAs,
@@ -108,7 +117,8 @@ export function BusinessMenu({
       <Menu.Portal>
         <Menu.Positioner align="end" sideOffset={8} className="z-50">
           <Menu.Popup className="border-line bg-surface w-[320px] max-w-[calc(100vw-32px)] rounded-[18px] border p-2 shadow-[var(--shadow-overlay)] outline-none">
-            {planRow}
+            {/* Desktop: the sidebar's profile card shows the plan (8 Dec), so only phones show it here. */}
+            {planRow && <div className="md:hidden">{planRow}</div>}
             <p className="text-ink-3 truncate px-3 pt-1.5 pb-2 text-xs">
               Signed in as {signedInAs}
             </p>
@@ -170,18 +180,6 @@ export function BusinessMenu({
                 </Menu.Group>
               </>
             )}
-            <Menu.LinkItem
-              render={<Link href="/orgs/new" />}
-              className={cn(ITEM, "text-ink-2 no-underline")}
-            >
-              <span
-                aria-hidden
-                className="border-line-strong inline-flex size-7 items-center justify-center rounded-md border border-dashed"
-              >
-                <Plus className="text-ink-2 size-3.5" strokeWidth={2} />
-              </span>
-              Create an organization
-            </Menu.LinkItem>
 
             <Menu.Separator className="bg-line mx-1 my-1.5 h-px" />
             {contactsHref && (
@@ -194,10 +192,16 @@ export function BusinessMenu({
               <Settings className="text-ink-2 size-[18px]" strokeWidth={1.75} aria-hidden />
               Settings
             </Menu.LinkItem>
-            <div className="px-3 pt-2 pb-2">
-              <p className="text-ink-2 mb-1.5 text-xs font-medium">Appearance</p>
-              <ThemeChoice className="flex w-full" />
-            </div>
+            {contactsHref && (
+              // Option B (owner, 8 Dec): the floating Feedback button is gone; it opens from here.
+              <Menu.Item
+                className={ITEM}
+                onClick={() => window.dispatchEvent(new Event("waggle:open-feedback"))}
+              >
+                <MessageSquare className="text-ink-2 size-[18px]" strokeWidth={1.75} aria-hidden />
+                Feedback
+              </Menu.Item>
+            )}
             {staffHref && (
               <>
                 <Menu.Separator className="bg-line mx-1 my-1.5 h-px" />

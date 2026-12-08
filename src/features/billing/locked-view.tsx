@@ -129,7 +129,7 @@ export function LockedView({
         <form action={signOut}>
           <button
             type="submit"
-            className="text-ink-2 hover:text-ink min-h-10 text-[13.5px] font-semibold underline"
+            className="text-ink-2 hover:text-ink min-h-11 text-[13.5px] font-semibold underline"
           >
             Sign out
           </button>
