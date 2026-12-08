@@ -111,6 +111,10 @@ async function Body({ params: route, searchParams }: SettingsProps) {
             {s.label}
           </NavLink>
         ))}
+        {/* Moved here from the account menu (8 Dec), to keep that menu short. */}
+        <NavLink href="/orgs/new" active={false}>
+          Create an organization
+        </NavLink>
         <span className="text-ink-4 truncate px-3 pt-4 pb-1 text-xs">Brand · {tenant.name}</span>
         {BRAND_SECTIONS.filter(
           (s) =>
