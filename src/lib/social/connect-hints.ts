@@ -48,7 +48,7 @@ export const CONNECT_HINTS: Record<PlatformId, ConnectHint | null> = {
     docs: `${DOCS}/platforms/linkedin`,
   },
   tiktok: {
-    needs: "DMs need a business account (not EU or UK)",
+    needs: "A business account for DMs (not EU or UK)",
     detail:
       "Any TikTok account connects for comments. Answering DMs needs a TikTok business account registered outside the EU, Switzerland and the UK.",
     docs: `${DOCS}/platforms/tiktok/inbox`,

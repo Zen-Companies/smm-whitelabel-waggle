@@ -144,7 +144,7 @@ describe("unfinishedNoteContent (phone rescue, 9 Dec)", () => {
     // "DMs" keeps its capitals.
     const tt = unfinishedNoteContent("tiktok", "TikTok", true);
     expect(tt.device === "phone" && tt.needs).toBe(
-      "Needs: DMs need a business account (not EU or UK).",
+      "Needs: a business account for DMs (not EU or UK).",
     );
   });
 

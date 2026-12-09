@@ -49,6 +49,7 @@ export {
 } from "./connect-finish";
 export { openFinishLink } from "./connect-finish-open";
 export { FinishEndedView } from "./finish-ended-view";
+export { FinishConfirmView } from "./finish-confirm-view";
 export { ConnectTrouble, UnfinishedNote } from "./connect-unfinished-note";
 export { ConnectAsk } from "./connect-ask";
 export { ConnectComeBack } from "./connect-come-back";
