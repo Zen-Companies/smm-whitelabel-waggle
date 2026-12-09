@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planChipState, planChipText, showOnPhone } from "./plan-chip-state";
+import { planChipState, planChipText, shellChipText, showOnPhone } from "./plan-chip-state";
 
 const now = new Date("2026-11-18T10:00:00Z");
 const base = {
@@ -75,17 +75,40 @@ describe("planChipState", () => {
   });
 });
 
-describe("the free month's chip (no Free plan, 30 Nov)", () => {
-  it("says Solo · free month · 1/1 account", () => {
-    const state = planChipState({
+describe("the free month's chip (the full plan, Jason 30 Nov)", () => {
+  const chip = (accounts: { used: number; allowance: number }, planName = "Solo") =>
+    planChipState({
       status: "trialing",
-      planName: "Solo",
+      planName,
       trialEndsAt: "2026-12-30T00:00:00Z",
       replies: { used: 2, allowance: 300 },
       now: new Date("2026-12-01T00:00:00Z"),
-      freeMonthAccounts: { used: 1, allowance: 1 },
+      freeMonthAccounts: accounts,
     });
-    expect(state && planChipText(state)).toBe("Solo · free month · 1/1 account");
+
+  it("says Solo · free month · N/3 accounts", () => {
+    const state = chip({ used: 2, allowance: 3 });
+    expect(state && planChipText(state)).toBe("Solo · free month · 2/3 accounts");
     expect(state && planChipText(state, true)).toBe("29 days left");
+  });
+
+  it("counts extras in the free month, and Team's 6", () => {
+    const four = chip({ used: 4, allowance: 4 });
+    expect(four && planChipText(four)).toBe("Solo · free month · 4/4 accounts");
+    const team = chip({ used: 1, allowance: 6 }, "Team");
+    expect(team && planChipText(team)).toBe("Team · free month · 1/6 accounts");
+  });
+});
+
+describe("shellChipText (combined part 4, Walter's chip)", () => {
+  it("says the plan plainly: Free, Solo · free month, the plan's name", () => {
+    expect(shellChipText({ kind: "free", used: 3, allowance: 100 })).toBe("Free");
+    expect(shellChipText({ kind: "trial", planName: "Solo", daysLeft: 20 })).toBe(
+      "Solo · free month",
+    );
+    expect(shellChipText({ kind: "plan", planName: "Team", used: 1, allowance: 750 })).toBe("Team");
+    expect(shellChipText({ kind: "reached", free: true })).toBe("Free · replies used up");
+    expect(shellChipText({ kind: "reached" })).toBe("Replies used up");
+    expect(shellChipText({ kind: "past_due" })).toBe("Card declined");
   });
 });

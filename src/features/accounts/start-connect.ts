@@ -21,7 +21,9 @@ import {
   safeReturnPath,
   withParams,
 } from "./connect-return";
+import { connectStartDetails } from "./connect-start-details";
 import { recordConnectStart, traceQuietly } from "./connect-trace-store";
+import { facebookReturnHref, usesOwnPicker } from "./facebook-page";
 import { isFirstAccount } from "./first-account";
 
 // Connecting without losing your place (design "Your plan next to your profile, and connecting
@@ -107,8 +109,12 @@ export async function startConnect(
   // Only social accounts count: the first one lands on setup step 2 (reading the inbox).
   const firstAccount = social && (await isFirstAccount(db, tenant.id));
   const after = firstAccount ? firstConnectHref(id) : null;
-  const redirectUrl =
-    mode === "tab"
+  // Facebook comes back to Waggle's own one-Page picker first (approved 8 Dec), which then goes
+  // on to the same return address as below.
+  const ownPicker = social && usesOwnPicker(id);
+  const redirectUrl = ownPicker
+    ? `${appUrl}${facebookReturnHref({ via: mode === "tab" ? "tab" : "here", origin, firstAccount })}`
+    : mode === "tab"
       ? `${appUrl}${withParams("/connect/done", { platform: id, back: after ?? origin })}`
       : `${appUrl}${connectReturnHref({ origin, platform: id, firstAccount })}`;
   let authUrl: string;
@@ -119,6 +125,7 @@ export async function startConnect(
         platform: id as PlatformId,
         profileId,
         redirectUrl,
+        ...(ownPicker ? { headless: true } : {}),
       }));
     } else {
       const r = await getSocialProvider().getIntegrationConnectUrl({
@@ -131,24 +138,38 @@ export async function startConnect(
       if ("alreadyConnected" in r) return { kind: "connected" };
       authUrl = r.authUrl;
     }
-    await writeAudit(db, {
-      tenantId: tenant.id,
-      action: "account_connect_started",
-      actor: tenant.userId,
-      details: { platform: id, mode },
-    });
-    // Fix 1 (24 Nov): every connect is recorded, so a failed or abandoned one leaves a trace.
-    const userAgent = (await headers()).get("user-agent");
-    await traceQuietly(() =>
-      recordConnectStart(db, {
+    // "Before you connect" first (this tab): the sign-in hasn't started yet. Continue asks again
+    // (mode "tab"), and that is the try recorded, so the note no longer leaves a try behind that
+    // reads as abandoned (8 Dec).
+    const noteFirst = mode === "here" && needsConnectNote(id, authUrl, appUrl);
+    if (!noteFirst) {
+      await writeAudit(db, {
         tenantId: tenant.id,
-        organizationId: tenant.organizationId,
-        userId: tenant.userId,
-        platform: id,
-        mode: mode,
-        userAgent,
-      }),
-    );
+        action: "account_connect_started",
+        actor: tenant.userId,
+        details: { platform: id, mode },
+      });
+      // Fix 1 (24 Nov): every connect is recorded, so a failed or abandoned one leaves a trace.
+      // 8 Dec: with the device, the screen it started from and the try's context.
+      const userAgent = (await headers()).get("user-agent");
+      await traceQuietly(async () =>
+        recordConnectStart(db, {
+          tenantId: tenant.id,
+          organizationId: tenant.organizationId,
+          userId: tenant.userId,
+          platform: id,
+          mode: mode,
+          userAgent,
+          details: await connectStartDetails({
+            userAgent,
+            origin,
+            firstAccount: social ? firstAccount : null,
+            // Zernio's welcome screen is asked for on every sign-in but Facebook's headless one.
+            welcomeScreen: social && !ownPicker,
+          }),
+        }),
+      );
+    }
   } catch (error) {
     Sentry.captureException(error, { extra: { tenantId: tenant.id, platform: id } });
     const planLimit = error instanceof SocialProviderError && error.details.status === 402;

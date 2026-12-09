@@ -20,7 +20,7 @@ async function acceptAndOpen(token: string, userId: string, fallback: string): P
 /** "Join" on the invite page (signed in with the invited email). */
 export async function joinFromInvite(formData: FormData): Promise<void> {
   const token = tokenSchema.safeParse(formData.get("token"));
-  if (!token.success) redirect("/welcome");
+  if (!token.success) redirect("/connect");
   const user = await getCurrentUser();
   await acceptAndOpen(token.data, user.id, page(token.data));
 }
@@ -28,7 +28,7 @@ export async function joinFromInvite(formData: FormData): Promise<void> {
 /** "Decline": the inviter sees "Declined"; the person stays where they were. */
 export async function declineFromInvite(formData: FormData): Promise<void> {
   const token = tokenSchema.safeParse(formData.get("token"));
-  if (!token.success) redirect("/welcome");
+  if (!token.success) redirect("/connect");
   const user = await getCurrentUser();
   await getServiceClient().rpc("decline_invite", {
     p_token_hash: hashInviteToken(token.data),
@@ -101,12 +101,12 @@ export async function signUpAndJoin(
 /** /welcome: Join or Decline an invite to this login's email, without the link. */
 export async function respondToInvite(formData: FormData): Promise<void> {
   const inviteId = z.uuid().safeParse(formData.get("inviteId"));
-  if (!inviteId.success) redirect("/welcome");
+  if (!inviteId.success) redirect("/connect");
   const user = await getCurrentUser();
   const db = getServiceClient();
   if (formData.get("intent") === "decline") {
     await db.rpc("decline_invite_by_id", { p_invite: inviteId.data, p_user: user.id });
-    redirect("/welcome");
+    redirect("/connect");
   }
   const { data } = await db.rpc("accept_invite_by_id", {
     p_invite: inviteId.data,
@@ -121,5 +121,5 @@ export async function respondToInvite(formData: FormData): Promise<void> {
     await announceBetaJoin(db, user.id);
     redirect("/inbox");
   }
-  redirect("/welcome");
+  redirect("/connect");
 }

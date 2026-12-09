@@ -5,6 +5,7 @@ import { recordPlatformPause } from "@/lib/social/platform-pause";
 import { SocialProviderError, type SocialProvider } from "@/lib/social/types";
 import { isPlatformPaused } from "@/lib/social/zernio";
 import type { ServiceClient } from "@/lib/supabase/service";
+import type { Json } from "@/lib/supabase/database.types";
 import { checkPlatform } from "./post-rules";
 import { fitFor, refusedMessage, type MediaShape } from "./media-fit";
 import { fileKind, platformFiles, platformSet, type PlatformFile, type PostFile } from "./carousel";
@@ -21,6 +22,9 @@ import { statusAfterTakeDown, takeDownSplit } from "./take-down";
 // Post creation and cancelling without a form: the Server Actions (compose card) and the MCP
 // tools both call these with a tenant they have already checked.
 
+const isUuid = (v: string) =>
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+
 /** Scheduled posts must be at least this far ahead (the compose card says the same). */
 export const MIN_SCHEDULE_AHEAD_MS = 5 * 60_000;
 
@@ -33,7 +37,8 @@ export type CreatePostResult =
   | {
       ok: true;
       postId: string;
-      outcome: "published" | "scheduled" | "waiting" | "failed";
+      /** "approval": saved as waiting for an Owner's or Admin's OK (Round 5); nothing sent. */
+      outcome: "published" | "scheduled" | "waiting" | "failed" | "approval";
       error?: string;
       /** Zernio's notes on the post (it still went ahead), per platform. */
       warnings: { platform: string; message: string }[];
@@ -203,6 +208,23 @@ export async function createPost(
     options?: PostOptions;
     /** T75: the brand's next free posting time (Zernio's queue); `scheduledFor` is ignored. */
     queued?: boolean;
+    /**
+     * Round 5, part 2: an Editor's post. Checked like any post (our rules and the platforms' dry
+     * run), then kept as `waiting_approval`: nothing goes to the platforms until it's approved.
+     */
+    hold?: "approval";
+    /** Round 5, part 2: the composer's Repeat choice, started once the post is approved. */
+    repeatPlan?: Json | null;
+    /**
+     * Round 5, part 2: the draft or sent-back post this one is made from: that row becomes the
+     * post (same id) instead of a new one. The caller has checked who may change it.
+     */
+    fromHeldId?: string;
+    /**
+     * With `fromHeldId` and `hold`: false when an Owner or Admin edits a waiting post (it stays
+     * the Editor's request: who sent it and when are kept).
+     */
+    resubmit?: boolean;
     via?: Record<string, string>;
     now?: Date;
   },
@@ -298,25 +320,52 @@ export async function createPost(
       Sentry.captureException(error, { extra: { tenantId: input.tenantId, step: "validatePost" } });
     }
   }
-  const { data: post, error } = await db
-    .from("posts")
-    .insert({
-      tenant_id: input.tenantId,
-      content: input.content,
-      media,
-      target_account_ids: accountIds,
-      scheduled_for: input.queued ? null : (input.scheduledFor?.toISOString() ?? null),
-      queued: !!input.queued,
-      status: "queued",
-      tiktok_consent_at: input.tiktokConsent ? now.toISOString() : null,
-      platform_options: optionsRow,
-    })
-    .select("id")
-    .single();
-  if (error) return { ok: false, error: "save_failed" };
+  const held = input.hold === "approval";
+  const userId = isUuid(input.userId) ? input.userId : null;
+  const row = {
+    tenant_id: input.tenantId,
+    content: input.content,
+    media,
+    target_account_ids: accountIds,
+    scheduled_for: input.queued ? null : (input.scheduledFor?.toISOString() ?? null),
+    queued: !!input.queued,
+    status: held ? "waiting_approval" : "queued",
+    tiktok_consent_at: input.tiktokConsent ? now.toISOString() : null,
+    platform_options: optionsRow,
+    updated_at: now.toISOString(),
+    ...(held && input.resubmit === false
+      ? { repeat_plan: input.repeatPlan ?? null }
+      : held
+        ? {
+            submitted_by: userId,
+            submitted_at: now.toISOString(),
+            review_note: null,
+            repeat_plan: input.repeatPlan ?? null,
+          }
+        : { repeat_plan: null }),
+  };
+  const { data: post, error } = input.fromHeldId
+    ? await db
+        .from("posts")
+        .update(row)
+        .eq("id", input.fromHeldId)
+        .eq("tenant_id", input.tenantId)
+        .in("status", ["draft", "waiting_approval", "sent_back"])
+        .select("id")
+        .maybeSingle()
+    : await db
+        .from("posts")
+        .insert({ ...row, created_by: userId })
+        .select("id")
+        .single();
+  if (error || !post) return { ok: false, error: "save_failed" };
   await writeAudit(db, {
     tenantId: input.tenantId,
-    action: "post_created",
+    action: !held
+      ? "post_created"
+      : input.resubmit === false
+        ? "post_held_edited"
+        : "post_sent_for_approval",
     actor: input.userId,
     details: {
       postId: post.id,
@@ -326,9 +375,13 @@ export async function createPost(
       image: media.length > videos.length,
       video: videos.length > 0,
       files: media.length,
+      ...(input.fromHeldId ? { fromHeld: true } : {}),
+      ...(input.repeatPlan ? { repeats: true } : {}),
       ...(input.via ? { via: input.via } : {}),
     },
   });
+  // An Editor's post waits for an Owner or Admin: nothing goes to the platforms.
+  if (held) return { ok: true, postId: post.id, outcome: "approval", warnings };
 
   const result = await publishPost({ db, social: deps.social }, post.id);
   if (result.outcome === "failed") {

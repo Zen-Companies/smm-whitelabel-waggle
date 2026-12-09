@@ -1,10 +1,12 @@
 import { LOADING_WORDS, PageLoading } from "@/components/app/page-loading";
+import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { AccountSection } from "@/features/account";
 import { AccountsCard, ConnectedCount } from "@/features/accounts";
 import { NotificationSettings } from "@/features/alerts";
+import { IgnoredPeopleSection } from "@/features/approvals";
 import { AssistantsCard } from "@/features/mcp";
 import { listMyOrgs, OrgGeneralSection, TeamSection } from "@/features/orgs";
 import { BusinessSettings, getCurrentTenant } from "@/features/tenants";
@@ -19,11 +21,16 @@ import {
 } from "@/lib/routes";
 import { getServiceClient } from "@/lib/supabase/service";
 import { cn } from "cn";
+import { phoneShowsList } from "./phone-list";
 
 // Design v2: sections, not one long scroll. Each section is its own path, /settings/<section>
 // (routes, 16 Nov); /settings is Connected accounts. T54–T57 (design v3 "Organizations"): two groups,
 // the organization's (general, team, plan) and the open brand's. T74c (design "7 · Settings"):
 // the redesign's names; how Waggle replies lives in Teach Waggle (/settings/replies goes there).
+// HIG (board "6 · Settings", approved 8 Dec): on a phone /settings is the grouped list (one
+// rounded panel per group, hairlines, 56px rows, ›) and each section opens on its own with
+// "← Settings" top-left; a computer keeps the side list beside the section. Group labels are
+// 13px ink-3 (ink-4 is for large text only).
 const ORG_SECTIONS = [
   { key: "general", label: "General" },
   { key: "team", label: "Team" },
@@ -33,6 +40,8 @@ const BRAND_SECTIONS = [
   { key: "accounts", label: "Connected accounts" },
   { key: "notifications", label: "Tell me when" },
   { key: "business", label: "Business profile" },
+  // Ignore a person (approved 9 Dec): a row under the business.
+  { key: "ignored", label: "Ignored people" },
   // MCP (docs/mcp/PLAN.md §4.2): per login, not per brand.
   { key: "ai-assistants", label: "AI assistants" },
   // T67: only listed while the brand has WhatsApp connected.
@@ -67,11 +76,51 @@ function NavLink({
   );
 }
 
+function GroupLabel({ children, first }: { children: React.ReactNode; first?: boolean }) {
+  return (
+    <span
+      className={cn(
+        "text-ink-3 truncate px-3 pb-1 text-[13px] font-semibold",
+        first ? "pt-1" : "pt-4",
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+type PhoneRow = { href: string; label: string; extra?: React.ReactNode };
+
+/** One group of the phone's Settings list: a label, then one rounded panel of 56px rows. */
+function PhoneGroup({ label, rows }: { label: React.ReactNode; rows: PhoneRow[] }) {
+  return (
+    <section className="flex flex-col gap-1.5">
+      <h2 className="text-ink-3 truncate px-4 text-[13px] font-semibold">{label}</h2>
+      <ul className="border-line bg-surface divide-line divide-y overflow-hidden rounded-2xl border">
+        {rows.map((r) => (
+          <li key={r.href}>
+            <Link
+              href={r.href}
+              className="hover:bg-subtle text-ink flex min-h-14 items-center gap-3 px-4 no-underline"
+            >
+              <span className="min-w-0 flex-1 truncate">{r.label}</span>
+              {r.extra}
+              <ChevronRight className="text-ink-3 size-4 shrink-0" aria-hidden />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 // Plain props type: the generated route types need `next typegen`.
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 export type SettingsProps = {
   params?: Promise<{ section?: string }>;
   searchParams: SearchParams;
+  /** /settings/<section>: on a phone the page title gives way to "← Settings". */
+  inSection?: boolean;
 };
 
 async function Body({ params: route, searchParams }: SettingsProps) {
@@ -92,16 +141,48 @@ async function Body({ params: route, searchParams }: SettingsProps) {
     phoneOn(getServiceClient(), tenant.id),
     messagingOn(getServiceClient(), tenant.id),
   ]);
+  const showList = phoneShowsList(raw, params);
+  const orgRows: PhoneRow[] = [
+    ...ORG_SECTIONS.map((s) => ({
+      href: s.key === "billing" ? "/plan" : settingsHref(s.key),
+      label: s.label,
+    })),
+    { href: "/orgs/new", label: "Create an organization" },
+  ];
+  const brandSections = BRAND_SECTIONS.filter(
+    (s) =>
+      (s.key !== "whatsapp" || hasWhatsApp) &&
+      (s.key !== "phone" || hasPhone) &&
+      (s.key !== "messaging" || hasMessaging),
+  );
   return (
     <div className="flex flex-col gap-6 md:flex-row md:items-start">
-      <nav aria-label="Settings sections" className="flex flex-col gap-0.5 md:w-56 md:shrink-0">
-        <span className="text-ink-4 truncate px-3 pt-1 pb-1 text-xs">You</span>
+      {showList && (
+        <nav aria-label="Settings sections" className="flex flex-col gap-5 md:hidden">
+          <PhoneGroup
+            label="You"
+            rows={[{ href: settingsHref("account"), label: "Your account" }]}
+          />
+          <PhoneGroup label={`Organization · ${org?.name ?? ""}`} rows={orgRows} />
+          <PhoneGroup
+            label={`Brand · ${tenant.name}`}
+            rows={brandSections.map((s) => ({
+              href: settingsHref(s.key),
+              label: s.label,
+              extra: s.key === "accounts" ? <ConnectedCount /> : undefined,
+            }))}
+          />
+        </nav>
+      )}
+      <nav
+        aria-label="Settings sections"
+        className="hidden flex-col gap-0.5 md:flex md:w-56 md:shrink-0"
+      >
+        <GroupLabel first>You</GroupLabel>
         <NavLink href={settingsHref("account")} active={section === "account"}>
           Your account
         </NavLink>
-        <span className="text-ink-4 truncate px-3 pt-4 pb-1 text-xs">
-          Organization · {org?.name}
-        </span>
+        <GroupLabel>Organization · {org?.name}</GroupLabel>
         {ORG_SECTIONS.map((s) => (
           <NavLink
             key={s.key}
@@ -111,20 +192,27 @@ async function Body({ params: route, searchParams }: SettingsProps) {
             {s.label}
           </NavLink>
         ))}
-        <span className="text-ink-4 truncate px-3 pt-4 pb-1 text-xs">Brand · {tenant.name}</span>
-        {BRAND_SECTIONS.filter(
-          (s) =>
-            (s.key !== "whatsapp" || hasWhatsApp) &&
-            (s.key !== "phone" || hasPhone) &&
-            (s.key !== "messaging" || hasMessaging),
-        ).map((s) => (
+        {/* Moved here from the account menu (8 Dec), to keep that menu short. */}
+        <NavLink href="/orgs/new" active={false}>
+          Create an organization
+        </NavLink>
+        <GroupLabel>Brand · {tenant.name}</GroupLabel>
+        {brandSections.map((s) => (
           <NavLink key={s.key} href={settingsHref(s.key)} active={s.key === section}>
             {s.label}
             {s.key === "accounts" && <ConnectedCount />}
           </NavLink>
         ))}
       </nav>
-      <div className="min-w-0 flex-1">
+      <div className={cn("min-w-0 flex-1", showList && "max-md:hidden")}>
+        {!showList && (
+          <Link
+            href="/settings"
+            className="text-honey-text mb-2 -ml-3 inline-flex min-h-11 items-center px-3 font-medium md:hidden"
+          >
+            ← Settings
+          </Link>
+        )}
         {section === "account" && (
           <AccountSection
             emailNotice={typeof params.email === "string" ? params.email : undefined}
@@ -142,6 +230,7 @@ async function Body({ params: route, searchParams }: SettingsProps) {
             </Link>
           </div>
         )}
+        {section === "ignored" && <IgnoredPeopleSection />}
         {section === "ai-assistants" && <AssistantsCard />}
         {section === "whatsapp" && <WhatsAppTemplatesSection />}
         {section === "phone" && hasPhone && <PhoneSection />}
@@ -154,7 +243,7 @@ async function Body({ params: route, searchParams }: SettingsProps) {
 export function SettingsView(props: SettingsProps) {
   return (
     <main className="mx-auto flex w-full max-w-[1240px] flex-col gap-5 px-4 py-6 md:px-8">
-      <div className="flex flex-col gap-1">
+      <div className={cn("flex flex-col gap-1", props.inSection && "max-md:hidden")}>
         <h1 className="page-title">Settings</h1>
         <p className="text-ink-2">
           How Waggle replies lives in{" "}

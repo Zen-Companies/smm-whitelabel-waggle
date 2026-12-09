@@ -1,3 +1,4 @@
+import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { shortTime } from "@/components/app/time";
 import { StateLabel } from "@/components/app/state-mark";
@@ -13,12 +14,15 @@ import { loadGaps, loadPendingSuggestions } from "./gaps";
 import { KbEntryForm } from "./kb-entry-form";
 import { KB_TITLE_MAX } from "./limits";
 import { SuggestButton } from "./suggest-button";
+import { TopicRows } from "./topic-undo";
 import { matchTopics, usageByEntry, usageText } from "./usage";
 import { TeachHeader } from "@/components/app/teach-header";
 
 // Business info (design v2): topics with search and how often each was used | the one topic being
 // edited | questions customers asked that the info didn't answer, with "Add an answer" and the gap
-// helper's suggested topics (T33).
+// helper's suggested topics (T33). HIG (approved 8 Dec): on a phone the list comes first (rows
+// with ›) and a topic opens as its own view with "← Business info" top-left; a computer keeps
+// list | topic side by side. Delete topic is undone in the row's place (topic-undo.tsx).
 
 /** Where Waggle found a not-checked topic (decision 7), in the owner's words. */
 const FOUND_ON: Record<string, string> = {
@@ -63,7 +67,7 @@ export async function KbList({
   const [{ data: entryRows }, { data: drafts }, gaps, suggestions] = await Promise.all([
     supabase
       .from("kb_entries")
-      .select("id, title, content, embedding, updated_at, needs_check, found_source")
+      .select("id, title, content, embedding, created_at, updated_at, needs_check, found_source")
       .eq("tenant_id", tenant.id)
       .order("created_at"),
     supabase
@@ -86,11 +90,18 @@ export async function KbList({
     : undefined;
   const prefill = suggestion?.title ?? gap?.text.slice(0, KB_TITLE_MAX);
   const mayEdit = can(tenant.role, "brand.settings");
+  // Phones: a topic (or a new one) is its own view; without ?topic= only the list shows.
+  const topicView = topicParam !== undefined;
+  const listHref = href({ q });
 
   return (
     <>
-      <TeachHeader>{top}</TeachHeader>
-      <header className="flex flex-wrap items-center gap-x-6 gap-y-3">
+      <div className={topicView ? "max-md:hidden md:contents" : "contents"}>
+        <TeachHeader>{top}</TeachHeader>
+      </div>
+      <header
+        className={cn("flex flex-wrap items-center gap-x-6 gap-y-3", topicView && "max-md:hidden")}
+      >
         <div className="flex min-w-[200px] flex-1 flex-col gap-1">
           <h2 className="section-title">Business info</h2>
           <p className="text-ink-2">
@@ -101,7 +112,7 @@ export async function KbList({
 
       {/* Each area scrolls on its own; on a wide screen the page fits it (approved 16 Nov). */}
       <div className="grid gap-5 lg:grid-cols-[minmax(220px,280px)_minmax(0,1fr)] xl:min-h-0 xl:flex-1 xl:grid-cols-[minmax(220px,280px)_minmax(0,1fr)_minmax(260px,320px)] xl:grid-rows-[minmax(0,1fr)]">
-        <div className="card flex min-h-0 flex-col gap-2 p-3">
+        <div className={cn("card flex min-h-0 flex-col gap-2 p-3", topicView && "max-md:hidden")}>
           {entries.length > 0 ? (
             <>
               <form action="/teach/business-info" className="flex flex-col gap-2" role="search">
@@ -120,52 +131,78 @@ export async function KbList({
               <p className="meta px-1">
                 {entries.length === 1 ? "1 topic" : `${entries.length} topics`}
               </p>
-              <ul
-                aria-label="Topics"
+              <TopicRows
+                label="Topics"
                 className="-mx-1 flex min-h-0 flex-1 flex-col overflow-y-auto px-1"
-              >
-                {shown.map((e) => (
-                  <li key={e.id}>
-                    <Link
-                      href={href({ topic: e.id, q })}
-                      aria-current={e.id === selected?.id ? "true" : undefined}
-                      className={cn(
-                        "flex flex-col rounded-md px-3 py-2.5 transition-colors duration-150",
-                        e.id === selected?.id ? "bg-subtle" : "hover:bg-subtle",
-                      )}
-                    >
-                      <span className={e.id === selected?.id ? "font-semibold" : "font-medium"}>
-                        {e.title}
-                      </span>
-                      {e.needs_check ? (
-                        <StateLabel state="waiting" className="meta">
-                          Not checked
-                        </StateLabel>
-                      ) : (
-                        <span className="meta">{usageText(usage.get(e.id) ?? 0)}</span>
-                      )}
-                    </Link>
-                  </li>
-                ))}
-                {shown.length === 0 && <li className="meta px-3 py-2">No topic matches.</li>}
-              </ul>
+                items={shown.map((e) => ({
+                  id: e.id,
+                  createdAt: e.created_at,
+                  row: (
+                    <li>
+                      <Link
+                        href={href({ topic: e.id, q })}
+                        aria-current={e.id === selected?.id ? "true" : undefined}
+                        className={cn(
+                          "flex min-h-11 items-center gap-2 rounded-md px-3 py-2.5 transition-colors duration-150",
+                          e.id === selected?.id ? "md:bg-subtle" : "hover:bg-subtle",
+                        )}
+                      >
+                        <span className="flex min-w-0 flex-1 flex-col">
+                          <span
+                            className={e.id === selected?.id ? "md:font-semibold" : "font-medium"}
+                          >
+                            {e.title}
+                          </span>
+                          {e.needs_check ? (
+                            <StateLabel state="waiting" className="meta">
+                              Not checked
+                            </StateLabel>
+                          ) : (
+                            <span className="meta">{usageText(usage.get(e.id) ?? 0)}</span>
+                          )}
+                        </span>
+                        <ChevronRight
+                          className="text-ink-3 size-4 shrink-0 md:hidden"
+                          aria-hidden
+                        />
+                      </Link>
+                    </li>
+                  ),
+                }))}
+                after={
+                  shown.length === 0 ? <li className="meta px-3 py-2">No topic matches.</li> : null
+                }
+              />
             </>
           ) : (
-            <p className="meta px-1">
-              No topics yet. Start with the basics: hours, location, prices and what you offer.
-            </p>
+            <>
+              <TopicRows items={[]} className="flex flex-col" />
+              <p className="meta px-1">
+                No topics yet. Start with the basics: hours, location, prices and what you offer.
+              </p>
+            </>
           )}
           {mayEdit && (
             <Link
               href={href({ topic: "new", q })}
-              className={cn(buttonVariants({ variant: "primary" }), "mt-auto w-full")}
+              className={cn(
+                buttonVariants({ variant: "primary" }),
+                // The phone list's one honey button; beside an open topic (computer) its Save is.
+                "md:border-line-strong md:bg-surface md:hover:bg-subtle mt-auto w-full md:border",
+              )}
             >
               + Add a topic
             </Link>
           )}
         </div>
 
-        <div className="min-h-0 overflow-y-auto">
+        <div className={cn("min-h-0 overflow-y-auto", !topicView && "max-md:hidden")}>
+          <Link
+            href={listHref}
+            className="text-honey-text mb-2 -ml-3 inline-flex min-h-11 items-center px-3 font-medium md:hidden"
+          >
+            ← Business info
+          </Link>
           <RoleGate allowed={mayEdit} role={tenant.role} what="the business info">
             {selected?.needs_check && (
               <section
@@ -198,6 +235,7 @@ export async function KbList({
                   searchable: selected.embedding !== null,
                 }}
                 changed={dayOnly(shortTime(selected.updated_at))}
+                backHref={listHref}
               />
             ) : (
               <KbEntryForm
@@ -212,7 +250,10 @@ export async function KbList({
 
         <aside
           aria-labelledby="gaps"
-          className="card flex min-h-0 flex-col gap-3 overflow-y-auto p-4 lg:col-start-2 xl:col-start-3"
+          className={cn(
+            "card flex min-h-0 flex-col gap-3 overflow-y-auto p-4 lg:col-start-2 xl:col-start-3",
+            topicView && "max-md:hidden",
+          )}
         >
           <h2 id="gaps" className="font-semibold">
             Questions your info didn&apos;t answer

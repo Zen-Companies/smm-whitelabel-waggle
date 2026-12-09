@@ -186,6 +186,8 @@ export interface PostPlatformResult {
   /** Zernio's account id; missing on rows saved before 25 Nov. */
   accountId?: string | null;
   status: string;
+  /** The post's id on the platform, once published (from the post.published webhook). */
+  platformPostId?: string | null;
   url: string | null;
   error: string | null;
   /** Zernio's stable failure category (auth_expired, user_content, …). */
@@ -289,6 +291,21 @@ export interface AccountCategory {
   bio: string | null;
   website: string | null;
   description: string | null;
+}
+
+/** A Facebook Page the owner allowed, for Waggle's one-Page picker (no access token). */
+export interface FacebookPage {
+  id: string;
+  name: string;
+  username: string | null;
+  category: string | null;
+}
+
+/** The Facebook user who signed in, as the headless return carries it (`userProfile`). */
+export interface FacebookUserProfile {
+  id?: string;
+  name?: string;
+  profilePicture?: string;
 }
 
 export const EMPTY_ACCOUNT_CATEGORY: AccountCategory = {
@@ -788,11 +805,22 @@ export interface ChatFlow {
   completed: number;
 }
 
+/**
+ * What fires a comment automation (Zernio `trigger`). `story_mention` (Instagram only) answers
+ * people who mention the account in their story: no keywords, no post (docs.zernio.com
+ * /comment-automations/create-comment-automation). Automations round 2 (9 Dec).
+ */
+export type CommentTrigger = "comment" | "live_comment" | "story_reply" | "story_mention";
+
 /** A comment-to-DM automation (T77a, `/v1/comment-automations`). */
 export interface CommentAutomation {
   id: string;
   name: string;
   platform: string;
+  /** What fires it; rows Zernio sent without one are comments. */
+  trigger: CommentTrigger;
+  /** The one post it answers on (`platformPostId`), or null for every post (account-wide). */
+  platformPostId: string | null;
   /** Zernio account id. */
   accountId: string;
   keywords: string[];
@@ -811,6 +839,12 @@ export interface CommentAutomation {
 export interface CommentAutomationInput {
   name: string;
   accountId: string;
+  /** Create only (Automations round 2): what fires it; left out, a comment. */
+  trigger?: CommentTrigger;
+  /** Create only: the one post it answers on (its platform media id); left out, every post. */
+  platformPostId?: string;
+  /** Create only: a snippet of that post, shown by Zernio as the post's title. */
+  postTitle?: string;
   keywords: string[];
   matchMode: "exact" | "contains" | "word";
   dmMessage?: string;
@@ -825,6 +859,8 @@ export interface CommentAutomationLogEntry {
   who: string;
   status: "pending" | "sent" | "failed" | "skipped" | "gated";
   at: string | null;
+  /** Which door fired it (comment, story_mention, dm…); null on Zernio's older rows. */
+  source: string | null;
 }
 
 /** Which of Zernio's activity logs to read (`GET /v1/logs` `type`). */
@@ -855,6 +891,22 @@ export interface ProviderLog {
   createdAt: string;
 }
 
+/**
+ * A post on the account itself (docs.zernio.com/accounts/get-account-posts). The docs mark every
+ * field optional ("absent fields are omitted"), so all but the id may be null here.
+ */
+export interface AccountPost {
+  id: string;
+  message: string | null;
+  createdTime: string | null;
+  permalink: string | null;
+  /** Thumbnail or media URL (links from the platform expire). */
+  picture: string | null;
+  mediaType: string | null;
+  commentCount: number | null;
+  likeCount: number | null;
+}
+
 export interface SocialProvider {
   /** A 409 for the same externalId returns the existing profile with `alreadyExisted: true`. */
   createProfile(input: {
@@ -862,11 +914,47 @@ export interface SocialProvider {
     externalId: string;
     idempotencyKey?: string;
   }): Promise<{ profileId: string; alreadyExisted: boolean }>;
+  /**
+   * `headless` (Facebook only, "One Facebook Page per business", approved 8 Dec): no Zernio
+   * screens. After Facebook sign-in the browser comes back to `redirectUrl` with
+   * `step=select_page` and the sign-in data, and Waggle shows its own one-Page picker
+   * (listFacebookPages, selectFacebookPage). Zernio refuses its welcome screen with headless, so
+   * none of the welcome branding is sent then.
+   */
   getConnectUrl(input: {
     platform: SocialPlatform;
     profileId: string;
     redirectUrl: string;
+    headless?: boolean;
   }): Promise<{ authUrl: string }>;
+  /**
+   * The Pages the owner allowed on Facebook's screen (`GET /v1/connect/facebook/select-page`,
+   * headless). The user token goes in `X-Temp-Token`, never the query. Page access tokens are
+   * dropped here: never kept or logged.
+   */
+  listFacebookPages(
+    input: { profileId: string; tempToken: string; connectToken: string } & CallOptions,
+  ): Promise<{ pages: FacebookPage[]; truncated: boolean }>;
+  /**
+   * Connects exactly one Page (`POST /v1/connect/facebook/select-page` with `pageId`, never
+   * `pageIds`). account.connected follows by webhook as after any connect.
+   */
+  selectFacebookPage(
+    input: {
+      profileId: string;
+      pageId: string;
+      tempToken: string;
+      connectToken: string;
+      userProfile: FacebookUserProfile;
+    } & CallOptions,
+  ): Promise<{ accountId: string; username: string | null; displayName: string | null }>;
+  /**
+   * A profile's Facebook accounts with the Page each one is (`GET /v1/accounts?platform=facebook`:
+   * `platformUserId` is the Page id). For greying a Page already on another business.
+   */
+  listFacebookAccounts(
+    input: { profileId: string } & CallOptions,
+  ): Promise<{ accountId: string; pageId: string | null; name: string | null }[]>;
   /**
    * Bluesky (T60): connects with the handle and an app password typed in Waggle
    * (`POST /v1/connect/bluesky/credentials`; state `{userId}-{profileId}`, userId is
@@ -1349,8 +1437,8 @@ export interface SocialProvider {
   deleteCommentAutomation(input: { id: string } & CallOptions): Promise<void>;
   /** The latest comments it acted on, newest first, and how many comments matched no keyword. */
   listCommentAutomationLogs(
-    input: { id: string; limit?: number } & CallOptions,
-  ): Promise<{ entries: CommentAutomationLogEntry[]; misses: number }>;
+    input: { id: string; limit?: number; skip?: number } & CallOptions,
+  ): Promise<{ entries: CommentAutomationLogEntry[]; misses: number; hasMore: boolean }>;
   /** The brand's default queue, or null when it has none yet (T75). */
   getQueue(input: { profileId: string } & CallOptions): Promise<PostingQueue | null>;
   /** Replaces the brand's default queue (creates it the first time). */
@@ -1651,6 +1739,15 @@ export interface SocialProvider {
       limit?: number;
     } & CallOptions,
   ): Promise<{ comments: ProviderComment[]; nextCursor: string | null }>;
+  /**
+   * Quiet accounts (approved 4 Dec): one page of the posts on the account itself, newest first,
+   * read live from the platform, including posts not made through Zernio
+   * (`GET /v1/accounts/{accountId}/posts`; docs.zernio.com/accounts/get-account-posts, read 4 Dec).
+   * `limit` up to 100 (25 by default); `nextCursor` is null on the last page.
+   */
+  listAccountPosts(
+    input: { accountId: string; cursor?: string | null; limit?: number } & CallOptions,
+  ): Promise<{ posts: AccountPost[]; nextCursor: string | null }>;
   /**
    * First-connect catch-up: an account's DM conversations, most recently updated first, one page
    * of up to 100 (`GET /v1/inbox/conversations`; Zernio has no further pages for this call).

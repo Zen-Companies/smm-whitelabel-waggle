@@ -32,6 +32,16 @@ describe("section links", () => {
 });
 
 describe("legacyPath", () => {
+  it("onboarding's renamed pages forward with their query (2 Dec)", () => {
+    expect(old("/welcome?connecting=instagram&error=x")).toBe(
+      "/connect?connecting=instagram&error=x",
+    );
+    expect(old("/missed")).toBe("/catch-up");
+    expect(old("/missed/answer")).toBe("/catch-up/reply");
+    expect(old("/add-accounts?connect=tiktok")).toBe("/connect-more?connect=tiktok");
+    expect(old("/connect")).toBeNull();
+  });
+
   it("forwards the old places, keeping the query", () => {
     expect(old("/leads")).toBe("/contacts/leads");
     expect(old("/leads?lead=9")).toBe("/contacts/leads?lead=9");

@@ -1,5 +1,14 @@
 import { z } from "zod";
-import { createPost, listBoardsFor, parsePostOptions, POST_TEXT_MAX } from "@/features/publishing";
+import {
+  createPost,
+  emailApprovers,
+  listBoardsFor,
+  needsApproval,
+  parsePostOptions,
+  POST_TEXT_MAX,
+} from "@/features/publishing";
+import { isOrgRole } from "@/features/orgs";
+import { getMailer } from "@/lib/email/mailer";
 import { writeAudit } from "@/lib/audit";
 import { platformLabel } from "@/lib/social/platforms";
 import { resolveBrand, ToolError, viaOf } from "../context";
@@ -139,7 +148,7 @@ export const createPostTool = defineTool({
   name: "create_post",
   title: "Publish or schedule a previewed post",
   description:
-    "Step 2 of posting: publishes or schedules exactly the post preview_post (or duplicate_post) showed, once. Call it only after the owner approved that preview in this conversation; never on your own. To change the wording, media, accounts or time, make a new preview_post instead. Changes to a post that already exists (preview_post_edit, preview_post_move, preview_text_fix) are confirmed with apply_post_change, not here.",
+    "Step 2 of posting: publishes or schedules exactly the post preview_post (or duplicate_post) showed, once. Call it only after the owner approved that preview in this conversation; never on your own. For a login with the Member role the post is saved as waiting for approval instead (outcome waiting_approval): an Owner or Admin approves it in Waggle before it goes out. To change the wording, media, accounts or time, make a new preview_post instead. Changes to a post that already exists (preview_post_edit, preview_post_move, preview_text_fix) are confirmed with apply_post_change, not here.",
   access: "act",
   ability: "posts.write",
   annotations: PUBLIC_ACTION,
@@ -150,7 +159,7 @@ export const createPostTool = defineTool({
   }),
   output: z.object({
     post_id: z.uuid(),
-    outcome: z.enum(["published", "scheduled", "waiting", "failed"]),
+    outcome: z.enum(["published", "scheduled", "waiting", "failed", "waiting_approval"]),
     problem: z.string().nullable(),
   }),
   async run(ctx, input) {
@@ -228,9 +237,18 @@ export const createPostTool = defineTool({
       width: m.width ?? null,
       height: m.height ?? null,
     }));
+    // Posts Round 5, part 2: an Editor's post waits for an Owner or Admin, here too.
+    const { data: member } = await ctx.db
+      .from("tenant_members")
+      .select("role")
+      .eq("tenant_id", tenantId)
+      .eq("user_id", ctx.principal.userId)
+      .maybeSingle();
+    const hold = needsApproval(isOrgRole(member?.role) ? member.role : null);
     const r = await createPost(
       { db: ctx.db, social: ctx.social },
       {
+        ...(hold ? { hold: "approval" as const } : {}),
         tenantId,
         userId: ctx.principal.userId,
         content: claimed.content,
@@ -266,6 +284,13 @@ export const createPostTool = defineTool({
       );
     }
     await ctx.db.from("post_previews").update({ post_id: r.postId }).eq("id", claimed.id);
+    if (r.outcome === "approval") {
+      await emailApprovers(
+        { db: ctx.db, mailer: getMailer(), appUrl: process.env.APP_URL ?? "" },
+        { tenantId, postId: r.postId },
+      );
+      return { post_id: r.postId, outcome: "waiting_approval" as const, problem: null };
+    }
     return { post_id: r.postId, outcome: r.outcome, problem: r.error ?? null };
   },
 });

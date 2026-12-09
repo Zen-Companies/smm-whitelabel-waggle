@@ -73,7 +73,7 @@ export function PhotoChooser({
                 <span
                   aria-hidden
                   className={cn(
-                    "absolute top-1 right-1 flex size-5 items-center justify-center rounded-full text-[10px] font-bold",
+                    "absolute top-1 right-1 flex size-5 items-center justify-center rounded-full text-xs font-bold",
                     on ? "bg-honey text-ink" : "bg-surface/90 text-ink-3 border",
                   )}
                 >

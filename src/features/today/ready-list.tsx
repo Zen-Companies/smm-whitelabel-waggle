@@ -45,6 +45,7 @@ export function ReadyList({
   undoMs,
   replyMax,
   canSend,
+  sendLabel = "Send",
 }: {
   items: ReadyItem[];
   /** Replies waiting beyond the ones shown here. */
@@ -56,6 +57,8 @@ export function ReadyList({
   replyMax: number;
   /** Viewers see the replies but can't send them. */
   canSend: boolean;
+  /** The send button's words (Walter's Today: "Approve and send"). */
+  sendLabel?: string;
 }) {
   const router = useRouter();
   const [done, setDone] = useState<ReadonlySet<string>>(new Set());
@@ -143,6 +146,7 @@ export function ReadyList({
             undoMs={undoMs}
             replyMax={replyMax}
             canSend={canSend}
+            sendLabel={sendLabel}
             onSent={(sent) => mark(item.itemId, sent)}
           />
         ))}
@@ -163,6 +167,7 @@ function ReadyCard({
   undoMs,
   replyMax,
   canSend,
+  sendLabel,
   onSent,
 }: {
   item: ReadyItem;
@@ -171,6 +176,7 @@ function ReadyCard({
   undoMs: number;
   replyMax: number;
   canSend: boolean;
+  sendLabel: string;
   onSent: (sent: boolean) => void;
 }) {
   const [editing, setEditing] = useState(false);
@@ -277,7 +283,7 @@ function ReadyCard({
         ) : (
           <div className="flex flex-wrap gap-2">
             <Button type="submit" variant="primary" disabled={sending}>
-              {sending ? "Sending…" : "Send"}
+              {sending ? "Sending…" : sendLabel}
             </Button>
             <Button type="button" variant="secondary" onClick={() => setEditing((v) => !v)}>
               {editing ? "Keep Waggle's" : "Edit"}

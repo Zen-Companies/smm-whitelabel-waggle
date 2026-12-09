@@ -2,6 +2,7 @@ import "server-only";
 import type { Json } from "@/lib/supabase/database.types";
 import type { ServiceClient } from "@/lib/supabase/service";
 import { unansweredTopQuestions, waitingForTopQuestions } from "./busy-rules";
+import { CATCH_UP_MAX_ATTEMPTS } from "./rules";
 import {
   authorHandle,
   catchUpPhase,
@@ -42,6 +43,24 @@ export interface CatchUpProgress {
   topQuestionsReady?: boolean;
   /** The final top questions are in (possibly none): setup stops waiting. */
   topQuestionsDone?: boolean;
+  /**
+   * Quiet accounts (4 Dec): posts the page made in the last 30 days; null until listed, and when
+   * the listing failed (unknown).
+   */
+  postsFound?: number | null;
+  /** When each of those posts was made (ISO), for the 30-day strip of posts vs messages. */
+  postTimes?: string[];
+  /** Likes and comments on those posts (null: unknown). */
+  postLikes?: number | null;
+  postComments?: number | null;
+  /** When the read started (ISO): the results wait about 45 s after it. */
+  startedAt?: string;
+  /** The read gave up after failing again and again (quiet accounts: the "new" path). */
+  readFailed?: boolean;
+  /** Onboarding fix 4: the owner chose "Carry on with comments only". */
+  commentsOnly?: boolean;
+  /** Onboarding fix 4: message access came on; the same read is reading the messages now. */
+  messagesRereading?: boolean;
 }
 
 export interface PriceItem {
@@ -237,6 +256,13 @@ type CatchUpRow = {
   created_at: string;
   top_questions_final_at: string | null;
   top_questions_notice_dismissed_at: string | null;
+  own_posts_count: number | null;
+  own_post_times: string[] | null;
+  own_post_likes: number | null;
+  own_post_comments: number | null;
+  attempts: number;
+  comments_only_at: string | null;
+  dms_reread_at: string | null;
 };
 
 /** The brand's newest catch-up (one per connected Instagram/Facebook account). */
@@ -244,7 +270,7 @@ async function latestCatchUp(db: ServiceClient, tenantId: string): Promise<Catch
   const { data, error } = await db
     .from("catch_ups")
     .select(
-      "id, social_account_id, stage, platform, handle, comments_found, praise_and_tags, capped, dm_access_missing, sorted_at, top_questions, created_at, top_questions_final_at, top_questions_notice_dismissed_at",
+      "id, social_account_id, stage, platform, handle, comments_found, praise_and_tags, capped, dm_access_missing, sorted_at, top_questions, created_at, top_questions_final_at, top_questions_notice_dismissed_at, own_posts_count, own_post_times, own_post_likes, own_post_comments, attempts, comments_only_at, dms_reread_at",
     )
     .eq("tenant_id", tenantId)
     .order("created_at", { ascending: false })
@@ -292,6 +318,15 @@ async function progressOf(db: ServiceClient, row: CatchUpRow, now: Date): Promis
     dmAccessMissing: row.dm_access_missing,
     topQuestionsReady: readCachedTopQuestions(row.top_questions).length > 0,
     topQuestionsDone: row.top_questions_final_at !== null,
+    postsFound: row.own_posts_count,
+    postTimes: row.own_post_times ?? [],
+    postLikes: row.own_post_likes,
+    postComments: row.own_post_comments,
+    startedAt: new Date(row.created_at).toISOString(),
+    readFailed: row.stage === "done" && row.attempts >= CATCH_UP_MAX_ATTEMPTS,
+    commentsOnly: row.comments_only_at !== null,
+    messagesRereading:
+      row.dms_reread_at !== null && (row.stage === "comments" || row.stage === "dms"),
   };
 }
 

@@ -1,6 +1,7 @@
 import * as Sentry from "@sentry/nextjs";
 import Link from "next/link";
 import { NotConnectedYet } from "@/features/accounts";
+import { ignoredContactIds } from "@/features/inbox";
 import { can } from "@/features/orgs";
 import { getCurrentTenant } from "@/features/tenants";
 import { getSocialProvider } from "@/lib/social";
@@ -46,6 +47,17 @@ export async function ContactsView({ q, tag, page }: { q?: string; tag?: string;
       if (problem === "down") {
         Sentry.captureException(error, { extra: { tenantId: tenant.id, step: "listContacts" } });
       }
+    }
+  }
+  // Ignore a person (decision 2, 9 Dec): ignored people are left out of the list and the count
+  // (all of them when the whole list is shown; those on this page when searching).
+  if (contacts.length) {
+    const ignored = await ignoredContactIds(supabase, tenant.id);
+    if (ignored.size) {
+      const kept = contacts.filter((c) => !ignored.has(c.id));
+      const left = q || tag ? contacts.length - kept.length : ignored.size;
+      contacts = kept;
+      total = Math.max(kept.length, total - left);
     }
   }
   const canEdit = can(tenant.role, "replies.approve");

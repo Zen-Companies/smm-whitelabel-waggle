@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  journeyEvent,
+  signupBrowser,
   ago,
   attemptEvent,
   auditEvent,
@@ -8,7 +10,9 @@ import {
   crmEvent,
   customerGates,
   failedTries,
+  unfinishedTries,
   flagsFor,
+  stuckLine,
   latest,
   listHref,
   matchesAll,
@@ -98,7 +102,7 @@ describe("whereLine and flags", () => {
     expect(line({})).toBe("No connect tries yet");
     expect(line({ attempts: tries })).toBe("Connect failed (Facebook)");
     expect(line({ attempts: [{ ...tries[0], outcome: "abandoned" }] })).toBe(
-      "Gave up at Instagram sign-in",
+      "Didn't finish Instagram sign-in",
     );
   });
   it("step 2, step 3, checkout", () => {
@@ -112,8 +116,15 @@ describe("whereLine and flags", () => {
     expect(chatAnswered(null)).toBe(0);
     expect(chatAnswered({ kindWords: "x", labels: {} })).toBe(0);
   });
-  it("counts tries that didn't connect", () => {
+  it("counts tries where an error came back; nothing back isn't a failure", () => {
     expect(failedTries(tries)).toBe(3);
+    expect(failedTries([{ ...tries[0]!, outcome: "abandoned" }])).toBe(0);
+  });
+  it("counts tries with nothing back: abandoned, or open 15 minutes or more", () => {
+    const now = new Date("2026-11-24T09:20:00Z");
+    expect(unfinishedTries(tries, now)).toBe(1);
+    expect(unfinishedTries([{ ...tries[3]!, startedAt: "2026-11-24T09:10:00Z" }], now)).toBe(0);
+    expect(unfinishedTries([{ ...tries[0]!, outcome: "abandoned" }], now)).toBe(1);
   });
   it("flags: connect failed only while stuck at Connect; idle after 2 days", () => {
     const now = new Date("2026-11-24T12:00:00Z");
@@ -128,6 +139,7 @@ describe("whereLine and flags", () => {
         ...o,
       }).map((x) => x.label);
     expect(f({})).toEqual(["Connect failed ×3"]);
+    expect(f({ failedTries: 0, unfinishedTries: 3 })).toEqual(["Didn't finish ×3"]);
     expect(f({ stage: "step2" })).toEqual([]);
     expect(f({ stage: "checkout", failedTries: 0 })).toEqual(["Checkout abandoned"]);
     expect(f({ failedTries: 0, lastActivityAt: "2026-11-22T11:00:00Z" })).toEqual([
@@ -140,6 +152,42 @@ describe("whereLine and flags", () => {
       "Offboarded",
       "Test",
     ]);
+  });
+  it("stuck (8 Dec): one red flag per platform, whatever the stage, not when offboarded", () => {
+    const now = new Date("2026-11-24T12:00:00Z");
+    const st = {
+      platform: "instagram",
+      tries: 3,
+      cameBack: 0,
+      reasons: [],
+      lastStartedAt: "2026-11-24T10:00:00Z",
+    };
+    const base = {
+      stage: "step2" as const,
+      failedTries: 0,
+      lastActivityAt: null,
+      offboardedAt: null,
+      isTest: false,
+      now,
+    };
+    expect(flagsFor({ ...base, stuck: [st] })).toEqual([
+      {
+        key: "stuck_instagram",
+        label: "Stuck on Instagram: 3 tries, never came back",
+        tone: "red",
+      },
+    ]);
+    expect(flagsFor({ ...base, offboardedAt: "2026-11-20T00:00:00Z", stuck: [st] })).toEqual([
+      { key: "offboarded", label: "Offboarded", tone: "grey" },
+    ]);
+  });
+  it("stuckLine says whether they came back", () => {
+    expect(stuckLine({ platform: "tiktok", tries: 2, cameBack: 2 })).toBe(
+      "Stuck on TikTok: 2 tries, came back without finishing",
+    );
+    expect(stuckLine({ platform: "facebook", tries: 3, cameBack: 1 })).toBe(
+      "Stuck on Facebook: 3 tries, 1 came back without finishing",
+    );
   });
   it("latest picks the newest time", () => {
     expect(latest(null, "2026-11-01T00:00:00Z", undefined, "2026-11-03T00:00:00Z")).toBe(
@@ -175,6 +223,59 @@ describe("sourceOf", () => {
   it("ignores broken details", () => {
     expect(sourceOf({ details: { utm: "{not json" } }).kind).toBe("organic");
     expect(sourceOf({ details: [] }).kind).toBe("organic");
+  });
+});
+
+describe("signupBrowser", () => {
+  it("reads the browser stored on the sign-up (1 Dec)", () => {
+    expect(signupBrowser({ details: { browser: "in_app_facebook", user_agent: "x" } })).toBe(
+      "in_app_facebook",
+    );
+    expect(signupBrowser({ details: { browser: "mobile_browser" } })).toBe("mobile_browser");
+  });
+  it("is null for older sign-ups, no event and unknown values", () => {
+    expect(signupBrowser({ details: { utm: "{}" } })).toBeNull();
+    expect(signupBrowser(null)).toBeNull();
+    expect(signupBrowser({ details: { browser: "netscape" } })).toBeNull();
+    expect(signupBrowser({ details: null })).toBeNull();
+  });
+});
+
+describe("journeyEvent (P0 D2, 1 Dec)", () => {
+  const ev = (step: string, details: unknown) =>
+    journeyEvent({ id: "1", at: "2026-12-01T10:00:00Z", step, details });
+  it("says what the person did", () => {
+    expect(ev("signup_done", { browser: "in_app_facebook", campaign: "meta" })).toMatchObject({
+      kind: "steps",
+      title: "Signed up",
+      detail: "Facebook in-app · meta",
+    });
+    expect(ev("screen_viewed", { screen: "plan_before_card" }).title).toBe(
+      "Saw the free-month offer (/plan, before the card)",
+    );
+    expect(ev("screen_viewed", { screen: "setup", part: "connect" })).toMatchObject({
+      title: "Saw setup",
+      detail: "connect",
+    });
+    expect(ev("screen_viewed", { screen: "plan", part: "worker_bee" })).toMatchObject({
+      title: "Saw Your plan",
+      detail: "the Worker Bee wording (from See Solo)",
+    });
+    expect(ev("answer_started", { waiting: 11, platform: "tiktok" }).detail).toBe(
+      "11 waiting · on TikTok",
+    );
+    expect(
+      ev("new_platform_viewed", { platform: "tiktok", look: "missed", waiting: 11 }),
+    ).toMatchObject({ title: "Saw What you missed on TikTok", detail: "11 to answer" });
+    expect(ev("new_platform_viewed", { platform: "tiktok", look: "connecting" }).title).toBe(
+      "Paid, connecting TikTok",
+    );
+    expect(ev("checkout_cancelled", {}).title).toBe("Came back from checkout without a card");
+    expect(ev("first_reply_approved", {}).title).toBe("Approved their first reply");
+  });
+  it("copes with odd details", () => {
+    expect(ev("signup_done", null)).toMatchObject({ title: "Signed up", detail: null });
+    expect(ev("something_new", {}).title).toBe("something new");
   });
 });
 

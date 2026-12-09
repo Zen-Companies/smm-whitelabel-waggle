@@ -55,7 +55,7 @@ describe("summarizeWork", () => {
 
   it("counts messages in against the previous period", () => {
     expect(s.messagesIn).toBe(4);
-    expect(s.messagesInDelta).toEqual({ direction: "up", text: "▲ 100%" });
+    expect(s.messagesInDelta).toEqual({ direction: "up", text: "↑ 100%" });
   });
 
   it("splits replies into Waggle on its own and you", () => {

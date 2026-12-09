@@ -15,7 +15,8 @@ export type NotificationKind =
   | "auto_sent";
 
 /** The 36px type circle: lead = coral, problems = amber, sent = success, posts = lavender. */
-export type NotificationTone = "lead" | "attention" | "success" | "post";
+/** "needs": a person needs the owner (honey, not an error); "attention": something broke (red). */
+export type NotificationTone = "lead" | "needs" | "attention" | "success" | "post";
 
 export interface NotificationView {
   id: string;
@@ -95,7 +96,7 @@ export function describeNotification(row: NotificationRow, l: Lookups): Notifica
       if (item?.kind === "call") {
         return {
           ...base,
-          tone: "attention",
+          tone: "needs",
           title: `${who} called`,
           meta: "Missed call. Listen and call back from the inbox.",
           href: itemHref,
@@ -105,10 +106,11 @@ export function describeNotification(row: NotificationRow, l: Lookups): Notifica
       const failed = item?.status === "failed" || row.details.status === "failed";
       return {
         ...base,
-        tone: "attention",
-        title: failed ? `A reply to ${who} couldn't be sent` : `${who} needs you`,
+        tone: "needs",
+        // Neutral (4 Dec): a failed message may never have had a reply; the Inbox says which step.
+        title: `${who} needs you`,
         meta: failed
-          ? "Reply on the platform yourself, then mark it as handled."
+          ? "Waggle couldn't finish this one. Open it to see why."
           : item?.category === "complaint"
             ? "It looks like a complaint."
             : item?.category === "unclear"

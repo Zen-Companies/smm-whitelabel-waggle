@@ -160,6 +160,35 @@ async function resolveTenant(
   return { tenantId: data.id, profileId: profile.id };
 }
 
+/**
+ * Pure: the Zernio profile an event's account belongs to (`account.profileId`). Hotfix 8 Dec:
+ * Zernio's stored copy of a delivery (what "Re-run delivery" replays) has no `profiles`, only
+ * the account's profileId. The body is already signed, so it can be trusted.
+ */
+export function accountProfileId(payload: unknown): string | null {
+  const parsed = z
+    .object({ account: z.object({ profileId: z.string().min(1).max(64) }) })
+    .safeParse(payload);
+  return parsed.success ? parsed.data.account.profileId : null;
+}
+
+/** The business whose Zernio profile is the event's account's (when `profiles` is missing). */
+async function resolveAccountProfileTenant(
+  db: ServiceClient,
+  payload: unknown,
+): Promise<{ tenantId: string; profileId: string } | null> {
+  const profileId = accountProfileId(payload);
+  if (!profileId) return null;
+  const { data } = await db
+    .from("tenants")
+    .select("id, zernio_profile_id")
+    .eq("zernio_profile_id", profileId)
+    .limit(2);
+  // Exactly one business owns a profile; anything else is left alone.
+  if (!data || data.length !== 1 || !data[0].zernio_profile_id) return null;
+  return { tenantId: data[0].id, profileId: data[0].zernio_profile_id };
+}
+
 function parse<S extends z.ZodType>(schema: S, payload: unknown): z.infer<S> | null {
   const parsed = schema.safeParse(payload);
   return parsed.success ? parsed.data : null;
@@ -196,6 +225,7 @@ async function mapEvent(
 
   const tenant =
     (await resolveTenant(deps.db, event.profiles)) ??
+    (await resolveAccountProfileTenant(deps.db, payload)) ??
     (POST_EVENTS.has(event.event) ? await resolvePostTenant(deps.db, payload) : null);
   if (!tenant) return rejected("unknown_tenant");
   return handler(tenant);
@@ -437,7 +467,7 @@ async function mapComment(
   if ("rejected" in resolved) return rejected(resolved.rejected);
   if (await isOurReply(deps.db, tenantId, e.comment.id)) return skipped("own_reply");
 
-  const { created } = await insertInboundItem(deps.db, {
+  const { created, ignoredPerson } = await insertInboundItem(deps.db, {
     kind: "comment",
     tenantId,
     socialAccountId: resolved.accountId,
@@ -445,6 +475,8 @@ async function mapComment(
     // Set even for posts not published through Zernio; the reply endpoint accepts it (§7.4).
     zernioPostId: e.comment.platformPostId,
     permalink: e.post?.permalink ?? null,
+    // Replies read the post (9 Dec): the owner's caption, for the draft and its price check.
+    postCaption: e.post?.content?.trim().slice(0, WEBHOOK_CAPTION_MAX) || null,
     authorName: e.comment.author.username ?? e.comment.author.name ?? null,
     senderKey: senderKeyFor({
       kind: "comment",
@@ -454,8 +486,13 @@ async function mapComment(
     text: e.comment.text,
     receivedAt: e.comment.createdAt,
   });
+  // Ignore a person (9 Dec): stored straight as Hidden.
+  if (ignoredPerson) return { outcome: "processed", detail: "ignored_person" };
   return { outcome: "processed", detail: created ? "item_created" : "item_exists" };
 }
+
+/** How much of a commented post's caption is kept (the draft prompt reads up to 1000). */
+const WEBHOOK_CAPTION_MAX = 1000;
 
 /** Pure: the commenter is the connected account itself ("@cafe" vs "cafe", any case). */
 export function sameHandle(author: string | undefined, account: string): boolean {
@@ -631,7 +668,7 @@ async function mapMessage(
         })
       : false;
 
-  const { itemId, created } = await insertInboundItem(db, {
+  const { itemId, created, ignoredPerson } = await insertInboundItem(db, {
     kind: "dm",
     tenantId,
     socialAccountId: resolved.accountId,
@@ -649,6 +686,8 @@ async function mapMessage(
     text: email ? readableEmailText(e.message.text ?? "") : (e.message.text ?? ""),
     receivedAt: e.message.sentAt,
   });
+  // Ignore a person (9 Dec): stored straight as Hidden, before the automated-sender check.
+  if (ignoredPerson) return { outcome: "processed", detail: "ignored_person" };
   if (created && automated) {
     await transitionItem(db, {
       itemId,
@@ -765,6 +804,7 @@ async function mapPost(
         platform: p.platform,
         accountId: p.accountId ?? null,
         status: p.status,
+        platformPostId: p.platformPostId ?? null,
         url: p.publishedUrl ?? null,
         error: customerText(p.error ?? null),
         errorCategory: p.errorCategory ?? null,

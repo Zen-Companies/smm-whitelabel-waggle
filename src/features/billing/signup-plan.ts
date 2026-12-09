@@ -4,7 +4,8 @@
 // Checkout for it. The links themselves are in src/lib/checkout-link.ts.
 
 import { START_PLAN_ID, type StartPlan } from "@/lib/checkout-link";
-import { checkoutAllowed, trialEndsAt, type PaidPlanId, type Plan, type PlanId } from "./plans";
+import { BUSINESS_ZONE_DEFAULT, firstChargeAt } from "./first-charge";
+import { checkoutAllowed, TRIAL, type PaidPlanId, type Plan, type PlanId } from "./plans";
 import { startCheckoutDecision } from "./start-checkout";
 import { chargeDay } from "./trial-reminder";
 
@@ -14,9 +15,9 @@ export interface SignupPlanCard {
   name: string;
   /** Accounts, replies a month, and replying on its own (when the plan does). */
   bullets: string[];
-  /** "$0 today. Then $49 a month from December 25. We email you 3 days before." */
+  /** "$0 today. Then $49 on December 23, then monthly. We email you 3 days before." */
   priceLine: string;
-  /** The phone strip's short form: "$0 today, then $49 a month from December 25". */
+  /** The phone strip's short form: "$0 today, then $49 on December 23". */
   thenLine: string;
   /** The other plan to switch to, when it's on sale. */
   other: { start: StartPlan; name: string } | null;
@@ -32,13 +33,16 @@ export function signupPlanCard(
   start: StartPlan | null,
   plans: Record<PlanId, Plan>,
   now: Date,
+  /** The business's time zone (first-charge.ts); US Eastern before the browser said. */
+  timeZone: string = BUSINESS_ZONE_DEFAULT,
 ): SignupPlanCard | null {
   if (!start) return null;
   const plan = plans[START_PLAN_ID[start]];
   if (!checkoutAllowed(plan)) return null;
   const otherStart: StartPlan = start === "solo" ? "team" : "solo";
   const other = plans[START_PLAN_ID[otherStart]];
-  const day = chargeDay(trialEndsAt(now));
+  // The first charge (3 Dec): when the free month ends (first-charge.ts).
+  const day = chargeDay(firstChargeAt({ start: now, freeDays: TRIAL.days, timeZone }), timeZone);
   const price = `$${n(plan.monthlyUsd)}`;
   return {
     start,
@@ -48,8 +52,8 @@ export function signupPlanCard(
       `About ${n(plan.replies)} replies a month`,
       ...(plan.features.autoReply ? ["Replies on its own once you trust it"] : []),
     ],
-    priceLine: `$0 today. Then ${price} a month from ${day}. We email you 3 days before.`,
-    thenLine: `$0 today, then ${price} a month from ${day}`,
+    priceLine: `$0 today. Then ${price} on ${day}, then monthly. We email you 3 days before.`,
+    thenLine: `$0 today, then ${price} on ${day}`,
     other: checkoutAllowed(other) ? { start: otherStart, name: other.name } : null,
   };
 }

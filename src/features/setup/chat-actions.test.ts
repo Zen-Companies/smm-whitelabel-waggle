@@ -163,8 +163,11 @@ describe("saveChatFact", () => {
       await saveChatFact({ field: "contact", value: "ask at the counter", entryId: null }),
     ).toEqual({ error: "That doesn’t look right. Try again." });
     const r = await saveChatFact({ field: "address", value: "12 Mabini St", entryId: kb[0].id });
+    // The entry and what was saved come back too, so the chat edits that same entry next time.
     expect(r).toEqual({
       line: "Updated. Your 2 replies that mention your address now say 12 Mabini St.",
+      id: kb[0].id,
+      value: "12 Mabini St",
     });
   });
 });
@@ -177,6 +180,8 @@ describe("saveChatHours", () => {
     });
     expect(r).toEqual({
       line: "Updated. Your 2 replies that mention your hours now say Mon 9am–5pm, Tue–Sun closed.",
+      id: kb[0].id,
+      value: "Mon 9am–5pm, Tue–Sun closed",
     });
   });
 

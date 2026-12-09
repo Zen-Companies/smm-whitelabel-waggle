@@ -137,14 +137,17 @@ export function createDraftStep(deps: {
 
     const { data: row, error } = await db
       .from("inbound_items")
-      .select("text, kind, category, tenants!inner (name), social_accounts!inner (platform)")
+      .select(
+        "text, kind, category, post_caption, tenants!inner (name), social_accounts!inner (platform)",
+      )
       .eq("id", item.id)
       .single();
     if (error) throw new Error(`draft: item lookup failed: ${error.message}`);
-    const { text, kind, category, tenants, social_accounts } = row as unknown as {
+    const { text, kind, category, post_caption, tenants, social_accounts } = row as unknown as {
       text: string;
       kind: "comment" | "dm" | "review";
       category: string;
+      post_caption: string | null;
       tenants: { name: string };
       social_accounts: { platform: string };
     };
@@ -174,6 +177,8 @@ export function createDraftStep(deps: {
         platform: social_accounts.platform,
         calendar,
         voice,
+        // Replies read the post (9 Dec): a comment is answered about the post it was left on.
+        postCaption: kind === "comment" ? post_caption : null,
         signal: ctx.callSignal,
       },
     );

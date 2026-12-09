@@ -17,7 +17,7 @@ function SortChip({ on, href, children }: { on: boolean; href: string; children:
       scroll={false}
       aria-current={on ? "true" : undefined}
       className={cn(
-        "inline-flex min-h-9 items-center rounded-full border px-3 text-[13px] font-semibold",
+        "inline-flex min-h-11 items-center rounded-full border px-3 text-[13px] font-semibold",
         on
           ? "bg-honey-tint border-honey-border text-ink"
           : "border-line-strong bg-surface text-ink-2 hover:bg-subtle",
@@ -53,7 +53,7 @@ export function ListSortBar({ sort, hrefs }: { sort: ListSort; hrefs: Record<Lis
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(true)}
-        className="border-line-strong bg-surface hover:bg-subtle inline-flex min-h-10 items-center gap-1.5 self-start rounded-xl border px-3 text-[13px] font-semibold md:hidden"
+        className="border-line-strong bg-surface hover:bg-subtle inline-flex min-h-11 items-center gap-1.5 self-start rounded-xl border px-3 text-[13px] font-semibold md:hidden"
       >
         <ArrowDownWideNarrow className="size-4" strokeWidth={1.75} aria-hidden />
         Sort · {current}

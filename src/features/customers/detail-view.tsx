@@ -4,26 +4,37 @@ import { Suspense } from "react";
 import { ChevronLeft } from "lucide-react";
 import { z } from "zod";
 import { Chip } from "@/components/app/chip";
+import { deviceLine, readStoredClient } from "@/features/accounts";
 import { requirePermission } from "@/features/staff";
 import { writeAudit } from "@/lib/audit";
 import { ghlConfig } from "@/lib/ghl/client";
 import type { ProviderLog } from "@/lib/social";
 import { getServiceClient } from "@/lib/supabase/service";
 import { type ConnectLogs, LOGS_MAX_TRIES, loadConnectLogs } from "./connect-logs";
-import { buildStory, connectStatusLabel, type StepState, tryInProgress } from "./connect-story";
+import {
+  buildStory,
+  cameBackLine,
+  connectStatusLabel,
+  contextLine,
+  ownerSaidLine,
+  reasonWords,
+  groupLabel,
+  groupTries,
+  type StepState,
+  tryWording,
+} from "./connect-story";
 import {
   ago,
   browserLabel,
   CHAT_QUESTIONS,
   countKinds,
   customerGates,
-  isOutcome,
   isTimelineKind,
-  OUTCOME_LABEL,
   platformName,
   SOURCE_LABEL,
   STAFF_AUDIT,
   STAGE_LABEL,
+  stuckLine,
   TIMELINE_KINDS,
   TIMELINE_LABEL,
   type TimelineEvent,
@@ -31,6 +42,7 @@ import {
 } from "./derive";
 import { type AttemptRow, type CustomerDetail, loadCustomerDetail } from "./load";
 import { CopyEmail, CopyId, LoggedLink, RefreshLogs, ResendConfirm } from "./staff-actions";
+import { customerSummary } from "./summary";
 
 const paramsSchema = z.object({ tenantId: z.uuid() });
 
@@ -100,6 +112,20 @@ export async function CustomerDetailView({
     lastTry: d.row.lastTry,
     now,
   });
+  const summary = customerSummary({
+    stage: d.row.stage,
+    attempts: d.attempts,
+    connected: [...new Set(d.accounts.filter((a) => !a.released).map((a) => a.platform))],
+    reading: d.reading,
+    billing: {
+      status: d.billing.subscriptionStatus,
+      trialEndsAt: d.billing.trialEndsAt,
+      planLabel: d.billing.planLabel,
+    },
+    lastActivityAt: d.row.lastActivityAt,
+    contact: d.contact,
+    now,
+  });
 
   return (
     <div className="flex flex-col gap-5">
@@ -110,6 +136,7 @@ export async function CustomerDetailView({
         <ChevronLeft className="size-4" aria-hidden /> Customers
       </Link>
       <header className="flex flex-col gap-2">
+        <p className="border-line bg-surface rounded-xl border px-3 py-2 font-medium">{summary}</p>
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="page-title">{d.tenant.name}</h1>
           {d.tenant.offboardedAt ? (
@@ -127,6 +154,23 @@ export async function CustomerDetailView({
               </Chip>
             ))}
         </div>
+        {(d.row.stuck ?? []).map((st) => {
+          const last = d.attempts.find((a) => a.platform === st.platform);
+          const device = last ? deviceLine(readStoredClient(last.client), last.userAgent) : null;
+          const said = st.reasons.map((r) => `"${reasonWords(r)}"`).join(", ");
+          return (
+            <div
+              key={st.platform}
+              className="border-danger/40 flex flex-col gap-0.5 rounded-xl border px-3 py-2"
+            >
+              <p className="font-semibold">{stuckLine(st)}</p>
+              <p className="text-ink-2 text-[13px]">
+                {said ? `They said: ${said}` : "They haven't said what happened."}
+                {device ? ` · Last try on ${device}` : ""}
+              </p>
+            </div>
+          );
+        })}
         <p className="text-ink-2">
           {d.row.lastActivityAt ? `Last seen ${ago(d.row.lastActivityAt, now)}` : "Not seen yet"}
           {lastBrowser ? ` · last connect try in ${lastBrowser}` : ""}
@@ -376,21 +420,62 @@ function Attempts({
             <span>User can fix?</span>
             <span>Stage</span>
           </div>
-          {attempts.map((a, i) => (
-            <AttemptLine
-              key={a.id}
-              a={a}
-              profileId={profileId}
-              now={now}
-              open={i === 0}
-              nextStartedAt={nextSamePlatform(attempts, a)}
-              logs={logs === "loading" ? "loading" : (logs.byAttempt.get(a.id) ?? null)}
-              checked={logs !== "loading" && logs.byAttempt.has(a.id)}
-            />
-          ))}
+          {groupTries(attempts).map((group, gi) => {
+            const line = (a: AttemptRow, open: boolean) => (
+              <AttemptLine
+                key={a.id}
+                a={a}
+                profileId={profileId}
+                now={now}
+                open={open}
+                nextStartedAt={nextSamePlatform(attempts, a)}
+                logs={logs === "loading" ? "loading" : (logs.byAttempt.get(a.id) ?? null)}
+                checked={logs !== "loading" && logs.byAttempt.has(a.id)}
+              />
+            );
+            const newest = group[0]!;
+            return group.length === 1 ? (
+              line(newest, gi === 0)
+            ) : (
+              <details key={newest.id} className="border-subtle group/g border-b" open={gi === 0}>
+                <summary className="cursor-pointer list-none">
+                  <TryCells
+                    a={newest}
+                    now={now}
+                    platform={
+                      <>
+                        {groupLabel(group)}
+                        <span className="meta block text-xs">
+                          {[...group]
+                            .reverse()
+                            .map((a) => time(a.startedAt))
+                            .join(" · ")}
+                        </span>
+                      </>
+                    }
+                    arrow={
+                      <>
+                        <span className="text-ink-2 group-open/g:hidden" aria-hidden>
+                          ▸
+                        </span>
+                        <span className="text-ink-2 hidden group-open/g:inline" aria-hidden>
+                          ▾
+                        </span>
+                      </>
+                    }
+                  />
+                </summary>
+                <div className="border-line ml-3 border-l pl-2">
+                  {group.map((a, i) => line(a, gi === 0 && i === 0))}
+                </div>
+              </details>
+            );
+          })}
           <p className="meta mt-2">
-            One row per try, newest first. Abandoned: no return within 2 hours. Zernio&apos;s side
-            is read for the newest {LOGS_MAX_TRIES} tries (it keeps 90 days); nothing is stored.
+            Newest first; retries on the same platform close together show as one entry. Nothing
+            back reads &quot;Didn&apos;t finish&quot; after 15 minutes (stored as Abandoned at 2
+            hours). Zernio&apos;s side is read for the newest {LOGS_MAX_TRIES} tries (it keeps 90
+            days); nothing is stored.
           </p>
         </div>
       )}
@@ -495,6 +580,41 @@ function Story({
   );
 }
 
+/** One try's row cells (a single try, or the newest of a group). */
+function TryCells({
+  a,
+  now,
+  platform,
+  arrow,
+}: {
+  a: AttemptRow;
+  now: Date;
+  platform: React.ReactNode;
+  arrow: React.ReactNode;
+}) {
+  const w = tryWording(a, now);
+  const error = [a.error, a.errorReason].filter(Boolean).join(" · ");
+  return (
+    <div className="grid grid-cols-2 gap-2 px-2 py-2.5 text-[13px] md:grid-cols-[90px_100px_140px_150px_1fr_90px_120px]">
+      <span>{dateTime(a.startedAt).split(", ").pop()}</span>
+      <span>{platform}</span>
+      <span>{browserLabel(a.userAgentClass) ?? "–"}</span>
+      <span>
+        <Chip tone={w.tone}>{w.label}</Chip>
+      </span>
+      {error ? (
+        <span className="font-mono text-xs break-all">{error}</span>
+      ) : (
+        <span className="text-ink-2">{w.note ?? "–"}</span>
+      )}
+      <span>{a.isUserFixable === null ? "–" : a.isUserFixable ? "Yes" : "No"}</span>
+      <span>
+        {[a.stage, a.step].filter(Boolean).join(" · ") || "–"} {arrow}
+      </span>
+    </div>
+  );
+}
+
 function AttemptLine({
   a,
   profileId,
@@ -512,19 +632,10 @@ function AttemptLine({
   logs: ProviderLog[] | null | "loading";
   checked: boolean;
 }) {
-  const inProgress = tryInProgress(a, now);
-  const outcome = isOutcome(a.outcome) ? OUTCOME_LABEL[a.outcome] : (inProgress ?? "Open");
-  const tone =
-    a.outcome === "connected"
-      ? "green"
-      : inProgress
-        ? "honey"
-        : a.outcome === null || a.outcome === "abandoned"
-          ? "grey"
-          : "red";
   const secs = a.returnedAt
     ? Math.round((Date.parse(a.returnedAt) - Date.parse(a.startedAt)) / 1000)
     : null;
+  const client = readStoredClient(a.client);
   const kv = (k: string, v: string | null | boolean) =>
     v === null || v === "" ? null : (
       <div key={k} className="flex gap-2">
@@ -534,26 +645,22 @@ function AttemptLine({
     );
   return (
     <details className="border-subtle group border-b" open={open}>
-      <summary className="grid cursor-pointer list-none grid-cols-2 gap-2 px-2 py-2.5 text-[13px] md:grid-cols-[90px_100px_140px_150px_1fr_90px_120px]">
-        <span>{dateTime(a.startedAt).split(", ").pop()}</span>
-        <span>{platformName(a.platform)}</span>
-        <span>{browserLabel(a.userAgentClass) ?? "–"}</span>
-        <span>
-          <Chip tone={tone}>{outcome}</Chip>
-        </span>
-        <span className="font-mono text-xs break-all">
-          {[a.error, a.errorReason].filter(Boolean).join(" · ") || "–"}
-        </span>
-        <span>{a.isUserFixable === null ? "–" : a.isUserFixable ? "Yes" : "No"}</span>
-        <span>
-          {[a.stage, a.step].filter(Boolean).join(" · ") || "–"}{" "}
-          <span className="text-ink-2 group-open:hidden" aria-hidden>
-            ▸
-          </span>
-          <span className="text-ink-2 hidden group-open:inline" aria-hidden>
-            ▾
-          </span>
-        </span>
+      <summary className="cursor-pointer list-none">
+        <TryCells
+          a={a}
+          now={now}
+          platform={platformName(a.platform)}
+          arrow={
+            <>
+              <span className="text-ink-2 group-open:hidden" aria-hidden>
+                ▸
+              </span>
+              <span className="text-ink-2 hidden group-open:inline" aria-hidden>
+                ▾
+              </span>
+            </>
+          }
+        />
       </summary>
       <div className="bg-subtle mx-2 mb-3 flex flex-col gap-3 rounded-xl p-3 text-[13px]">
         <Story a={a} logs={logs} nextStartedAt={nextStartedAt} now={now} checked={checked} />
@@ -564,6 +671,7 @@ function AttemptLine({
             ? ` · opened ${a.mode === "here" ? "in this tab" : a.mode === "tab" ? "in a new tab" : "from the form"}`
             : ""}
         </p>
+        <AfterTheTap a={a} />
         <dl className="flex flex-col gap-1">
           {kv("error", a.error)}
           {kv("error_reason", a.errorReason)}
@@ -577,12 +685,40 @@ function AttemptLine({
           {kv("Zernio request", a.zernioRequestId)}
           {kv("Zernio profile", a.zernioProfileId ?? profileId)}
           {kv("Zernio account", a.zernioAccountId)}
+          {kv("language", client?.language ?? null)}
+          {kv("time zone", client?.timezone ?? null)}
+          {kv("pixel ratio", client?.dpr != null ? String(client.dpr) : null)}
+          {kv("cookies on", client?.cookies ?? null)}
+          {kv("home-screen app", client?.standalone ?? null)}
+          {kv("plan", a.plan)}
+          {kv("welcome screen", a.welcomeScreen)}
         </dl>
         <p className="meta">
           Error text is Zernio&apos;s or Meta&apos;s, never anything the customer typed.
         </p>
       </div>
     </details>
+  );
+}
+
+/**
+ * What staff know about the try besides Zernio's side (8 Dec): the device, where the tap was, the
+ * try number, a come-back without finishing, and what the owner said happened.
+ */
+function AfterTheTap({ a }: { a: AttemptRow }) {
+  const lines = [
+    deviceLine(readStoredClient(a.client), a.userAgent),
+    contextLine(a),
+    cameBackLine(a),
+    ownerSaidLine(a.ownerReason, a.ownerNote),
+  ].filter((l): l is string => !!l);
+  if (!lines.length) return null;
+  return (
+    <ul className="flex flex-col gap-0.5">
+      {lines.map((l) => (
+        <li key={l}>{l}</li>
+      ))}
+    </ul>
   );
 }
 

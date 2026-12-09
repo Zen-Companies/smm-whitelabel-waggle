@@ -9,6 +9,7 @@ import {
   type CrmConnectField,
   type CrmEvent,
   type CrmField,
+  type CrmReadField,
 } from "@/lib/crm";
 
 export interface CrmSnapshot {
@@ -86,14 +87,37 @@ function accountFields(s: CrmSnapshot): Partial<Record<CrmAccountField, string>>
   return {};
 }
 
+/** `read_answers` only (quiet accounts, 4 Dec): the reading questions' answers and the path. */
+function readFields(s: CrmSnapshot): Partial<Record<CrmReadField, string>> {
+  if (s.event !== "read_answers") return {};
+  return crmReadFields(s.details);
+}
+
+/**
+ * Pure: the waggle_read_* fields from a `read_answers` event's details. Sent fields only (no
+ * trigger tag): one event per tap would otherwise start Walter's workflow up to 4 times.
+ */
+export function crmReadFields(details: unknown): Record<CrmReadField, string> {
+  const d = (details && typeof details === "object" ? details : {}) as Record<string, unknown>;
+  return {
+    waggle_read_want: text(d.want),
+    waggle_read_want_state: text(d.want_state),
+    waggle_read_often: text(d.often),
+    waggle_read_reach: text(d.reach),
+    waggle_read_path: text(d.path),
+  };
+}
+
 export function crmFields(
   s: CrmSnapshot,
 ): Record<CrmField, string> &
   Partial<Record<CrmConnectField, string>> &
-  Partial<Record<CrmAccountField, string>> {
+  Partial<Record<CrmAccountField, string>> &
+  Partial<Record<CrmReadField, string>> {
   return {
     ...connectFields(s),
     ...accountFields(s),
+    ...readFields(s),
     waggle_event: s.event,
     waggle_event_at: s.eventAt.toISOString(),
     // referral_rewarded names the plan its month was applied to (queued with the event).

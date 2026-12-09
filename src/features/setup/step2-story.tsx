@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useFormStatus } from "react-dom";
-import { Clock, Lock, MessageCircle, Pause, Play, Plus, Star } from "lucide-react";
+import { Clock, Lock, MessageCircle, Plus, Star } from "lucide-react";
 import {
   useEffect,
   useMemo,
   useReducer,
   useRef,
+  useState,
   useSyncExternalStore,
   type ReactNode,
   type RefObject,
@@ -16,16 +18,31 @@ import { cn } from "cn";
 import { PlatformMark } from "@/components/app/platform-mark";
 // Straight to the server action module, not the accounts barrel (it re-exports server-only code).
 import { connectAccount } from "@/features/accounts/actions";
-// Straight to the pure modules, not the catch-up barrel (it re-exports server-only code).
-import { phaseProgress } from "@/features/catch-up/first-connect-copy";
 import type { CatchUpProgress } from "@/features/catch-up/reveal-data";
 import type { StripDay } from "./day-strip";
 import { DayStripView } from "./day-strip-view";
 import type { SetupScreen } from "./flow";
 import { ConnectSubmit } from "./connect-pending";
 import { ReadingPart, useReading } from "./reading-part";
+import { ChoiceCard, NoReadChoice, NothingToCatchUp, ScanLoader, ScanTop } from "./scan-view";
+import { OnboardingSteps } from "./onboarding-steps";
+import { SetupLoading } from "@/components/app/setup-loading";
+import { dmsLanding, type StartPath } from "./start-path";
 import { skipSetupAnswers } from "./actions";
-import { PRIMARY, ScreenButton, ScreenTitle } from "./setup-frame";
+import { MarkMissedSeen } from "./missed-seen";
+import { MissedDms } from "./missed-dms";
+import { ReadAgainCard } from "./read-again";
+import type { ReadAgain } from "./reading";
+import { BeeDivider } from "./bee-divider";
+import { AddPlatformButton, MoreAccounts } from "./more-accounts";
+import { TrustBadge } from "./trust-badge";
+import { WaggleHandles } from "./waggle-handles";
+import { PRIMARY, QUIET, ScreenButton, ScreenTitle } from "./setup-frame";
+import { messagesOffShown } from "./quiet-path";
+import { MessagesOffView, MessagesReadingView } from "./messages-off";
+import { QuietView, type QuietScreen } from "./quiet-view";
+import type { OnItsOwnData } from "./on-its-own-data";
+import { OnItsOwnView, SwitchedOnLine } from "./on-its-own-view";
 import {
   answerableLine,
   bandDelays,
@@ -67,6 +84,8 @@ export interface Step2StoryProps {
   handle: string;
   progress: CatchUpProgress | null;
   readBefore: string | null;
+  /** Onboarding fix 6: where it was read, and Read the last 30 days again. */
+  readAgain?: ReadAgain | null;
   pastDms: boolean;
   dmAccessMissing: boolean;
   locked: number;
@@ -88,6 +107,32 @@ export interface Step2StoryProps {
   into3: SetupScreen;
   /** Open on the results (an old ?screen=wanted|replies link). */
   atResults: boolean;
+  /** Card-first (30 Nov): a first real reply waits, so Yes opens it (/setup?screen=first). */
+  firstReply?: boolean;
+  /** Card-first: the topics drifting into the honeycomb while Waggle reads; null: none. */
+  bubbles?: string[] | null;
+  /**
+   * Free is back (board "The whole Free flow", approved 1 Dec): the merged screen. No 30-day
+   * strip, the + chips go to /plan, and the buttons are "Answer these N now" (one at a time) and
+   * "Skip, add another account". `waiting`: what can still be answered.
+   */
+  freeAsk?: { waiting: number } | null;
+  /**
+   * Combined onboarding (5 Dec): after a fresh read, "Here's what Waggle found" and the owner's
+   * pick (null until picked), and where 5a's "Go to my home" goes. Null: today's results (no
+   * fresh read, or QUIET_PATH_ENABLED off, since engagement opens the quiet path's screens).
+   */
+  choice?: { startPath: StartPath | null; homeHref: string } | null;
+  /**
+   * Quiet accounts, step 1 (behind QUIET_PATH_ENABLED): "Your page is quiet" replaces the results
+   * when the read found fewer than 5 messages. Null: today's results.
+   */
+  quiet?: QuietScreen | null;
+  /**
+   * Automations round 2 (approved 9 Dec): "Waggle can do these on its own", after the choice on
+   * both paths, until the owner answers it. Null: skipped (answered, or nothing fits).
+   */
+  onItsOwn?: OnItsOwnData | null;
 }
 
 const REDUCE = "(prefers-reduced-motion: reduce)";
@@ -110,11 +155,16 @@ export function Step2Story(props: Step2StoryProps) {
     () => false,
   );
 
-  const scenes = useMemo(() => storyScenes(storyFactsOf(props, reading)), [props, reading]);
   const [state, dispatch] = useReducer(storyStep, undefined, () =>
     startStory(storyScenes(storyFactsOf(props, reading)), props.atResults),
   );
-  const shown: Scene = reduced ? "results" : currentScene(scenes, state.at);
+
+  // Combined onboarding (5 Dec): the loader holds until the read is done (no questions, no fixed
+  // wait), then the results show.
+  const scenes = useMemo(() => storyScenes(storyFactsOf(props, reading)), [props, reading]);
+
+  // Reduced motion keeps the loader (still) while reading, and skips it once read.
+  const shown: Scene = reduced && !reading ? "results" : currentScene(scenes, state.at);
   const running = shown !== "results" && !state.paused;
 
   useEffect(() => {
@@ -126,6 +176,15 @@ export function Step2Story(props: Step2StoryProps) {
     return () => clearInterval(id);
   }, [running, scenes, reading]);
 
+  // Onboarding fix 4: once the messages read is over, the server decides the sort: refresh once.
+  const router = useRouter();
+  const rereading = !!p?.messagesRereading;
+  const wasRereading = useRef(rereading);
+  useEffect(() => {
+    if (wasRereading.current && !rereading) router.refresh();
+    wasRereading.current = rereading;
+  }, [rereading, router]);
+
   const strip =
     reading && p ? (
       <ReadingPart initial={p} handle={props.handle} days={days} now={props.now} />
@@ -133,51 +192,43 @@ export function Step2Story(props: Step2StoryProps) {
       <DayStripView days={days} now={props.now} />
     );
 
+  if (rereading && p) {
+    return (
+      <div className="flex flex-1 flex-col gap-3.5">
+        <MessagesReadingView progress={p} />
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-1 flex-col gap-3.5">
-      {shown === "reading" ? (
-        <>
-          <div className="flex items-center gap-1.5">
-            <span className="bg-line h-1 flex-1 overflow-hidden rounded-full" aria-hidden>
-              <span
-                className="bg-ink block h-full transition-[width] duration-100 ease-linear"
-                style={{ width: `${reading && p ? phaseProgress(p.phase) : 100}%` }}
-              />
-            </span>
-            <button
-              type="button"
-              className="text-ink-3 hover:text-ink inline-flex size-9 items-center justify-center"
-              aria-label={state.paused ? "Play" : "Pause"}
-              onClick={() => dispatch({ type: "toggle" })}
-            >
-              {state.paused ? (
-                <Play className="size-3.5" aria-hidden />
-              ) : (
-                <Pause className="size-3.5" aria-hidden />
-              )}
-            </button>
-            <button
-              type="button"
-              className="text-ink-3 hover:text-ink min-h-9 px-1 text-[13px] font-medium"
-              onClick={() => dispatch({ type: "skip" })}
-            >
-              Skip
-            </button>
-          </div>
-          <div className="part-in flex flex-col gap-3.5" aria-live="polite">
-            <ScreenTitle
-              title={reading ? "Reading your last 30 days…" : "Waggle read your last 30 days"}
-              sub={reading ? "About two minutes." : undefined}
-            />
-            {strip}
-          </div>
-        </>
+      {shown === "reading" && p ? (
+        // Walter's Scan (combined onboarding, 5 Dec): the step bar, the waggle-dance loader with
+        // its rotating lines, and our number tiles counting up. One narrow column.
+        <div className="mx-auto flex w-full max-w-[608px] flex-col gap-4">
+          <ScanTop platformId={p.platform} platform={props.platform} />
+          <ScanLoader initial={p} platform={props.platform} handle={props.handle} />
+        </div>
       ) : (
         <div className="part-in flex flex-col gap-3.5">
           <Results props={props} strip={strip} reading={reading} />
         </div>
       )}
     </div>
+  );
+}
+
+/** "Your page is quiet"'s Skip: Free adds another account, others go on to step 3. */
+function QuietSkip({ props }: { props: Step2StoryProps }) {
+  // Part 3: Skip on Q1 opens Q1a "Pick up where you left off" (Free's home, /catch-up).
+  return props.freeAsk ? (
+    <Link href="/catch-up" className={`${SKIP} no-underline`}>
+      Skip
+    </Link>
+  ) : (
+    <ScreenButton to={props.into3} className={SKIP}>
+      Skip
+    </ScreenButton>
   );
 }
 
@@ -190,6 +241,149 @@ function Results({
   strip: ReactNode;
   reading: boolean;
 }) {
+  // A pick shows its path at once; the page's own (saved) pick follows on the refresh.
+  const [picked, setPicked] = useState<StartPath | null>(null);
+  // "Skip, use what's new from now" under Read again (owner, 7 Dec).
+  const [skippedReread, setSkippedReread] = useState(false);
+  // Automations round 2: answered here (how many were switched on), before the refresh.
+  const [decided, setDecided] = useState<number | null>(null);
+  const p = props.progress;
+  // Onboarding fix 4: Instagram kept the messages private: not "quiet" on comments alone. The
+  // third result of the scan (combined onboarding, 5 Dec), under the step bar.
+  if (!props.readBefore && p && messagesOffShown(p)) {
+    return (
+      <div className="mx-auto flex w-full max-w-[608px] flex-col gap-4">
+        <ScanTop platformId={p.platform} platform={props.platform} />
+        <MessagesOffView />
+      </div>
+    );
+  }
+  // Combined onboarding (5 Dec): the owner picks where to start, then that path opens.
+  if (props.choice && !props.readBefore && p && !reading) {
+    const path = props.choice.startPath ?? picked;
+    if (!path) {
+      return (
+        <div className="mx-auto flex w-full max-w-[608px] flex-col gap-4">
+          <ScanTop platformId={p.platform} platform={props.platform} />
+          <ChoiceCard
+            progress={p}
+            platform={props.platform}
+            brandName={props.brandName}
+            onPicked={setPicked}
+          />
+        </div>
+      );
+    }
+    // Automations round 2 (approved 9 Dec): "Waggle can do these on its own", then the path.
+    if (props.onItsOwn && decided === null) {
+      return (
+        <OnItsOwnView
+          screen={props.onItsOwn.screen}
+          accountId={props.onItsOwn.accountId}
+          trialHref={props.onItsOwn.trialHref}
+          top={<ScanTop platformId={p.platform} platform={props.platform} />}
+          onDone={setDecided}
+        />
+      );
+    }
+    // "✓ 2 automations are on" on the next screen (unchanged from here).
+    const onLine = decided ? <SwitchedOnLine on={decided} /> : null;
+    if (path === "dms" && dmsLanding(p.waiting) === "nothing") {
+      return (
+        <div className="mx-auto flex w-full max-w-[608px] flex-1 flex-col gap-4">
+          <ScanTop platformId={p.platform} platform={props.platform} third="Answer them" />
+          {onLine}
+          {props.freeAsk && <MarkMissedSeen waiting={p.waiting} visit="first" />}
+          <NothingToCatchUp
+            progress={p}
+            platform={props.platform}
+            homeHref={props.choice.homeHref}
+          />
+        </div>
+      );
+    }
+    if (path === "engagement" && props.quiet) {
+      return (
+        <>
+          {onLine}
+          <QuietView screen={props.quiet} skip={<QuietSkip props={props} />} fromChoice />
+        </>
+      );
+    }
+    // Picked engagement, its screen still on the way (the page loads it again with the pick):
+    // the loading bee, never the older results flashing first (owner, 7 Dec).
+    if (path === "engagement" && !props.choice.startPath) {
+      return (
+        <div className="mx-auto flex w-full max-w-[608px] flex-1 flex-col gap-4">
+          <ScanTop platformId={p.platform} platform={props.platform} />
+          {onLine}
+          <SetupLoading />
+        </div>
+      );
+    }
+    // DMs with 5 or more waiting: Walter's 5 What you missed (combined onboarding, part 2).
+    if (path === "dms") {
+      return (
+        <>
+          {onLine}
+          <MissedDms
+            firstName={props.firstName}
+            brandName={props.brandName}
+            platformId={p.platform}
+            platform={props.platform}
+            locked={props.locked}
+            dms={props.pastDms ? props.closeToday : props.dmsOpen}
+            comments={props.commentsOpen}
+            closeToday={props.pastDms}
+            more={props.more}
+            onFree={!!props.freeAsk}
+          />
+        </>
+      );
+    }
+  }
+  if (props.quiet && !props.choice && !props.readBefore && props.progress) {
+    return <QuietView screen={props.quiet} skip={<QuietSkip props={props} />} />;
+  }
+  // Read before elsewhere, combined flow on (owner, 7 Dec): read it again (the scan, then the
+  // choice with numbers), or skip to Walter's choice without numbers. Never a dead end.
+  if (props.readBefore && props.choice) {
+    const again = props.readAgain;
+    const line = again
+      ? `${again.line} New messages land in your Inbox from now on.`
+      : `${props.readBefore} was connected before, so its past messages aren’t read again. New messages land in your Inbox from now on.`;
+    const canRead = again && again.kind !== "wait";
+    if (canRead && !skippedReread) {
+      return (
+        <div className="mx-auto flex w-full max-w-[608px] flex-col gap-4">
+          <OnboardingSteps current={2} />
+          <ScreenTitle title="Waggle already read this account’s last 30 days" sub={line} />
+          <ReadAgainCard readAgain={again} />
+          <button
+            type="button"
+            onClick={() => setSkippedReread(true)}
+            className={cn(QUIET, "self-center")}
+          >
+            Skip, use what’s new from now
+          </button>
+        </div>
+      );
+    }
+    return (
+      <div className="mx-auto flex w-full max-w-[608px] flex-col gap-4">
+        <OnboardingSteps current={2} />
+        <NoReadChoice
+          homeHref={props.choice.homeHref}
+          top={
+            <>
+              <p className="text-ink-2 text-[14px]">{line}</p>
+              {again?.kind === "wait" && <ReadAgainCard readAgain={again} />}
+            </>
+          }
+        />
+      </div>
+    );
+  }
   if (props.readBefore || !props.progress) {
     return (
       <>
@@ -201,16 +395,29 @@ function Results({
           }
           sub={
             props.readBefore
-              ? `${props.readBefore} was connected before, so its past messages aren’t read again. New messages land in your Inbox from now on.`
+              ? props.readAgain
+                ? `${props.readAgain.line} New messages land in your Inbox from now on.`
+                : `${props.readBefore} was connected before, so its past messages aren’t read again. New messages land in your Inbox from now on.`
               : `Waggle reads the last 30 days on Instagram and Facebook. New ${props.platform} messages land in your Inbox from now on.`
           }
         />
-        <Chips props={props} />
-        <AskRow
-          into3={props.into3}
-          footer={resultsFooter(storyFactsOf(props, reading))}
-          className="card"
-        />
+        {props.readBefore && props.readAgain && <ReadAgainCard readAgain={props.readAgain} />}
+        {props.freeAsk ? (
+          <>
+            <MoreAccounts platform={props.platform} more={props.more} />
+            <FreeAsk waiting={props.freeAsk.waiting} more={props.more} />
+          </>
+        ) : (
+          <>
+            <Chips props={props} />
+            <AskRow
+              firstReply={props.firstReply ?? false}
+              into3={props.into3}
+              footer={resultsFooter(storyFactsOf(props, reading))}
+              className="card"
+            />
+          </>
+        )}
       </>
     );
   }
@@ -221,6 +428,82 @@ function Results({
   const delay = bandDelays(locked);
   const footer = resultsFooter(f);
   const chips = props.more.length > 0;
+
+  // Free (board "The Free flow, screen by screen", 5, approved 2 Dec): catch-up's look. On a
+  // computer, what was missed on the left with the buttons under it, the pitch and what Waggle does
+  // on the right, the bee's trail between; a phone reads it top to bottom, buttons last.
+  if (props.freeAsk) {
+    return (
+      <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:grid-rows-[auto_1fr] md:gap-x-8 md:gap-y-4">
+        <div className="flex min-w-0 flex-col gap-3.5 md:col-start-1 md:row-start-1">
+          <div className="flex flex-col gap-1">
+            <span className="font-display text-honey-text text-[13px] font-bold tracking-[0.12em] uppercase">
+              Results
+            </span>
+            <h1 className="font-display text-[22px] leading-tight font-semibold md:text-[26px]">
+              {props.firstName}, here’s what you missed in the last 30 days
+            </h1>
+            <p className="text-ink-2 text-[14px]">
+              On {props.brandName ? `${props.brandName}’s` : "your"} {props.platform}.
+            </p>
+          </div>
+          {props.dmAccessMissing && (
+            <p className="text-ink-3 text-sm">
+              Waggle couldn’t read your {props.platform} messages, only comments.
+            </p>
+          )}
+          {locked || tiles.length > 0 ? (
+            <div className="border-line bg-surface flex flex-col overflow-hidden rounded-2xl border">
+              {locked && (
+                <LockedBand n={props.locked} spam={props.lockedSpam} platform={props.platform} />
+              )}
+              {tiles.length > 0 && (
+                <div
+                  className="part-in bg-success-soft flex flex-col gap-3 p-4"
+                  style={{ animationDelay: `${delay.green}ms` }}
+                >
+                  <p className="text-success text-[15px] font-semibold">{answerableLine(f)}</p>
+                  <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    {tiles.map((t) => (
+                      <ResultTile
+                        key={t.kind}
+                        kind={t.kind}
+                        platform={props.progress?.platform ?? null}
+                        platformLabel={props.platform}
+                        n={t.n}
+                        text={t.text}
+                        note={t.note}
+                      />
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          ) : (
+            <p className="border-success/30 bg-success-soft text-success rounded-2xl border px-4 py-3 text-sm font-medium">
+              ✓ Nothing waiting on your {props.platform}.
+            </p>
+          )}
+        </div>
+        <div className="md:col-start-2 md:row-span-2 md:row-start-1 md:flex">
+          <BeeDivider />
+        </div>
+        <div
+          className="part-in flex min-w-0 flex-col gap-5 md:col-start-3 md:row-span-2 md:row-start-1 md:pt-1"
+          style={{ animationDelay: `${delay.chips}ms` }}
+        >
+          <MoreAccounts platform={props.platform} more={props.more} />
+          <WaggleHandles />
+          {/* Febron, 2 Dec (the pinned bar felt patched on): the buttons and the badge close the
+              right column, what Waggle does and what to do now, above the fold on a computer
+              and the left column untouched. A phone reads it all and ends on them, as before. */}
+          <div className="part-in pt-1" style={{ animationDelay: `${delay.ask}ms` }}>
+            <FreeAsk waiting={props.freeAsk.waiting} more={props.more} handles={false} />
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <>
@@ -279,6 +562,7 @@ function Results({
         )}
 
         <AskRow
+          firstReply={props.firstReply ?? false}
           into3={props.into3}
           footer={footer}
           className={cn("part-in", (tiles.length > 0 || chips) && "border-line border-t")}
@@ -290,16 +574,56 @@ function Results({
 }
 
 /**
+ * Free (board "The Free flow, screen by screen", approved 2 Dec): no price here. Answer them in the
+ * chat with Waggle (/catch-up/reply), or skip and add another platform (the plans). Nothing
+ * waiting: add another platform. No dashboard for Free.
+ */
+function FreeAsk({
+  waiting,
+  more,
+  handles = true,
+}: {
+  waiting: number;
+  more: MorePlace[];
+  /** Waggle handles all of it above the buttons (off where it has its own column). */
+  handles?: boolean;
+}) {
+  return (
+    // Side by side whenever the column has room for both (Febron, 2 Dec), stacked when it
+    // doesn't (a narrow laptop column); the badge centred under them.
+    <div className="@container flex flex-col gap-3">
+      {handles && <WaggleHandles />}
+      <div className="flex flex-col gap-2 @[520px]:flex-row @[520px]:flex-nowrap [&>a]:whitespace-nowrap">
+        <MarkMissedSeen waiting={waiting} visit="first" />
+        {waiting > 0 ? (
+          <>
+            <Link href="/catch-up/reply?again=1" className={`${PRIMARY} no-underline`}>
+              Answer {waiting === 1 ? "this one" : `these ${waiting}`} now
+            </Link>
+            <AddPlatformButton more={more} skip />
+          </>
+        ) : (
+          <AddPlatformButton more={more} primary />
+        )}
+      </div>
+      <TrustBadge />
+    </div>
+  );
+}
+
+/**
  * The Results footer, always shown: "Want to answer them now?" or, with nothing to answer, "Set up
  * how Waggle answers new messages?". Yes opens step 3's chat; Skip for now finishes setup with the safe
  * defaults and opens the Inbox, where Waggle's replies wait unsent.
  */
 function AskRow({
+  firstReply,
   into3,
   footer,
   className,
   delay,
 }: {
+  firstReply: boolean;
   into3: SetupScreen;
   footer: ReturnType<typeof resultsFooter>;
   className?: string;
@@ -316,9 +640,15 @@ function AskRow({
         <span className="text-ink-2 text-sm">{copy.sub}</span>
       </span>
       <span className="flex flex-wrap gap-2">
-        <ScreenButton to={into3} className={PRIMARY}>
-          {copy.yes}
-        </ScreenButton>
+        {firstReply ? (
+          <Link href="/setup?screen=first" className={`${PRIMARY} no-underline`}>
+            {copy.yes}
+          </Link>
+        ) : (
+          <ScreenButton to={into3} className={PRIMARY}>
+            {copy.yes}
+          </ScreenButton>
+        )}
         <form action={skipSetupAnswers} className="contents">
           <SkipButton />
         </form>
@@ -514,7 +844,7 @@ function Chips({ props, bare = false }: { props: Step2StoryProps; bare?: boolean
         )}
         {rest > 0 && (
           <Link
-            href="/welcome?all=1"
+            href="/connect?all=1"
             className="text-ink-2 hover:text-ink inline-flex min-h-10 items-center px-1.5 text-sm font-semibold"
           >
             +{rest} more
@@ -524,6 +854,9 @@ function Chips({ props, bare = false }: { props: Step2StoryProps; bare?: boolean
     </div>
   );
 }
+
+const SKIP =
+  "border-line bg-surface hover:border-honey inline-flex min-h-11 items-center justify-center rounded-xl border px-4 text-sm font-semibold";
 
 function SkipButton() {
   const { pending } = useFormStatus();

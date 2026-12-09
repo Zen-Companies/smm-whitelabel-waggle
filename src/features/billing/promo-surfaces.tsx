@@ -2,6 +2,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { connection } from "next/server";
 import Link from "next/link";
+import { cn } from "cn";
 import { cache } from "react";
 import { getServiceClient } from "@/lib/supabase/service";
 import { TZ_COOKIE, validTimeZone } from "@/lib/time/zone";
@@ -37,7 +38,16 @@ async function neverPaid(orgId: string): Promise<boolean> {
 }
 
 /** 1 · The moving bar above the navbar (dashboard and setup layouts). */
-export async function PromoBar({ orgId, isOwner }: { orgId: string; isOwner: boolean }) {
+export async function PromoBar({
+  orgId,
+  isOwner,
+  variant = "strip",
+}: {
+  orgId: string;
+  isOwner: boolean;
+  /** strip across the top (phones), or the sidebar's pill (computers, option B). */
+  variant?: "strip" | "pill";
+}) {
   const shown = await loadBar(orgId, isOwner).catch((e: unknown) => {
     console.error("billing: promo bar failed", {
       orgId,
@@ -45,7 +55,9 @@ export async function PromoBar({ orgId, isOwner }: { orgId: string; isOwner: boo
     });
     return null;
   });
-  return shown ? <PromoBarView bar={shown.bar} timeZone={shown.zone} popup={shown.popup} /> : null;
+  return shown ? (
+    <PromoBarView bar={shown.bar} timeZone={shown.zone} popup={shown.popup} variant={variant} />
+  ) : null;
 }
 
 async function loadBar(orgId: string, isOwner: boolean) {
@@ -101,7 +113,17 @@ async function loadPass(orgId: string) {
   );
 }
 
-export async function PromoPass({ orgId }: { orgId: string }) {
+/**
+ * `trimOnPhone` (2 Dec): on the plan pages a phone shows only the pass's top (the tag, headline and
+ * small print); the price and Choose a plan are cut, so the plans come sooner.
+ */
+export async function PromoPass({
+  orgId,
+  trimOnPhone = false,
+}: {
+  orgId: string;
+  trimOnPhone?: boolean;
+}) {
   const pass = await loadPass(orgId).catch((e: unknown) => {
     console.error("billing: promo pass failed", {
       orgId,
@@ -129,7 +151,7 @@ export async function PromoPass({ orgId }: { orgId: string }) {
         aria-label={pass.tag}
         className="cm-ring flex max-w-[1100px] flex-col gap-3.5 rounded-[28px] px-5 py-5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-5 sm:px-[26px] sm:py-[22px]"
       >
-        <CyberTag label={pass.tag} className="w-fit px-3.5 py-2 text-[11px] sm:text-xs" />
+        <CyberTag label={pass.tag} className="w-fit px-3.5 py-2 text-xs sm:text-xs" />
         <div className="flex min-w-0 flex-1 flex-col gap-1 sm:min-w-[240px]">
           <h2 className="m-0 text-[20px] leading-[1.2] font-semibold tracking-[-0.02em] sm:text-[22px]">
             {lead}
@@ -137,7 +159,12 @@ export async function PromoPass({ orgId }: { orgId: string }) {
           </h2>
           <p className="text-ink-2 m-0 text-[13.5px]">{pass.small}</p>
         </div>
-        <div className="flex shrink-0 flex-col items-stretch gap-2 sm:items-end">
+        <div
+          className={cn(
+            "flex shrink-0 flex-col items-stretch gap-2 sm:items-end",
+            trimOnPhone && "max-md:hidden",
+          )}
+        >
           <b className="cm-holo-text w-fit text-[18px] font-bold">{freeLine(pass.trialDays)}</b>
           {choose}
         </div>
@@ -165,7 +192,12 @@ export async function PromoPass({ orgId }: { orgId: string }) {
           </h2>
           <p className="m-0 text-[12.5px] text-[#d9ccb0]">{pass.small}</p>
         </div>
-        <div className="flex shrink-0 flex-col items-stretch gap-2 sm:items-end">
+        <div
+          className={cn(
+            "flex shrink-0 flex-col items-stretch gap-2 sm:items-end",
+            trimOnPhone && "max-md:hidden",
+          )}
+        >
           <span
             aria-hidden
             className="font-display text-honey hidden text-[40px] leading-none font-bold tracking-[-2px] sm:block"
@@ -248,14 +280,14 @@ export async function InviteCard({ code }: { code: string }) {
     >
       <CombBee />
       <span className="flex min-w-0 flex-col gap-[3px]">
-        <span className="text-honey-text text-[11px] font-bold tracking-[0.8px] uppercase">
+        <span className="text-honey-text text-xs font-bold tracking-[0.8px] uppercase">
           {name ? fill(c.cardKicker, { name }) : c.cardKickerUnknown}
         </span>
         <b className="font-display text-[17px] leading-[1.25] font-semibold">
           {name ? fill(c.cardTitle, { name }) : c.cardTitleUnknown}
         </b>
         <span className="text-ink-2 text-[13px]">{c.cardOffer}</span>
-        <span className="text-ink-3 text-[11.5px]">✓ {c.cardApplied}</span>
+        <span className="text-ink-3 text-xs">✓ {c.cardApplied}</span>
       </span>
     </div>
   );
@@ -269,7 +301,7 @@ export async function InvitePanel({ code }: { code: string }) {
   const name = state.name;
   return (
     <div className="flex flex-col gap-2 rounded-[22px] bg-[#17140f] p-[22px] shadow-[0_12px_32px_rgba(23,20,15,0.25)]">
-      <span className="text-honey text-[11px] font-bold tracking-[1.2px] uppercase">
+      <span className="text-honey text-xs font-bold tracking-[1.2px] uppercase">
         {name ? fill(c.panelKicker, { name }) : c.panelKickerUnknown}
       </span>
       <b className="font-display text-[26px] leading-[1.15] font-semibold text-[#fff6e6]">

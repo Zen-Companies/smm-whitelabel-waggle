@@ -14,6 +14,28 @@ describe("ghlConfig", () => {
 });
 
 describe("upsertBody", () => {
+  it("carries the phone and SMS Do Not Disturb, never SMS without a phone (2 Dec)", () => {
+    const withPhone = upsertBody("loc1", {
+      email: "a@b.c",
+      fields: {},
+      phone: "+15552018890",
+      smsDnd: { status: "active", message: "No SMS consent at sign-up" },
+    });
+    expect(withPhone).toMatchObject({
+      phone: "+15552018890",
+      dndSettings: { SMS: { status: "active", message: "No SMS consent at sign-up" } },
+    });
+    const noDnd = upsertBody("loc1", { email: "a@b.c", fields: {}, phone: "+15552018890" });
+    expect(noDnd).not.toHaveProperty("dndSettings");
+    const noPhone = upsertBody("loc1", {
+      email: "a@b.c",
+      fields: {},
+      smsDnd: { status: "inactive" },
+    });
+    expect(noPhone).not.toHaveProperty("phone");
+    expect(noPhone).not.toHaveProperty("dndSettings");
+  });
+
   it("sends fields by their plain key (HighLevel ignores `contact.` keys) and never tags", () => {
     const body = upsertBody("loc1", {
       email: "ana@cafe.com",
@@ -43,6 +65,29 @@ describe("createGhlClient", () => {
     const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("https://services.leadconnectorhq.com/contacts/upsert");
     expect(init.headers).toMatchObject({ Authorization: "Bearer pit-test", Version: "2021-07-28" });
+  });
+
+  it("a refused SMS setting is sent again without it, so the event still lands (3 Dec)", async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response('{"message":["dndSettings.property SMS should not exist"]}', { status: 422 }),
+      )
+      .mockResolvedValueOnce(Response.json({ contact: { id: "c1" } }));
+    const client = createGhlClient(config, fetch as unknown as typeof globalThis.fetch);
+    await expect(
+      client.upsertContact({
+        email: "a@b.co",
+        fields: {},
+        phone: "+15552018890",
+        smsDnd: { status: "active" },
+      }),
+    ).resolves.toEqual({ contactId: "c1" });
+    const first = JSON.parse((fetch.mock.calls[0] as [string, RequestInit])[1].body as string);
+    const second = JSON.parse((fetch.mock.calls[1] as [string, RequestInit])[1].body as string);
+    expect(first.dndSettings).toEqual({ SMS: { status: "active" } });
+    expect(second).not.toHaveProperty("dndSettings");
+    expect(second.phone).toBe("+15552018890");
   });
 
   it("adds tags on the contact", async () => {

@@ -1,5 +1,13 @@
-import { CalendarClock, ChevronLeft, ChevronRight, CircleAlert, CircleCheck } from "lucide-react";
+import {
+  CalendarClock,
+  ChevronLeft,
+  ChevronRight,
+  CircleAlert,
+  CircleCheck,
+  Hourglass,
+} from "lucide-react";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { buttonVariants } from "@/components/ui/button";
 import { SidePanel } from "@/components/app/side-panel";
 import { NotConnectedYet } from "@/features/accounts";
@@ -48,6 +56,10 @@ import { bestPostThisWeek, postResults } from "./post-metrics";
 import { clockIn, dateTimeIn, dayKeyIn, fromWallClock, zoneLine } from "./post-time";
 import { startFrom, type StartRow } from "./start-from";
 import { WeekBoard } from "./week-board";
+import { getServiceClient } from "@/lib/supabase/service";
+import { canChangeHeld, isHeld } from "./approval";
+import { DraftsStrip, loadDrafts } from "./drafts-strip";
+import { loadPeople } from "./post-approval";
 
 // Posts (design "5 · Posts", T74a): the week by default (each day a column with its posts and
 // "+ Plan a post"), a month calendar, or the list with people reached. New post, Edit post and
@@ -70,6 +82,9 @@ function url(p: {
   duplicate?: string;
   /** Round 3: the calendar shows only posts going to this platform. */
   platform?: string | null;
+  /** Round 5, part 2: a draft opened in the composer; the List view's Drafts filter. */
+  draft?: string;
+  drafts?: boolean;
 }) {
   const q = new URLSearchParams();
   if (p.view !== "week") q.set("view", p.view);
@@ -77,6 +92,8 @@ function url(p: {
   else q.set("month", monthParam(p.month));
   if (p.platform) q.set("platform", p.platform);
   if (p.view === "list" && p.sort && p.sort !== "newest") q.set("sort", p.sort);
+  if (p.view === "list" && p.drafts) q.set("show", "drafts");
+  if (p.draft) q.set("draft", p.draft);
   if (p.day) q.set("day", p.day);
   if (p.post) q.set("post", p.post);
   if (p.compose) q.set("new", "1");
@@ -91,13 +108,20 @@ async function loadStartRow(tenantId: string, postId: string) {
   const { data } = await supabase
     .from("posts")
     .select(
-      "id, content, media, target_account_ids, platform_options, scheduled_for, status, zernio_post_id, repeat_id",
+      "id, content, media, target_account_ids, platform_options, scheduled_for, status, zernio_post_id, repeat_id, repeat_plan, created_by, submitted_by",
     )
     .eq("tenant_id", tenantId)
     .eq("id", postId)
     .maybeSingle();
   return data as
-    (StartRow & { status: string; zernio_post_id: string | null; repeat_id: string | null }) | null;
+    | (StartRow & {
+        status: string;
+        zernio_post_id: string | null;
+        repeat_id: string | null;
+        created_by: string | null;
+        submitted_by: string | null;
+      })
+    | null;
 }
 
 function Chip({
@@ -111,10 +135,17 @@ function Chip({
   selected: boolean;
   timeZone: string;
 }) {
-  const attention = needsNewTime(post);
+  const waiting = post.status === "waiting_approval";
+  const attention = needsNewTime(post) || post.status === "sent_back";
   const repeats = !!post.repeat_id;
   const published = post.status === "published";
-  const Icon = attention ? CircleAlert : published ? CircleCheck : CalendarClock;
+  const Icon = waiting
+    ? Hourglass
+    : attention
+      ? CircleAlert
+      : published
+        ? CircleCheck
+        : CalendarClock;
   const at = post.published_at ?? post.scheduled_for;
   return (
     <Link
@@ -124,9 +155,11 @@ function Chip({
         "relative z-10 flex items-center gap-1 overflow-hidden rounded-lg px-1.5 py-0.5 text-xs whitespace-nowrap",
         attention
           ? "border-honey-border bg-honey-tint text-honey-text border"
-          : published
-            ? "bg-subtle text-ink-2"
-            : "text-ink border-line-strong bg-surface border",
+          : waiting
+            ? "border-honey-border bg-surface text-ink border border-dashed"
+            : published
+              ? "bg-subtle text-ink-2"
+              : "text-ink border-line-strong bg-surface border",
         selected && "outline-ink outline-2",
       )}
     >
@@ -140,7 +173,15 @@ function Chip({
         aria-hidden
       />
       <span className="sr-only">
-        {attention ? "Needs a new time: " : published ? "Published: " : "Scheduled: "}
+        {waiting
+          ? "Waiting for approval: "
+          : post.status === "sent_back"
+            ? "Sent back: "
+            : attention
+              ? "Needs a new time: "
+              : published
+                ? "Published: "
+                : "Scheduled: "}
       </span>
       <span className="truncate">
         {repeats && (
@@ -190,7 +231,21 @@ export async function PostsView({
   const composing = str("new") === "1";
   const editId = str("edit");
   const duplicateId = str("duplicate");
-  const done = str("done") === "edited" ? "edited" : str("done") === "copied" ? "copied" : null;
+  const doneParam = str("done");
+  const done =
+    doneParam === "edited" || doneParam === "copied" || doneParam === "sent" ? doneParam : null;
+  // Round 5, part 2: drafts (a strip above the calendar; a filter in the List view).
+  const mayPost = can(tenant.role, "posts.write");
+  const draftId = str("draft");
+  const showDrafts = view === "list" && str("show") === "drafts";
+  const drafts = mayPost ? await loadDrafts(tenant.id) : [];
+  const heldPosts = posts.filter((p) => isHeld(p.status));
+  const people =
+    drafts.length || heldPosts.length
+      ? await loadPeople(getServiceClient(), tenant.id).catch(() => [])
+      : [];
+  const nameOf = new Map(people.map((p) => [p.userId, p.name]));
+  const viewer = { role: tenant.role, userId: tenant.userId };
   const names = accountNames(accounts);
   // Round 3: filter by platform, only when the brand posts to 2 or more.
   const accountPlatform = new Map(accounts.map((a) => [a.id, a.platform]));
@@ -226,10 +281,33 @@ export async function PostsView({
     ? await loadStartRow(tenant.id, editId)
     : duplicateId
       ? await loadStartRow(tenant.id, duplicateId)
+      : draftId
+        ? await loadStartRow(tenant.id, draftId)
+        : null;
+  // Round 5, part 2: a post waiting for approval or sent back is edited here too, by its author,
+  // Owners and Admins.
+  const editable =
+    editId &&
+    startRow &&
+    (canMove(startRow) ||
+      ((startRow.status === "waiting_approval" || startRow.status === "sent_back") &&
+        canChangeHeld(viewer, startRow)))
+      ? startRow
       : null;
-  const editable = editId && startRow && canMove(startRow) ? startRow : null;
   const copying = duplicateId && startRow ? startRow : null;
-  const needsPicker = !!(selectedPost || composing || day || editable || copying);
+  const drafting = draftId && startRow?.status === "draft" && mayPost ? startRow : null;
+  // A draft that just became a post (Schedule, Post now): the page refreshes before the composer
+  // can say so, so land on the post itself, with "Sent for approval" when it waits (1 Dec).
+  if (draftId && startRow && startRow.status !== "draft") {
+    const at = startRow.scheduled_for
+      ? dayKeyIn(new Date(startRow.scheduled_for), timeZone)
+      : today;
+    const done = startRow.status === "waiting_approval" ? "&done=sent" : "";
+    redirect(`${u({ view, month, week: weekStart(at), post: startRow.id })}${done}`);
+  }
+  // Someone else's draft (another Editor's) opens as a copy: theirs stays as it is.
+  const draftIsMine = drafting ? canChangeHeld(viewer, drafting) : false;
+  const needsPicker = !!(selectedPost || composing || day || editable || copying || drafting);
   const chips = needsPicker
     ? bestChips(await loadBestTimes(await createServerSupabase(), tenant.id), new Date(), timeZone)
     : null;
@@ -377,7 +455,7 @@ export async function PostsView({
                     scroll={false}
                     aria-current={platform === p ? "true" : undefined}
                     className={cn(
-                      "inline-flex min-h-9 items-center rounded-full border px-3 text-[13px] font-semibold",
+                      "inline-flex min-h-11 items-center rounded-full border px-3 text-[13px] font-semibold",
                       platform === p
                         ? "bg-ink text-surface border-ink"
                         : "border-line-strong bg-surface text-ink-2 hover:bg-subtle",
@@ -422,7 +500,41 @@ export async function PostsView({
             </div>
           )}
 
-          {view === "list" ? (
+          {view !== "list" && mayPost && (
+            <DraftsStrip
+              drafts={drafts}
+              platforms={accountPlatform}
+              names={nameOf}
+              viewerId={tenant.userId}
+              canChangeAll={can(tenant.role, "posts.approve")}
+              openHref={(id) => u({ view, month, week, draft: id })}
+              timeZone={timeZone}
+              saved={doneParam === "drafted"}
+            />
+          )}
+          {view === "list" && mayPost && (
+            <nav aria-label="Show" className="segmented self-start">
+              <Link href={u({ view, month, sort })} data-active={!showDrafts || undefined}>
+                Posts
+              </Link>
+              <Link href={u({ view, month, drafts: true })} data-active={showDrafts || undefined}>
+                Drafts ({drafts.length})
+              </Link>
+            </nav>
+          )}
+          {showDrafts ? (
+            <DraftsStrip
+              drafts={drafts}
+              platforms={accountPlatform}
+              names={nameOf}
+              viewerId={tenant.userId}
+              canChangeAll={can(tenant.role, "posts.approve")}
+              openHref={(id) => u({ view, month, drafts: true, draft: id })}
+              timeZone={timeZone}
+              saved={doneParam === "drafted"}
+              layout="list"
+            />
+          ) : view === "list" ? (
             <PostsTable
               posts={posts}
               platforms={platformOfAccount}
@@ -573,6 +685,12 @@ export async function PostsView({
                   <CircleAlert className="text-honey-text size-4" strokeWidth={1.75} aria-hidden />
                   Needs a new time
                 </span>
+                {posts.some((p) => p.status === "waiting_approval") && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Hourglass className="size-4" strokeWidth={1.75} aria-hidden />
+                    Waiting for approval
+                  </span>
+                )}
                 <span>Click a day to plan a post for it.</span>
               </p>
             </>
@@ -584,6 +702,7 @@ export async function PostsView({
             mode="edit"
             initial={{
               ...startFrom(editable, "edit", timeZone),
+              held: isHeld(editable.status),
               // Round 5: a live repeat asks how far the edit goes.
               repeat:
                 editRepeat && !editRepeat.stopped_at && !editRepeat.finished_at
@@ -598,6 +717,22 @@ export async function PostsView({
             }
             closeHref={u({ view, month, week, post: editable.id })}
             doneHref={u({ view, month, week })}
+            timeZone={timeZone}
+            chips={chips}
+            busyDays={busyDays}
+          />
+        ) : drafting ? (
+          <ComposeCard
+            mode={draftIsMine ? "new" : "duplicate"}
+            initial={startFrom(drafting, draftIsMine ? "draft" : "duplicate", timeZone)}
+            title={draftIsMine ? "Draft" : "New post"}
+            subtitle={
+              draftIsMine
+                ? "Pick when it goes out, or keep it as a draft"
+                : `A copy of ${(drafting.created_by && nameOf.get(drafting.created_by)) || "a teammate"}'s draft · theirs stays as it is`
+            }
+            closeHref={u({ view, month, week, drafts: showDrafts })}
+            doneHref={u({ view, month, week, drafts: showDrafts })}
             timeZone={timeZone}
             chips={chips}
             busyDays={busyDays}
@@ -628,6 +763,22 @@ export async function PostsView({
               done={done}
               results={resultsOf(selectedPost)}
               repeat={repeatOf(selectedPost)}
+              approval={
+                isHeld(selectedPost.status)
+                  ? {
+                      canApprove: can(tenant.role, "posts.approve"),
+                      canChange: canChangeHeld(viewer, {
+                        created_by: selectedPost.created_by ?? null,
+                        submitted_by: selectedPost.submitted_by ?? null,
+                      }),
+                      authorName:
+                        (selectedPost.submitted_by && nameOf.get(selectedPost.submitted_by)) ||
+                        null,
+                      reviewerName:
+                        (selectedPost.reviewed_by && nameOf.get(selectedPost.reviewed_by)) || null,
+                    }
+                  : null
+              }
               now={now}
             />
           </SidePanel>

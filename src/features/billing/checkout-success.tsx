@@ -46,7 +46,8 @@ function Comb({ honey, size = 14 }: { honey: boolean; size?: number }) {
   );
 }
 
-function Celebration() {
+/** The success moment's honeycomb burst with the bee dancing once (also the catch-up chat's end). */
+export function Celebration() {
   return (
     <div
       aria-hidden
@@ -185,7 +186,7 @@ export function CarryOnLine({
       {plan.step.kind === "connect" && actions.connect && (
         <form ref={connectForm} action={actions.connect} className="hidden">
           <input type="hidden" name="platform" value={plan.step.platform} />
-          <input type="hidden" name="back" value={back} />
+          <input type="hidden" name="back" value={plan.step.back ?? back} />
         </form>
       )}
       <span role="status" className="text-[14px] font-semibold">
@@ -196,13 +197,18 @@ export function CarryOnLine({
         <button
           type="button"
           onClick={onStay}
-          className="text-ink-2 hover:text-ink mt-1 min-h-9 text-[13px] font-semibold underline"
+          className="text-ink-2 hover:text-ink mt-1 min-h-11 text-[13px] font-semibold underline"
         >
           Stay here instead
         </button>
       )}
     </div>
   );
+}
+
+/** "December 23": the first charge (the trial's end) in the viewer's own zone. */
+function chargeOnDay(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric" });
 }
 
 /** The success moment, once Stripe confirmed the checkout. */
@@ -228,8 +234,8 @@ export function CheckoutSuccess({
 }) {
   const [stayed, setStayed] = useState(false);
   const going = !!carryOn && !stayed;
-  // No date in the pop-up (Jason, 26 Nov: "never say it ends on a date"); the day of the first
-  // charge stays on Your plan. With a trial, the pop-up's own words: "Your free month has started."
+  // With a trial, the pop-up's own words: "Your free month has started.", then the real day of
+  // the first charge (Jason, 30 Nov, replacing "never a date" of 26 Nov).
   const started = confirmed.freeUntil
     ? content.reminder
       ? content.success
@@ -254,8 +260,9 @@ export function CheckoutSuccess({
               <span className="bg-honey-tint rounded-md px-1.5 py-px">{started}</span>
             </span>
             <span className="text-ink-2 text-[12.5px]">
-              Nothing to pay until it ends. Then {content.price}; cancel before it ends and you pay
-              nothing.
+              {/* The real first-charge day (Jason, 30 Nov): Stripe's trial ends on it. */}
+              $0 today. Then {content.price} from {chargeOnDay(confirmed.freeUntil!)}; cancel before
+              then and you pay nothing.
             </span>
           </>
         ) : (
@@ -263,7 +270,7 @@ export function CheckoutSuccess({
         )}
       </div>
       <div className="border-line flex flex-col gap-[7px] border-t pt-[11px]">
-        <span className="text-ink-3 text-[10.5px] font-bold tracking-[0.6px] uppercase">
+        <span className="text-ink-3 text-xs font-bold tracking-[0.6px] uppercase">
           Now unlocked
         </span>
         <ul className="m-0 flex list-none flex-col gap-[7px] p-0 text-[13px]">

@@ -20,7 +20,7 @@ export function AuthSplit({
   children: ReactNode;
 }) {
   return (
-    <div className="grid flex-1 lg:h-dvh lg:grid-cols-[minmax(0,1fr)_minmax(400px,520px)] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden">
+    <div className="grid flex-1 grid-cols-[minmax(0,1fr)] lg:h-dvh lg:grid-cols-[minmax(0,1fr)_minmax(400px,520px)] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden">
       <div className="relative hidden h-dvh overflow-hidden lg:block">
         {wall ?? <AuthWall kind={kind} />}
         {aside && (
@@ -29,8 +29,8 @@ export function AuthSplit({
           </div>
         )}
       </div>
-      <div className="flex min-h-0 flex-col items-center px-4 py-10 lg:h-dvh lg:overflow-y-auto lg:overscroll-contain lg:px-10 lg:py-6">
-        <div className="my-auto flex w-full justify-center">{children}</div>
+      <div className="flex min-h-0 min-w-0 flex-col items-center px-4 py-10 lg:h-dvh lg:overflow-y-auto lg:overscroll-contain lg:px-10 lg:py-6">
+        <div className="my-auto flex w-full min-w-0 justify-center">{children}</div>
       </div>
     </div>
   );

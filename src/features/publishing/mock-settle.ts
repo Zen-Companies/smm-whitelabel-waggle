@@ -16,10 +16,13 @@ export async function settleMockPosts(db: ServiceClient, now = new Date()): Prom
   for (const post of data ?? []) {
     const { data: accounts } = await db
       .from("social_accounts")
-      .select("platform")
+      .select("platform, zernio_account_id")
       .in("id", post.target_account_ids);
     const results = (accounts ?? []).map((a) => ({
       platform: a.platform,
+      accountId: a.zernio_account_id,
+      // A made-up platform id, so a post's own comment word is armed locally too.
+      platformPostId: `mock_media_${post.id.slice(0, 8)}_${a.platform}`,
       status: "published",
       url: null,
       error: null,

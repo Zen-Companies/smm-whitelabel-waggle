@@ -6,7 +6,7 @@ export type PlanChipState =
       kind: "trial";
       planName: string;
       daysLeft: number;
-      /** A new organization's free month (no Free plan, 30 Nov): its 1 account, in use or not. */
+      /** In the free month (the full plan, Jason 30 Nov): accounts connected of the plan's. */
       accounts?: { used: number; allowance: number };
     }
   | { kind: "plan"; planName: string; used: number; allowance: number }
@@ -27,7 +27,7 @@ export function planChipState(input: {
   now: Date;
   /** Stripe is set up on this server. Unused since Free (no paid plan is still a plan). */
   stripeOn?: boolean;
-  /** A new organization's free month: accounts connected of the 1 it includes. */
+  /** In the free month: accounts connected of the plan's (with extras). */
   freeMonthAccounts?: { used: number; allowance: number } | null;
 }): PlanChipState | null {
   if (!input.planName) {
@@ -60,7 +60,7 @@ export function planChipText(state: PlanChipState, short = false): string {
   switch (state.kind) {
     case "trial": {
       const days = state.daysLeft === 1 ? "1 day left" : `${state.daysLeft} days left`;
-      // Board C (30 Nov): "Solo · free month · 1/1 account".
+      // Jason, 30 Nov: "Solo · free month · 2/3 accounts".
       if (state.accounts && !short) {
         const a = state.accounts;
         return `${state.planName} · free month · ${a.used}/${a.allowance} account${a.allowance === 1 ? "" : "s"}`;
@@ -76,6 +76,25 @@ export function planChipText(state: PlanChipState, short = false): string {
       return short ? "Add 200 replies" : "Replies used up · Add 200 for $15";
     case "past_due":
       return short ? "Update card" : "Card declined · Update card";
+  }
+}
+
+/**
+ * Combined onboarding, part 4 (decision 1, approved 5 Dec; QUIET_PATH_ENABLED): Walter's chip in
+ * the header and at the bottom of the sidebar says the plan plainly: "Free", "Solo · free month".
+ */
+export function shellChipText(state: PlanChipState): string {
+  switch (state.kind) {
+    case "free":
+      return "Free";
+    case "trial":
+      return `${state.planName} · free month`;
+    case "plan":
+      return state.planName;
+    case "reached":
+      return state.free ? "Free · replies used up" : "Replies used up";
+    case "past_due":
+      return "Card declined";
   }
 }
 

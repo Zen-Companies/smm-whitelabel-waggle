@@ -3,7 +3,7 @@ import { needsOwner, responseTime } from "./inbox-data";
 import { platformLabel } from "@/lib/social/platforms";
 
 /** The icon at the start of a row's third line (design.md §1 rule 4). */
-export type RowTone = "lead" | "complaint" | "info" | "done" | "none";
+export type RowTone = "lead" | "complaint" | "info" | "done" | "none" | "busy";
 
 export interface RowNote {
   tone: RowTone;
@@ -58,6 +58,10 @@ export function rowNote(entry: InboxEntry & { status: string }): RowNote {
   }
   switch (entry.status) {
     case "awaiting_approval":
+      // 2 Dec: a complaint's suggested reply still reads as a complaint, waiting on the owner.
+      if (entry.category === "complaint") {
+        return { tone: "complaint", label: "Complaint", text: "reply ready for your OK" };
+      }
       return lead
         ? { tone: "lead", label: "Lead", text: viaDm ? "reply ready, in DM" : "reply ready" }
         : { tone: "none", text: viaDm ? "Reply ready to send in DM" : "Reply ready to send" };
@@ -76,8 +80,17 @@ export function rowNote(entry: InboxEntry & { status: string }): RowNote {
       return lead
         ? { tone: "lead", label: "Lead", text: "for you to answer" }
         : { tone: "none", text: "For you to answer" };
+    // Still being read or answered (4 Dec): the row stays in For you and says so.
+    case "new":
+      return { tone: "busy", text: "Waggle is reading it…" };
+    case "classified":
+      return { tone: "busy", text: "Waggle is writing a reply…" };
+    case "drafted":
+      return { tone: "busy", text: "Waggle is checking the reply…" };
     case "failed":
-      return { tone: "complaint", text: "Couldn't be sent" };
+      // Only a reply that existed "couldn't be sent" (4 Dec); otherwise say which step failed.
+      if (entry.draft) return { tone: "complaint", text: "Couldn't be sent" };
+      return { tone: "complaint", text: entry.category ? "No reply written" : "Couldn't read" };
     case "sending":
       return { tone: "none", text: "Sending now" };
     case "sent": {
@@ -92,6 +105,8 @@ export function rowNote(entry: InboxEntry & { status: string }): RowNote {
       };
     }
     case "ignored":
+      // Ignore a person (9 Dec): hidden because the owner ignores them.
+      if (entry.ignoredPerson) return { tone: "none", text: "Ignored person" };
       return { tone: "none", text: "Ignored: looked like spam" };
     case "handled":
       return { tone: "done", text: "Handled by you" };
@@ -107,8 +122,15 @@ export function rowNote(entry: InboxEntry & { status: string }): RowNote {
  * complaints and failures, full for leads and replies that went out, half while it waits on the
  * owner, empty for the rest.
  */
-export function rowState(status: string, tone: RowTone): "needs" | "waiting" | "working" | "off" {
-  if (tone === "complaint") return "needs";
+export function rowState(
+  status: string,
+  tone: RowTone,
+): "needs" | "attention" | "waiting" | "working" | "off" | "busy" {
+  if (tone === "busy") return "busy";
+  // A send that failed is an error: red, whatever the message is.
+  if (status === "failed") return "needs";
+  // A complaint is a person who needs the owner, not an error: honey (HIG pass part 2, 8 Dec).
+  if (tone === "complaint") return "attention";
   if (tone === "lead" || tone === "done") return "working";
   if (needsOwner(status) || status === "sending") return "waiting";
   return "off";

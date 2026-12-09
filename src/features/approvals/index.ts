@@ -22,6 +22,7 @@ export {
 export type { DecisionResult, HideSpamResult, OwnerReplyResult } from "./decisions";
 export { InboxSkeleton } from "./inbox-skeleton";
 export { InboxView } from "./inbox-view";
+export { IgnoredPeopleSection } from "./ignored-people-section";
 export { RepliesBackLine } from "./replies-back-line";
 export {
   countInboxTabs,
@@ -44,6 +45,8 @@ export { AutonomyCard } from "./autonomy-card";
 export { PauseForm } from "./pause-form";
 export { ReadinessCard } from "./readiness-card";
 export {
+  ASK_ONLY_CATEGORIES,
+  ASK_ONLY_MODES,
   AUTONOMY_MODES,
   CATEGORY_HINTS,
   CATEGORY_LABELS,
@@ -51,9 +54,11 @@ export {
   FIXED_BEHAVIOUR,
   MODE_DESCRIPTIONS,
   MODE_LABELS,
+  modesFor,
+  SETTABLE_CATEGORIES,
 } from "./autonomy";
-export type { ConfigurableCategory } from "./autonomy";
-export { DM_REPLY_WINDOW_MS, policy, triage } from "./policy";
+export type { AskOnlyCategory, ConfigurableCategory, SettableCategory } from "./autonomy";
+export { DM_REPLY_WINDOW_MS, isOwnerCall, policy, triage } from "./policy";
 export type {
   AutonomyMode,
   Category,
@@ -79,7 +84,7 @@ export {
 export type { ReplyVia } from "./private-reply";
 export type { HideOutcome } from "./hide-spam";
 export { DM_WINDOW_WARNING_MS, escalateClosingDmWindows } from "./sweeps";
-export { draftReason, reasonChip, URGENT_CHIPS } from "./reason-chip";
+export { CHIP_TONE_CLASS, chipTone, draftReason, reasonChip } from "./reason-chip";
 export type { ReasonChip } from "./reason-chip";
 export { mediaLabel, messageWords, parseAttachments, previewIndex } from "./attachments";
 export type { Attachment } from "./attachments";

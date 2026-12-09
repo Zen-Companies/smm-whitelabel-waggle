@@ -15,9 +15,11 @@ export type TeachWay = "ai" | "questions";
 export const isTeachWay = (v: unknown): v is TeachWay => v === "ai" || v === "questions";
 
 /**
- * Which AI screen opens, or null for setup's usual screens. A link to one opens it (the review
- * also after setup, for what an AI adds later; the choice only before the end). Without one: the
- * choice while no way was chosen (unless the owner is already in step 3's conversation), the AI
+ * Which AI screen opens, or null for setup's usual screens. A link to one opens it (Connect your
+ * AI and the review also after setup: Teach Waggle, Business info's "Set up with your AI", and what
+ * an AI adds later; the choice only before the end). Without one, and only when setup opens them
+ * by itself (`auto`; not on Walter's combined onboarding, QUIET_PATH_ENABLED, whose order stays):
+ * the choice while no way was chosen (unless the owner is already in step 3's conversation), the AI
  * screen while the AI way isn't reviewed yet.
  */
 export function aiScreenToOpen(i: {
@@ -26,13 +28,15 @@ export function aiScreenToOpen(i: {
   reviewed: boolean;
   finished: boolean;
   savedScreen: unknown;
+  /** False with QUIET_PATH_ENABLED: only a link opens an AI screen. */
+  auto: boolean;
 }): AiScreen | null {
   if (isAiScreen(i.requested)) {
-    if (i.finished && (i.requested === "teach" || i.requested === "ai")) return "ai-review";
+    if (i.finished && i.requested === "teach") return "ai-review";
     return i.requested;
   }
   if (i.requested) return null;
-  if (i.finished) return null;
+  if (i.finished || !i.auto) return null;
   if (i.teachWay === null) return i.savedScreen === "chat" ? null : "teach";
   if (i.teachWay === "ai" && !i.reviewed) return "ai";
   return null;

@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   accessEndedAt,
-  FREE_MONTH_ACCOUNTS,
-  freeMonthAccountsCopy,
-  freeMonthCapped,
   GRACE_DAYS,
   isSignupMode,
+  lockedBack,
   lockedCopy,
+  lockedPick,
   orgAccess,
   releaseDue,
   type AccessBill,
@@ -98,17 +97,6 @@ describe("orgAccess: how an organization is classified", () => {
 
   it("exempt organizations (test brands, plan limits off, no Stripe) are never locked", () => {
     expect(orgAccess({ freePlan: false, exempt: true, bill: null })).toEqual({ open: true });
-  });
-});
-
-describe("freeMonthCapped: 1 account during the free month", () => {
-  it("only a new organization's trial is capped", () => {
-    expect(FREE_MONTH_ACCOUNTS).toBe(1);
-    expect(freeMonthCapped({ freePlan: false, status: "trialing" })).toBe(true);
-    expect(freeMonthCapped({ freePlan: false, status: "active" })).toBe(false);
-    expect(freeMonthCapped({ freePlan: false, status: null })).toBe(false);
-    // Existing Free organizations keep their trial exactly as it was (3 on Solo, 6 on Team).
-    expect(freeMonthCapped({ freePlan: true, status: "trialing" })).toBe(false);
   });
 });
 
@@ -205,6 +193,7 @@ describe("the locked screen's words (board B)", () => {
     expect(c.body).toBe(
       "Solo: $0 for 30 days, then $49/month. Cancel anytime. We email you before the first charge.",
     );
+    expect(c.note).toBeNull();
     expect(c.primary).toEqual({ label: "Start my free month", plan: "solo" });
     expect(c.secondary).toEqual({ label: "Choose Team instead", plan: "business" });
   });
@@ -226,6 +215,30 @@ describe("the locked screen's words (board B)", () => {
     expect(c.body).toBe("Start Team to keep Waggle answering.");
   });
 
+  it("start, with the real day of the first charge (Jason, 30 Nov)", () => {
+    const c = lockedCopy("start", PLANS, { isOwner: true, chargeOn: "January 8" });
+    expect(c.body).toBe(
+      "Solo: $0 today, then $49 on January 8 and monthly after. Cancel anytime. We email you before the first charge.",
+    );
+  });
+
+  it("a card refused for the free month: said in place, and another card can start it", () => {
+    const c = lockedCopy("start", PLANS, {
+      isOwner: true,
+      cardRefused: true,
+      chargeOn: "January 8",
+    });
+    expect(c.title).toBe("This card can’t be used for the free month.");
+    expect(c.body).toBe(
+      "Please use a debit or credit card. Solo: $0 today, then $49 on January 8 and monthly after.",
+    );
+    expect(c.primary).toEqual({ label: "Use another card", plan: "solo" });
+    expect(c.secondary).toEqual({ label: "Choose Team instead", plan: "business" });
+    expect(c.note).toBe("Nothing was charged.");
+    // Teammates see the Owner line as before.
+    expect(lockedCopy("start", PLANS, { isOwner: false, cardRefused: true }).primary).toBeNull();
+  });
+
   it("teammates are told who can start it, with no buttons", () => {
     const c = lockedCopy("start", PLANS, { isOwner: false });
     expect(c.primary).toBeNull();
@@ -233,26 +246,41 @@ describe("the locked screen's words (board B)", () => {
   });
 });
 
-describe("the 2nd account during the free month (board C)", () => {
-  it("Solo: $49 today, up to 3 accounts, the tapped platform connects after", () => {
-    const c = freeMonthAccountsCopy(PLANS.solo, { connected: 1, platform: "facebook" });
-    expect(c.top).toBe("Free month · 1 of 1 account");
-    expect(c.title).toBe("Your free month includes 1 account");
-    expect(c.body).toEqual([
-      { text: "Start Solo now to connect up to 3 accounts. " },
-      { text: "$49 today", bold: true },
-      { text: ", then monthly from today. Your free days end now." },
-    ]);
-    expect(c.cta).toBe("Start Solo now · $49");
-    expect(c.keep).toBe("Keep my free month");
-    expect(c.note).toBe("Uses the card you added. After paying, Facebook connects right away.");
+describe("right after sign-up: the locked screen with the picked plan, no jump to Stripe (30 Nov)", () => {
+  const q = (s: string) => new URLSearchParams(s);
+
+  it("the plan picked at sign-up is the one Start my free month starts; Solo by default", () => {
+    expect(lockedPick(q("start=solo"), PLANS)).toBe("solo");
+    expect(lockedPick(q("start=team"), PLANS)).toBe("business");
+    expect(lockedPick(q(""), PLANS)).toBe("solo");
+    expect(lockedPick(q("start=business"), PLANS)).toBe("solo");
   });
 
-  it("Team: $99 today, up to 6", () => {
-    const c = freeMonthAccountsCopy(PLANS.business, { connected: 1, platform: null });
-    expect(c.body[0]!.text).toBe("Start Team now to connect up to 6 accounts. ");
-    expect(c.cta).toBe("Start Team now · $99");
-    expect(c.note).toBe("Uses the card you added. After paying, it connects right away.");
+  it("back from Stripe without starting: the pick rides along as pick=team", () => {
+    expect(lockedPick(q("pick=team"), PLANS)).toBe("business");
+    expect(lockedPick(q("pick=solo"), PLANS)).toBe("solo");
+  });
+
+  it("Team off sale: Solo", () => {
+    const offSale = { ...PLANS, business: { ...PLANS.business, forSale: false } };
+    expect(lockedPick(q("start=team"), offSale)).toBe("solo");
+  });
+
+  it("Stripe comes back to the same screen, Team still picked", () => {
+    expect(lockedBack("/connect", "business")).toBe("/connect?pick=team");
+    expect(lockedBack("/connect?all=1", "business")).toBe("/connect?all=1&pick=team");
+    expect(lockedBack("/connect?pick=team", "solo")).toBe("/connect");
+    expect(lockedBack("/connect", "solo")).toBe("/connect");
+  });
+
+  it("Team picked: Start my free month starts Team, Choose Solo instead", () => {
+    const c = lockedCopy("start", PLANS, { isOwner: true, pick: "business" });
+    expect(c.title).toBe("Start your free month to use Waggle");
+    expect(c.body).toBe(
+      "Team: $0 for 30 days, then $99/month. Cancel anytime. We email you before the first charge.",
+    );
+    expect(c.primary).toEqual({ label: "Start my free month", plan: "business" });
+    expect(c.secondary).toEqual({ label: "Choose Solo instead", plan: "solo" });
   });
 });
 

@@ -8,8 +8,6 @@ import {
   loadSignupPlan,
   parseRefCode,
   RefCatcher,
-  SignupPlanPanel,
-  SignupPlanStrip,
   signupModeNow,
   type SignupPlanCard,
   type SignupPlanLinks,
@@ -76,51 +74,37 @@ async function FriendPanel({ searchParams }: { searchParams: SearchParams }) {
   return ref ? <InvitePanel code={ref} /> : null;
 }
 
-/** The left side: the picked plan (a friend's invite above it), else the moving wall. */
-async function Wall({ searchParams }: { searchParams: SearchParams }) {
-  const picked = await pickedPlan(searchParams);
-  if (!picked) return <AuthWall kind="signup" />;
-  return (
-    <SignupPlanPanel {...picked}>
-      <FriendPanel searchParams={searchParams} />
-    </SignupPlanPanel>
-  );
+/**
+ * The left side: always the moving wall (1 Dec). The plan isn't shown here any more: /plan comes
+ * straight after sign-up and highlights the plan picked on the site.
+ */
+function Wall() {
+  return <AuthWall kind="signup" />;
 }
 
-/** Over the moving wall: a friend's invite (with a plan, the plan panel holds it instead). */
+/** Over the moving wall: a friend's invite. */
 async function WallAside({ searchParams }: { searchParams: SearchParams }) {
-  if (await pickedPlan(searchParams)) return null;
   return <FriendPanel searchParams={searchParams} />;
 }
 
-/** The form; with a plan, the phone's plan strip above it and the free-month button. */
+/** The form; a plan from the site rides along (recorded at sign-up, highlighted on /plan). */
 async function SignupForm({ searchParams }: { searchParams: SearchParams }) {
   const picked = await pickedPlan(searchParams);
-  if (!picked) return <AuthForm mode="signup" />;
-  return (
-    <>
-      <SignupPlanStrip {...picked} />
-      <AuthForm mode="signup" plan={picked.card.start} />
-    </>
-  );
+  return <AuthForm mode="signup" plan={picked?.card.start} />;
 }
 
 export default function SignupPage({ searchParams }: { searchParams: SearchParams }) {
   return (
     <AuthSplit
       kind="signup"
-      wall={
-        <Suspense fallback={<AuthWall kind="signup" />}>
-          <Wall searchParams={searchParams} />
-        </Suspense>
-      }
+      wall={<Wall />}
       aside={
         <Suspense fallback={null}>
           <WallAside searchParams={searchParams} />
         </Suspense>
       }
     >
-      <div className="flex w-full max-w-[420px] flex-col">
+      <div className="flex w-full max-w-[420px] min-w-0 flex-col">
         {/* Read at request time; the plain form is the prerendered stand-in until then. */}
         <Suspense fallback={null}>
           <FriendNote searchParams={searchParams} />

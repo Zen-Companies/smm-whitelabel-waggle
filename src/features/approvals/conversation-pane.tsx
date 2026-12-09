@@ -42,10 +42,13 @@ export function ConversationPane({
   footer,
   newCount = 0,
   newSince = null,
+  notice,
 }: {
   entry: InboxEntry;
   thread: ThreadMessage[];
   footer: ReactNode;
+  /** Ignore a person (9 Dec): "You're ignoring …", one quiet line at the top (no card). */
+  notice?: ReactNode;
   /** Inbox by sender (26 Nov): the row's "N new", and when the viewer last opened it. */
   newCount?: number;
   newSince?: string | null;
@@ -84,12 +87,13 @@ export function ConversationPane({
         )}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
+        {notice}
         {entry.kind === "review" && entry.reviewRecommends !== null && (
           <p
             className={
               entry.reviewRecommends
                 ? "text-ink-2 px-5 pt-4 text-[13px] font-medium"
-                : "text-danger px-5 pt-4 text-[13px] font-medium"
+                : "text-honey-text px-5 pt-4 text-[13px] font-medium"
             }
           >
             {entry.reviewRecommends ? "Recommends your Page" : "Doesn't recommend your Page"}
@@ -99,7 +103,7 @@ export function ConversationPane({
           <p
             className={
               entry.reviewRating <= 2
-                ? "text-danger px-5 pt-4 text-[13px] font-medium"
+                ? "text-honey-text px-5 pt-4 text-[13px] font-medium"
                 : "text-ink-2 px-5 pt-4 text-[13px] font-medium"
             }
           >
@@ -231,7 +235,14 @@ const ago = (iso: string) => {
 };
 
 /** Right column of the card: who is this, what do they want, what has happened. */
-export function ContextPanel({ context }: { context: ConversationContext }) {
+export function ContextPanel({
+  context,
+  footer,
+}: {
+  context: ConversationContext;
+  /** Ignore a person (9 Dec): "Ignore this person", quiet, at the bottom. */
+  footer?: ReactNode;
+}) {
   const { customer, lead, activity } = context;
   return (
     <aside aria-label="About this customer" className="flex flex-col gap-6 text-[13px]">
@@ -303,18 +314,19 @@ export function ContextPanel({ context }: { context: ConversationContext }) {
           </ol>
         </section>
       )}
+      {footer}
     </aside>
   );
 }
 
 /** The subject of the customer message before `i`, for a divider only where it changes. */
 function prevSubject(thread: ThreadMessage[], i: number): string | null {
-  for (let j = i - 1; j >= 0; j--) if (thread[j].from === "customer") return thread[j].subject ?? null;
+  for (let j = i - 1; j >= 0; j--)
+    if (thread[j].from === "customer") return thread[j].subject ?? null;
   return null;
 }
 
-const postKey = (post: NonNullable<ThreadMessage["post"]>) =>
-  post.permalink ?? post.caption ?? "";
+const postKey = (post: NonNullable<ThreadMessage["post"]>) => post.permalink ?? post.caption ?? "";
 
 /** The post of the comment before `i`: "Comment on …" shows where the post changes. */
 function prevPost(thread: ThreadMessage[], i: number): string | null {

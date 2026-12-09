@@ -6,6 +6,8 @@
 export type ReasonChip =
   | "Upset customer"
   | "Couldn't send"
+  | "Couldn't read"
+  | "No reply written"
   | "Missed call"
   | "Voicemail"
   | "Not in your answers"
@@ -24,7 +26,11 @@ export function reasonChip(entry: {
   call?: { voicemail: boolean } | null;
   draft: { needsHuman: boolean } | null;
 }): ReasonChip {
-  if (entry.status === "failed") return "Couldn't send";
+  // No reply ever existed: Waggle couldn't read or answer it (3 Dec), not a failed send.
+  // Sorted (has a category) but no reply: Waggle couldn't write one (4 Dec).
+  if (entry.status === "failed") {
+    return entry.draft ? "Couldn't send" : entry.category ? "No reply written" : "Couldn't read";
+  }
   if (entry.kind === "call") return entry.call?.voicemail ? "Voicemail" : "Missed call";
   const badReview =
     entry.kind === "review" &&
@@ -37,8 +43,24 @@ export function reasonChip(entry: {
   return "For you";
 }
 
-/** Chips that are bad news get the danger tone; the rest stay calm. */
-export const URGENT_CHIPS: ReadonlySet<string> = new Set(["Upset customer", "Couldn't send"]);
+/**
+ * How a chip looks (HIG part 2, decided 8 Dec): red only for a real error ("Couldn't send"); an
+ * upset customer or a bad review is honey (it matters, but a mood isn't an error); the rest calm.
+ */
+export type ChipTone = "error" | "attention" | "calm";
+
+export function chipTone(chip: string): ChipTone {
+  if (chip === "Couldn't send") return "error";
+  if (chip === "Upset customer" || chip === "Unhappy review") return "attention";
+  return "calm";
+}
+
+/** The chip's colours for each tone (tokens only). */
+export const CHIP_TONE_CLASS: Record<ChipTone, string> = {
+  error: "bg-danger-soft text-danger",
+  attention: "bg-honey-tint text-honey-text",
+  calm: "bg-subtle text-ink-2",
+};
 
 /**
  * Over a reply waiting for approval: what kind of message it is, and why it waited ("New lead ·
@@ -71,7 +93,11 @@ export function draftReason(entry: {
             : "Reply ready";
   return {
     tag,
-    why: "You asked to check these first.",
+    // 2 Dec: complaints and unclear messages never go out on their own, whatever the mode.
+    why:
+      entry.category === "complaint" || entry.category === "unclear"
+        ? "Waggle never sends these on its own."
+        : "You asked to check these first.",
     urgent: entry.category === "complaint",
   };
 }

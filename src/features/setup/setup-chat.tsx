@@ -126,6 +126,11 @@ const FACT_ROWS: { field: FactField; label: string }[] = [
 ];
 
 export interface SetupChatProps {
+  /**
+   * Card-first (board approved 30 Nov): the end says "You're set up" with what's ready to send
+   * and goes to Today. Free mode keeps "Go to my inbox".
+   */
+  cardFirst?: boolean;
   firstName: string;
   brandName: string;
   /** Nothing gave the business a name: asked first, no Skip (24 Nov). */
@@ -1200,9 +1205,22 @@ export function SetupChat(p: SetupChatProps) {
 
   const doneCard = (
     <div className="flex flex-col items-start gap-2">
-      <Link href={WELCOME_HREF} className={`${BTN_PRIMARY} no-underline`}>
-        {toSend.length > 0 ? `Go to my inbox · ${toSend.length} ready` : "Go to my inbox"}
-      </Link>
+      {p.cardFirst ? (
+        <>
+          {toSend.length > 0 && (
+            <span className="border-honey-border bg-honey-tint rounded-lg border px-3 py-1.5 text-[14px] font-semibold">
+              {toSend.length} ready to send
+            </span>
+          )}
+          <Link href="/today" className={`${BTN_PRIMARY} no-underline`}>
+            Go to Today
+          </Link>
+        </>
+      ) : (
+        <Link href={WELCOME_HREF} className={`${BTN_PRIMARY} no-underline`}>
+          {toSend.length > 0 ? `Go to my inbox · ${toSend.length} ready` : "Go to my inbox"}
+        </Link>
+      )}
       {saved.mode !== "auto" && (
         <span className="text-ink-3 text-[12.5px]">Nothing is sent without your OK.</span>
       )}
@@ -1821,8 +1839,13 @@ export function SetupChat(p: SetupChatProps) {
         {/* The end: the bee dances once; changes after it go on below. */}
         {open === "done" && (
           <>
-            <div className="flex justify-center">
+            <div className="flex flex-col items-center gap-1">
               <BeeDance scale={0.35} />
+              {p.cardFirst && (
+                <h2 className="font-display m-0 text-[22px] leading-tight font-semibold">
+                  You’re set up
+                </h2>
+              )}
             </div>
             <Waggle card={stepHasLog("done") ? undefined : doneCard}>
               {allSetLine(toSend.length)}

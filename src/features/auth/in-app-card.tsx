@@ -73,21 +73,134 @@ export async function copyPlainLink(): Promise<boolean> {
   }
 }
 
+/** Fix 8: makes a one-time sign-in link on tap (Connect's server action). */
+export type SignInLink = () => Promise<{ url: string } | { error: "limit" | "failed" }>;
+
+/**
+ * Copies a link that is still being made. Safari only lets a page write to the clipboard during
+ * the tap, so the link goes in as a promise (ClipboardItem); elsewhere it's written once made.
+ * The link is made once either way.
+ */
+async function copyMadeLink(make: SignInLink): Promise<"yes" | "no" | "limit"> {
+  const made = make();
+  const url = made.then((r) => ("url" in r ? r.url : null));
+  try {
+    if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+      const blob = url.then((u) => {
+        if (!u) throw new Error("no link");
+        return new Blob([u], { type: "text/plain" });
+      });
+      await navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })]);
+      return "yes";
+    }
+  } catch {
+    // Not allowed here, or no link: tried below.
+  }
+  const r = await made;
+  if (!("url" in r)) return r.error === "limit" ? "limit" : "no";
+  try {
+    await navigator.clipboard.writeText(r.url);
+    return "yes";
+  } catch {
+    return "no";
+  }
+}
+
 export function InAppCard({
   app,
   device,
   where,
+  signInLink,
 }: {
   app: BreakerApp;
   device: Device;
   where: InAppWhere;
+  /** Fix 8 (Connect, signed in): the button copies a one-time sign-in link instead. */
+  signInLink?: SignInLink;
 }) {
-  const [copied, setCopied] = useState<"yes" | "no" | null>(null);
+  const [copied, setCopied] = useState<"yes" | "no" | "limit" | null>(null);
+  const [busy, setBusy] = useState(false);
   const how = leaveSteps(device);
-  const words = cardCopy(app, device, where);
+  const words = cardCopy(app, device, where, !!signInLink);
   const android = device === "android";
 
   const steps = <StepRow steps={how.steps} label={`How to open Waggle in ${how.browser}`} />;
+
+  if (signInLink) {
+    return (
+      <section
+        aria-labelledby="in-app-title"
+        className="border-honey-border border-t-honey bg-surface flex flex-col gap-3 rounded-[18px] border border-t-4 p-4"
+      >
+        <div className="flex items-start gap-2.5">
+          <span className="bee-bob shrink-0" aria-hidden>
+            <svg width="34" height="23" viewBox="0 0 24 16">
+              <BeeBody />
+            </svg>
+          </span>
+          <div className="flex min-w-0 flex-col gap-1">
+            <h2 id="in-app-title" className="font-display text-[19px] leading-tight font-semibold">
+              {words.title}
+            </h2>
+            <p className="text-ink-2 text-[13.5px]">{words.body}</p>
+          </div>
+        </div>
+        {android ? (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={async () => {
+              // Chrome opens the link itself: made on tap, then handed to Chrome.
+              setBusy(true);
+              const r = await signInLink();
+              setBusy(false);
+              const intent = "url" in r ? chromeIntentUrl(r.url) : null;
+              if (intent) window.location.href = intent;
+              else setCopied("url" in r ? "no" : r.error === "limit" ? "limit" : "no");
+            }}
+            className={buttonVariants({ variant: "primary", className: WIDE })}
+          >
+            {`Open in ${how.browser}`}
+          </button>
+        ) : copied === "yes" ? (
+          <span
+            className={cn(
+              WIDE,
+              "border-success/40 bg-success-soft text-success inline-flex items-center justify-center border font-semibold",
+            )}
+          >
+            ✓ Copied
+          </span>
+        ) : (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              setCopied(await copyMadeLink(signInLink));
+              setBusy(false);
+            }}
+            className={buttonVariants({ variant: "primary", className: WIDE })}
+          >
+            {words.copyLabel}
+          </button>
+        )}
+        {copied === "yes" && <PasteHint browser={how.browser} />}
+        {copied === "limit" && (
+          <p role="alert" className="text-danger text-[13px]">
+            That’s a few links in an hour. Use the {how.menu} steps below, then sign in there.
+          </p>
+        )}
+        {copied === "no" && (
+          <p role="alert" className="text-danger text-[13px]">
+            Couldn’t make the link here. Use the {how.menu} steps below, then sign in there.
+          </p>
+        )}
+        {copied !== null && copied !== "yes" && steps}
+        <OkLine>{words.footer}</OkLine>
+      </section>
+    );
+  }
 
   return (
     <section

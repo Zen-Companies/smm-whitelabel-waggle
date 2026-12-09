@@ -8,7 +8,6 @@
 // `connect_token`. Our own `connecting` names the platform the return is for.
 
 import { z } from "zod";
-import { inAppName, isInAppBrowser } from "@/features/auth";
 
 /** Attempts with no return after this long are marked abandoned by the sweep. */
 export const CONNECT_ABANDON_AFTER_MS = 2 * 60 * 60 * 1000;
@@ -20,28 +19,9 @@ export const USER_AGENT_MAX = 400;
 
 export type ConnectOutcomeKind = "connected" | "failed" | "returned_without_account" | "abandoned";
 
-export type UserAgentClass =
-  | "in_app_instagram"
-  | "in_app_facebook"
-  | "in_app_tiktok"
-  | "mobile_browser"
-  | "desktop_browser"
-  | "other";
-
-/** Pure: which kind of browser the owner was in (the in-app ones are where Meta sign-in breaks). */
-export function classifyUserAgent(ua: string | null | undefined): UserAgentClass {
-  if (!ua) return "other";
-  if (isInAppBrowser(ua)) {
-    const app = inAppName(ua);
-    if (app === "Instagram") return "in_app_instagram";
-    if (app === "Facebook" || app === "Messenger") return "in_app_facebook";
-    if (app === "TikTok") return "in_app_tiktok";
-    return "other";
-  }
-  if (/Mobi|Android|iPhone|iPad|iPod/i.test(ua)) return "mobile_browser";
-  if (/Windows NT|Macintosh|X11|CrOS|Linux x86_64/i.test(ua)) return "desktop_browser";
-  return "other";
-}
+// The browser kind lives with the in-app detection (auth): sign-up stores it too (1 Dec).
+export { classifyUserAgent, type UserAgentClass } from "@/features/auth";
+import type { UserAgentClass } from "@/features/auth";
 
 export const isInAppClass = (c: UserAgentClass | string | null | undefined) =>
   typeof c === "string" && c.startsWith("in_app_");
@@ -176,12 +156,15 @@ export interface AttemptFacts {
   error: string | null;
   isUserFixable: boolean | null;
   userAgentClass: string | null;
+  /** Stuck (8 Dec): 2+ unfinished tries on the platform in 7 days; the CRM hears "stuck". */
+  stuck?: boolean;
 }
 
 /** Pure: the `connect_failed` details (become the waggle_connect_* fields, see features/crm). */
 export function connectFailedDetails(a: AttemptFacts): Record<string, string> {
-  const error =
-    a.outcome === "abandoned"
+  const error = a.stuck
+    ? "stuck"
+    : a.outcome === "abandoned"
       ? "abandoned"
       : a.outcome === "returned_without_account"
         ? "no_account"

@@ -62,6 +62,27 @@ describe("activityLines", () => {
   });
 });
 
+describe("activityLines: ignore a person (9 Dec)", () => {
+  it("says the message was hidden because the person is ignored, not as spam", () => {
+    expect(
+      activityLines(
+        [
+          row("item_received"),
+          row("status_changed", { to: "ignored", reason: "ignored_person" }),
+          row("person_ignored", { itemId: "x", hidden: [] }),
+        ],
+        { category: null, factTitles: [] },
+      ).map((l) => l.text),
+    ).toEqual(["Message received", "Ignored person"]);
+    expect(
+      activityLines([row("status_changed", { to: "ignored", reason: "ignore" })], {
+        category: "spam",
+        factTitles: [],
+      }).map((l) => l.text),
+    ).toEqual(["Hidden as spam"]);
+  });
+});
+
 describe("tabForStatus", () => {
   it("sends links to the tab that lists the item", () => {
     expect(tabForStatus("awaiting_approval")).toBe("for_you");

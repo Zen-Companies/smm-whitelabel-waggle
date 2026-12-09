@@ -19,6 +19,7 @@ import { writeAudit } from "@/lib/audit";
 import { BUSINESS_PROFILE_MAX } from "@/lib/classifier/business-context";
 import type { Json } from "@/lib/supabase/database.types";
 import { getServiceClient } from "@/lib/supabase/service";
+import { quietPathEnabled } from "@/lib/flags/quiet-path";
 import {
   voiceExampleSchema,
   voiceProfileSchema,
@@ -33,25 +34,32 @@ import { kindFromProfile, profileText } from "./starter";
 // checks the role first (owners and admins: brand.settings), writes with the service role after,
 // and audits what the owner did (rule 11). Ids and counts only in audit rows, never text.
 
-/** "Now teach Waggle your answers. How?" */
+/**
+ * "Now teach Waggle your answers. How?", and Teach Waggle, Business info's "Set up with your AI"
+ * (9 Dec, `from=teach`). Choosing the AI (again) opens its setup until the next review, so what
+ * the AI adds waits to be checked.
+ */
 export async function chooseTeachWay(formData: FormData): Promise<void> {
   const way = formData.get("way");
   if (!isTeachWay(way)) redirect("/setup");
   const tenant = await getTenantFor("brand.settings");
   if (!tenant) redirect("/today");
+  const from = formData.get("from") === "teach" ? "teach" : "setup";
   const db = getServiceClient();
   await db
     .from("tenants")
     .update({
       teach_way: way,
-      ...(way === "ai" ? { ai_setup_started_at: new Date().toISOString() } : {}),
+      ...(way === "ai"
+        ? { ai_setup_started_at: new Date().toISOString(), ai_setup_reviewed_at: null }
+        : {}),
     })
     .eq("id", tenant.id);
   await writeAudit(db, {
     tenantId: tenant.id,
     action: "setup_teach_way_chosen",
     actor: tenant.userId,
-    details: { way },
+    details: { way, from },
   });
   redirect(way === "ai" ? "/setup?screen=ai" : "/setup?screen=missed");
 }
@@ -127,7 +135,7 @@ export async function confirmAiSetup(
 
   const { data: t } = await db
     .from("tenants")
-    .select("business_profile, setup_chat, setup_done_at")
+    .select("business_profile, setup_chat, setup_done_at, onboarding_done_at")
     .eq("id", tenant.id)
     .single();
   const saved = chatSavedOf(t?.setup_chat);
@@ -159,7 +167,10 @@ export async function confirmAiSetup(
   } catch (err) {
     Sentry.captureException(err, { extra: { tenantId: tenant.id, step: "ai_setup_confirm" } });
   }
-  return { next: t?.setup_done_at ? "/teach/business-info" : "/setup?screen=missed" };
+  // Walter's combined onboarding (QUIET_PATH_ENABLED): the AI way starts on Business info and goes
+  // back there; setup's "what you missed" is only for the old flow.
+  const backToTeach = !!t?.setup_done_at || (quietPathEnabled() && !!t?.onboarding_done_at);
+  return { next: backToTeach ? "/teach/business-info" : "/setup?screen=missed" };
 }
 
 /** "Can't connect your AI?": the pasted answer, read without any AI call, as "to check". */

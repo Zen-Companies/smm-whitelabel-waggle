@@ -1,7 +1,8 @@
 // Connect fix 2 (board "Connect fix 2", approved 24 Nov): warn before the Meta buttons, show how to
 // switch, and block Instagram and Facebook inside their own in-app browsers. Pure, tested.
 
-import { blockedPlatforms, type BreakerApp, type Device, type DrawnStep } from "@/features/auth";
+import { blockedPlatforms, type BreakerApp, type Device } from "@/features/auth";
+import { appSwitchTip, connectHint } from "@/lib/social/connect-hints";
 
 // Moved to the auth feature with the in-app hotfix (27 Nov): sign-up and sign-in use them too.
 export {
@@ -13,11 +14,12 @@ export {
   type DrawnStep,
   type LeaveSteps,
 } from "@/features/auth";
+// Moved to the auth feature with the phone rescue (9 Dec): the "Didn't finish?" note in Settings
+// (accounts) shows the same drawn steps.
+export { isSwitchPlatform, switchNote, switchSteps, type SwitchPlatform } from "@/features/auth";
 
 /** The in-app browsers that block a connect: Instagram, Facebook, Messenger, TikTok. */
 export type InApp = BreakerApp;
-export type SwitchPlatform = "instagram" | "facebook";
-
 /** Pure: the platforms whose tiles give way to the block card inside this app's browser. */
 export function blockedIn(app: InApp): ReadonlySet<string> {
   return new Set(blockedPlatforms(app));
@@ -38,51 +40,16 @@ export function usableHere<T extends string>(ids: readonly T[], inApp: InApp | n
  * fail here again.
  */
 export function metaBlockedHere(
-  problem: { kind: string; platform?: string } | null,
+  problem: { kind: string; platform?: string | null } | null,
   inApp: InApp | null,
 ): boolean {
   if (!inApp || !problem) return false;
   if (problem.kind === "instagram-personal") return true;
-  return problem.kind === "cancelled" && blockedIn(inApp).has(problem.platform ?? "");
-}
-
-/** Pure: Instagram's and Facebook's switch steps (board "How to switch (30 sec)"). */
-export function switchSteps(platform: SwitchPlatform): DrawnStep[] {
-  if (platform === "facebook") {
-    return [
-      { kind: "profile", handle: "Menu", menu: "☰", label: "Tap ☰ Menu" },
-      {
-        kind: "list",
-        title: "Menu",
-        options: ["Groups", "Pages"],
-        label: "Tap Pages",
-      },
-      {
-        kind: "list",
-        title: "Pages",
-        options: ["Your Pages", "+ Create"],
-        label: "Tap + Create, then follow the steps",
-      },
-    ];
-  }
-  return [
-    { kind: "tabbar", label: "Open your profile" },
-    { kind: "profile", handle: "your_cafe", menu: "☰", label: "Tap ☰ at the top" },
-    {
-      kind: "list",
-      title: "Account type",
-      options: ["Personal", "Switch to professional"],
-      chips: ["Business", "Creator"],
-      label: "Account type → Switch to professional",
-    },
-  ];
-}
-
-/** Pure: the reassurance under the switch steps. */
-export function switchNote(platform: SwitchPlatform): string {
-  return platform === "facebook"
-    ? "Free. Your own profile stays the same."
-    : "Free. Your posts and followers stay the same.";
+  // A cancel or a "didn't connect" (Fix 3b): its Try again would fail here again.
+  return (
+    (problem.kind === "cancelled" || problem.kind === "didnt-connect") &&
+    blockedIn(inApp).has(problem.platform ?? "")
+  );
 }
 
 /** Pure: the `connect_blocked_in_app` audit details (no user agent, no ids beyond these). */
@@ -96,5 +63,31 @@ export function blockedDetails(app: InApp, device: Device) {
           ? "in_app_tiktok"
           : "in_app_facebook",
     device,
+  };
+}
+
+/**
+ * The platforms whose tile opens "Before you connect" first (23 Nov): Instagram and Facebook,
+ * where a personal account fails; TikTok too (9 Dec), whose DMs need a business account outside
+ * the EU and UK and whose sign-in can open the TikTok app on a phone.
+ */
+export const BEFORE_CONNECT: ReadonlySet<string> = new Set(["instagram", "facebook", "tiktok"]);
+
+/**
+ * Pure: "Before you connect <Platform>"'s checks (the account it needs, from connect-hints, then
+ * which account to log in to) and, on a phone, the come-back-to-this-tab tip.
+ */
+export function beforeConnectChecks(
+  platform: string,
+  label: string,
+  phone: boolean,
+): { checks: string[]; tip: string | null } {
+  const needs = connectHint(platform)?.needs ?? null;
+  return {
+    checks: [
+      ...(needs ? [needs] : []),
+      `Log in to your business’s ${label}, the one customers message`,
+    ],
+    tip: appSwitchTip(platform, phone),
   };
 }

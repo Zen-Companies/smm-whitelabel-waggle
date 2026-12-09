@@ -27,8 +27,6 @@ import { upgradeOffer } from "./upgrade-offer";
 import { carryOnPlan, type CarryOnActions } from "./carry-on";
 import { bannerCountdown, countdownOf, endOfLocalDay, type OpenDm } from "./dm-countdown";
 import { UpgradePopup } from "./upgrade-popup";
-import { freeMonthAccountsCopy } from "./access";
-import { FreeMonthPopup } from "./free-month-popup";
 import { useMinute } from "./use-minute";
 import { welcomeFor } from "./welcome";
 
@@ -288,6 +286,7 @@ export function BillingPopups({
       trialDays: org.trialDays,
       facts: known,
       now: now ?? new Date(),
+      timeZone: org.zone,
     });
     const returned =
       !local && popup.kind === "upgrade" && (checkout === "done" || checkout === "cancelled");
@@ -316,44 +315,6 @@ export function BillingPopups({
       />
     );
   })();
-  // A new organization's free month (board C, 30 Nov): a 2nd account opens "Start Solo now".
-  const freeMonthPopup = (() => {
-    const fm = org.freeMonth;
-    if (!fm || local || paidReturn || popup?.kind !== "upgrade") return null;
-    if (popup.reason !== "accounts" && popup.reason !== "extra_account") return null;
-    const version = popupVersion("accounts", {
-      platform: params.get("platform"),
-      platforms: params.get("platforms"),
-    });
-    const platform =
-      version.v === "accounts"
-        ? version.platform
-        : version.v === "accounts_pick"
-          ? (version.picked.at(-1) ?? null)
-          : null;
-    return (
-      <FreeMonthPopup
-        orgId={org.orgId}
-        isOwner={org.isOwner}
-        stripeReady={org.stripeReady}
-        copy={freeMonthAccountsCopy(org.plans[fm.plan], {
-          connected: fm.connected,
-          platform,
-          yearly: fm.yearly,
-        })}
-        back={back}
-        carryOn={
-          platform
-            ? carryOnPlan({ v: "accounts", platform }, { canConnect: !!connect })
-            : carryOnPlan({ v: "accounts", platform: null }, { canConnect: !!connect })
-        }
-        actions={{ connect, workerBee, writeReplies }}
-        onClose={close}
-        onDone={done}
-      />
-    );
-  })();
-
   const hideNudge = () => {
     write(() => localStorage, STORAGE.nudgeHiddenAt, String(Date.now()));
     setStored((s) => ({ ...s, nudge: false }));
@@ -377,8 +338,7 @@ export function BillingPopups({
         />
       )}
       {freePopup}
-      {freeMonthPopup}
-      {!free && !returning && !freeMonthPopup && popup?.kind === "upgrade" && (
+      {!free && !returning && popup?.kind === "upgrade" && (
         <UpgradeDialog
           reason={popup.reason}
           org={org}
@@ -448,7 +408,11 @@ function OutBanner({ org, out, onOpen }: { org: OfferOrg; out: OutOfReplies; onO
   );
 }
 
-/** "Try Solo free" (Free only): dark, a honey glow, what Solo adds and its price a day. */
+/**
+ * "Try Solo free" (Free only): dark, a honey glow, what Solo adds and its price a day. HIG part 2
+ * (approved 8 Dec): its button is outlined (Today's one honey button is Approve and send), the
+ * price stays honey; on a phone it is a slim strip (title, "First month free · about $x a day").
+ */
 function SoloNudge({
   org,
   onOpen,
@@ -462,6 +426,10 @@ function SoloNudge({
   countdown: { line: string; urgent: boolean } | null;
 }) {
   const solo = org.plans.solo;
+  const trialWords =
+    (org.trialDays ?? TRIAL.days) === TRIAL.days
+      ? "First month free"
+      : `${org.trialDays} days free`;
   const perks: { icon: LucideIcon; label: string }[] = [
     // Walter's playbook (25 Nov): Worker Bee by name, and "About 300 replies a month".
     ...(solo.features.autoReply ? [{ icon: Zap, label: "Worker Bee" }] : []),
@@ -482,22 +450,25 @@ function SoloNudge({
         className="bg-honey/20 pointer-events-none absolute -right-12 -bottom-20 size-48 rounded-full blur-3xl"
       />
       <div className="relative flex flex-wrap items-center gap-x-5 gap-y-3 pr-8 sm:pr-10">
-        <span className="bg-honey-tint grid size-12 shrink-0 place-items-center overflow-hidden rounded-full">
+        <span className="bg-honey-tint hidden size-12 shrink-0 place-items-center overflow-hidden rounded-full md:grid">
           {/* The bee is drawn in a 70px box: kept, scaled to fit the circle. */}
           <PlanBees plan="solo" className="-m-[11px] scale-[0.68]" />
         </span>
-        <div className="flex min-w-[200px] flex-1 flex-col gap-1.5">
+        <div className="flex min-w-[160px] flex-1 flex-col gap-1.5">
           <p className="font-display m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-[17px] leading-tight font-semibold">
             Let Waggle answer on its own
             {org.trial && (
-              <span className="bg-honey text-ink rounded-full px-2 py-0.5 font-sans text-[11px] font-bold tracking-wide uppercase">
-                {(org.trialDays ?? TRIAL.days) === TRIAL.days
-                  ? "First month free"
-                  : `${org.trialDays} days free`}
+              <span className="bg-honey text-ink hidden rounded-full px-2 py-0.5 font-sans text-xs font-bold tracking-wide uppercase md:inline">
+                {trialWords}
               </span>
             )}
           </p>
-          <ul className="m-0 flex list-none flex-wrap gap-x-3.5 gap-y-1 p-0 text-[13px] opacity-80">
+          <span className="m-0 text-[13px] font-medium md:hidden">
+            <span className="opacity-80">{org.trial && `${trialWords} · `}about </span>
+            <b className="text-honey">{dailyAmount(solo.monthlyUsd)}</b>
+            <span className="opacity-80"> a day</span>
+          </span>
+          <ul className="m-0 hidden list-none flex-wrap gap-x-3.5 gap-y-1 p-0 text-[13px] opacity-80 md:flex">
             {perks.map(({ icon: Icon, label }) => (
               <li key={label} className="flex items-center gap-1.5">
                 <Icon className="text-honey size-3.5" aria-hidden />
@@ -522,14 +493,19 @@ function SoloNudge({
           )}
         </div>
         <div className="flex flex-wrap items-center gap-4">
-          <span className="flex items-baseline gap-1 whitespace-nowrap">
+          <span className="hidden items-baseline gap-1 whitespace-nowrap md:flex">
             <span className="text-xs font-medium opacity-75">about</span>
             <span className="font-display text-honey text-[24px] leading-none font-bold">
               {dailyAmount(solo.monthlyUsd)}
             </span>
             <span className="text-xs font-semibold">a day</span>
           </span>
-          <Button type="button" variant="primary" onClick={onOpen}>
+          <Button
+            type="button"
+            variant="quiet"
+            onClick={onOpen}
+            className="border-page/70 text-page hover:bg-page/10 hover:text-page border font-semibold"
+          >
             {org.trial ? `Try ${solo.name} free` : `See ${solo.name}`}
           </Button>
         </div>
@@ -539,7 +515,7 @@ function SoloNudge({
         aria-label={`Hide for ${NUDGE_EVERY_DAYS} days`}
         title={`Hide for ${NUDGE_EVERY_DAYS} days`}
         onClick={onHide}
-        className="hover:bg-page/10 absolute top-2 right-2 grid size-8 place-items-center rounded-full opacity-70 transition hover:opacity-100"
+        className="hover:bg-page/10 absolute top-2 right-2 grid size-11 place-items-center rounded-full opacity-70 transition hover:opacity-100"
       >
         <X className="size-4" aria-hidden />
       </button>

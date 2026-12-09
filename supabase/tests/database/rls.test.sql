@@ -2,7 +2,7 @@
 -- Run with `supabase test db` (pnpm test:db). Everything rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(95);
+select plan(98);
 
 -- Fixtures, as postgres (bypasses RLS) ---------------------------------------------------------
 
@@ -90,6 +90,11 @@ insert into public.post_repeats (tenant_id, every, weekday, at_time, time_zone, 
   ('a1000000-0000-4000-8000-000000000001', 'week', 5, '09:00', 'UTC', 'repeat A', '{a2000000-0000-4000-8000-000000000001}', now()),
   ('b1000000-0000-4000-8000-000000000001', 'week', 5, '09:00', 'UTC', 'repeat B', '{b2000000-0000-4000-8000-000000000001}', now());
 
+-- Saved posts from setup (quiet accounts, part 3): each business's 3 posts Worker Bee wrote.
+insert into public.setup_post_ideas (tenant_id, position, title, content, plan_day, plan_time, time_zone, planned_for) values
+  ('a1000000-0000-4000-8000-000000000001', 1, 'idea A', 'post A', '2026-12-08', '07:30', 'UTC', '2026-12-08 07:30+00'),
+  ('b1000000-0000-4000-8000-000000000001', 1, 'idea B', 'post B', '2026-12-08', '07:30', 'UTC', '2026-12-08 07:30+00');
+
 -- The sender key rules the backfill and the insert trigger share.
 select is(private.email_address_in('Carla Mendoza <Carla@Example.com>'), 'carla@example.com',
   'sender key: the address out of a display name, lower-case');
@@ -126,7 +131,10 @@ select is_empty(
                                 -- Free plan idle disconnect (20 Nov): per organization, server-only.
                                 'org_idle', 'first_morning_emails', 'email_opt_outs',
                                 -- Confirm later (hotfix 21 Nov): per login, server-written.
-                                'email_confirmations',
+                                -- Its confirm-and-open links (fix 1, 4 Dec): per login, server-only.
+                                'email_confirmations', 'email_confirm_links',
+                                -- Leaving an in-app browser (Fix 8, 4 Dec): a login's one-time hand-off.
+                                'sign_in_handoffs',
                                 -- Give a month, get a month (23 Nov): per organization, server-only.
                                 'referral_codes', 'referrals',
                                 -- Staff → Promotions (24 Nov): global, server-only.
@@ -134,7 +142,9 @@ select is_empty(
                                 -- Reminder before the first charge (24 Nov): per organization, server-only.
                                 'trial_reminders',
                                 -- No Free plan for new sign-ups (30 Nov): the global switch, server-only.
-                                'signup_settings', 'signup_settings_changes')
+                                'signup_settings', 'signup_settings_changes',
+                                -- Mobile number at sign-up (2 Dec): per login, server-written.
+                                'user_contact', 'user_contact_changes')
        and not exists (select 1 from information_schema.columns c
                        where c.table_schema = 'public' and c.table_name = t.table_name
                          and c.column_name = 'tenant_id') $$,
@@ -146,8 +156,8 @@ select is_empty(
 select results_eq(
   $$ select category, mode from public.autonomy_settings
      where tenant_id = 'a1000000-0000-4000-8000-000000000001' order by category $$,
-  $$ values ('complaint', 'off'), ('faq', 'approve'), ('lead', 'approve'), ('spam', 'off'), ('unclear', 'off') $$,
-  'a new tenant gets the PRD F9 default autonomy settings'
+  $$ values ('complaint', 'approve'), ('faq', 'approve'), ('lead', 'approve'), ('spam', 'off'), ('unclear', 'approve') $$,
+  'a new tenant gets the default autonomy settings (complaint and unclear drafted, 2 Dec)'
 );
 
 -- Cross-tenant references are impossible even for the service role -----------------------------
@@ -189,6 +199,7 @@ select results_eq($$ select sender_key from public.inbox_senders $$, $$ values (
 select results_eq($$ select group_key from public.inbox_reads $$, $$ values ('g_a') $$, 'inbox_reads: only own');
 select results_eq($$ select summary->>'who' from public.weekly_checks $$, $$ values ('A') $$, 'weekly_checks: only A');
 select results_eq($$ select content from public.post_repeats $$, $$ values ('repeat A') $$, 'post_repeats: only A');
+select results_eq($$ select title from public.setup_post_ideas $$, $$ values ('idea A') $$, 'setup_post_ideas: only A');
 select results_eq($$ select public.inbox_conversation_count('b1000000-0000-4000-8000-000000000001', array['new']) $$,
   array[0], 'inbox_conversation_count: nothing of B');
 select is_empty($$ select * from public.inbox_conversations('b1000000-0000-4000-8000-000000000001', array['new']) $$,
@@ -282,6 +293,8 @@ select throws_ok($$ insert into public.post_repeats (tenant_id, every, at_time, 
 select throws_ok($$ update public.post_repeats set stopped_at = now() $$, '42501', null,
   'cannot change repeats directly');
 select throws_ok($$ delete from public.post_repeats $$, '42501', null, 'cannot delete repeats directly');
+select throws_ok($$ update public.setup_post_ideas set claimed_at = now(), claim = 'post_now' $$, '42501', null,
+  'cannot claim a saved post directly (server only)');
 
 -- Allowed writes in A's own tenant.
 
@@ -328,6 +341,7 @@ select throws_ok($$ select * from public.inbox_reads $$, '42501', null, 'anon ca
 select throws_ok($$ select * from public.inbox_senders $$, '42501', null, 'anon cannot read inbox_senders');
 select throws_ok($$ select * from public.weekly_checks $$, '42501', null, 'anon cannot read weekly_checks');
 select throws_ok($$ select * from public.post_repeats $$, '42501', null, 'anon cannot read post_repeats');
+select throws_ok($$ select * from public.setup_post_ideas $$, '42501', null, 'anon cannot read setup_post_ideas');
 reset role;
 
 select * from finish();

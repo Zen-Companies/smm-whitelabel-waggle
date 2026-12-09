@@ -20,6 +20,7 @@ export {
   trialEndsAt,
 } from "./plans";
 export type { PaidPlanId, Plan, PlanId } from "./plans";
+export { countsAsAccount } from "./plans";
 export {
   isOfferReason,
   isUpgradeReason,
@@ -76,6 +77,9 @@ export { ReplyLimitNotice } from "./reply-limit-notice";
 export { chargeUsageAtCost } from "./usage-charges";
 export { TrialConversionTag } from "./trial-tag";
 export { sendTrialReminders } from "./trial-reminder-send";
+export { checkPendingFreeMonthCards } from "./card-check";
+export { releaseCancelledFreeMonthExtras } from "./free-month-extras";
+export { cardCheckReturnPath } from "./card-check-return";
 export { PLAN_HREF, PlanChip, PlanMenuRow, PlanMoreRow } from "./plan-chip";
 export type { PlanViewer } from "./plan-chip";
 export { blackFridayOn } from "./promo";
@@ -85,8 +89,10 @@ export {
   ensureReferralCode,
   grantReferralRewards,
   loadReferralStats,
+  offerTrialDays,
   ownerReferralLink,
 } from "./referrals";
+export { firstChargeAt } from "./first-charge";
 export { ReferralCard } from "./referral-card";
 export { StartCheckout } from "./start-checkout-section";
 export { InviteCard, InvitePanel, PromoBar, PromoPass } from "./promo-surfaces";
@@ -100,7 +106,6 @@ export {
 export type { SignupPlanLinks } from "./signup-plan-section";
 export type { SignupPlanCard } from "./signup-plan";
 export {
-  FREE_MONTH_ACCOUNTS,
   GRACE_DAYS,
   isSignupMode,
   releaseDue,
@@ -109,6 +114,21 @@ export {
   type OrgAccess,
   type SignupMode,
 } from "./access";
-export { AccessGate, gateSkips, orgAccessNow } from "./locked-screen";
+export { AccessGate, gateSkips, orgAccessNow, PreCardPage, preCardFor } from "./locked-screen";
+export type { PreCard } from "./locked-screen";
 export { SignupModeSwitch } from "./signup-mode-switch";
 export { loadSignupMode, signupModeNow } from "./signup-mode";
+export { CheckoutPageView } from "./checkout-page-view";
+export { CHECKOUT_PAGE, parseCheckoutPage } from "./checkout-page-link";
+// Quiet accounts, part 3 (4 Dec): the plan page opened from setup's 3 saved posts.
+export { NEXT_POSTS_FROM } from "./checkout-return";
+export { orgOnPaidPlan } from "./usage";
+
+// Combined onboarding, part 2 (approved 5 Dec): Walter's plan page words and Talk to us.
+export { checkoutAllowed } from "./plans";
+export { checkoutPageHref } from "./checkout-page-link";
+export type { CheckoutFrom } from "./checkout-page-link";
+export { chargeDay } from "./trial-reminder";
+export { TalkToUs } from "./talk-to-us";
+export { soloLock, soloLocks } from "./solo-locks";
+export type { SoloLock, SoloLockKey } from "./solo-locks";

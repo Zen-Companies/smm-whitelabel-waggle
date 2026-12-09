@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BOTTOM_TABS, isActive, NAV_ITEMS } from "./nav-items";
+import { BOTTOM_TABS, isActive, NAV_ITEMS, shellTabs, tabLabel } from "./nav-items";
 
 const tab = (label: string) => NAV_ITEMS.find((i) => i.label === label)!;
 
@@ -44,5 +44,45 @@ describe("nav items", () => {
     expect(isActive(tab("Inbox"), "/inboxes")).toBe(false);
     expect(isActive(tab("Inbox"), "/inbox/123")).toBe(true);
     expect(isActive(tab("Today"), "/inbox")).toBe(false);
+  });
+
+  it("Walter's tabs (combined part 4): six on a computer, five on a phone without Settings", () => {
+    expect(shellTabs("desktop").map((i) => [i.label, i.href])).toEqual([
+      ["Today", "/today"],
+      ["Inbox", "/inbox"],
+      ["Posts", "/posts"],
+      ["Insights", "/insights"],
+      ["Teach Waggle", "/teach"],
+      ["Settings", "/settings"],
+    ]);
+    expect(shellTabs("phone").map((i) => i.label)).toEqual([
+      "Today",
+      "Inbox",
+      "Posts",
+      "Insights",
+      "Teach Waggle",
+    ]);
+    const insights = shellTabs("phone")[3];
+    expect(isActive(insights, "/insights/posts")).toBe(true);
+    expect(isActive(shellTabs("desktop")[5], "/settings/account")).toBe(true);
+  });
+
+  it("HIG part 2 (8 Dec): the tab is Insights; the phone's bar says Teach, the sidebar Teach Waggle", () => {
+    expect(shellTabs("desktop").map((i) => tabLabel(i, "desktop"))).toEqual([
+      "Today",
+      "Inbox",
+      "Posts",
+      "Insights",
+      "Teach Waggle",
+      "Settings",
+    ]);
+    expect(shellTabs("phone").map((i) => tabLabel(i, "phone"))).toEqual([
+      "Today",
+      "Inbox",
+      "Posts",
+      "Insights",
+      "Teach",
+    ]);
+    expect(shellTabs("desktop").some((i) => i.label === "Results")).toBe(false);
   });
 });

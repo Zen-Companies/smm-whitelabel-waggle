@@ -23,6 +23,9 @@
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
   --color-danger-border: var(--danger-border);
+  --color-urgent: var(--urgent);
+  --color-urgent-soft: var(--urgent-soft);
+  --color-urgent-border: var(--urgent-border);
   --color-success: var(--success);
   --color-success-soft: var(--success-soft);
   --color-info: var(--info);
@@ -84,6 +87,10 @@
   --danger: #8c2a1e;
   --danger-soft: #fce8e6;
   --danger-border: #f2c6bf;
+  /* Closes soon (What's waiting, 2 Dec): warm red-orange, urgent but not lost. */
+  --urgent: #8c2a1e;
+  --urgent-soft: #fff1ec;
+  --urgent-border: #f4b9a6;
   --success: #1c5b36;
   --success-soft: #e7f4ec;
   /* Neutral notes; staff-only marks (Playground, staff role) too. */
@@ -132,6 +139,9 @@
   --danger: #f2a093;
   --danger-soft: #3a1712;
   --danger-border: #5a2a22;
+  --urgent: #ffb59e;
+  --urgent-soft: #3a2116;
+  --urgent-border: #6e3a26;
   --success: #7fd3a0;
   --success-soft: #12301f;
   --info: #b8c2d3;
@@ -213,7 +223,8 @@
     font-size: 12px;
     line-height: 1.3;
     font-weight: 500;
-    color: var(--ink-4);
+    /* HIG (8 Dec): ink-4 is for large text only (AA); small labels use ink-3. */
+    color: var(--ink-3);
   }
 
   /* Wordmark (design.md §2): lowercase, Inter 700, tight tracking. */
@@ -244,18 +255,24 @@
   }
 
   /* Inputs: 8px radius; focus = ink border + soft ring */
+  /* HIG (design.md §9): 44px touch target; 16px text on phones so iOS never zooms into a field. */
   .field {
     width: 100%;
-    min-height: 40px;
-    border-radius: 8px;
+    min-height: 44px;
+    border-radius: 12px;
     border: 1px solid var(--line-strong);
     background: var(--surface);
     padding: 0 12px;
-    font-size: 14px;
+    font-size: 16px;
     color: var(--ink);
     transition:
       border-color 150ms ease-out,
       box-shadow 150ms ease-out;
+  }
+  @media (min-width: 640px) {
+    .field {
+      font-size: 14px;
+    }
   }
   textarea.field {
     padding: 10px 12px;
@@ -287,7 +304,8 @@
   .segmented > a {
     display: inline-flex;
     align-items: center;
-    min-height: 34px;
+    /* HIG (8 Dec): 44px, was 34px. */
+    min-height: 44px;
     padding: 0 12px;
     border-radius: 6px;
     border: 1px solid transparent;
@@ -351,8 +369,9 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    margin: -6px -10px;
-    padding: 6px 10px;
+    /* HIG (8 Dec): a 44px tap area; the negative margin keeps the layout as it was. */
+    margin: -12px -10px;
+    padding: 12px 10px;
     border-radius: 999px;
     font-size: 14px;
     font-weight: 600;
@@ -486,7 +505,8 @@
     color: var(--honey-text);
   }
   .status-complaint {
-    color: var(--danger);
+    /* A complaint isn't an error: honey, red stays for errors (HIG pass part 2, 8 Dec). */
+    color: var(--honey-text);
   }
   .status-plain {
     color: var(--ink-3);
@@ -608,6 +628,25 @@
 }
 .bee-bob {
   animation: bee-bob 1.8s ease-in-out infinite alternate;
+}
+/* What's waiting (2 Dec): the bee flies up and down the dotted line between the columns. */
+@keyframes bee-patrol {
+  from {
+    top: 0;
+  }
+  to {
+    top: calc(100% - 16px);
+  }
+}
+.bee-patrol {
+  top: 0;
+  animation: bee-patrol 6s ease-in-out infinite alternate;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bee-patrol {
+    animation: none;
+    top: 45%;
+  }
 }
 .bee-rest {
   animation: bee-bob 3.2s ease-in-out infinite alternate;
@@ -1226,6 +1265,231 @@ label:not(:has(:checked)) .choice-bee {
   }
   .promo-burst,
   .promo-shine::after {
+    display: none;
+  }
+}
+
+/* The catch-up chat's end (board "The chat's ending", option D, approved 2 Dec): a honey balloon
+   (a hexagon with a knot and a string) floats up, wobbles and pops into confetti (honey
+   rectangles and hexagons, ink and white ribbons, a pinch of platform colours, a few tiny bees)
+   that bursts out and flutters down; "All caught up!" pops in the middle. Plays once. Reduced
+   motion: no balloon and no confetti, just the headline. */
+.wb-stage {
+  position: relative;
+  height: 260px;
+  overflow: hidden;
+}
+.wb-ballw {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  width: 90px;
+  height: 98px;
+  margin: -49px 0 0 -45px;
+  z-index: 2;
+  transform-origin: 50% 100%;
+  animation: wb-ball 1.45s ease-out 1 both;
+}
+.wb-ball {
+  position: absolute;
+  inset: 0;
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  background: linear-gradient(160deg, #ffd36b, var(--honey) 60%, #e19a05);
+}
+.wb-ball::after {
+  content: "";
+  position: absolute;
+  left: 24%;
+  top: 18%;
+  width: 16%;
+  height: 22%;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.55);
+  transform: rotate(-20deg);
+}
+.wb-knot {
+  position: absolute;
+  left: 50%;
+  top: 96px;
+  width: 12px;
+  height: 9px;
+  margin-left: -6px;
+  background: #e19a05;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+.wb-string {
+  position: absolute;
+  left: 50%;
+  top: 104px;
+  margin-left: -8px;
+  transform-origin: 8px 0;
+  animation: wb-sway 0.55s ease-in-out infinite alternate;
+}
+@keyframes wb-sway {
+  0% {
+    transform: rotate(-6deg);
+  }
+  100% {
+    transform: rotate(6deg);
+  }
+}
+@keyframes wb-ball {
+  0% {
+    transform: translateY(60px) scale(0.2);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  48% {
+    transform: translateY(0) scale(0.8) rotate(-3deg);
+  }
+  66% {
+    transform: scale(0.75, 0.82) rotate(3deg);
+  }
+  80% {
+    transform: scale(0.88, 0.8) rotate(-2deg);
+  }
+  95% {
+    transform: scale(1.05);
+    opacity: 1;
+  }
+  98% {
+    transform: scale(1.3);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+.wb-pp {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  opacity: 0;
+  animation: wb-pp 2.4s 1.4s 1 both;
+}
+@keyframes wb-pp {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0);
+    animation-timing-function: cubic-bezier(0.1, 0.8, 0.3, 1);
+  }
+  28% {
+    transform: translate(var(--dx), var(--dy));
+    animation-timing-function: cubic-bezier(0.4, 0, 0.8, 0.5);
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(calc(var(--dx) + var(--sway)), calc(var(--dy) + 300px));
+    opacity: 0;
+  }
+}
+.wb-spin {
+  display: block;
+  animation: wb-spin 2.4s 1.4s linear 1 both;
+}
+@keyframes wb-spin {
+  0% {
+    transform: rotate(0) rotateX(0);
+  }
+  100% {
+    transform: rotate(var(--rot)) rotateX(720deg);
+  }
+}
+.wb-head {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 34%;
+  z-index: 3;
+  text-align: center;
+  opacity: 0;
+  animation: wb-head 0.5s 1.35s cubic-bezier(0.2, 0.8, 0.3, 1.3) 1 both;
+}
+@keyframes wb-head {
+  0% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wb-ballw,
+  .wb-pp {
+    display: none;
+  }
+  .wb-head {
+    animation: none;
+    opacity: 1;
+  }
+}
+
+/* Card-first onboarding (approved 30 Nov): while Waggle reads, topic bubbles drift into the
+   honeycomb (each 1.8 s, one after another). Reduced motion: they sit still. */
+@keyframes hive-drift {
+  0% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--from-x)), calc(-50% + var(--from-y))) scale(1);
+  }
+  25% {
+    opacity: 1;
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% + 22px)) scale(0.4);
+  }
+}
+.hive-drift {
+  opacity: 0;
+  animation: hive-drift 1.8s ease-in infinite both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hive-drift {
+    animation: none;
+    opacity: 1;
+  }
+}
+
+/* Combined onboarding, part 3 (Walter's Q4 "Your first post is live", approved 5 Dec): a short
+   fall of honey and ink confetti over the tick, once. Reduced motion: none. */
+.q4-confetti {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.q4-confetti i {
+  position: absolute;
+  top: -12px;
+  display: block;
+  width: 7px;
+  height: 11px;
+  border-radius: 1px;
+  opacity: 0;
+  animation: q4-fall 1.8s ease-in 1 both;
+}
+@keyframes q4-fall {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--dx, 0), 220px, 0) rotate(540deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .q4-confetti {
     display: none;
   }
 }

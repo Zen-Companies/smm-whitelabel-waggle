@@ -15,6 +15,7 @@ import {
   SocialProviderError,
   EMPTY_ACCOUNT_CATEGORY,
   type AccountCategory,
+  type FacebookUserProfile,
   type TelegramConnectStatus,
   mediaKindOf,
   postMediaOf,
@@ -24,6 +25,7 @@ import {
   type AccountsHealthReport,
   type BusinessProfile,
   type AccountPicture,
+  type AccountPost,
   type CreatePostInput,
   type UpdatePostInput,
   type ProviderCommentReply,
@@ -112,6 +114,26 @@ const DEFAULT_TIMEOUT_MS = 60_000;
 const profileSchema = z.object({ profile: z.object({ _id: z.string().min(1) }) });
 const profileConflictSchema = z.object({ existingProfileId: z.string().min(1) });
 const connectSchema = z.object({ authUrl: z.url() });
+// docs.zernio.com/connect/list-facebook-pages. `access_token` is left out on purpose: never kept.
+const facebookPagesSchema = z.object({
+  pages: z
+    .array(
+      z.object({
+        id: z.string().nullish(),
+        name: z.string().nullish(),
+        username: z
+          .string()
+          .nullish()
+          .transform((v) => v?.trim() || null),
+        category: z
+          .string()
+          .nullish()
+          .transform((v) => v?.trim() || null),
+      }),
+    )
+    .catch([]),
+  truncated: z.boolean().catch(false),
+});
 const validationSchema = z.object({
   valid: z.boolean().optional(),
   errors: z
@@ -311,6 +333,11 @@ const commentAutomationSchema = z.object({
   id: z.string().min(1),
   name: z.string().catch(""),
   platform: z.string().catch(""),
+  trigger: z
+    .enum(["comment", "live_comment", "story_reply", "story_mention"])
+    .nullish()
+    .catch(null),
+  platformPostId: z.string().nullish().catch(null),
   accountId: z.string().catch(""),
   keywords: z.array(z.string()).catch([]),
   matchMode: z.enum(["exact", "contains", "word"]).catch("contains"),
@@ -345,6 +372,7 @@ const commentAutomationLogsSchema = z.object({
           commenterName: z.string().nullish(),
           commenterUsername: z.string().nullish(),
           status: z.enum(["pending", "sent", "failed", "skipped", "gated"]).catch("pending"),
+          source: z.string().nullish().catch(null),
           createdAt: z.string().nullish(),
         })
         .nullable()
@@ -352,6 +380,7 @@ const commentAutomationLogsSchema = z.object({
     )
     .catch([]),
   misses: z.object({ total: z.number().optional() }).nullish().catch(null),
+  pagination: z.object({ hasMore: z.boolean().optional() }).nullish().catch(null),
 });
 const presignSchema = z.object({ uploadUrl: z.url(), publicUrl: z.url() });
 const replySchema = z.object({ data: z.object({ commentId: z.string().min(1) }) });
@@ -416,6 +445,27 @@ const commentedPostsPageSchema = z.object({
     )
     .optional(),
   pagination: z.object({ nextCursor: z.string().nullish() }).nullish(),
+});
+// Quiet accounts (docs.zernio.com/accounts/get-account-posts, read 4 Dec). Every post field is
+// optional in the docs; `pagination.hasMore` and `nextCursor` are marked required, kept lenient.
+const accountPostsSchema = z.object({
+  posts: z
+    .array(
+      z.object({
+        id: z.string().min(1),
+        message: z.string().nullish(),
+        createdTime: z.string().nullish(),
+        permalink: z.string().nullish(),
+        picture: z.string().nullish(),
+        mediaType: z.string().nullish(),
+        commentCount: z.number().nullish(),
+        likeCount: z.number().nullish(),
+      }),
+    )
+    .nullish(),
+  pagination: z
+    .object({ hasMore: z.boolean().nullish(), nextCursor: z.string().nullish() })
+    .nullish(),
 });
 /** The earliest of the account's own inline replies (response score, 20 Nov); null if unknown. */
 function firstOwnerReplyAt(
@@ -717,7 +767,12 @@ export class ZernioSocialProvider implements SocialProvider {
     }
   }
 
-  async getConnectUrl(input: { platform: SocialPlatform; profileId: string; redirectUrl: string }) {
+  async getConnectUrl(input: {
+    platform: SocialPlatform;
+    profileId: string;
+    redirectUrl: string;
+    headless?: boolean;
+  }) {
     return call("getConnectUrl", async (withFetch) => {
       const { data } = await this.zernio.connect.getConnectUrl(
         withFetch({
@@ -725,11 +780,119 @@ export class ZernioSocialProvider implements SocialProvider {
           query: {
             profileId: input.profileId,
             redirect_url: input.redirectUrl,
-            ...connectBranding(process.env.APP_URL ?? ""),
+            // docs.zernio.com/connect/get-connect-url: `welcome=true` (and the branding that
+            // needs it) can't be combined with `headless=true` (400 INVALID_FIELD_VALUE).
+            ...(input.headless ? { headless: true } : connectBranding(process.env.APP_URL ?? "")),
           },
         }),
       );
       return { authUrl: parse(connectSchema, data, "getConnectUrl").authUrl };
+    });
+  }
+
+  /** See SocialProvider.listFacebookPages. Page access tokens are dropped by the schema. */
+  async listFacebookPages(input: {
+    profileId: string;
+    tempToken: string;
+    connectToken: string;
+    signal?: AbortSignal;
+  }) {
+    return call("listFacebookPages", async (withFetch) => {
+      // docs.zernio.com/connect/list-facebook-pages: the user token in X-Temp-Token (a query
+      // string ends up in request logs); X-Connect-Token for a headless connect.
+      const { data } = await this.zernio.connect.facebook.listFacebookPages(
+        withFetch({
+          signal: input.signal,
+          headers: { "X-Temp-Token": input.tempToken, "X-Connect-Token": input.connectToken },
+          query: { profileId: input.profileId },
+        }),
+      );
+      const found = parse(facebookPagesSchema, data, "listFacebookPages");
+      return {
+        pages: found.pages.flatMap((p) =>
+          p.id
+            ? [{ id: p.id, name: p.name || p.id, username: p.username, category: p.category }]
+            : [],
+        ),
+        truncated: found.truncated,
+      };
+    });
+  }
+
+  /** See SocialProvider.selectFacebookPage. Exactly one `pageId`. */
+  async selectFacebookPage(input: {
+    profileId: string;
+    pageId: string;
+    tempToken: string;
+    connectToken: string;
+    userProfile: FacebookUserProfile;
+    signal?: AbortSignal;
+  }) {
+    return call("selectFacebookPage", async (withFetch) => {
+      // docs.zernio.com/connect/select-facebook-page.
+      const { data } = await this.zernio.connect.facebook.selectFacebookPage(
+        withFetch({
+          signal: input.signal,
+          headers: { "X-Temp-Token": input.tempToken, "X-Connect-Token": input.connectToken },
+          body: {
+            profileId: input.profileId,
+            pageId: input.pageId,
+            userProfile: input.userProfile,
+          },
+        }),
+      );
+      const { account } = parse(
+        z.object({
+          account: z.object({
+            accountId: z.string().min(1),
+            username: z.string().nullish(),
+            displayName: z.string().nullish(),
+          }),
+        }),
+        data,
+        "selectFacebookPage",
+      );
+      return {
+        accountId: account.accountId,
+        username: account.username ?? null,
+        displayName: account.displayName ?? null,
+      };
+    });
+  }
+
+  /** See SocialProvider.listFacebookAccounts. */
+  async listFacebookAccounts(input: { profileId: string; signal?: AbortSignal }) {
+    return call("listFacebookAccounts", async (withFetch) => {
+      const { data } = await this.zernio.accounts.listAccounts(
+        withFetch({
+          signal: input.signal,
+          query: { profileId: input.profileId, platform: "facebook", limit: 100 },
+        }),
+      );
+      const accounts = parse(
+        z.object({
+          accounts: z
+            .array(
+              z.object({
+                _id: z.string().min(1),
+                platform: z.string().catch(""),
+                platformUserId: z.string().nullish(),
+                displayName: z.string().nullish(),
+                username: z.string().nullish(),
+              }),
+            )
+            .catch([]),
+        }),
+        data,
+        "listFacebookAccounts",
+      ).accounts;
+      return accounts
+        .filter((a) => a.platform === "facebook")
+        .map((a) => ({
+          accountId: a._id,
+          pageId: a.platformUserId || null,
+          name: a.displayName || a.username || null,
+        }));
     });
   }
 
@@ -3452,6 +3615,8 @@ export class ZernioSocialProvider implements SocialProvider {
                   id: a.id,
                   name: a.name,
                   platform: a.platform,
+                  trigger: a.trigger ?? "comment",
+                  platformPostId: a.platformPostId || null,
                   accountId: a.accountId,
                   keywords: a.keywords,
                   matchMode: a.matchMode,
@@ -3490,7 +3655,12 @@ export class ZernioSocialProvider implements SocialProvider {
           body: {
             profileId: input.profileId,
             accountId: input.automation.accountId,
-            trigger: "comment",
+            trigger: input.automation.trigger ?? "comment",
+            // Automations round 2: one post, else every post (account-wide).
+            ...(input.automation.platformPostId
+              ? { platformPostId: input.automation.platformPostId }
+              : {}),
+            ...(input.automation.postTitle ? { postTitle: input.automation.postTitle } : {}),
             isActive: input.isActive,
             ...automationBody(input.automation),
           },
@@ -3533,13 +3703,18 @@ export class ZernioSocialProvider implements SocialProvider {
     });
   }
 
-  async listCommentAutomationLogs(input: { id: string; limit?: number; signal?: AbortSignal }) {
+  async listCommentAutomationLogs(input: {
+    id: string;
+    limit?: number;
+    skip?: number;
+    signal?: AbortSignal;
+  }) {
     return call("listCommentAutomationLogs", async (withFetch) => {
       const { data } = await this.zernio.commentautomations.listCommentAutomationLogs(
         withFetch({
           signal: input.signal,
           path: { automationId: input.id },
-          query: { limit: input.limit ?? 10 },
+          query: { limit: input.limit ?? 10, ...(input.skip ? { skip: input.skip } : {}) },
         }),
       );
       const parsed = parse(commentAutomationLogsSchema, data, "listCommentAutomationLogs");
@@ -3554,11 +3729,13 @@ export class ZernioSocialProvider implements SocialProvider {
                     : (l.commenterName ?? "Someone"),
                   status: l.status,
                   at: l.createdAt ?? null,
+                  source: l.source ?? null,
                 },
               ]
             : [],
         ),
         misses: parsed.misses?.total ?? 0,
+        hasMore: parsed.pagination?.hasMore ?? false,
       };
     });
   }
@@ -4508,6 +4685,38 @@ export class ZernioSocialProvider implements SocialProvider {
         nextCursor: page.pagination?.hasMore ? (page.pagination.cursor ?? null) : null,
       };
     });
+  }
+
+  // docs.zernio.com/accounts/get-account-posts (read 4 Dec): GET /v1/accounts/{accountId}/posts,
+  // `limit` (up to 100, above returns 400) and `cursor`; the installed SDK's getAccountPosts has
+  // no query, so this goes through raw().
+  async listAccountPosts(input: {
+    accountId: string;
+    cursor?: string | null;
+    limit?: number;
+    signal?: AbortSignal;
+  }): Promise<{ posts: AccountPost[]; nextCursor: string | null }> {
+    const query = new URLSearchParams({ limit: String(Math.min(100, input.limit ?? 100)) });
+    if (input.cursor) query.set("cursor", input.cursor);
+    const page = await this.raw(
+      "listAccountPosts",
+      `/v1/accounts/${encodeURIComponent(input.accountId)}/posts?${query.toString()}`,
+      accountPostsSchema,
+      { method: "GET", signal: input.signal },
+    );
+    return {
+      posts: (page.posts ?? []).map((p) => ({
+        id: p.id,
+        message: p.message ?? null,
+        createdTime: p.createdTime ?? null,
+        permalink: p.permalink ?? null,
+        picture: p.picture ?? null,
+        mediaType: p.mediaType ?? null,
+        commentCount: p.commentCount ?? null,
+        likeCount: p.likeCount ?? null,
+      })),
+      nextCursor: page.pagination?.hasMore ? (page.pagination.nextCursor ?? null) : null,
+    };
   }
 
   async listConversations(input: {

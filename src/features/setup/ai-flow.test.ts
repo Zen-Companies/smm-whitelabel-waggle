@@ -7,6 +7,7 @@ const base = {
   reviewed: false,
   finished: false,
   savedScreen: null,
+  auto: true,
 } as const;
 
 describe("aiScreenToOpen", () => {
@@ -36,11 +37,21 @@ describe("aiScreenToOpen", () => {
     expect(aiScreenToOpen({ ...base, requested: "chat" })).toBeNull();
   });
 
-  it("after setup, only the review (for what an AI adds later)", () => {
+  it("after setup, the review (for what an AI adds later) and Connect your AI, never the choice", () => {
     const done = { ...base, finished: true, teachWay: "ai" as const, reviewed: true };
     expect(aiScreenToOpen(done)).toBeNull();
     expect(aiScreenToOpen({ ...done, requested: "ai-review" })).toBe("ai-review");
     expect(aiScreenToOpen({ ...done, requested: "teach" })).toBe("ai-review");
+    // Teach Waggle, Business info's "Set up with your AI" (9 Dec).
+    expect(aiScreenToOpen({ ...done, requested: "ai" })).toBe("ai");
+  });
+
+  it("Walter's combined onboarding (QUIET_PATH_ENABLED): only a link opens an AI screen", () => {
+    const quiet = { ...base, auto: false };
+    expect(aiScreenToOpen(quiet)).toBeNull();
+    expect(aiScreenToOpen({ ...quiet, teachWay: "ai" })).toBeNull();
+    expect(aiScreenToOpen({ ...quiet, requested: "ai" })).toBe("ai");
+    expect(aiScreenToOpen({ ...quiet, requested: "teach" })).toBe("teach");
   });
 });
 

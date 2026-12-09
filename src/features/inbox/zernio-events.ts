@@ -35,13 +35,15 @@ export const commentEventSchema = z.object({
     }),
     createdAt: z.string(),
   }),
-  // The post the comment is on; only its link is kept ("Open in Instagram"). https links only.
+  // The post the comment is on: its link ("Open in Instagram", https only) and, since 9 Dec
+  // (replies read the post), its caption, the owner's own words the reply is written about.
   post: z
     .object({
       permalink: z
         .url({ protocol: /^https$/ })
         .optional()
         .catch(undefined),
+      content: z.string().nullish().catch(null),
     })
     .optional(),
   account: accountBlock,
@@ -132,6 +134,8 @@ export const postEventSchema = z.object({
         // The account this target posted through (a post can span several of one platform).
         accountId: z.string().optional().catch(undefined),
         status: z.string(),
+        // The post's id on the platform (Automations round 2: a post's own comment word).
+        platformPostId: z.string().optional().catch(undefined),
         publishedUrl: z.string().optional(),
         error: z.string().optional(),
         errorCategory: z.string().optional(),

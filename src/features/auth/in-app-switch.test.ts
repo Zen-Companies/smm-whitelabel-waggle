@@ -117,6 +117,14 @@ describe("cardCopy", () => {
       "TikTok’s browser breaks the sign-in to your accounts. One tap and you’re back.",
     );
   });
+  it("Connect with a one-time sign-in link (Fix 8): you stay signed in, once, for 10 minutes", () => {
+    expect(cardCopy("Instagram", "ios", "connect", true)).toEqual({
+      title: "Open Waggle in Safari to connect",
+      body: "Instagram and Facebook can’t sign in inside Instagram’s app. You stay signed in.",
+      footer: "The link works once, for 10 minutes.",
+      copyLabel: "Open Waggle in Safari",
+    });
+  });
 });
 
 describe("noteCopy", () => {

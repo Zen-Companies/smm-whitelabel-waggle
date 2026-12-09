@@ -13,13 +13,12 @@ export const supportsCommentAutomation = (platform: string) =>
 
 type Field = "name" | "accountId" | "dmMessage" | "commentReply" | "button";
 export type ParseResult =
-  | { ok: true; value: CommentAutomationInput }
-  | { ok: false; field: Field; error: string };
+  { ok: true; value: CommentAutomationInput } | { ok: false; field: Field; error: string };
 
 const text = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 
 /** "{first name}" as owners write it → Zernio's placeholder. */
-const placeholders = (s: string) => s.replace(/\{\s*first\s*name\s*\}/gi, "{{first_name}}");
+export const placeholders = (s: string) => s.replace(/\{\s*first\s*name\s*\}/gi, "{{first_name}}");
 
 export function parseCommentDmForm(f: FormData): ParseResult {
   const platform = text(f, "platform");
@@ -27,14 +26,19 @@ export function parseCommentDmForm(f: FormData): ParseResult {
   const accountId = text(f, "accountId");
   if (!name) return { ok: false, field: "name", error: "Give it a name." };
   if (!accountId || !supportsCommentAutomation(platform)) {
-    return { ok: false, field: "accountId", error: "Pick an Instagram, Facebook, TikTok, Threads, LinkedIn or YouTube account." };
+    return {
+      ok: false,
+      field: "accountId",
+      error: "Pick an Instagram, Facebook, TikTok, Threads, LinkedIn or YouTube account.",
+    };
   }
   const keywords = text(f, "keywords")
     .split(",")
     .map((k) => k.trim())
     .filter(Boolean)
     .slice(0, 50);
-  const matchMode = (["exact", "contains", "word"] as const).find((m) => m === text(f, "matchMode")) ?? "contains";
+  const matchMode =
+    (["exact", "contains", "word"] as const).find((m) => m === text(f, "matchMode")) ?? "contains";
   const commentReply = placeholders(text(f, "commentReply"));
   const value: CommentAutomationInput = {
     name: name.slice(0, 100),
@@ -52,15 +56,27 @@ export function parseCommentDmForm(f: FormData): ParseResult {
     const url = text(f, "buttonUrl");
     if (title || url) {
       if (!title || title.length > 20) {
-        return { ok: false, field: "button", error: "A button needs a label of up to 20 characters." };
+        return {
+          ok: false,
+          field: "button",
+          error: "A button needs a label of up to 20 characters.",
+        };
       }
       if (!/^https:\/\/\S+\.\S+/.test(url)) {
-        return { ok: false, field: "button", error: "A button needs a link that starts with https://." };
+        return {
+          ok: false,
+          field: "button",
+          error: "A button needs a link that starts with https://.",
+        };
       }
       value.button = { title, url };
     }
   } else if (!commentReply) {
-    return { ok: false, field: "commentReply", error: "Write the public reply: it's all this platform allows." };
+    return {
+      ok: false,
+      field: "commentReply",
+      error: "Write the public reply: it's all this platform allows.",
+    };
   }
   return { ok: true, value };
 }

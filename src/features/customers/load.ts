@@ -1,6 +1,7 @@
 import "server-only";
 import { loadTenantAiSpend, type AiSpend } from "@/lib/llm";
 import type { ServiceClient } from "@/lib/supabase/service";
+import { stuckPlatforms, type Stuck } from "@/features/accounts";
 import { emailsOf } from "@/lib/supabase/users";
 import type { User } from "@supabase/supabase-js";
 import {
@@ -9,7 +10,9 @@ import {
   chatAnswered,
   type AttemptLite,
   crmEvent,
+  journeyEvent,
   failedTries,
+  unfinishedTries,
   type Flag,
   flagsFor,
   isInApp,
@@ -25,6 +28,7 @@ import {
   rangeStart,
   type Source,
   type SourceKind,
+  signupBrowser,
   sourceOf,
   type Stage,
   stageCounts,
@@ -33,6 +37,7 @@ import {
   whereLine,
 } from "./derive";
 import { mergeBySignup, signupRow, usersWithoutBusiness } from "./signups";
+import { customerSummary } from "./summary";
 
 // Staff → Customers: the server reads (service role, after the permission check in the view).
 // Counts, ids, codes and labels only; never a customer's message text (rule 10).
@@ -88,10 +93,14 @@ export interface CustomerRow {
   browser: string | null;
   /** The newest connect try, for "In progress · N min" (staff connect trace, 26 Nov). */
   lastTry: { outcome: string | null; startedAt: string } | null;
+  /** The short summary line (hotfix 6 Dec); business rows only. */
+  summary?: string;
   plan: PlanKind;
   planLabel: string;
   flags: Flag[];
   handles: string[];
+  /** Platforms they're stuck on (8 Dec); business rows only. */
+  stuck?: Stuck[];
 }
 
 interface Shared {
@@ -126,7 +135,9 @@ async function gather(db: ServiceClient, tenants: Shared["tenants"]) {
     inChunks(ids, (c) =>
       db
         .from("connect_attempts")
-        .select("tenant_id, platform, outcome, started_at, outcome_at, user_agent_class")
+        .select(
+          "tenant_id, platform, outcome, started_at, outcome_at, user_agent_class, returned_at, came_back_at, owner_reason",
+        )
         .in("tenant_id", c),
     ),
     inChunks(ids, (c) =>
@@ -233,7 +244,23 @@ function rowFor(
     outcome: a.outcome,
     startedAt: a.started_at,
     userAgentClass: a.user_agent_class,
+    returnedAt: a.returned_at,
+    cameBackAt: a.came_back_at,
+    ownerReason: a.owner_reason,
   }));
+  // Stuck on a platform (8 Dec): 2+ tries in 7 days that never finished, not connected now.
+  const stuck: Stuck[] = stuckPlatforms(
+    attempts.map((a) => ({
+      platform: a.platform,
+      startedAt: a.startedAt,
+      outcome: a.outcome,
+      returnedAt: a.returnedAt ?? null,
+      cameBackAt: a.cameBackAt ?? null,
+      ownerReason: a.ownerReason ?? null,
+    })),
+    now,
+    [...new Set(live.filter((a) => a.status === "active").map((a) => a.platform))],
+  );
   const checkouts = g.checkoutsBy.get(t.id) ?? [];
   const startedAt = lastOf(checkouts, "billing.checkout_started");
   const lastStart = checkouts.find(
@@ -267,6 +294,19 @@ function rowFor(
     startedAt,
   );
   const confirmation = ownerId ? g.confirmationOf.get(ownerId) : undefined;
+  const reading = (g.catchUpsBy.get(t.id) ?? []).some((c) => c.stage !== "done");
+  const summary = customerSummary(
+    {
+      stage,
+      attempts,
+      connected: [...new Set(live.map((a) => a.platform))],
+      reading,
+      billing: null,
+      lastActivityAt,
+      now,
+    },
+    { short: true },
+  );
   const source = sourceOf(ownerId ? (g.signedUpOf.get(ownerId) ?? null) : null);
   return {
     id: t.id,
@@ -285,25 +325,32 @@ function rowFor(
     where: whereLine({
       stage,
       attempts,
-      reading: (g.catchUpsBy.get(t.id) ?? []).some((c) => c.stage !== "done"),
+      reading,
       setupChat: t.setup_chat,
       checkoutPlan: typeof startDetails?.plan === "string" ? startDetails.plan : null,
       planLabel: plan.label,
     }),
     lastActivityAt,
-    browser: lastTry?.userAgentClass ?? null,
+    // The last connect try's browser, else the one they signed up in (1 Dec).
+    browser:
+      lastTry?.userAgentClass ??
+      signupBrowser(ownerId ? (g.signedUpOf.get(ownerId) ?? null) : null),
     lastTry: lastTry ? { outcome: lastTry.outcome, startedAt: lastTry.startedAt } : null,
+    summary,
     plan: plan.kind,
     planLabel: plan.label,
     flags: flagsFor({
       stage,
       failedTries: failedTries(attempts),
+      unfinishedTries: unfinishedTries(attempts, now),
+      stuck,
       lastActivityAt,
       offboardedAt: t.offboarded_at,
       isTest: t.is_test,
       now,
     }),
     handles: accounts.flatMap((a) => (a.username ? [a.username] : [])),
+    stuck,
   };
 }
 
@@ -499,6 +546,18 @@ export interface AttemptRow {
   zernioRequestId: string | null;
   zernioAccountId: string | null;
   zernioProfileId: string | null;
+  /** 8 Dec: what happened after the tap, and the try's context. */
+  cameBackAt: string | null;
+  awayMs: number | null;
+  ownerReason: string | null;
+  ownerNote: string | null;
+  client: unknown;
+  originScreen: string | null;
+  firstAccount: boolean | null;
+  tryNumber: number | null;
+  msOnScreenBeforeTap: number | null;
+  plan: string | null;
+  welcomeScreen: boolean | null;
 }
 
 export interface CustomerDetail {
@@ -555,12 +614,17 @@ export interface CustomerDetail {
   billing: {
     stripeCustomerId: string | null;
     subscriptionStatus: string | null;
+    trialEndsAt: string | null;
     planLabel: string;
     checkoutsStarted: number;
     checkoutsReturned: number;
     aiSpend: AiSpend | null;
   };
   ghlContactId: string | null;
+  /** Step 2's read of 30 days still running. */
+  reading: boolean;
+  /** Their newest feedback note's "OK to contact" and their SMS choice; null when not given. */
+  contact: { feedbackOk: boolean | null; smsOk: boolean | null };
 }
 
 const isStaffName = (email: string | undefined) => (email ? email.split("@")[0] : null);
@@ -619,11 +683,13 @@ export async function loadCustomerDetail(
     mornings,
     aiSpend,
     authUser,
+    feedbackNote,
+    userContact,
   ] = await Promise.all([
     db
       .from("connect_attempts")
       .select(
-        "id, platform, mode, started_at, returned_at, outcome, outcome_at, error, error_reason, error_message, is_user_fixable, stage, step, platform_error, user_agent_class, user_agent, zernio_request_id, zernio_account_id, zernio_profile_id",
+        "id, platform, mode, started_at, returned_at, outcome, outcome_at, error, error_reason, error_message, is_user_fixable, stage, step, platform_error, user_agent_class, user_agent, zernio_request_id, zernio_account_id, zernio_profile_id, came_back_at, away_ms, owner_reason, owner_note, client, origin_screen, first_account, try_number, ms_on_screen_before_tap, plan, welcome_screen",
       )
       .eq("tenant_id", tenantId)
       .order("started_at", { ascending: false })
@@ -687,6 +753,19 @@ export async function loadCustomerDetail(
       : Promise.resolve({ data: [], error: null }),
     loadTenantAiSpend(db, tenantId, now).catch(() => null),
     ownerId ? db.auth.admin.getUserById(ownerId) : Promise.resolve(null),
+    ownerId
+      ? db
+          .from("feedback")
+          .select("contact_ok")
+          .eq("user_id", ownerId)
+          .eq("kind", "note")
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+    ownerId
+      ? db.from("user_contact").select("sms_consent").eq("user_id", ownerId).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
   ]);
 
   const actorName = await actorNamer(
@@ -715,6 +794,17 @@ export async function loadCustomerDetail(
     zernioRequestId: a.zernio_request_id,
     zernioAccountId: a.zernio_account_id,
     zernioProfileId: a.zernio_profile_id,
+    cameBackAt: a.came_back_at,
+    awayMs: a.away_ms,
+    ownerReason: a.owner_reason,
+    ownerNote: a.owner_note,
+    client: a.client,
+    originScreen: a.origin_screen,
+    firstAccount: a.first_account,
+    tryNumber: a.try_number,
+    msOnScreenBeforeTap: a.ms_on_screen_before_tap,
+    plan: a.plan,
+    welcomeScreen: a.welcome_screen,
   }));
 
   const emailEvents: TimelineEvent[] = [];
@@ -748,6 +838,7 @@ export async function loadCustomerDetail(
   }
 
   const timeline = mergeTimeline(
+    ownerId ? await loadJourney(db, ownerId) : [],
     (audit.data ?? []).map((a) => auditEvent(a, actorName)),
     attemptRows.map(attemptEvent),
     (crm.data ?? []).map(crmEvent),
@@ -843,12 +934,18 @@ export async function loadCustomerDetail(
     billing: {
       stripeCustomerId: bill?.stripe_customer_id ?? null,
       subscriptionStatus: bill?.status ?? null,
+      trialEndsAt: bill?.trial_ends_at ?? null,
       planLabel: row.planLabel,
       checkoutsStarted: checkouts.filter((c) => c.action === "billing.checkout_started").length,
       checkoutsReturned: checkouts.filter((c) => c.action === "billing.checkout_returned").length,
       aiSpend,
     },
     ghlContactId: (crm.data ?? []).find((c) => c.ghl_contact_id)?.ghl_contact_id ?? null,
+    reading: (catchUps.data ?? []).some((c) => c.stage !== "done"),
+    contact: {
+      feedbackOk: feedbackNote.data?.contact_ok ?? null,
+      smsOk: userContact.data?.sms_consent ?? null,
+    },
   };
 }
 
@@ -922,6 +1019,17 @@ export async function signupTarget(
   const own = (members ?? []).find((m) => m.organizations?.personal_of === userId);
   const orgId = own?.organization_id ?? orgIds[0];
   return orgId ? { kind: "signup", orgId } : null;
+}
+
+/** A person's steps from sign-up to card (P0 D2, 1 Dec), as timeline lines. Never fails the page. */
+async function loadJourney(db: ServiceClient, userId: string): Promise<TimelineEvent[]> {
+  const { data } = await db
+    .from("journey_steps")
+    .select("id, at, step, details")
+    .eq("user_id", userId)
+    .order("at", { ascending: false })
+    .limit(200);
+  return (data ?? []).map(journeyEvent);
 }
 
 export interface SignupDetail {
@@ -1065,6 +1173,7 @@ export async function loadSignupDetail(
       others: Math.max(0, orgIds.length - 1),
     },
     timeline: mergeTimeline(
+      await loadJourney(db, userId),
       (audit ?? []).map((a) => auditEvent(a, actorName)),
       crmRows.map(crmEvent),
       emailEvents,

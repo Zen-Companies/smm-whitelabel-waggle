@@ -238,4 +238,18 @@ describe("parseProgress", () => {
     expect(parseProgress(p)).toEqual(p);
     expect(parseProgress({ ...progress(), topQuestionsReady: "yes" })).toBeNull();
   });
+
+  it("carries the page's own posts and the read's start (quiet accounts, 4 Dec)", () => {
+    const p = progress({
+      postsFound: 2,
+      postTimes: ["2026-12-03T09:00:00.000Z"],
+      postLikes: 4,
+      postComments: null,
+      startedAt: "2026-12-04T10:00:00.000Z",
+    });
+    expect(parseProgress(p)).toEqual(p);
+    // Unknown (the listing failed) is null, never a made-up 0.
+    expect(parseProgress(progress({ postsFound: null }))).toEqual(progress({ postsFound: null }));
+    expect(parseProgress({ ...progress(), postsFound: -1 })).toBeNull();
+  });
 });

@@ -10,6 +10,25 @@ import {
   SignOutEverywhere,
 } from "./account-forms";
 import { ThemeChoice } from "@/components/app/theme-choice";
+import { formatPhone } from "@/lib/phone";
+import { PhoneForm } from "./phone-form";
+import { loadUserPhone, type UserPhone } from "./phone-store";
+
+const SOURCE_WORDS: Record<string, string> = {
+  signup: "at sign-up",
+  after_google: "at sign-up",
+  settings: "in Settings",
+};
+
+/** "Turned on 2 Dec at sign-up", or null while texting is off. */
+function consentLine(p: UserPhone | null): string | null {
+  if (!p?.smsConsent || !p.smsConsentAt) return null;
+  const day = new Date(p.smsConsentAt).toLocaleDateString("en-US", {
+    day: "numeric",
+    month: "short",
+  });
+  return `Turned on ${day} ${SOURCE_WORDS[p.smsConsentSource ?? ""] ?? ""}`.trim();
+}
 
 const notice: Record<string, string> = {
   changed: "Your email is changed. Sign in with the new one from now on.",
@@ -24,9 +43,10 @@ const notice: Record<string, string> = {
 export async function AccountSection({ emailNotice }: { emailNotice?: string }) {
   const user = await getCurrentUser();
   const db = getServiceClient();
-  const [{ data: hasPassword }, { data: blockers }] = await Promise.all([
+  const [{ data: hasPassword }, { data: blockers }, phone] = await Promise.all([
     db.rpc("login_has_password", { p_user: user.id }),
     db.rpc("login_deletion_blockers", { p_user: user.id }),
+    loadUserPhone(db, user.id),
   ]);
   const google = (user.identities ?? []).find((i) => i.provider === "google");
   const googleEmail =
@@ -48,13 +68,22 @@ export async function AccountSection({ emailNotice }: { emailNotice?: string }) 
         <h3 className="text-base font-semibold">Profile</h3>
         <NameForm name={name} />
         <EmailRow email={email} />
+        {/* Mobile number and texting (approved 2 Dec). */}
+        <PhoneForm
+          phone={phone ? formatPhone(phone.phone).replace(/^\+1 /, "") : ""}
+          country={phone?.country ?? null}
+          smsConsent={phone?.smsConsent ?? false}
+          consentLine={consentLine(phone)}
+        />
       </section>
 
       <section className="card flex flex-col gap-3 p-5" aria-labelledby="appearance-title">
         <h3 id="appearance-title" className="text-base font-semibold">
           Appearance
         </h3>
-        <p className="text-ink-2 text-sm">Light, dark, or whatever your device uses. Saved on this device.</p>
+        <p className="text-ink-2 text-sm">
+          Light, dark, or whatever your device uses. Saved on this device.
+        </p>
         <ThemeChoice className="self-start" />
       </section>
 

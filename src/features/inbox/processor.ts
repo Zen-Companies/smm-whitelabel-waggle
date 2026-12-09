@@ -13,6 +13,7 @@ import {
 } from "@/lib/jobs";
 import type { Json } from "@/lib/supabase/database.types";
 import type { ServiceClient } from "@/lib/supabase/service";
+import { hideClaimedIfIgnored } from "./ignored-store";
 import {
   nextStatus,
   PAUSABLE_STATUSES,
@@ -113,6 +114,9 @@ export async function processDueItems(deps: ProcessDeps): Promise<ProcessSummary
   return summary;
 }
 
+/** Steps before a reply exists or is on its way: where an ignored person's message is stopped. */
+const WORK_BEFORE_REPLY = ["new", "classified", "drafted"] as const;
+
 type Outcome = "advanced" | "retried" | "failed" | "paused" | "released";
 
 /**
@@ -137,6 +141,15 @@ async function processItem(deps: ProcessDeps, item: ClaimedItem): Promise<Outcom
       details: { accountStatus: item.accountStatus },
     });
     return "paused";
+  }
+
+  // Ignore a person (9 Dec): a message from someone the owner ignores goes to Hidden before any
+  // step (no AI, no draft, no lead). Arrival already did this; this catches the rest.
+  if (
+    (WORK_BEFORE_REPLY as readonly string[]).includes(status) &&
+    (await hideClaimedIfIgnored(db, { ...item, status }))
+  ) {
+    return "advanced";
   }
 
   let advanced = false;

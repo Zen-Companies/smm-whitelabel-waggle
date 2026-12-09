@@ -1,16 +1,9 @@
 "use client";
 
-import { X } from "lucide-react";
 import Link from "next/link";
-import {
-  useEffect,
-  useEffectEvent,
-  useRef,
-  useActionState,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useActionState, useState, useSyncExternalStore } from "react";
 import { BeeBody } from "@/components/app/bee";
+import { Sheet } from "@/components/app/sheet";
 import { PlatformMark } from "@/components/app/platform-mark";
 import { cn } from "cn";
 import type { CarryOnActions, CarryOnPlan } from "./carry-on";
@@ -32,64 +25,7 @@ const serverWallet = (): Wallet => "none";
 // comes back to this page with the pop-up open again, saying how it went. Feedback in place, no
 // toasts (design.md §4). Teammates see who can upgrade instead of the pay buttons.
 
-/** The frame every plan pop-up uses. Esc, × and the backdrop close it when `closable`. */
-export function Sheet({
-  labelledBy,
-  onClose,
-  closable = true,
-  children,
-}: {
-  labelledBy: string;
-  onClose: () => void;
-  closable?: boolean;
-  children: React.ReactNode;
-}) {
-  const box = useRef<HTMLDivElement>(null);
-  const onEscape = useEffectEvent(() => {
-    if (closable) onClose();
-  });
-  useEffect(() => {
-    box.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onEscape();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-  return (
-    <>
-      <div
-        aria-hidden
-        className="bg-ink/30 fixed inset-0 z-[80]"
-        onClick={closable ? onClose : undefined}
-      />
-      <div
-        ref={box}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={labelledBy}
-        tabIndex={-1}
-        className="bg-surface border-line text-ink fixed inset-x-0 bottom-0 z-[90] flex max-h-[92dvh] flex-col overflow-y-auto rounded-t-[24px] border px-[18px] pt-3 pb-[max(18px,env(safe-area-inset-bottom))] shadow-[0_12px_32px_rgba(23,20,15,0.14)] outline-none sm:inset-x-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:w-[calc(100%-32px)] sm:max-w-[400px] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-[20px] sm:p-5"
-      >
-        <span
-          aria-hidden
-          className="bg-line-strong mx-auto mb-3 h-[5px] w-10 rounded-full sm:hidden"
-        />
-        {closable && (
-          <button
-            type="button"
-            aria-label="Close"
-            onClick={onClose}
-            className="bg-subtle text-ink-2 hover:text-ink absolute top-2.5 right-3 hidden size-[30px] place-items-center rounded-full sm:grid"
-          >
-            <X className="size-4" aria-hidden />
-          </button>
-        )}
-        {children}
-      </div>
-    </>
-  );
-}
+export { Sheet } from "@/components/app/sheet";
 
 const TONE: Record<StripBox["tone"], string> = {
   done: "bg-success-soft text-success border-transparent",
@@ -142,7 +78,7 @@ function Strip({ boxes }: { boxes: StripBox[] }) {
         <div
           key={i}
           className={cn(
-            "flex min-w-0 flex-1 flex-col items-center gap-px rounded-xl border-[1.5px] px-1.5 py-2 text-center text-[11.5px]",
+            "flex min-w-0 flex-1 flex-col items-center gap-px rounded-xl border-[1.5px] px-1.5 py-2 text-center text-xs",
             TONE[b.tone],
           )}
         >
@@ -313,7 +249,7 @@ export function UpgradePopup({
             <button
               type="button"
               onClick={onDone}
-              className="text-ink-2 hover:text-ink min-h-10 self-center text-[13.5px] font-semibold underline"
+              className="text-ink-2 hover:text-ink min-h-11 self-center text-[13.5px] font-semibold underline"
             >
               Done
             </button>
@@ -399,7 +335,7 @@ export function UpgradePopup({
           <Link
             href="/inbox"
             onClick={onClose}
-            className="text-ink-2 hover:text-ink inline-flex min-h-10 items-center self-center text-[13.5px] font-semibold underline"
+            className="text-ink-2 hover:text-ink inline-flex min-h-11 items-center self-center text-[13.5px] font-semibold underline"
           >
             {content.keep.label}
           </Link>
@@ -407,7 +343,7 @@ export function UpgradePopup({
           <button
             type="button"
             onClick={onClose}
-            className="text-ink-2 hover:text-ink min-h-10 self-center text-[13.5px] font-semibold underline"
+            className="text-ink-2 hover:text-ink min-h-11 self-center text-[13.5px] font-semibold underline"
           >
             {content.keep.label}
           </button>

@@ -49,6 +49,68 @@ describe("MockSocialProvider", () => {
   });
 });
 
+describe("headless Facebook (one Page per business)", () => {
+  it("comes back asking for a Page, lists three, and connects only the one picked", async () => {
+    const social = new MockSocialProvider(undefined, { sampleInbox: true });
+    const { authUrl } = await social.getConnectUrl({
+      platform: "facebook",
+      profileId: "prof1",
+      redirectUrl: "http://localhost:3000/connect/facebook/return?via=here",
+      headless: true,
+    });
+    const back = new URL(authUrl);
+    expect(back.pathname).toBe("/connect/facebook/return");
+    expect(back.searchParams.get("step")).toBe("select_page");
+    expect(back.searchParams.get("via")).toBe("here");
+    // Encoded twice on the wire, like Zernio.
+    expect(JSON.parse(decodeURIComponent(back.searchParams.get("userProfile")!))).toMatchObject({
+      name: "Sam Reyes",
+    });
+    const tokens = {
+      profileId: "prof1",
+      tempToken: back.searchParams.get("tempToken")!,
+      connectToken: back.searchParams.get("connect_token")!,
+    };
+    const { pages } = await social.listFacebookPages(tokens);
+    expect(pages.map((p) => p.name)).toEqual([
+      "Harbour Bean Café",
+      "Harbour Bean Roastery",
+      "Sam Reyes Photography",
+    ]);
+    // Nothing connected before the pick.
+    expect((await social.getAccountsHealth({ profileId: "prof1" })).accounts).toEqual([]);
+    const account = await social.selectFacebookPage({
+      ...tokens,
+      pageId: "mock_page_roastery",
+      userProfile: {},
+    });
+    expect(account.displayName).toBe("Harbour Bean Roastery");
+    expect(await social.listFacebookAccounts({ profileId: "prof1" })).toEqual([
+      { accountId: account.accountId, pageId: "mock_page_roastery", name: "Harbour Bean Roastery" },
+    ]);
+    const health = await social.getAccountsHealth({ profileId: "prof1" });
+    expect(health.accounts.map((a) => [a.accountId, a.platform])).toEqual([
+      [account.accountId, "facebook"],
+    ]);
+  });
+
+  it("refuses an unknown token or Page", async () => {
+    const social = new MockSocialProvider();
+    await expect(
+      social.listFacebookPages({ profileId: "p", tempToken: "x", connectToken: "c" }),
+    ).rejects.toThrow(/401/);
+    await expect(
+      social.selectFacebookPage({
+        profileId: "p",
+        pageId: "nope",
+        tempToken: "mock_fb_temp_1",
+        connectToken: "c",
+        userProfile: {},
+      }),
+    ).rejects.toThrow(/400/);
+  });
+});
+
 describe("demo contacts", () => {
   it("a demo business starts with its Inbox people; other businesses start empty", async () => {
     const p = new MockSocialProvider();

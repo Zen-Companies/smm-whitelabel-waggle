@@ -14,7 +14,7 @@ import { getServiceClient } from "@/lib/supabase/service";
 export type CheckInState = { error?: string; saved?: string };
 
 async function saveOptOut(
-  kind: "check_in" | "weekly",
+  kind: "check_in" | "weekly" | "post_approval",
   action: string,
   formData: FormData,
 ): Promise<CheckInState> {
@@ -50,4 +50,12 @@ export async function saveWeeklyEmails(
   formData: FormData,
 ): Promise<CheckInState> {
   return saveOptOut("weekly", "weekly_emails_changed", formData);
+}
+
+/** Posts Round 5, part 2: the email when a teammate's post waits for your OK. */
+export async function saveApprovalEmails(
+  _prev: CheckInState,
+  formData: FormData,
+): Promise<CheckInState> {
+  return saveOptOut("post_approval", "approval_emails_changed", formData);
 }

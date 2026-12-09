@@ -5,7 +5,6 @@ import { NoObjectGeneratedError } from "ai";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { redraftAfterAnswerChange } from "@/features/catch-up";
-import { embedEntry } from "@/features/knowledge-base";
 import { BRAND_NAME_MAX, getTenantFor, NOT_ALLOWED } from "@/features/tenants";
 import { writeAudit } from "@/lib/audit";
 import { BUSINESS_PROFILE_MAX } from "@/lib/classifier/business-context";
@@ -19,14 +18,12 @@ import { chatSavedOf, kindAnswer, MISSING_FIELDS, type ChatSaved } from "./chat"
 import { chatLogSchema, kindChangedLine, nameSavedLine } from "./chat-log";
 import {
   FACT_FIELDS,
-  FIELD_TITLE,
   answerTurn,
   editorTurn,
   fieldValue,
   hoursTurn,
   knownFacts,
   looksSecret,
-  savedLine,
   TYPED_MAX,
   typedOutputSchema,
   typedSystemPrompt,
@@ -37,6 +34,7 @@ import {
 } from "./chat-fields";
 import { formatHours, openDaysSchema, weekOf } from "./chat-hours";
 import { typingAllowed } from "./chat-limit";
+import { storeBusinessFact } from "./fact-store";
 import { BUSINESS_KINDS, CUSTOM_KIND_MAX, kindFromProfile, profileText } from "./starter";
 
 // Step 3 is a conversation with Waggle (board approved 23 Nov). Every action checks the role
@@ -113,7 +111,7 @@ function keepLabel(saved: ChatSaved, a: z.infer<typeof answerSchema>): ChatSaved
  */
 export async function saveChatAnswer(
   input: ChatAnswer,
-): Promise<{ error?: string; line?: string }> {
+): Promise<{ error?: string; line?: string; id?: string; value?: string }> {
   const parsed = answerSchema.safeParse(input);
   if (!parsed.success) return { error: "Something went wrong. Please reload." };
   const tenant = await getTenantFor("brand.settings");
@@ -378,7 +376,7 @@ export async function saveChatFact(input: {
   field: string;
   value: string;
   entryId: string | null;
-}): Promise<{ error?: string; line?: string }> {
+}): Promise<{ error?: string; line?: string; id?: string; value?: string }> {
   const parsed = factSchema.safeParse(input);
   if (!parsed.success) return { error: "Something went wrong. Please reload." };
   const { field, entryId } = parsed.data;
@@ -399,7 +397,7 @@ const hoursSchema = z.object({
 export async function saveChatHours(input: {
   days: { day: string; open: string; close: string }[];
   entryId: string | null;
-}): Promise<{ error?: string; line?: string }> {
+}): Promise<{ error?: string; line?: string; id?: string; value?: string }> {
   const parsed = hoursSchema.safeParse(input);
   if (!parsed.success) return { error: "Turn on at least one day, then save." };
   return storeFact("hours", formatHours(weekOf(parsed.data.days)), parsed.data.entryId);
@@ -446,66 +444,11 @@ async function storeFact(
   field: FactField,
   value: string,
   entryId: string | null,
-): Promise<{ error?: string; line?: string }> {
+): Promise<{ error?: string; line?: string; id?: string; value?: string }> {
   const tenant = await getTenantFor("brand.settings");
   if (!tenant) return { error: NOT_ALLOWED };
-  const db = getServiceClient();
-  let id: string;
-  if (entryId) {
-    const { data, error } = await db
-      .from("kb_entries")
-      .update({ content: value })
-      .eq("id", entryId)
-      .eq("tenant_id", tenant.id)
-      .select("id");
-    if (error || !data?.length) return { error: "Couldn’t save. Try again." };
-    // Checked only once the owner's words are saved.
-    await markFactChecked(db, {
-      tenantId: tenant.id,
-      kbEntryId: entryId,
-      userId: tenant.userId,
-      via: "edited",
-    });
-    id = entryId;
-  } else {
-    if (field === "answer") return { error: "Tap the answer to change first." };
-    const { data, error } = await db
-      .from("kb_entries")
-      .insert({ tenant_id: tenant.id, title: FIELD_TITLE[field], content: value })
-      .select("id")
-      .single();
-    if (error || !data) return { error: "Couldn’t save. Try again." };
-    id = data.id;
-    // The owner wrote it: checked (a no-op when the row starts checked).
-    await markFactChecked(db, {
-      tenantId: tenant.id,
-      kbEntryId: id,
-      userId: tenant.userId,
-      via: "edited",
-    });
-  }
-  await writeAudit(db, {
-    tenantId: tenant.id,
-    action: entryId ? "kb_entry_updated" : "kb_entry_created",
-    actor: tenant.userId,
-    details: { kbEntryId: id, from: "setup_chat", field },
-  });
-  const llm = getLlmClientOrNull();
-  try {
-    if (llm) await embedEntry({ db, llm }, id);
-  } catch (err) {
-    // The job sweep embeds it later.
-    Sentry.captureException(err, { extra: { kbEntryId: id } });
-  }
-  let redrafted = 0;
-  try {
-    redrafted = await redraftAfterAnswerChange(db, {
-      tenantId: tenant.id,
-      kbEntryId: entryId,
-      actor: tenant.userId,
-    });
-  } catch (err) {
-    Sentry.captureException(err, { extra: { tenantId: tenant.id, kbEntryId: id } });
-  }
-  return { line: savedLine({ field, value, redrafted }) };
+  return storeBusinessFact(
+    { tenantId: tenant.id, userId: tenant.userId },
+    { field, value, entryId, from: "setup_chat" },
+  );
 }

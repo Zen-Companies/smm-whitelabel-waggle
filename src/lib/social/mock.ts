@@ -1,8 +1,12 @@
 import { createHash } from "node:crypto";
+import { mockSampleInbox } from "./mock-sample";
 import { mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type {
+  AccountPost,
+  FacebookPage,
+  FacebookUserProfile,
   AccountCategory,
   AccountsHealthReport,
   AccountPicture,
@@ -78,6 +82,9 @@ import {
 // SOCIAL_PROVIDER_MODE=mock (CLAUDE.md rule 14): a stand-in for Zernio for tests and local smoke
 // tests. Nothing leaves the process. Ids are derived from the input, so a retry with the same
 // idempotency key gets the same id, like Zernio's replay.
+/** The mock's Facebook sign-in token (headless connect); anything else is refused. */
+const MOCK_FB_TEMP = "mock_fb_temp_";
+
 const idFrom = (prefix: string, ...parts: string[]) =>
   `${prefix}_${createHash("sha256").update(parts.join("|")).digest("hex").slice(0, 24)}`;
 
@@ -159,7 +166,14 @@ export class MockSocialProvider implements SocialProvider {
   readonly sends: MockSend[] = [];
   readonly posts = new Map<string, CreatePostInput & { status: ProviderPostStatus | "deleted" }>();
 
-  constructor(private readonly appUrl = process.env.APP_URL ?? "http://localhost:3000") {}
+  constructor(
+    private readonly appUrl = process.env.APP_URL ?? "http://localhost:3000",
+    /** Local only (MOCK_SAMPLE_INBOX=1): connect adds an account with a made-up café's inbox. */
+    private readonly opts: { sampleInbox?: boolean } = {},
+  ) {}
+
+  /** Sample-inbox mode: the accounts a mock connect added, per profile. */
+  private sampleAccounts = new Map<string, { accountId: string; platform: string }[]>();
 
   async createProfile(input: { name: string; externalId: string }) {
     return { profileId: idFrom("mock_profile", input.externalId), alreadyExisted: false };
@@ -230,10 +244,97 @@ export class MockSocialProvider implements SocialProvider {
     };
   }
 
-  async getConnectUrl(input: { platform: SocialPlatform; profileId: string; redirectUrl: string }) {
+  async getConnectUrl(input: {
+    platform: SocialPlatform;
+    profileId: string;
+    redirectUrl: string;
+    headless?: boolean;
+  }) {
     const url = new URL(input.redirectUrl);
+    // Headless Facebook (8 Dec): back as Zernio sends it, ready for Waggle's own Page picker.
+    // `userProfile` is percent-encoded once before being set, so twice on the wire, like Zernio.
+    if (input.headless && input.platform === "facebook") {
+      url.searchParams.set("step", "select_page");
+      url.searchParams.set("profileId", input.profileId);
+      url.searchParams.set("tempToken", `${MOCK_FB_TEMP}${idFrom("t", input.profileId).slice(-8)}`);
+      url.searchParams.set(
+        "userProfile",
+        encodeURIComponent(JSON.stringify({ id: "mock_fb_user", name: "Sam Reyes" })),
+      );
+      url.searchParams.set("connect_token", "mock_connect_token");
+      return { authUrl: url.toString() };
+    }
+    if (this.opts.sampleInbox) this.addSampleAccount(input.profileId, input.platform);
     url.searchParams.set("mock_connect", "1");
     return { authUrl: url.toString() };
+  }
+
+  /** The Pages Facebook "allowed" (tests may replace them: none, one, many). */
+  facebookPages: FacebookPage[] = [
+    {
+      id: "mock_page_cafe",
+      name: "Harbour Bean Café",
+      username: "harbourbeancafe",
+      category: "Coffee shop",
+    },
+    {
+      id: "mock_page_roastery",
+      name: "Harbour Bean Roastery",
+      username: "hbroastery",
+      category: "Food & beverage",
+    },
+    {
+      id: "mock_page_photo",
+      name: "Sam Reyes Photography",
+      username: null,
+      category: "Personal blog",
+    },
+  ];
+  /** Facebook Pages connected per profile (listFacebookAccounts). */
+  private facebookAccounts = new Map<
+    string,
+    { accountId: string; pageId: string; name: string }[]
+  >();
+
+  async listFacebookPages(input: { profileId: string; tempToken: string; connectToken: string }) {
+    if (!input.tempToken.startsWith(MOCK_FB_TEMP)) {
+      throw new SocialProviderError("Zernio listFacebookPages failed (401)", {
+        status: 401,
+        ambiguous: false,
+      });
+    }
+    return { pages: this.facebookPages.map((p) => ({ ...p })), truncated: false };
+  }
+
+  async selectFacebookPage(input: {
+    profileId: string;
+    pageId: string;
+    tempToken: string;
+    connectToken: string;
+    userProfile: FacebookUserProfile;
+  }) {
+    const page = this.facebookPages.find((p) => p.id === input.pageId);
+    if (!input.tempToken.startsWith(MOCK_FB_TEMP) || !page) {
+      throw new SocialProviderError("Zernio selectFacebookPage failed (400)", {
+        status: 400,
+        ambiguous: false,
+      });
+    }
+    const accountId = idFrom("mock_facebook", input.profileId, page.id);
+    const list = this.facebookAccounts.get(input.profileId) ?? [];
+    if (!list.some((a) => a.accountId === accountId)) {
+      this.facebookAccounts.set(input.profileId, [
+        ...list,
+        { accountId, pageId: page.id, name: page.name },
+      ]);
+    }
+    // Sample-inbox mode: the app adopts it on its 20-second check, like any mock connect.
+    if (this.opts.sampleInbox) this.addSampleAccount(input.profileId, "facebook", accountId);
+    return { accountId, username: page.username, displayName: page.name };
+  }
+
+  async listFacebookAccounts(input: { profileId: string }) {
+    return (this.facebookAccounts.get(input.profileId) ?? []).map((a) => ({ ...a }));
   }
 
   /** Telegram codes: "connected" on the second check (the owner sent it), else pending. */
@@ -1568,7 +1669,9 @@ export class MockSocialProvider implements SocialProvider {
       id,
       profileId: input.profileId,
       platform: "instagram",
-      postTitle: null,
+      trigger: input.automation.trigger ?? "comment",
+      platformPostId: input.automation.platformPostId ?? null,
+      postTitle: input.automation.postTitle ?? null,
       dmMessage: input.automation.dmMessage ?? null,
       button: input.automation.button ?? null,
       commentReply: input.automation.commentReply ?? null,
@@ -1595,8 +1698,13 @@ export class MockSocialProvider implements SocialProvider {
         ambiguous: false,
       });
     if (input.automation) {
+      // Like Zernio's update: what fires it and its post stay as created.
+      const { trigger, platformPostId, postTitle, ...rest } = input.automation;
+      void trigger;
+      void platformPostId;
+      void postTitle;
       Object.assign(a, {
-        ...input.automation,
+        ...rest,
         dmMessage: input.automation.dmMessage ?? null,
         button: input.automation.button ?? null,
         commentReply: input.automation.commentReply ?? null,
@@ -1613,8 +1721,9 @@ export class MockSocialProvider implements SocialProvider {
   async listCommentAutomationLogs(): Promise<{
     entries: CommentAutomationLogEntry[];
     misses: number;
+    hasMore: boolean;
   }> {
-    return { entries: [], misses: 0 };
+    return { entries: [], misses: 0, hasMore: false };
   }
 
   /** Posting times per profile (T75); the mock works out the next slots in UTC. */
@@ -2005,6 +2114,27 @@ export class MockSocialProvider implements SocialProvider {
   /** First connect: the account's messages can't be read (Zernio's failedAccounts). */
   catchUpDmAccessMissing = false;
 
+  /** Quiet accounts: the account's own posts, newest first (tests and the demo seed them). */
+  accountPosts: AccountPost[] = [];
+  /** Quiet accounts: listing the account's posts fails (the read must go on). */
+  accountPostsFail = false;
+
+  async listAccountPosts(input: {
+    cursor?: string | null;
+    limit?: number;
+  }): Promise<{ posts: AccountPost[]; nextCursor: string | null }> {
+    if (this.accountPostsFail) {
+      throw new SocialProviderError("mock listAccountPosts failed", {
+        status: 500,
+        ambiguous: true,
+      });
+    }
+    const start = Number(input.cursor ?? 0);
+    const size = Math.min(100, input.limit ?? 25);
+    const next = start + size < this.accountPosts.length ? String(start + size) : null;
+    return { posts: this.accountPosts.slice(start, start + size), nextCursor: next };
+  }
+
   async listCommentedPostsPage(input: { cursor?: string | null; limit?: number }): Promise<{
     postIds: string[];
     posts: { id: string; caption: string | null }[];
@@ -2096,8 +2226,37 @@ export class MockSocialProvider implements SocialProvider {
   }
 
   /** Not complete: the mock never makes the health check treat an account as removed. */
-  async getAccountsHealth(): Promise<AccountsHealthReport> {
-    return { accounts: [], complete: false };
+  async getAccountsHealth(input?: { profileId: string }): Promise<AccountsHealthReport> {
+    const added = input ? (this.sampleAccounts.get(input.profileId) ?? []) : [];
+    return {
+      accounts: added.map((a) => ({
+        accountId: a.accountId,
+        platform: a.platform,
+        // Its own name per test business (7 Dec), so a new one is never "read before".
+        username: `Sample Café ${input!.profileId.slice(-4)}`,
+        status: "healthy" as const,
+        needsReconnect: false,
+        canPost: true,
+        issues: [],
+      })),
+      complete: false,
+    };
+  }
+
+  /** Sample-inbox mode: the sign-in "succeeds"; the app adopts it on its 20-second check. */
+  private addSampleAccount(profileId: string, platform: string, accountId?: string): void {
+    const list = this.sampleAccounts.get(profileId) ?? [];
+    if (list.some((a) => a.platform === platform)) return;
+    this.sampleAccounts.set(profileId, [
+      ...list,
+      { accountId: accountId ?? idFrom(`mock_${platform}`, profileId), platform },
+    ]);
+    if (this.catchUpConversations.length === 0 && this.catchUpPosts.length === 0) {
+      const sample = mockSampleInbox();
+      this.catchUpConversations = sample.conversations;
+      this.catchUpPosts = sample.posts;
+      this.accountPosts = sample.accountPosts;
+    }
   }
 
   /** Ids the mock answers 404 for (tests). */

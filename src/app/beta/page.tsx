@@ -13,7 +13,7 @@ export const metadata = { title: "Beta code" };
 async function Gate() {
   const user = await getCurrentUser();
   const db = getServiceClient();
-  if ((await hasBetaAccess(db, user.id)) || !(await betaRequired(db))) redirect("/welcome");
+  if ((await hasBetaAccess(db, user.id)) || !(await betaRequired(db))) redirect("/connect");
   // Invited to a team? Joining counts as beta access, so those invites are offered here too.
   const { data: invites } = await db.rpc("invites_for_user", { p_user: user.id });
 

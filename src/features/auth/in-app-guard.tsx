@@ -2,17 +2,19 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { buttonVariants } from "@/components/ui/button";
-import { detectInApp, type BreakerApp, type InAppHit } from "./in-app-browser";
+import { trackSiteEvent } from "@/features/ad-tracking/client";
+import { detectInApp, type InAppHit } from "./in-app-browser";
 import { autoSwitchUrl, browserFor, noteCopy, type InAppWhere } from "./in-app-switch";
-import { copyPlainLink, InAppCard } from "./in-app-card";
+import { copyPlainLink } from "./in-app-card";
 
 // "Any in-app browser" (hotfix approved 27 Nov). On sign-up, sign-in and Connect:
 // 1. In an app's browser, try once per page visit to hand the page to Safari (iOS 17+,
 //    x-safari-https) or Chrome (Android intent), with the page's plain address only.
-// 2. Still here after ~1.5 s: Instagram's, Facebook's, Messenger's and TikTok's browsers get the
-//    full card, replacing the form on sign-up and sign-in (at Connect the page shows its own card
-//    from the server); any other app's browser gets a gentle honey note above the form, with
-//    "Continue here anyway". Computers and real browsers see nothing.
+// 2. Still here after ~1.5 s: Instagram's, Facebook's, Messenger's and TikTok's browsers keep the
+//    sign-up and sign-in form (30 Nov; email works there, Google's button is swapped for a line by
+//    InAppGoogleGate) and get the full card at Connect (server-rendered there); any other app's
+//    browser gets a gentle honey note above the form, with "Continue here anyway". Computers and
+//    real browsers see nothing. Both moments go to Analytics (`inapp_browser`, `inapp_switch`).
 // Feedback in place, never a toast (design.md §4).
 
 export type RecordInAppSwitch = (input: { where: InAppWhere; stayed: boolean }) => Promise<void>;
@@ -149,6 +151,7 @@ export function InAppGuard({
     if (!found) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the user agent is client-only
     setHit(found);
+    trackSiteEvent("inapp_browser", { app: found.app ?? "other", level: found.level, where });
     if (found.level === "note" && readFlag(CONTINUE_KEY)) setContinued(true);
     const target = autoSwitchUrl(window.location.href, ua, found);
     if (!target || !claimOnce(`${TRIED_KEY}${window.location.pathname}`)) return;
@@ -159,6 +162,7 @@ export function InAppGuard({
       setTrying(false);
       const stayed = document.visibilityState === "visible";
       if (record) void record({ where, stayed }).catch(() => undefined);
+      trackSiteEvent("inapp_switch", { app: found.app ?? "other", where, stayed: String(stayed) });
     }, SWITCH_WAIT_MS);
   }, [where, record]);
 
@@ -168,7 +172,10 @@ export function InAppGuard({
     // At Connect the page already shows its card where the tiles would fail.
     if (where === "connect") return <>{children}</>;
     if (trying) return <Opening browser={browserFor(hit.device)} />;
-    return <InAppCard app={hit.app as BreakerApp} device={hit.device} where={where} />;
+    // Sign-up and sign-in keep the form (30 Nov): email and password work in these browsers; only
+    // Google doesn't, and InAppGoogleGate says so in its place. The card waits for Connect, where
+    // these browsers really do fail. The card replacing the form lost ad visitors at sign-up.
+    return <>{children}</>;
   }
 
   return (

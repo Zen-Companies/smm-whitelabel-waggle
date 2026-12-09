@@ -3,13 +3,15 @@
 import { Check } from "lucide-react";
 import { useActionState } from "react";
 import { Button } from "@/components/ui/button";
-import { createKbEntry, deleteKbEntry, updateKbEntry, type KbFormState } from "./actions";
+import { createKbEntry, updateKbEntry, type KbFormState } from "./actions";
 import { KB_CONTENT_MAX, KB_TITLE_MAX } from "./limits";
+import { DeleteTopicButton } from "./topic-undo";
 
 /**
  * The one topic being edited (design v2: topics list | editor | gaps). Quiet form, real labels,
  * 44px fields (design.md §3); saved / error feedback in place. A new topic opens itself after
- * saving (the action redirects to it).
+ * saving (the action redirects to it). HIG (8 Dec): Save or Add topic is the one honey action;
+ * Delete topic sits apart in quiet red and is undone from the list, never confirmed.
  */
 export function KbEntryForm({
   entry,
@@ -17,6 +19,7 @@ export function KbEntryForm({
   prefillContent,
   suggestionId,
   changed,
+  backHref = "/teach/business-info",
 }: {
   entry?: { id: string; title: string; content: string; searchable: boolean };
   prefillTitle?: string;
@@ -25,6 +28,8 @@ export function KbEntryForm({
   suggestionId?: string;
   /** "Oct 28", when the topic was last changed. */
   changed?: string;
+  /** The topic list, where Delete topic lands (with Undo). */
+  backHref?: string;
 }) {
   // The Server Action itself (not a wrapper), so the form also works before JS loads.
   const [state, action, pending] = useActionState<KbFormState, FormData>(
@@ -86,7 +91,12 @@ export function KbEntryForm({
         )}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" variant={entry ? "secondary" : "primary"} disabled={pending}>
+        <Button
+          type="submit"
+          variant="primary"
+          disabled={pending}
+          className={entry ? undefined : "w-full md:w-auto"}
+        >
           {pending ? "Saving…" : entry ? "Save" : "Add topic"}
         </Button>
         {state.saved ? (
@@ -102,17 +112,7 @@ export function KbEntryForm({
             </span>
           )
         )}
-        {entry && (
-          <Button
-            type="submit"
-            formAction={deleteKbEntry}
-            formNoValidate
-            variant="destructive"
-            className="ml-auto"
-          >
-            Delete topic
-          </Button>
-        )}
+        {entry && <DeleteTopicButton id={entry.id} backHref={backHref} />}
       </div>
     </form>
   );

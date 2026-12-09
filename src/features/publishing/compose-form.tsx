@@ -1,12 +1,10 @@
 "use client";
 
-import { Camera, Check, ChevronDown, Film } from "lucide-react";
+import { Check, ChevronDown, Lock } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import { cn } from "cn";
-import { EmptyCell } from "@/components/app/empty-spot";
-import { StateLabel } from "@/components/app/state-mark";
 import { PlatformMark } from "@/components/app/platform-mark";
 import { Button } from "@/components/ui/button";
 import { platformLabel } from "@/lib/social/platforms";
@@ -46,11 +44,15 @@ import { PreviewRow, type PlatformMedia } from "./post-preview";
 import { CropSheet, type MadeCrop } from "./crop-sheet";
 import { FitRow } from "./fit-row";
 import { WriteWithWaggle } from "./write-with-waggle";
+import { FREE_SCHEDULE_LINE } from "./hand-posting";
 import { RepeatFields } from "./repeat-fields";
 import { repeatChoiceProblem, type RepeatEnds, type RepeatEvery } from "./repeat-rule";
 import { GoogleFields } from "./google-fields";
 import { googleProblems } from "./google-post";
+import { MediaDropZone } from "./media-drop";
 import { MediaStrip, type StripItem } from "./media-strip";
+import { PostWordField, type PostWordStart } from "./post-word-field";
+import { POST_WORD_PLATFORMS } from "@/features/automations/client";
 import { clock12, dayKeyIn, fromWallClock, wallClockIn } from "./post-time";
 import {
   cropChoicesFor,
@@ -96,11 +98,19 @@ export interface ComposeInitial {
   when: { day: string; time: string } | null;
   /** Round 5, Edit: the post repeats ("Every week on Friday at 9:00 AM"); asks how far an edit goes. */
   repeat?: { label: string } | null;
+  /** Round 5, part 2: a draft opened again: Save draft saves over it, Schedule makes it the post. */
+  draftId?: string | null;
+  /** Round 5, part 2, Edit: the post waits for approval or was sent back (only ours). */
+  held?: boolean;
+  /** Round 5, part 2: the Repeat choice kept on a draft. */
+  repeatPlan?: { every: RepeatEvery; ends: RepeatEnds; endDate: string; count: number } | null;
 }
 
 export type ComposeMode = "new" | "edit" | "duplicate";
 
 const OUTCOME: Record<NonNullable<ComposeState["outcome"]>, string> = {
+  draft: "Saved as a draft. It's in Drafts above the calendar.",
+  approval: "Sent for approval. It goes out once an Owner or Admin approves it.",
   published: "Posted. It shows as published as soon as each platform confirms.",
   scheduled: "Scheduled. It's on the calendar.",
   waiting: "Saved. It goes out as soon as posting is possible again.",
@@ -196,6 +206,21 @@ export interface ComposeFormProps {
   busyDays: string[];
   /** Round 4: the business phone from Business info (Google's Call now), or null. */
   businessPhone?: string | null;
+  /**
+   * Round 5, part 2: the viewer is an Editor: Schedule and Post now send the post for approval
+   * (an Owner or Admin approves it before it goes out).
+   */
+  needsApproval?: boolean;
+  /**
+   * Combined onboarding, part 4 (decision 6): the organization is on Free. Now only; a time, the
+   * next free slot and a repeat show locked in place with the plan page (the server refuses too).
+   */
+  handOnly?: boolean;
+  /**
+   * Automations round 2 (9 Dec): the word chosen in setup for the next post ("Comment WIN to
+   * enter"): a new post opens with it switched on.
+   */
+  postWord?: PostWordStart | null;
 }
 
 /**
@@ -211,15 +236,39 @@ export function ComposeForm(props: ComposeFormProps) {
     {},
   );
   const router = useRouter();
-  // Edit and Duplicate land on the post itself, which says what happened (no toasts).
+  const fromDraft = !!props.initial?.draftId;
+  // Edit and Duplicate land on the post itself, which says what happened (no toasts). Round 5,
+  // part 2: a saved draft lands on the Drafts strip; a draft that became a post, on the post.
   useEffect(() => {
-    if (!state.savedAt || mode === "new") return;
+    if (!state.savedAt) return;
+    if (state.outcome === "draft") {
+      router.push(`${props.doneHref}&done=drafted`, { scroll: false });
+      return;
+    }
+    if (mode === "new" && !fromDraft) return;
     const id = mode === "edit" ? props.initial?.postId : state.postId;
+    const done =
+      state.outcome === "approval"
+        ? "sent"
+        : mode === "edit"
+          ? "edited"
+          : mode === "duplicate"
+            ? "copied"
+            : null;
     if (id)
-      router.push(`${props.doneHref}&post=${id}&done=${mode === "edit" ? "edited" : "copied"}`, {
+      router.push(`${props.doneHref}&post=${id}${done ? `&done=${done}` : ""}`, {
         scroll: false,
       });
-  }, [state.savedAt, state.postId, mode, props.initial?.postId, props.doneHref, router]);
+  }, [
+    state.savedAt,
+    state.postId,
+    state.outcome,
+    mode,
+    fromDraft,
+    props.initial?.postId,
+    props.doneHref,
+    router,
+  ]);
   // A saved post changes savedAt, which remounts the fields: text, counter and time reset.
   return (
     <ComposeFields
@@ -251,6 +300,9 @@ function ComposeFields({
   chips,
   busyDays,
   businessPhone = null,
+  needsApproval = false,
+  handOnly = false,
+  postWord = null,
   state,
   action,
   pending: actionPending,
@@ -264,7 +316,7 @@ function ComposeFields({
   const editing = mode === "edit";
   const today = dayKeyIn(new Date(), timeZone);
   const [when, setWhen] = useState<"now" | "queue" | "later" | "repeat">(
-    editing || day ? "later" : "now",
+    handOnly ? "now" : initial?.repeatPlan ? "repeat" : editing || day ? "later" : "now",
   );
   // Round 5: how a repeat goes on (its first time is the picked day and time).
   const [repeat, setRepeat] = useState<{
@@ -272,7 +324,7 @@ function ComposeFields({
     ends: RepeatEnds;
     endDate: string;
     count: number;
-  }>({ every: "week", ends: "never", endDate: "", count: 4 });
+  }>(initial?.repeatPlan ?? { every: "week", ends: "never", endDate: "", count: 4 });
   const [repeatScope, setRepeatScope] = useState<"one" | "following">("one");
   const [date, setDate] = useState(
     () => initial?.when?.day ?? day ?? dayKeyIn(new Date(Date.now() + 24 * 3_600_000), timeZone),
@@ -305,7 +357,6 @@ function ComposeFields({
     })),
   );
   const live = useRef(new Set(items.map((i) => i.key)));
-  const [dragging, setDragging] = useState(false);
   const [dropError, setDropError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
@@ -725,6 +776,13 @@ function ComposeFields({
           )
         : "Pick when the first one goes out."
       : null;
+  // Automations round 2: a post opened again keeps its word; a new one may start with setup's.
+  const savedWord = initial?.options.instagram?.commentDm ?? initial?.options.facebook?.commentDm;
+  const wordStart: PostWordStart | null = savedWord
+    ? { on: true, word: savedWord.word, message: savedWord.message }
+    : initial
+      ? null
+      : postWord;
   const fieldError = (field: ComposeState["field"]) =>
     state.field === field && state.error ? (
       <p role="alert" className="text-danger text-sm">
@@ -753,7 +811,9 @@ function ComposeFields({
   const submitLabel = pending
     ? "Saving…"
     : editing
-      ? "Save changes"
+      ? needsApproval && initial?.held
+        ? "Save and send for approval"
+        : "Save changes"
       : when === "now"
         ? "Post now"
         : when === "queue" && nextSlot
@@ -811,7 +871,9 @@ function ComposeFields({
         // owner typed and attached (a saved one remounts the form through savedAt instead).
         onSubmit={(e) => {
           e.preventDefault();
-          const data = new FormData(e.currentTarget);
+          // Round 5, part 2: Save draft is the other submit button (intent=draft).
+          const submitter = (e.nativeEvent as SubmitEvent).submitter;
+          const data = new FormData(e.currentTarget, submitter);
           setSendError(null);
           setSending(true);
           void (async () => {
@@ -877,6 +939,9 @@ function ComposeFields({
         {mode === "duplicate" && initial && (
           <input type="hidden" name="fromPostId" value={initial.postId} />
         )}
+        {mode === "new" && initial?.draftId && (
+          <input type="hidden" name="draftId" value={initial.draftId} />
+        )}
         <input type="hidden" name="when" value={when === "repeat" ? "later" : when} />
         {(when === "later" || when === "repeat") && (
           <input type="hidden" name="scheduledFor" value={scheduledFor} />
@@ -899,7 +964,9 @@ function ComposeFields({
         )}
 
         <div className="min-h-0 flex-1 overflow-y-auto lg:grid lg:grid-cols-[44fr_56fr] lg:overflow-hidden">
-          <div className="flex min-w-0 flex-col gap-4 p-5 lg:overflow-y-auto">
+          {/* relative: the account tiles' hidden checkboxes (sr-only, absolute) stay inside this
+              scrolling panel; without it, ticking one scrolled the whole window (1 Dec). */}
+          <div className="relative flex min-w-0 flex-col gap-4 p-5 lg:overflow-y-auto">
             <div className="flex flex-col gap-2">
               <label htmlFor="post-content" className="text-sm font-medium">
                 What do you want to share?
@@ -931,6 +998,16 @@ function ComposeFields({
                   setDirty(true);
                 }}
               />
+              {/* Automations round 2 (P1): a word on this post, Instagram and Facebook only (Free
+                  posts by hand, so no automation can be tied to its post). */}
+              {!handOnly && pickedPlatforms.some((p) => POST_WORD_PLATFORMS.has(p)) && (
+                <PostWordField
+                  caption={text}
+                  start={wordStart}
+                  disabled={pending}
+                  error={fieldError("postWord")}
+                />
+              )}
             </div>
 
             {/* Photos and videos (Posts media, approved 16 Nov; Round 4: up to 20, a strip). The
@@ -990,42 +1067,14 @@ function ComposeFields({
                   onDropFiles={addFiles}
                 />
               ) : (
-                <div
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    setDragging(true);
-                  }}
-                  onDragLeave={() => setDragging(false)}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    setDragging(false);
-                    addFiles([...(e.dataTransfer.files ?? [])]);
-                  }}
-                  className={cn(
-                    "flex flex-col items-center gap-2.5 rounded-2xl border-[1.5px] border-dashed px-3.5 py-5 text-center transition-colors",
-                    dragging ? "border-honey bg-honey-tint" : "border-line-strong bg-honey-tint/40",
-                  )}
-                >
-                  <EmptyCell size={34} />
-                  <b className="text-[15px] font-semibold">Add photos or videos</b>
-                  <span className="text-ink-2 text-[13px]">
-                    Drop them here, or pick. Several make a carousel.
-                  </span>
-                  <div className="flex flex-wrap items-center justify-center gap-2">
-                    <label
-                      htmlFor="post-image"
-                      className="border-line-strong bg-surface hover:bg-subtle inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border px-3.5 text-sm font-semibold"
-                    >
-                      <Camera className="size-[18px]" strokeWidth={1.8} aria-hidden />
-                      Photos
-                    </label>
-                    <label
-                      htmlFor="post-video"
-                      className="border-line-strong bg-surface hover:bg-subtle inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border px-3.5 text-sm font-semibold"
-                    >
-                      <Film className="size-[18px]" strokeWidth={1.8} aria-hidden />
-                      Video
-                    </label>
+                <MediaDropZone
+                  imageFor="post-image"
+                  videoFor="post-video"
+                  onFiles={addFiles}
+                  imageMb={imageMb}
+                  max={CAROUSEL_MAX}
+                  soon
+                  extra={
                     <OneDrivePicker
                       disabled={pending}
                       showSoon={false}
@@ -1067,15 +1116,8 @@ function ComposeFields({
                         }
                       }}
                     />
-                  </div>
-                  <span className="text-ink-3 text-xs">
-                    Photos: JPG, PNG or WebP, up to {imageMb} MB · Videos: MP4, MOV or WebM · Up to{" "}
-                    {CAROUSEL_MAX} in one post
-                  </span>
-                  <StateLabel state="soon" className="text-[13px]">
-                    Google Drive, coming soon
-                  </StateLabel>
-                </div>
+                  }
+                />
               )}
               {uploading && (
                 <span className="meta">
@@ -1501,14 +1543,23 @@ function ComposeFields({
                     role="radio"
                     aria-checked={when === v}
                     data-active={when === v || undefined}
-                    disabled={v === "queue" && !nextSlot}
-                    title={v === "queue" && !nextSlot ? "Set posting times to use this" : undefined}
+                    disabled={(v === "queue" && !nextSlot) || (handOnly && v !== "now")}
+                    title={
+                      handOnly && v !== "now"
+                        ? "Comes with Solo"
+                        : v === "queue" && !nextSlot
+                          ? "Set posting times to use this"
+                          : undefined
+                    }
                     onClick={() => {
                       setWhen(v);
                       setPicking(v === "later" || v === "repeat");
                     }}
-                    className="disabled:opacity-50"
+                    className="inline-flex items-center gap-1 disabled:opacity-50"
                   >
+                    {handOnly && v !== "now" && (
+                      <Lock className="size-3.5" strokeWidth={2} aria-hidden />
+                    )}
                     {v === "now"
                       ? "Now"
                       : v === "queue"
@@ -1540,7 +1591,15 @@ function ComposeFields({
                 </a>
               </span>
             )}
-            {!nextSlot && !editing && when !== "later" && when !== "repeat" && (
+            {handOnly && !editing && (
+              <span className="meta">
+                {FREE_SCHEDULE_LINE}{" "}
+                <a href="/plan" className="link-inline">
+                  See plans
+                </a>
+              </span>
+            )}
+            {!handOnly && !nextSlot && !editing && when !== "later" && when !== "repeat" && (
               <span className="meta">
                 <a href="/posts/queue" className="link-inline">
                   Set posting times
@@ -1568,7 +1627,11 @@ function ComposeFields({
                 <span aria-hidden>↻ </span>
                 {initial.repeat.label}. Change
               </span>
-              <div className="segmented max-w-full flex-wrap" role="radiogroup" aria-label="Change which posts">
+              <div
+                className="segmented max-w-full flex-wrap"
+                role="radiogroup"
+                aria-label="Change which posts"
+              >
                 {(["one", "following"] as const).map((v) => (
                   <button
                     key={v}
@@ -1587,6 +1650,7 @@ function ComposeFields({
           {picking && (
             <PickerShell
               placement="popover"
+              wide
               onDismiss={() => setPicking(false)}
               label="Pick a time"
             >
@@ -1598,6 +1662,7 @@ function ComposeFields({
                 busyDays={busyDays}
                 verb="Use"
                 title="Pick a time"
+                wide
                 onCancel={() => setPicking(false)}
                 onPick={(d, t) => {
                   setDate(d);
@@ -1626,8 +1691,26 @@ function ComposeFields({
           )}
           <div className="ml-auto flex flex-wrap items-center justify-end gap-3">
             {state.outcome && (
-              <p role="status" className="text-sm">
-                {OUTCOME[state.outcome]}
+              <p
+                role="status"
+                className={cn(
+                  "text-sm",
+                  state.outcome === "approval" && "bg-honey-tint w-full rounded-xl px-3 py-2.5",
+                )}
+              >
+                {state.outcome === "approval" && state.approvalLine ? (
+                  <>
+                    <b className="font-semibold">Sent for approval.</b>{" "}
+                    {state.approvalLine.replace(/^Sent for approval\. /, "")}
+                  </>
+                ) : (
+                  OUTCOME[state.outcome]
+                )}
+              </p>
+            )}
+            {needsApproval && !state.outcome && (
+              <p className="meta w-full text-right">
+                An Owner or Admin approves it before it goes out.
               </p>
             )}
             {state.savedAt && state.warnings?.length ? (
@@ -1667,6 +1750,19 @@ function ComposeFields({
             >
               {submitLabel}
             </Button>
+            {/* Round 5, part 2: everything kept, no time; nothing goes anywhere. */}
+            {!editing && (
+              <Button
+                type="submit"
+                name="intent"
+                value="draft"
+                variant="secondary"
+                formNoValidate
+                disabled={pending || uploading || failedFiles}
+              >
+                {pending ? "Saving…" : "Save draft"}
+              </Button>
+            )}
           </div>
         </footer>
       </form>

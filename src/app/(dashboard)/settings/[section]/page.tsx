@@ -4,5 +4,5 @@ export const metadata = { title: "Settings" };
 
 /** /settings/<section>: account, team, accounts, notifications… (src/lib/routes.ts). */
 export default function SettingsSectionPage(props: SettingsProps) {
-  return <SettingsView {...props} />;
+  return <SettingsView {...props} inSection />;
 }

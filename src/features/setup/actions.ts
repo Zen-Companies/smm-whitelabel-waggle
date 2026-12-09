@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { connectAccount } from "@/features/accounts";
 import { sendAllReadyAction, updateAutonomyMode } from "@/features/approvals";
-import { planAllowsAutoReply, WELCOME_HREF } from "@/features/billing";
+import { orgOnFree, planAllowsAutoReply, WELCOME_HREF } from "@/features/billing";
 import { redraftPulledItem } from "@/features/catch-up";
 import { addAnswerNow } from "@/features/knowledge-base";
 import { can } from "@/features/orgs";
@@ -67,16 +67,12 @@ export async function saveSetupScreen(screen: unknown): Promise<void> {
 }
 
 /**
- * Step 1 on /welcome for an organization with no business yet: make it (named later, from the
- * connected profile or by the owner: decision 6), open it, then the usual connect.
- */
-/**
  * The organization's first business, made on the first Connect (or "Set up with your AI anyway"):
  * "My business", named later. Returns its id, or null when the organization already has one.
  */
 async function makeFirstBrand(opts: { zernio: boolean }): Promise<string | null> {
   const [user, org] = await Promise.all([getCurrentUser(), getOpenOrg()]);
-  if (!org || !can(org.role, "brands.add")) redirect("/welcome");
+  if (!org || !can(org.role, "brands.add")) redirect("/connect");
   const supabase = await createServerSupabase();
   const { data: brands } = await supabase
     .from("tenants")
@@ -93,7 +89,7 @@ async function makeFirstBrand(opts: { zernio: boolean }): Promise<string | null>
   const tenantId = data?.[0]?.tenant_id;
   if (error || !tenantId) {
     Sentry.captureException(error ?? new Error("create_brand returned nothing"));
-    redirect("/welcome?connect_error=unavailable");
+    redirect("/connect?connect_error=unavailable");
   }
   await db.from("tenants").update({ name_pending: true }).eq("id", tenantId);
   await writeAudit(db, {
@@ -114,9 +110,13 @@ async function makeFirstBrand(opts: { zernio: boolean }): Promise<string | null>
   return tenantId;
 }
 
+/**
+ * Step 1 on /connect for an organization with no business yet: make it (named later, from the
+ * connected profile or by the owner: decision 6), open it, then the usual connect.
+ */
 export async function connectFirstAccount(formData: FormData): Promise<void> {
   await makeFirstBrand({ zernio: true });
-  formData.set("back", "/welcome");
+  formData.set("back", "/connect");
   await connectAccount(formData);
 }
 
@@ -211,11 +211,18 @@ export async function answerWaitingMessage(input: {
     .eq("id", parsed.data.itemId)
     .eq("tenant_id", tenant.id)
     .maybeSingle();
-  if (!item || item.status !== "escalated") return { error: "This message was already handled." };
-  const saved = await addAnswerNow({
-    question: item.text.replace(/\s+/g, " ").trim() || "Customer question",
-    answer: parsed.data.facts,
-  });
+  // Still waiting in any way (handed over, a reply waiting, or held undrafted): it can be answered
+  // (QA, 2 Dec). Only a sent or closed message is "already handled".
+  if (!item || !["escalated", "awaiting_approval", "awaiting_draft"].includes(item.status)) {
+    return { error: "This message was already handled." };
+  }
+  const saved = await addAnswerNow(
+    {
+      question: item.text.replace(/\s+/g, " ").trim() || "Customer question",
+      answer: parsed.data.facts,
+    },
+    { sameQuestion: "append" },
+  );
   if ("error" in saved) return { error: saved.error };
   const outcome = await redraftPulledItem(item.id);
   if (outcome.outcome === "queued") return { queued: true };
@@ -306,6 +313,65 @@ export async function skipSetupAnswers(): Promise<void> {
     details: { from: "step2" },
   });
   redirect(WELCOME_HREF);
+}
+
+/**
+ * Free flow: setup is done once the first "What you missed" shows (board "The Free flow, screen
+ * by screen", approved 2 Dec: no dashboard, so no "Go to dashboard" to finish it). Same safe
+ * defaults as Skip for now: every reply waits for the owner's OK. Once per brand; quiet.
+ */
+export async function finishFreeSetup(): Promise<void> {
+  const tenant = await getTenantFor("brand.settings");
+  if (!tenant) return;
+  const db = getServiceClient();
+  const [{ data }, onFree] = await Promise.all([
+    db.from("tenants").select("setup_done_at").eq("id", tenant.id).single(),
+    orgOnFree(db, tenant.organizationId).catch(() => false),
+  ]);
+  if (!onFree || data?.setup_done_at) return;
+  await finishWith(tenant, {
+    mode: "approve",
+    topicsFor: (kind) => skipAnswersDefaults(kind).topics,
+    skipped: true,
+  });
+  await writeAudit(db, {
+    tenantId: tenant.id,
+    action: "setup_skipped_answers",
+    actor: tenant.userId,
+    details: { from: "free_results" },
+  });
+  // Stay on the results being looked at (finishWith points setup at its chat, which Free skips).
+  await db.from("tenants").update({ setup_screen: "missed" }).eq("id", tenant.id);
+}
+
+/**
+ * Free flow (board "The whole Free flow", 1 Dec): "Go to Today" after answering what was waiting.
+ * On the first visit it finishes setup with the same safe defaults as Skip for now (every reply
+ * waits for the owner's OK); after that it just opens Today.
+ */
+export async function finishFromAnswers(): Promise<void> {
+  const tenant = await getTenantFor("brand.settings");
+  if (tenant) {
+    const { data } = await getServiceClient()
+      .from("tenants")
+      .select("setup_done_at")
+      .eq("id", tenant.id)
+      .single();
+    if (!data?.setup_done_at) {
+      await finishWith(tenant, {
+        mode: "approve",
+        topicsFor: (kind) => skipAnswersDefaults(kind).topics,
+        skipped: true,
+      });
+      await writeAudit(getServiceClient(), {
+        tenantId: tenant.id,
+        action: "setup_skipped_answers",
+        actor: tenant.userId,
+        details: { from: "answered_missed" },
+      });
+    }
+  }
+  redirect("/today");
 }
 
 /** Saves the topics and how replies go out, marks setup done (audited), once per brand. */

@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { cn } from "cn";
+import { BeeBody } from "@/components/app/bee";
 import { PlanBees } from "@/components/app/bee-plan";
 import { BeeDance } from "@/components/app/bee-setup";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -79,6 +80,12 @@ export interface PlanCardData {
  * checkout. The current plan is in honey. Monthly or yearly is picked once above the cards.
  * `trial`: the first paid plan starts with its first month free, with a card.
  */
+/** Pure: a plan's lines that the plan before it doesn't have (up to 4), for "…, plus:". */
+export function plusBullets(plan: { bullets: string[] }, before: { bullets: string[] }): string[] {
+  const had = new Set(before.bullets);
+  return plan.bullets.filter((b) => !had.has(b)).slice(0, 4);
+}
+
 export function PlanCards({
   orgId,
   plans,
@@ -90,8 +97,13 @@ export function PlanCards({
   trial = false,
   trialDays = TRIAL.days,
   freeLine = null,
+  compact = false,
+  highlight,
   action,
+  extraFields,
 }: {
+  /** More hidden fields on every plan button (the picker's from/connect). */
+  extraFields?: Record<string, string>;
   orgId: string;
   plans: PlanCardData[];
   /** The organization's plan id ("free" when it has no paid plan). */
@@ -108,14 +120,21 @@ export function PlanCards({
   trialDays?: number;
   /** Free's row when it's the plan: "12 of 100 AI replies used this month". */
   freeLine?: string | null;
+  /** Before the card (1 Dec): fits one screen on a computer (no bees, tighter, 4 bullets). */
+  compact?: boolean;
+  /** The plan picked on the site (Team): highlighted as "Your pick" instead of Solo. */
+  highlight?: PlanId;
   action: Action;
 }) {
   const [interval, setInterval] = useState<"month" | "year">(currentInterval ?? "month");
   const free = plans.find((p) => p.id === "free");
   const paid = plans.filter((p) => p.id !== "free");
+  // On Free before the card: each card says what it adds ("Everything you have now, plus:").
+  const plusFrom = compact && current === "free" && free ? free : null;
   return (
     <div className="flex flex-col gap-4">
-      {free && (
+      {/* Before the card the page never names their plan (approved 2 Dec): no Free row. */}
+      {free && !compact && (
         <section
           aria-label={`${free.name} plan`}
           className={cn(
@@ -127,7 +146,7 @@ export function PlanCards({
         >
           {current === "free" && (
             <span className="bg-honey text-ink absolute -top-3 left-5 rounded-full px-2.5 py-0.5 text-xs font-semibold">
-              Your plan
+              Current plan
             </span>
           )}
           <span className="flex flex-col">
@@ -165,7 +184,7 @@ export function PlanCards({
               aria-checked={interval === i}
               onClick={() => setInterval(i)}
               className={cn(
-                "min-h-9 rounded-full px-4 text-sm font-medium",
+                "min-h-11 rounded-full px-4 text-sm font-medium",
                 interval === i ? "bg-ink text-white" : "text-ink-2",
               )}
             >
@@ -175,22 +194,24 @@ export function PlanCards({
         </div>
         {note && <span className="meta">{note}</span>}
       </div>
-      <div className="grid gap-4 pt-3 md:grid-cols-3">
-        {paid.map((p) => {
+      <div className={cn("grid md:grid-cols-3", compact ? "gap-3 pt-2" : "gap-4 pt-3")}>
+        {paid.map((p, i) => {
           // Business: a custom price set on a call, never a checkout (24 Nov).
           const byCall = isCustomPrice(p.id);
           const isCurrent = live && current === p.id && (byCall || currentInterval === interval);
           const yearly = interval === "year" && p.yearlyUsd !== null;
           const noYearly = interval === "year" && p.yearlyUsd === null;
-          const promoted = p.id === PROMOTED_PLAN && !live;
+          const promoted = p.id === (highlight ?? PROMOTED_PLAN) && !live;
           // What the card says it costs, and the same as a price a day (decision 4).
           const shownUsd = yearly ? p.yearlyUsd! : p.monthlyUsd;
           const price = yearly ? `$${shownUsd} a year` : `$${shownUsd} a month`;
+          const freeFirst = !byCall && trial && !live && p.forSale && !noYearly;
           return (
             <div
               key={p.id}
               className={cn(
-                "bg-surface relative flex flex-col gap-2.5 rounded-2xl border p-5",
+                "bg-surface relative flex flex-col rounded-2xl border",
+                compact ? "gap-1.5 p-4" : "gap-2.5 p-5",
                 isCurrent || promoted
                   ? "border-honey border-2 shadow-[0_6px_24px_rgba(246,178,27,0.18)]"
                   : "border-line",
@@ -198,16 +219,16 @@ export function PlanCards({
             >
               {isCurrent ? (
                 <span className="bg-honey text-ink absolute -top-3 left-5 rounded-full px-2.5 py-0.5 text-xs font-semibold">
-                  Your plan
+                  Current plan
                 </span>
               ) : (
                 promoted && (
                   <span className="bg-honey text-ink absolute -top-3 left-5 rounded-full px-2.5 py-0.5 text-xs font-semibold">
-                    Most popular
+                    {highlight && highlight !== PROMOTED_PLAN ? "Your pick" : "Most popular"}
                   </span>
                 )
               )}
-              <PlanBees plan={p.id} />
+              {!compact && <PlanBees plan={p.id} />}
               <b className="font-display text-[22px] font-semibold">{p.name}</b>
               {byCall ? (
                 <span className="flex flex-col">
@@ -216,23 +237,84 @@ export function PlanCards({
                     {p.customLine ?? "Custom price, set with you on a short call"}
                   </span>
                 </span>
+              ) : freeFirst ? (
+                // Free is back (1 Dec; Waggle look 2 Dec): the price crossed out in honey, then
+                // "Free" in a honey hexagon tag with the bee.
+                <span className="flex flex-col gap-1">
+                  <span className="flex flex-wrap items-center gap-2.5">
+                    <s className="text-ink-3 decoration-honey text-base font-semibold decoration-2">
+                      {price}
+                    </s>
+                    <span className="inline-flex items-center gap-1">
+                      <svg
+                        width="24"
+                        height="16"
+                        viewBox="0 0 24 16"
+                        aria-hidden
+                        className="bee-rest"
+                      >
+                        <BeeBody />
+                      </svg>
+                      <b
+                        className="bg-honey text-ink font-display inline-flex items-center px-4 py-1.5 text-[20px] leading-none font-bold"
+                        style={{
+                          clipPath:
+                            "polygon(10px 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 10px 100%, 0 50%)",
+                        }}
+                      >
+                        {trialDays === TRIAL.days ? "1st month free" : `${trialDays} days free`}
+                      </b>
+                    </span>
+                  </span>
+                  <span className="meta">Then {price}</span>
+                </span>
               ) : (
                 <b className="text-lg font-semibold">{price}</b>
               )}
-              {!byCall && <DayPill amount={dailyAmount(shownUsd, yearly ? "year" : "month")} />}
-              {!byCall && trial && !live && p.forSale && !noYearly && (
-                <span className="meta">
-                  {trialDays === TRIAL.days ? "First month free" : `${trialDays} days free`}, then{" "}
-                  {price}
+              {!byCall && !freeFirst && (
+                <DayPill amount={dailyAmount(shownUsd, yearly ? "year" : "month")} />
+              )}
+              {/* Before the card (approved 2 Dec): what each plan adds to what they have. */}
+              {plusFrom && (
+                <span className="text-ink-2 text-[13px] font-semibold">
+                  {i === 0
+                    ? "Everything you have now, plus:"
+                    : `Everything in ${paid[i - 1]!.name}, plus:`}
                 </span>
               )}
-              <ul className="flex flex-col gap-2 text-sm">
-                {p.bullets.map((b) => (
+              <ul className={cn("flex flex-col text-sm", compact ? "gap-1" : "gap-2")}>
+                {(plusFrom
+                  ? plusBullets(p, i === 0 ? plusFrom : paid[i - 1]!)
+                  : compact
+                    ? p.bullets.slice(0, 4)
+                    : p.bullets
+                ).map((b) => (
                   <li key={b} className="flex items-start gap-2">
-                    <span aria-hidden className="text-honey">
-                      ⬢
-                    </span>
-                    <span>{b}</span>
+                    {b.startsWith("Worker Bee ") ? (
+                      // Worker Bee's line with the bee, as on the upgrade pop-up (2 Dec).
+                      <>
+                        <svg
+                          width="17"
+                          height="12"
+                          viewBox="0 0 24 16"
+                          aria-hidden
+                          className="mt-1 shrink-0"
+                        >
+                          <BeeBody flutter={false} />
+                        </svg>
+                        <span>
+                          <b className="font-semibold">Worker Bee</b> ·{" "}
+                          {b.slice("Worker Bee ".length)}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span aria-hidden className="text-honey">
+                          ⬢
+                        </span>
+                        <span>{b}</span>
+                      </>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -255,7 +337,7 @@ export function PlanCards({
                 ) : mayChange ? (
                   <PlanButton
                     action={action}
-                    fields={{ orgId, plan: p.id, interval }}
+                    fields={{ ...extraFields, orgId, plan: p.id, interval }}
                     label={
                       live
                         ? `Move to ${p.name}`
@@ -275,7 +357,7 @@ export function PlanCards({
           );
         })}
       </div>
-      {trial && !live && (
+      {trial && !live && !compact && (
         <p className="meta">
           Solo and Team start with{" "}
           {trialDays === TRIAL.days ? "your first month free" : `${trialDays} days free`}. A card

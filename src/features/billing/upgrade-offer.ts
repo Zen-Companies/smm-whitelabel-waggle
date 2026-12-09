@@ -203,8 +203,9 @@ export function upgradeOffer(
       return {
         ...base,
         extra: "account",
-        title: `${cur.name} includes ${n(cur.accounts)} accounts.`,
-        body: `Add one more for $${EXTRAS.accountUsd} a month. ${more("accounts")}`,
+        // One small box, one tap (the agreed Dec 1 flow, step 9; approved 2 Dec).
+        title: `Add another platform for $${EXTRAS.accountUsd} a month?`,
+        body: `${cur.name} includes ${n(cur.accounts)}. It goes on your next bill. No new card, nothing else to confirm.`,
       };
     case "replies":
     case "top_up":

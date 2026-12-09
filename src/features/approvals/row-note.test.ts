@@ -51,6 +51,14 @@ describe("rowNote (Paper rule 4: what happens next, in plain words)", () => {
     });
   });
 
+  it("a complaint's suggested reply still reads as a complaint (2 Dec)", () => {
+    expect(rowNote(entry({ category: "complaint", draft: draft() }))).toEqual({
+      tone: "complaint",
+      label: "Complaint",
+      text: "reply ready for your OK",
+    });
+  });
+
   it("messages handed to the owner say why", () => {
     expect(rowNote(entry({ status: "escalated", category: "complaint" }))).toMatchObject({
       tone: "complaint",
@@ -59,7 +67,14 @@ describe("rowNote (Paper rule 4: what happens next, in plain words)", () => {
     expect(rowNote(entry({ status: "escalated", draft: draft({ needsHuman: true }) })).text).toBe(
       "Not in your business info",
     );
-    expect(rowNote(entry({ status: "failed" })).text).toBe("Couldn't be sent");
+    expect(rowNote(entry({ status: "failed", draft: draft() })).text).toBe("Couldn't be sent");
+    expect(rowNote(entry({ status: "failed", category: null })).text).toBe("Couldn't read");
+    expect(rowNote(entry({ status: "new", category: null }))).toEqual({
+      tone: "busy",
+      text: "Waggle is reading it…",
+    });
+    expect(rowNote(entry({ status: "classified" })).text).toBe("Waggle is writing a reply…");
+    expect(rowNote(entry({ status: "failed", category: "faq" })).text).toBe("No reply written");
   });
 
   it("answered rows say who answered and how fast", () => {
@@ -79,6 +94,17 @@ describe("rowNote (Paper rule 4: what happens next, in plain words)", () => {
   it("ignored and closed items", () => {
     expect(rowNote(entry({ status: "ignored" })).text).toBe("Ignored: looked like spam");
     expect(rowNote(entry({ status: "rejected" })).text).toBe("You chose not to reply");
+  });
+
+  it("an ignored person's message says so in Hidden (9 Dec)", () => {
+    expect(rowNote(entry({ status: "ignored", ignoredPerson: true }))).toEqual({
+      tone: "none",
+      text: "Ignored person",
+    });
+    // Only once it's hidden: a message waiting on the owner reads as before.
+    expect(
+      rowNote(entry({ status: "awaiting_approval", ignoredPerson: true, draft: draft() })).text,
+    ).toBe("Reply ready to send");
   });
 });
 

@@ -20,6 +20,8 @@ import { FOLLOWUP_SEQUENCE_NAME, loadFollowupSettings } from "./quiet-leads-stor
 import { planAllowsFollowUps } from "@/features/billing";
 import { getServiceClient } from "@/lib/supabase/service";
 import { TeachHeader } from "@/components/app/teach-header";
+import { loadAutomationWeeks } from "./week-data";
+import { weekLine } from "./week";
 
 const KINDS = [
   { key: "comment", label: "Comment to DM" },
@@ -66,6 +68,7 @@ export async function AutomationsView({
   const canEdit = can(tenant.role, "brand.settings");
 
   let automations: CommentAutomation[] = [];
+  const weekLines: Record<string, string> = {};
   let flows: ChatFlow[] = [];
   let sequences: Sequence[] = [];
   const templates: Record<string, SequenceTemplate[]> = {};
@@ -74,8 +77,17 @@ export async function AutomationsView({
     try {
       const social = getSocialProvider();
       const opts = { profileId: tenant.zernioProfileId, signal: AbortSignal.timeout(10_000) };
-      if (kind === "comment") automations = await social.listCommentAutomations(opts);
-      else if (kind === "flows" || kind === "links") flows = await social.listWorkflows(opts);
+      if (kind === "comment") {
+        automations = await social.listCommentAutomations(opts);
+        // Automations round 2 (approved 9 Dec): each one's week, from Zernio's run logs. One that
+        // can't be read keeps its old line.
+        const now = new Date();
+        const weeks = await loadAutomationWeeks(social, automations, now);
+        for (const a of automations) {
+          const week = weeks.get(a.id);
+          if (week) weekLines[a.id] = weekLine(a, week, now);
+        }
+      } else if (kind === "flows" || kind === "links") flows = await social.listWorkflows(opts);
       else {
         // The follow-ups' own sequences live on their card, not in this list.
         sequences = (await social.listSequences(opts)).filter(
@@ -168,6 +180,7 @@ export async function AutomationsView({
         <>
           <AutomationsList
             automations={automations}
+            weekLines={weekLines}
             accounts={all.filter((a) => supportsCommentAutomation(a.platform))}
             canEdit={canEdit}
           />

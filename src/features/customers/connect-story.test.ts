@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import type { ProviderLog } from "@/lib/social";
 import {
   buildStory,
+  cameBackLine,
+  contextLine,
+  ownerSaidLine,
+  screenName,
   connectStatusLabel,
   deduce,
   findLinkRequest,
@@ -9,7 +13,11 @@ import {
   fixHint,
   logWindow,
   type TraceAttempt,
+  gapText,
+  groupLabel,
+  groupTries,
   tryInProgress,
+  tryWording,
 } from "./connect-story";
 
 const T0 = "2026-11-26T16:57:24.000Z";
@@ -130,7 +138,9 @@ describe("buildStory", () => {
     ]);
     expect(s.steps[1]).toMatchObject({ detail: "200 OK", requestId: "3018941fabcdef" });
     expect(s.steps[2]!.detail).toBe("no answer from Facebook yet (Zernio has no callback)");
-    expect(s.likely?.headline).toBe("In progress · 11 min, probably still on Facebook's screens.");
+    expect(s.likely?.headline).toBe(
+      "In progress · 11 min, probably still on Facebook's screens. Nothing back yet, not an error on our side.",
+    );
     expect(s.likely?.reason).toMatch(/no Facebook Page/);
     expect(s.likely?.basis).toMatch(/^Deduced by Waggle/);
   });
@@ -191,6 +201,78 @@ describe("buildStory", () => {
   });
 });
 
+describe("after the tap (8 Dec)", () => {
+  it("a come-back without finishing is its own step and the most likely headline", () => {
+    const s = buildStory({
+      attempt: attempt({ cameBackAt: iso(0.15), awayMs: 8000 }),
+      logs: [linkOk],
+      nextStartedAt: null,
+      now: at(1),
+    });
+    expect(s.steps.map((x) => x.key)).toEqual([
+      "tapped",
+      "link",
+      "signin",
+      "came_back",
+      "back",
+      "connected",
+    ]);
+    expect(s.steps[3]).toMatchObject({
+      title: "Came back to Waggle without finishing",
+      detail: "after 8 s",
+      state: "failed",
+    });
+    expect(s.likely?.headline).toBe(
+      "Came back to Waggle after 8 s without finishing Facebook's sign-in.",
+    );
+  });
+
+  it("no come-back step once the sign-in's return arrived", () => {
+    const s = buildStory({
+      attempt: attempt({ cameBackAt: iso(0.1), awayMs: 6000, returnedAt: iso(1) }),
+      logs: null,
+      nextStartedAt: null,
+      now: at(2),
+    });
+    expect(s.steps.map((x) => x.key)).toEqual(["tapped", "back", "connected"]);
+  });
+
+  it("staff lines: came back, what they said, where and which try", () => {
+    expect(cameBackLine({ cameBackAt: T0, awayMs: 8000, returnedAt: null })).toBe(
+      "Came back after 8 s without finishing",
+    );
+    expect(cameBackLine({ cameBackAt: T0, awayMs: null, returnedAt: null })).toBe(
+      "Came back without finishing",
+    );
+    expect(cameBackLine({ cameBackAt: null, awayMs: null, returnedAt: null })).toBeNull();
+    expect(ownerSaidLine("closed", null)).toBe('They said: "I closed it"');
+    expect(ownerSaidLine("other", "It asked for a code")).toBe(
+      'They said: "Something else" · "It asked for a code"',
+    );
+    expect(ownerSaidLine(null, null)).toBeNull();
+    expect(screenName("setup_connect")).toBe("Setup › Connect");
+    expect(screenName("catch_up_instagram")).toBe("Catch up instagram");
+    expect(
+      contextLine({
+        originScreen: "settings_accounts",
+        tryNumber: 2,
+        firstAccount: true,
+        msOnScreenBeforeTap: 12_000,
+      }),
+    ).toBe(
+      "From Settings › Connected accounts · 3rd try · first account · 12 s on the screen before tapping",
+    );
+    expect(
+      contextLine({
+        originScreen: null,
+        tryNumber: 10,
+        firstAccount: null,
+        msOnScreenBeforeTap: null,
+      }),
+    ).toBe("11th try");
+  });
+});
+
 describe("deduce (the most likely table)", () => {
   it("in-app browser", () => {
     const d = deduce(attempt({ userAgentClass: "in_app_tiktok" }), null, at(10));
@@ -221,10 +303,38 @@ describe("deduce (the most likely table)", () => {
         .reason,
     ).toBeNull();
   });
-  it("after 2 hours: didn't finish", () => {
+  it("after 2 hours: nothing came back, not our error", () => {
     const d = deduce(attempt({ outcome: "abandoned" }), null, at(200));
-    expect(d.headline).toBe("Didn't finish Facebook's sign-in.");
-    expect(d.basis).not.toMatch(/Abandoned/);
+    expect(d.headline).toBe(
+      "Nothing came back from Facebook: they didn't finish its sign-in. Not an error on our side.",
+    );
+    expect(d.basis).not.toMatch(/Didn't finish/);
+  });
+  it("after 15 minutes with nothing back: didn't finish (outcome still null)", () => {
+    const d = deduce(attempt(), null, at(16));
+    expect(d.headline).toMatch(/^Nothing came back from Facebook/);
+  });
+  it("platform hints: Threads and LinkedIn, after the browser reason", () => {
+    const iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari/604.1";
+    expect(
+      deduce(
+        attempt({ platform: "threads", userAgentClass: "mobile_browser", userAgent: iphone }),
+        null,
+        at(20),
+      ).reason,
+    ).toBe(
+      "Threads needs a business or creator Instagram with Threads turned on, and signs in through Instagram (docs.zernio.com/platforms/threads).",
+    );
+    expect(
+      deduce(attempt({ platform: "linkedin", userAgentClass: "mobile_browser" }), null, at(20))
+        .reason,
+    ).toBe(
+      "LinkedIn: a personal profile or a company Page? They need to be an admin of the Page to connect it.",
+    );
+    expect(
+      deduce(attempt({ platform: "threads", userAgentClass: "in_app_instagram" }), null, at(20))
+        .reason,
+    ).toMatch(/^Opened inside Instagram's browser.*Threads needs a business or creator/);
   });
   it("counts minutes from the link", () => {
     expect(deduce(attempt(), iso(1), at(11)).headline).toMatch(/· 10 min/);
@@ -243,7 +353,7 @@ describe("fixHint", () => {
 
 describe("status label", () => {
   const now = at(11);
-  it("in progress under 2 hours", () => {
+  it("in progress under 15 minutes", () => {
     expect(tryInProgress({ outcome: null, startedAt: T0 }, now)).toBe("In progress · 11 min");
     expect(
       connectStatusLabel({
@@ -254,7 +364,15 @@ describe("status label", () => {
       }),
     ).toEqual({ label: "In progress · 11 min", inProgress: true });
   });
-  it("stuck after 2 hours, or once the try has an outcome", () => {
+  it("stuck after 15 minutes, or once the try has an outcome", () => {
+    expect(
+      connectStatusLabel({
+        stage: "connect",
+        stageLabel: "Connect",
+        lastTry: { outcome: null, startedAt: T0 },
+        now: at(15),
+      }).label,
+    ).toBe("Stuck at Connect");
     expect(
       connectStatusLabel({
         stage: "connect",
@@ -303,5 +421,79 @@ describe("fixHint from Zernio's real failure (23 Nov)", () => {
       /Facebook Page/,
     );
     expect(fixHint("Meta returned zero managed Pages", "facebook")).toMatch(/Facebook Page/);
+  });
+});
+
+describe("tryWording (whose side, by time)", () => {
+  const t = (over: Partial<Parameters<typeof tryWording>[0]> = {}) => ({
+    platform: "threads",
+    outcome: null,
+    startedAt: T0,
+    returnedAt: null,
+    ...over,
+  });
+  it("nothing back: in progress for 15 minutes, then didn't finish", () => {
+    expect(tryWording(t(), at(3))).toEqual({
+      label: "In progress · 3 min",
+      tone: "honey",
+      inProgress: true,
+      note: "Nothing back from Threads yet: they're probably still on its sign-in. Not an error on our side.",
+    });
+    expect(tryWording(t(), at(14.9)).inProgress).toBe(true);
+    expect(tryWording(t(), at(15))).toEqual({
+      label: "Didn't finish",
+      tone: "grey",
+      inProgress: false,
+      note: "Nothing came back from Threads: they didn't finish its sign-in. Not an error on our side.",
+    });
+    expect(tryWording(t({ outcome: "abandoned" }), at(300)).label).toBe("Didn't finish");
+  });
+  it("an answer that came back keeps its outcome", () => {
+    expect(tryWording(t({ outcome: "failed", returnedAt: iso(1) }), at(2))).toMatchObject({
+      label: "Failed",
+      tone: "red",
+      note: null,
+    });
+    expect(
+      tryWording(t({ outcome: "returned_without_account", returnedAt: iso(1) }), at(2)).label,
+    ).toBe("Came back, no account");
+    expect(tryWording(t({ outcome: "connected", returnedAt: iso(1) }), at(2)).label).toBe(
+      "Connected",
+    );
+  });
+});
+
+describe("groupTries (retries close together)", () => {
+  // The real case (6 Dec): LinkedIn, then Threads twice 11 s apart.
+  const tries = [
+    { id: "a", platform: "linkedin", startedAt: "2026-12-06T07:25:30.000Z" },
+    { id: "b", platform: "threads", startedAt: "2026-12-06T07:26:41.000Z" },
+    { id: "c", platform: "threads", startedAt: "2026-12-06T07:26:52.000Z" },
+  ];
+  it("groups back-to-back tries on one platform, newest first", () => {
+    const g = groupTries(tries);
+    expect(g.map((x) => x.map((a) => a.id))).toEqual([["c", "b"], ["a"]]);
+    expect(groupLabel(g[0]!)).toBe("Threads ×2 (11 s apart)");
+    expect(groupLabel(g[1]!)).toBe("LinkedIn");
+  });
+  it("keeps tries apart past the gap or with another platform between", () => {
+    const far = [...tries, { id: "d", platform: "threads", startedAt: "2026-12-06T08:00:00.000Z" }];
+    expect(groupTries(far).map((x) => x.length)).toEqual([1, 2, 1]);
+    const between = [
+      { id: "x", platform: "threads", startedAt: "2026-12-06T07:00:00.000Z" },
+      { id: "y", platform: "linkedin", startedAt: "2026-12-06T07:00:10.000Z" },
+      { id: "z", platform: "threads", startedAt: "2026-12-06T07:00:20.000Z" },
+    ];
+    expect(groupTries(between).map((x) => x.length)).toEqual([1, 1, 1]);
+  });
+  it("three or more read 'within'", () => {
+    const three = [
+      { platform: "threads", startedAt: "2026-12-06T07:00:00.000Z" },
+      { platform: "threads", startedAt: "2026-12-06T07:02:00.000Z" },
+      { platform: "threads", startedAt: "2026-12-06T07:04:00.000Z" },
+    ];
+    expect(groupLabel(groupTries(three)[0]!)).toBe("Threads ×3 (within 4 min)");
+    expect(gapText(11_000)).toBe("11 s");
+    expect(gapText(2 * 3600_000)).toBe("2 h");
   });
 });

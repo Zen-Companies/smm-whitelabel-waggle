@@ -2,6 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { legacyPath, PATH_HEADER } from "@/lib/routes";
 import { loginForStart } from "@/lib/checkout-link";
+import { signedInAway } from "@/features/auth/sign-in-next";
 import { signedOutHome } from "@/lib/seo";
 import { UTM_COOKIE, UTM_COOKIE_MAX_AGE, utmFromParams } from "@/lib/crm/utm";
 
@@ -51,6 +52,28 @@ export async function proxy(request: NextRequest) {
   if (!data.user) {
     const login = loginForStart(request.nextUrl.pathname, request.nextUrl.searchParams);
     if (login) return NextResponse.redirect(new URL(login, request.url));
+  }
+  // Signed in already: /signup and /login open the app, not an empty form (1 Dec).
+  if (data.user && request.method === "GET") {
+    const away = signedInAway(request.nextUrl.pathname, request.nextUrl.searchParams);
+    if (away) return NextResponse.redirect(new URL(away, request.url));
+  }
+  // Free flow (1 Dec): a + chip opens /plan?connect=tiktok; the platform waits in a cookie through
+  // Stripe so its connect opens right after paying (ConnectAfterPlan). Letters only; a day.
+  const connectAfter = request.nextUrl.searchParams.get("connect");
+  if (
+    data.user &&
+    (request.nextUrl.pathname === "/plan" || request.nextUrl.pathname === "/connect-more") &&
+    connectAfter &&
+    /^[a-z]{2,24}$/.test(connectAfter)
+  ) {
+    response.cookies.set("waggle_connect_after", connectAfter, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      maxAge: 24 * 60 * 60,
+      path: "/",
+    });
   }
   // First-touch campaign (CRM, 18 Nov): the first link with UTMs wins, for 90 days.
   const utm = utmFromParams(request.nextUrl.searchParams);

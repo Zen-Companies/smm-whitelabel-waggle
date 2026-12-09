@@ -41,7 +41,7 @@ function optedOut(): boolean {
 }
 
 // Live host only; a preview or local run after ?pixels=on in that tab (?pixels=off undoes it).
-function enabledHere(): boolean {
+export function tagsEnabledHere(): boolean {
   if (optedOut()) return false;
   try {
     const flag = new URLSearchParams(window.location.search).get("pixels");
@@ -57,7 +57,7 @@ function enabledHere(): boolean {
 }
 
 // Once per browser per event id, on top of the platforms' own de-duplication.
-function alreadySent(eventId: string): boolean {
+export function alreadySent(eventId: string): boolean {
   try {
     if (window.localStorage.getItem(SENT_PREFIX + eventId)) return true;
     window.localStorage.setItem(SENT_PREFIX + eventId, "1");
@@ -90,7 +90,7 @@ export function ConversionTag({
   platform,
 }: ConversionTagProps) {
   useEffect(() => {
-    if (!enabledHere() || alreadySent(eventId)) return;
+    if (!tagsEnabledHere() || alreadySent(eventId)) return;
     const match = JSON.stringify({ ...(em ? { em } : {}), external_id: externalId });
     const params =
       event === "StartTrial" || event === "Subscribe"

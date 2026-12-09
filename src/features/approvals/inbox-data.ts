@@ -62,6 +62,8 @@ export interface InboxEntry {
   attachments?: Attachment[];
   /** T72: false when the account it came in on stopped connecting (sending can't work). */
   accountActive?: boolean;
+  /** Ignore a person (9 Dec): hidden because the owner ignores its sender. */
+  ignoredPerson?: boolean;
 }
 
 export interface InboxData {
@@ -75,6 +77,12 @@ const ESCALATED = ["escalated", "failed"] as const;
 // First connect (20 Nov): pulled questions and leads past the reveal's first 20 wait here for
 // their draft (awaiting_draft); opening one writes it.
 export const NEEDS_OWNER = ["awaiting_approval", "awaiting_draft", ...ESCALATED] as const;
+
+/**
+ * Waggle is still on these (4 Dec). For you lists them (after Try again, or just in) so a message
+ * doesn't vanish while it's read; they never count as needing the owner.
+ */
+export const WORKING = ["new", "classified", "drafted"] as const;
 
 export type InboxTab = "for_you" | "answered" | "ignored";
 export const INBOX_TABS: { key: InboxTab; label: string; statuses: string[] }[] = [
@@ -177,7 +185,9 @@ export async function loadInboxConversations(
   if (input.postIds && input.postIds.length === 0) return [];
   const statuses = input.automated
     ? ALL_STATUSES
-    : INBOX_TABS.find((t) => t.key === input.tab)!.statuses;
+    : input.tab === "for_you"
+      ? [...NEEDS_OWNER, ...WORKING]
+      : INBOX_TABS.find((t) => t.key === input.tab)!.statuses;
   const f = input.filters;
   const sort = input.tab === "for_you" && !input.automated ? f.sort : "newest";
   const { data, error } = await supabase.rpc("inbox_conversations", {
@@ -343,11 +353,13 @@ export async function loadTodaySummary(
       p_tenant_id: tenantId,
       p_statuses: [...NEEDS_OWNER],
     }),
+    // Ignore a person (9 Dec): nothing about an ignored person reaches the day's line.
     supabase
       .from("inbound_items")
       .select("id", { count: "exact", head: true })
       .eq("tenant_id", tenantId)
       .eq("status", "ignored")
+      .eq("ignored_person", false)
       .gte("received_at", since),
     supabase
       .from("inbound_items")
@@ -386,6 +398,7 @@ export async function loadTodayActivity(
       .select("id, kind, author_name, text, received_at")
       .eq("tenant_id", tenantId)
       .eq("status", "ignored")
+      .eq("ignored_person", false)
       .gte("received_at", since)
       .order("received_at", { ascending: false })
       .limit(limit),
@@ -511,10 +524,22 @@ export async function heldReason(
   return heldReasonFromDetails(data?.details ?? null);
 }
 
+/**
+ * Pure: why a message failed after its 3 tries, by the step it was at (3 Dec): still being read
+ * and sorted ("new") means Waggle couldn't read it; sorted but no reply yet ("classified") means it
+ * couldn't write one; anything later is a reply that couldn't go out. Only the last is "Couldn't
+ * send" (a message that failed at reading was shown as a failed send).
+ */
+export function failReason(step: unknown): "read_failed" | "draft_failed" | "retries_exhausted" {
+  if (step === "new") return "read_failed";
+  if (step === "classified") return "draft_failed";
+  return "retries_exhausted";
+}
+
 /** Pure: the reason code in a `status_changed` audit row's details (also read by Analytics). */
 export function heldReasonFromDetails(details: unknown): string | null {
   const d = (details && typeof details === "object" ? details : {}) as Record<string, unknown>;
-  if (d.reason === "fail") return "retries_exhausted";
+  if (d.reason === "fail") return failReason(d.step);
   if (d.reason === "delivery_failed") return "delivery_failed";
   const pick = (v: unknown) => (typeof v === "string" ? v : null);
   return pick(d.policyReason) ?? pick(d.sendReason) ?? null;
@@ -543,7 +568,7 @@ export async function loadEntries(
   let query = supabase
     .from("inbound_items")
     .select(
-      "id, kind, status, attempts, author_name, text, received_at, category, confidence, classifier_used, permalink, hidden_on_platform_at, review_recommends, review_rating, conversation_id, answered_on_platform_at, call_voicemail, call_duration_seconds, attachments, " +
+      "id, kind, status, attempts, author_name, text, received_at, category, confidence, classifier_used, permalink, hidden_on_platform_at, review_recommends, review_rating, conversation_id, answered_on_platform_at, call_voicemail, call_duration_seconds, attachments, ignored_person, " +
         "social_accounts (platform, status), conversations (last_customer_message_at, subject)",
     )
     .eq("tenant_id", tenantId);
@@ -573,6 +598,7 @@ export async function loadEntries(
     call_voicemail: boolean | null;
     call_duration_seconds: number | null;
     attachments: unknown;
+    ignored_person: boolean | null;
     social_accounts: { platform: string; status: string } | null;
     conversations: { last_customer_message_at: string | null; subject: string | null } | null;
   }[];
@@ -637,6 +663,7 @@ export async function loadEntries(
       answeredOnPlatformAt: r.answered_on_platform_at,
       attachments: parseAttachments(r.attachments),
       accountActive: (r.social_accounts?.status ?? "active") === "active",
+      ignoredPerson: r.ignored_person === true,
       subject: r.conversations?.subject ?? null,
       call:
         r.kind === "call"

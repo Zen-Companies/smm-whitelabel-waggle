@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { parseUtmCookie, type Utm } from "@/lib/crm";
+import { platformLabel } from "@/lib/social/platforms";
+import type { Stuck } from "@/features/accounts";
 
 // Staff → Customers (board "Staff → Customers: trace every business", approved 24 Nov): where a
 // business stopped, its flags, where it came from, and one timeline. Pure, tested. Counts, codes
@@ -79,11 +81,29 @@ export interface AttemptLite {
   outcome: string | null;
   startedAt: string;
   userAgentClass: string | null;
+  /** 8 Dec: for the stuck rule (left out where not read). */
+  returnedAt?: string | null;
+  cameBackAt?: string | null;
+  ownerReason?: string | null;
 }
 
-/** Tries that didn't connect (failed, came back with no account, never came back). */
+/**
+ * Tries where an error or no account came back (failed, came back with no account). A try with
+ * nothing back isn't a failure on our side: see `unfinishedTries` (hotfix 6 Dec).
+ */
 export const failedTries = (attempts: readonly AttemptLite[]): number =>
-  attempts.filter((a) => a.outcome !== null && a.outcome !== "connected").length;
+  attempts.filter((a) => a.outcome === "failed" || a.outcome === "returned_without_account").length;
+
+/** Staff wording: nothing back after this long reads "Didn't finish" (the 2-hour sweep is unchanged). */
+const UNFINISHED_AFTER_MS = 15 * 60 * 1000;
+
+/** Tries with nothing back: marked abandoned, or open for 15 minutes or more. */
+export const unfinishedTries = (attempts: readonly AttemptLite[], now: Date): number =>
+  attempts.filter(
+    (a) =>
+      a.outcome === "abandoned" ||
+      (a.outcome === null && now.getTime() - Date.parse(a.startedAt) >= UNFINISHED_AFTER_MS),
+  ).length;
 
 export const latestAttempt = (attempts: readonly AttemptLite[]): AttemptLite | null =>
   attempts.reduce<AttemptLite | null>((m, a) => (!m || a.startedAt > m.startedAt ? a : m), null);
@@ -134,6 +154,15 @@ export const browserLabel = (v: string | null): string | null =>
 
 export const isInApp = (v: string | null): boolean => v !== null && v.startsWith("in_app_");
 
+/**
+ * The browser someone signed up in (the `signed_up` event's details.browser, stored since 1 Dec),
+ * or null for older sign-ups and anything unrecognised.
+ */
+export function signupBrowser(signedUp: { details: unknown } | null): Browser | null {
+  const v = (signedUp?.details as { browser?: unknown } | null | undefined)?.browser;
+  return isBrowser(v) ? v : null;
+}
+
 // ── The line under "Where they are" ─────────────────────────────────────────────────────────────
 
 /** Setup step 3's questions an owner answers (tenants.setup_chat keys; choices only). */
@@ -163,7 +192,7 @@ export function whereLine(input: {
       const name = platformName(last.platform);
       if (last.outcome === "failed") return `Connect failed (${name})`;
       if (last.outcome === "returned_without_account") return "Came back without an account";
-      if (last.outcome === "abandoned") return `Gave up at ${name} sign-in`;
+      if (last.outcome === "abandoned") return `Didn't finish ${name} sign-in`;
       if (last.outcome === "connected") return `${name} connected, account arriving`;
       return `Signing in to ${name}`;
     }
@@ -180,13 +209,36 @@ export function whereLine(input: {
   }
 }
 
+// ── Stuck on a platform (8 Dec) ───────────────────────────────────────────────────────────────
+
+/**
+ * Staff wording: "Stuck on Instagram: 3 tries, never came back", "…, came back without
+ * finishing", or "…, 1 came back without finishing" when only some did.
+ */
+export function stuckLine(s: Pick<Stuck, "platform" | "tries" | "cameBack">): string {
+  const how =
+    s.cameBack === 0
+      ? "never came back"
+      : s.cameBack >= s.tries
+        ? "came back without finishing"
+        : `${s.cameBack} came back without finishing`;
+  return `Stuck on ${platformName(s.platform)}: ${s.tries} tries, ${how}`;
+}
+
 // ── Flags ───────────────────────────────────────────────────────────────────────────────────────
 
 export const IDLE_AFTER_DAYS = 2;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface Flag {
-  key: "connect_failed" | "checkout_abandoned" | "idle" | "offboarded" | "test";
+  key:
+    | "connect_failed"
+    | "didnt_finish"
+    | `stuck_${string}`
+    | "checkout_abandoned"
+    | "idle"
+    | "offboarded"
+    | "test";
   label: string;
   tone: "red" | "honey" | "grey";
 }
@@ -194,6 +246,10 @@ export interface Flag {
 export function flagsFor(input: {
   stage: Stage;
   failedTries: number;
+  /** Tries with nothing back (not an error on our side); left out where not counted. */
+  unfinishedTries?: number;
+  /** Platforms they're stuck on (8 Dec); left out where not worked out. */
+  stuck?: readonly Stuck[];
   lastActivityAt: string | null;
   offboardedAt: string | null;
   isTest: boolean;
@@ -204,6 +260,19 @@ export function flagsFor(input: {
   // Once connected the flag clears; the failed tries stay in the attempts table.
   if (input.stage === "connect" && input.failedTries > 0) {
     out.push({ key: "connect_failed", label: `Connect failed ×${input.failedTries}`, tone: "red" });
+  }
+  if (input.stage === "connect" && input.unfinishedTries) {
+    out.push({
+      key: "didnt_finish",
+      label: `Didn't finish ×${input.unfinishedTries}`,
+      tone: "grey",
+    });
+  }
+  // Stuck (8 Dec): 2+ tries on a platform in 7 days that never finished, whatever the stage.
+  if (!input.offboardedAt) {
+    for (const st of input.stuck ?? []) {
+      out.push({ key: `stuck_${st.platform}`, label: stuckLine(st), tone: "red" });
+    }
   }
   if (input.stage === "checkout") {
     out.push({ key: "checkout_abandoned", label: "Checkout abandoned", tone: "honey" });
@@ -425,9 +494,18 @@ export function listHref(
 
 // ── Timeline ────────────────────────────────────────────────────────────────────────────────────
 
-export const TIMELINE_KINDS = ["audit", "connect", "crm", "email", "checkout", "staff"] as const;
+export const TIMELINE_KINDS = [
+  "steps",
+  "audit",
+  "connect",
+  "crm",
+  "email",
+  "checkout",
+  "staff",
+] as const;
 export type TimelineKind = (typeof TIMELINE_KINDS)[number];
 export const TIMELINE_LABEL: Record<TimelineKind, string> = {
+  steps: "Steps",
   audit: "Audit",
   connect: "Connect",
   crm: "CRM (GoHighLevel)",
@@ -478,6 +556,7 @@ const AUDIT_TITLES: Record<string, string> = {
   [STAFF_AUDIT.resentConfirm]: "sent the confirm email again",
   "billing.checkout_started": "Stripe checkout opened",
   "billing.checkout_returned": "Came back from Stripe checkout",
+  "billing.checkout_expired": "Left Stripe checkout without paying (it expired)",
 };
 
 /**
@@ -551,6 +630,111 @@ export function attemptEvent(a: {
     title,
     detail: parts.length ? parts.join(" · ") : null,
   };
+}
+
+/** The plan picker's wording (approved 2 Dec), as the timeline says it. */
+const PART_WORDS: Record<string, string> = {
+  platforms: "the platforms wording",
+  worker_bee: "the Worker Bee wording (from See Solo)",
+};
+
+const SCREEN_TITLES: Record<string, string> = {
+  plan_before_card: "Saw the free-month offer (/plan, before the card)",
+  welcome: "Saw Welcome",
+  setup: "Saw setup",
+  plan: "Saw Your plan",
+  today: "Saw Today",
+  checkout: "Saw the checkout page",
+  phone: "Saw the mobile number screen",
+};
+
+/**
+ * A step from sign-up to card (journey_steps, P0 D2 1 Dec), kept even before a business exists.
+ * Titles say what the person did; details only the plan, setup's part or the browser.
+ */
+export function journeyEvent(row: {
+  id: string;
+  at: string;
+  step: string;
+  details: unknown;
+}): TimelineEvent {
+  const d = (row.details && typeof row.details === "object" ? row.details : {}) as Record<
+    string,
+    unknown
+  >;
+  const str = (k: string) => (typeof d[k] === "string" ? (d[k] as string) : null);
+  const plan = str("plan") ? planName(str("plan") as string) : null;
+  let title: string;
+  let detail: string | null = null;
+  switch (row.step) {
+    case "signup_done":
+      title = "Signed up";
+      detail = [browserLabel(str("browser")), str("campaign")].filter(Boolean).join(" · ") || null;
+      break;
+    case "screen_viewed":
+      title = SCREEN_TITLES[str("screen") ?? ""] ?? `Saw ${str("screen") ?? "a page"}`;
+      detail = PART_WORDS[str("part") ?? ""] ?? str("part");
+      break;
+    case "checkout_opened":
+      title = `Opened checkout${plan ? ` (${plan})` : ""}`;
+      break;
+    case "checkout_cancelled":
+      title = "Came back from checkout without a card";
+      break;
+    case "card_added":
+      title = `Card added, free month started${plan ? ` (${plan})` : ""}`;
+      break;
+    case "trial_canceled":
+      title = "Cancelled the free month";
+      break;
+    case "first_reply_approved":
+      title = "Approved their first reply";
+      break;
+    case "missed_viewed":
+      title = d.visit === "return" ? "Saw What's waiting (return visit)" : "Saw What you missed";
+      detail = typeof d.waiting === "number" ? `${d.waiting} to answer` : null;
+      break;
+    case "answer_started":
+      title = "Started answering what was waiting";
+      detail =
+        [
+          typeof d.waiting === "number" ? `${d.waiting} waiting` : null,
+          str("platform") ? `on ${platformLabel(str("platform") as string)}` : null,
+        ]
+          .filter(Boolean)
+          .join(" · ") || null;
+      break;
+    case "answer_taught":
+      title = "Told Waggle an answer it didn't know";
+      break;
+    case "answers_done":
+      title = "Finished answering";
+      detail =
+        typeof d.sent === "number"
+          ? `${d.sent} sent · ${Number(d.skipped ?? 0)} skipped · ${Number(d.failed ?? 0)} couldn't send${str("platform") ? ` · on ${platformLabel(str("platform") as string)}` : ""}`
+          : null;
+      break;
+    case "new_platform_viewed": {
+      const p = str("platform") ? platformLabel(str("platform") as string) : "a new platform";
+      const look = str("look");
+      title =
+        look === "connecting"
+          ? `Paid, connecting ${p}`
+          : look === "reading"
+            ? `Saw ${p}'s last 30 days being read`
+            : look === "failed"
+              ? `${p} didn't connect after paying`
+              : `Saw What you missed on ${p}`;
+      detail = look === "missed" && typeof d.waiting === "number" ? `${d.waiting} to answer` : null;
+      break;
+    }
+    case "chip_tapped":
+      title = `Tapped to add ${str("platform") ?? "another account"}`;
+      break;
+    default:
+      title = row.step.replace(/_/g, " ");
+  }
+  return { id: `step:${row.id}`, at: row.at, kind: "steps", title, detail };
 }
 
 /** A CRM event: its name and whether it reached HighLevel (never its details). */

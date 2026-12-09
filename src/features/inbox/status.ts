@@ -90,7 +90,19 @@ export type StatusEvent =
    * The owner changed an answer: a pulled draft not yet decided is written again; or (setup) the
    * owner gave the facts for a message handed over because Waggle had no answer
    */
-  | "redraft";
+  | "redraft"
+  /**
+   * "Try again" (4 Dec): the owner sends a message Waggle couldn't read or answer after 3 tries
+   * back to the start. Never for a reply that couldn't be sent (rule 7: no resend without
+   * reconciling); decisions.ts checks the step it failed at.
+   */
+  | "retry"
+  /**
+   * Ignore a person (9 Dec): the sender is ignored on this account, so the message goes to Hidden
+   * without AI, a draft or a send: at arrival, in the job runner, or when the owner taps "Ignore
+   * this person" (their waiting messages). Never from `sending` (a reply already on its way).
+   */
+  | "ignored_person";
 
 const TRANSITIONS: Record<ItemStatus, Partial<Record<StatusEvent, ItemStatus>>> = {
   new: {
@@ -100,6 +112,7 @@ const TRANSITIONS: Record<ItemStatus, Partial<Record<StatusEvent, ItemStatus>>> 
     fail: "failed",
     answered_elsewhere: "handled",
     automated_sender: "ignored",
+    ignored_person: "ignored",
   },
   classified: {
     drafted: "drafted",
@@ -109,6 +122,7 @@ const TRANSITIONS: Record<ItemStatus, Partial<Record<StatusEvent, ItemStatus>>> 
     fail: "failed",
     answered_elsewhere: "handled",
     hold: "awaiting_draft",
+    ignored_person: "ignored",
   },
   drafted: {
     await_approval: "awaiting_approval",
@@ -118,6 +132,7 @@ const TRANSITIONS: Record<ItemStatus, Partial<Record<StatusEvent, ItemStatus>>> 
     pause: "paused",
     fail: "failed",
     answered_elsewhere: "handled",
+    ignored_person: "ignored",
   },
   awaiting_approval: {
     send: "sending",
@@ -126,6 +141,7 @@ const TRANSITIONS: Record<ItemStatus, Partial<Record<StatusEvent, ItemStatus>>> 
     answered_elsewhere: "handled",
     redraft: "classified",
     answered_together: "handled",
+    ignored_person: "ignored",
   },
   sending: {
     sent: "sent",
@@ -133,7 +149,7 @@ const TRANSITIONS: Record<ItemStatus, Partial<Record<StatusEvent, ItemStatus>>> 
     fail: "failed",
     await_approval: "awaiting_approval",
   },
-  paused: { resume: "new", answered_elsewhere: "handled" },
+  paused: { resume: "new", answered_elsewhere: "handled", ignored_person: "ignored" },
   sent: { delivery_failed: "failed" },
   rejected: {},
   ignored: {},
@@ -148,20 +164,49 @@ const TRANSITIONS: Record<ItemStatus, Partial<Record<StatusEvent, ItemStatus>>> 
     answered_elsewhere: "handled",
     redraft: "classified",
     answered_together: "handled",
+    ignored_person: "ignored",
   },
-  failed: { handle: "handled", answered_elsewhere: "handled", answered_together: "handled" },
+  failed: {
+    handle: "handled",
+    answered_elsewhere: "handled",
+    answered_together: "handled",
+    retry: "new",
+    ignored_person: "ignored",
+  },
   handled: {},
   awaiting_draft: {
     request_draft: "classified",
     handle: "handled",
     answered_elsewhere: "handled",
     answered_together: "handled",
+    ignored_person: "ignored",
   },
 };
 
 /** The status after `event`, or null if the event isn't allowed from `current`. Pure. */
 export function nextStatus(current: ItemStatus, event: StatusEvent): ItemStatus | null {
   return TRANSITIONS[current][event] ?? null;
+}
+
+/**
+ * Ignore a person (9 Dec): the statuses a person's messages can be in when the owner ignores them
+ * and that move to Hidden (everything waiting on Waggle or the owner). `sending` is left alone: a
+ * reply already on its way is reconciled by the send step (rule 7), never cancelled here.
+ */
+export const IGNORABLE_STATUSES = [
+  "new",
+  "classified",
+  "drafted",
+  "awaiting_approval",
+  "awaiting_draft",
+  "escalated",
+  "failed",
+  "paused",
+] as const satisfies ItemStatus[];
+export type IgnorableStatus = (typeof IGNORABLE_STATUSES)[number];
+
+export function isIgnorableStatus(value: unknown): value is IgnorableStatus {
+  return typeof value === "string" && (IGNORABLE_STATUSES as readonly string[]).includes(value);
 }
 
 export class InvalidTransitionError extends Error {
@@ -198,6 +243,29 @@ export async function transitionItem(
   });
   if (error) throw new Error(`transition_item failed: ${error.message}`);
   return { to, applied: data === true };
+}
+
+/**
+ * Undo after "Ignore this person" (9 Dec): one message the Ignore just hid goes back to the status
+ * it had (the Ignore's audit row says which). Only from `ignored`, only to a status the Ignore
+ * hides from; the one transition that isn't in the table above because its target depends on
+ * where the message was. Returns false if the message had moved on meanwhile.
+ */
+export async function restoreIgnoredItem(
+  db: ServiceClient,
+  input: { itemId: string; to: IgnorableStatus; details?: { [key: string]: Json | undefined } },
+): Promise<{ applied: boolean }> {
+  if (!isIgnorableStatus(input.to)) throw new InvalidTransitionError("ignored", "ignored_person");
+  const { data, error } = await db.rpc("transition_item", {
+    p_item_id: input.itemId,
+    p_from: "ignored",
+    p_to: input.to,
+    p_reason: "person_unignored",
+    p_details: (input.details ?? {}) as Json,
+    p_keep_lock: false,
+  });
+  if (error) throw new Error(`transition_item failed: ${error.message}`);
+  return { applied: data === true };
 }
 
 export interface AccountTransition {

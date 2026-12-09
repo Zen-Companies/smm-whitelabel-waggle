@@ -45,11 +45,19 @@ export function FeedbackWidget({
   tenantId,
   earlier: initialEarlier,
   nudges,
+  hideOnPhone = false,
+  hideButton = false,
 }: {
   orgId: string | null;
   tenantId: string | null;
   earlier: EarlierNote[];
   nudges: NudgeKey[];
+  hideOnPhone?: boolean;
+  /**
+   * App HIG pass option B (owner, 8 Dec): no floating button at all; "Send feedback" in the
+   * sidebar and "Feedback" in the account menu open the panel instead.
+   */
+  hideButton?: boolean;
 }) {
   const pathname = usePathname();
   const info = pageInfo(pathname);
@@ -126,7 +134,13 @@ export function FeedbackWidget({
         : info.prompt;
 
   return (
-    <div className="fixed right-4 bottom-4 z-50 flex flex-col items-end gap-3 md:right-6 md:bottom-6">
+    <div
+      className={cn(
+        "fixed right-4 bottom-4 z-50 flex-col items-end gap-3 md:right-6 md:bottom-6",
+        // Hidden on a phone until "Need help?" opens the panel (it lives in this box).
+        hideButton && !open ? "hidden" : hideOnPhone && !open ? "hidden md:flex" : "flex",
+      )}
+    >
       {nudge && !open && (
         <div
           role="status"
@@ -175,7 +189,7 @@ export function FeedbackWidget({
                 setOpen(false);
                 setNudge(null);
               }}
-              className="text-ink-2 hover:bg-subtle inline-flex size-8 items-center justify-center rounded-md"
+              className="text-ink-2 hover:bg-subtle inline-flex size-11 items-center justify-center rounded-md"
             >
               <X className="size-4" aria-hidden />
             </button>
@@ -192,7 +206,7 @@ export function FeedbackWidget({
                   aria-pressed={rated?.value === v}
                   onClick={() => rate(v)}
                   className={cn(
-                    "inline-flex size-9 items-center justify-center rounded-full border transition-colors",
+                    "inline-flex size-11 items-center justify-center rounded-full border transition-colors",
                     rated?.value === v
                       ? "border-ink bg-honey-tint"
                       : "border-line-strong hover:bg-subtle",
@@ -227,7 +241,7 @@ export function FeedbackWidget({
                       : "Optional: what made it not good?"
                   }
                   maxLength={500}
-                  className="field min-h-9 py-1 text-sm"
+                  className="field min-h-11 py-1 text-sm"
                 />
                 <Button type="submit" variant="secondary">
                   Add
@@ -284,7 +298,7 @@ export function FeedbackWidget({
                   aria-pressed={type === t}
                   onClick={() => setType(type === t ? null : t)}
                   className={cn(
-                    "min-h-8 rounded-full border px-3 text-xs",
+                    "min-h-11 rounded-full border px-3 text-xs",
                     type === t
                       ? "border-ink text-ink border-[1.5px] font-semibold"
                       : "border-line-strong text-ink-2",

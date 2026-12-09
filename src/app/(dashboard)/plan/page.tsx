@@ -8,6 +8,7 @@ import {
   TrialConversionTag,
   YourPlanSection,
 } from "@/features/billing";
+import { ConnectAfterPlan } from "@/features/accounts";
 import { can, listMyOrgs } from "@/features/orgs";
 import { getCurrentTenant } from "@/features/tenants";
 
@@ -40,7 +41,10 @@ async function Body({ searchParams }: { searchParams: SearchParams }) {
       {/* Promotions (approved 24 Nov): Walter's pass, Black Friday or a friend's month. */}
       {/* HighLevel's upgrade buttons (25 Nov): /plan?start=solo or start=team. */}
       <StartCheckout orgId={org.id} isOwner={isOwner} start={params.start} />
-      {isOwner && <PromoPass orgId={org.id} />}
+      {/* On a phone only the pass's top shows (2 Dec): the price and its button are cut. */}
+      {isOwner && <PromoPass orgId={org.id} trimOnPhone />}
+      {/* A + chip from What's waiting (Free, 1 Dec): its platform connects right after paying. */}
+      {isOwner && <ConnectAfterPlan connect={params.connect} done={notice === "done"} />}
       <YourPlanSection
         org={{ id: org.id, name: org.name, isOwner: can(org.role, "billing.view") }}
         notice={notice}

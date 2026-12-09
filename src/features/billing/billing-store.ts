@@ -2,10 +2,12 @@ import { queueUsageCharge } from "./usage-charges";
 import "server-only";
 import type Stripe from "stripe";
 import { writeAudit } from "@/lib/audit";
+import { recordJourney } from "@/lib/journey";
 import {
   cancelUndoneKey,
   lifecycleEvents,
   organizationHasPaid,
+  organizationOwners,
   queueForOwners,
   queueQuietly,
 } from "@/lib/crm";
@@ -134,6 +136,22 @@ export function paidFields(
 }
 
 /**
+ * Pure (Jason, 30 Nov): the free month's extras waiting on the first bill (trial_extra_cents) are
+ * on that bill once the subscription leaves its free month for a billed status (active, past due,
+ * unpaid), so the running total is cleared. A free month that ends without a bill (cancelled)
+ * keeps it until the jobs route deletes the pending items (free-month-extras.ts).
+ */
+export function trialExtrasAfter(
+  before: { status: string | null; trial_extra_cents: number } | null,
+  status: string | null,
+): { trial_extra_cents?: 0 } {
+  if (!before || before.status !== "trialing" || before.trial_extra_cents === 0) return {};
+  return status && ["active", "past_due", "unpaid"].includes(status)
+    ? { trial_extra_cents: 0 }
+    : {};
+}
+
+/**
  * One trial_converted per subscription (its first payment happens once), whichever saw it
  * first: Stripe's webhook, or "Start Solo now" ending the free month in the app (30 Nov), which
  * stores the paid plan before the webhook lands.
@@ -174,6 +192,12 @@ export async function applyStripeEvent(db: ServiceClient, event: Stripe.Event): 
       const row = billingFromSubscription(sub);
       const orgId = await orgForCustomer(db, sub.metadata.organization_id, row.stripe_customer_id);
       if (!orgId) return "ignored: no organization";
+      // A free month whose card was refused (card-check.ts, 30 Nov) never started: none of its
+      // events (created, a late trial_will_end, the cancel itself) change the bill.
+      const stored = await loadBilling(db, orgId);
+      if (stored?.card_refused_subscriptions?.includes(sub.id)) {
+        return "ignored: card refused for the free month";
+      }
       // Reminder before the first charge (Pricing Bible, 24 Nov): Stripe sends this 3 days before
       // the trial ends. Stored only; the jobs route emails the Owner(s), once per subscription.
       // Queued before the out-of-order checks below: a trial_will_end that lands after a newer
@@ -187,7 +211,7 @@ export async function applyStripeEvent(db: ServiceClient, event: Stripe.Event): 
           });
         }
       }
-      const before = await loadBilling(db, orgId);
+      const before = stored;
       const eventAt = new Date(event.created * 1000).toISOString();
       // Out of order: an older event never overwrites what a newer one stored.
       if (
@@ -210,6 +234,7 @@ export async function applyStripeEvent(db: ServiceClient, event: Stripe.Event): 
           organization_id: orgId,
           ...row,
           ...paidFields(before, row.status, new Date()),
+          ...trialExtrasAfter(before, row.status),
           stripe_event_at: eventAt,
           updated_at: new Date().toISOString(),
         },
@@ -257,6 +282,23 @@ export async function applyStripeEvent(db: ServiceClient, event: Stripe.Event): 
           await auditOrg(db, orgId, "billing.cancel_undone", "system", { subscription: sub.id });
         }
       }
+      // P0 D2 (1 Dec): the card step's outcome for each owner, even before a business exists.
+      const step = lifecycle.some((e) => e.event === "trial_started")
+        ? ("card_added" as const)
+        : lifecycle.some((e) => e.event === "canceled" && !e.details.after_paying)
+          ? ("trial_canceled" as const)
+          : null;
+      if (step) {
+        for (const userId of await organizationOwners(db, orgId).catch(() => [])) {
+          await recordJourney(db, {
+            userId,
+            organizationId: orgId,
+            step,
+            details: { plan: row.plan },
+            once: `${step}:${sub.id}`,
+          });
+        }
+      }
       // Give a month, get a month (GHL campaign, 24 Nov): the first plan's trial starts with the
       // friend's month or banked months, so those months are applied now (referral_rewarded).
       if (lifecycle.some((e) => e.event === "trial_started")) {
@@ -301,6 +343,28 @@ export async function applyStripeEvent(db: ServiceClient, event: Stripe.Event): 
       const orgId = s.metadata.organization_id;
       if (!orgId) return "ignored: no organization";
       return addTopUp(db, orgId, s.id, false);
+    }
+    case "checkout.session.expired": {
+      // Drop-offs (3 Dec): a plan checkout that was opened and left. Stripe expires an unpaid
+      // session after 24 hours; the timeline (Staff → Customers) shows when, and whether a card
+      // was ever entered (Stripe attaches no payment method to an untouched session).
+      const s = event.data.object;
+      const orgId = s.metadata?.organization_id;
+      if (s.metadata?.kind !== "plan" || !orgId) return "ignored";
+      await auditOrg(db, orgId, "billing.checkout_expired", "system", {
+        session: s.id,
+        opened_at: new Date(s.created * 1000).toISOString(),
+        free_month: s.metadata.card_check === "1",
+      });
+      // Walter's checkout-abandoned email (3 Dec): stored for the sender, like every CRM event.
+      await queueQuietly(() =>
+        queueForOwners(db, orgId, {
+          event: "checkout_abandoned",
+          details: { free_month: s.metadata?.card_check === "1" },
+          dedupeKey: `checkout_abandoned:${s.id}`,
+        }),
+      );
+      return "checkout expired";
     }
     case "invoice.created": {
       // Usage at cost (18 Nov): a renewal invoice in draft gets this cycle's pay-per-use, added

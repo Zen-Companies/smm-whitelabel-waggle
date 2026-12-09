@@ -1,5 +1,6 @@
 import { closeAnsweredTogether, transitionItem } from "@/features/inbox";
 import { writeAudit } from "@/lib/audit";
+import { recordJourney } from "@/lib/journey";
 import { hasLeakedFields } from "@/lib/draft-leak";
 import { queueForOwners, queueQuietly } from "@/lib/crm";
 import type { SocialProvider } from "@/lib/social/types";
@@ -9,6 +10,7 @@ import type { ReplyVia } from "./private-reply";
 import { REPLY_MAX } from "./limits";
 import { renderTemplate } from "@/lib/social/whatsapp-templates";
 import { bookSendSlot } from "./send-schedule";
+import { failReason } from "./inbox-data";
 
 // Owner decisions on a waiting draft (PRD F8, docs/tdd.md §7.3). The Server Actions resolve the
 // signed-in owner's tenant; everything here is scoped to that tenant id, so a draft or item id
@@ -107,6 +109,14 @@ export async function approveDraft(
         details: { draftId: draft.id },
       });
     }
+    // P0 D2 (1 Dec): the first reply this person approved for this business.
+    await recordJourney(db, {
+      userId: input.userId,
+      tenantId: input.tenantId,
+      step: "first_reply_approved",
+      details: { edited: isEdit },
+      once: `first_reply_approved:${input.tenantId}`,
+    });
     await writeAudit(db, {
       tenantId: input.tenantId,
       itemId: item.id,
@@ -279,6 +289,57 @@ export async function markHandled(
   });
   // One reply per conversation (26 Nov): the sender's earlier waiting messages are handled too.
   if (!input.asSpam) await closeAnsweredTogether(db, { itemId: item.id, actor: input.userId });
+  return { ok: true };
+}
+
+/** Pure: only a message Waggle couldn't read or write a reply for can be tried again (4 Dec). */
+export function canRetry(failStep: unknown): boolean {
+  const reason = failReason(failStep);
+  return reason === "read_failed" || reason === "draft_failed";
+}
+
+/**
+ * "Try again" (4 Dec): a message that failed before any reply existed goes back to the start, with
+ * fresh tries. A reply that couldn't be sent is never retried here (rule 7).
+ */
+export async function retryItem(
+  db: ServiceClient,
+  input: { tenantId: string; userId: string; itemId: string },
+): Promise<{ ok: true } | { ok: false; error: "not_found" | "already_decided" | "cant_retry" }> {
+  const { data: item } = await db
+    .from("inbound_items")
+    .select("id, status")
+    .eq("id", input.itemId)
+    .eq("tenant_id", input.tenantId)
+    .maybeSingle();
+  if (!item) return { ok: false, error: "not_found" };
+  if (item.status !== "failed") return { ok: false, error: "already_decided" };
+  const { data: failedRow } = await db
+    .from("audit_log")
+    .select("details")
+    .eq("item_id", item.id)
+    .eq("action", "status_changed")
+    .eq("details->>to", "failed")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const details = (failedRow?.details ?? {}) as Record<string, unknown>;
+  if (details.reason !== "fail" || !canRetry(details.step))
+    return { ok: false, error: "cant_retry" };
+  const { applied } = await transitionItem(db, {
+    itemId: item.id,
+    from: "failed",
+    event: "retry",
+    details: { retriedBy: input.userId, step: details.step as string },
+  });
+  if (!applied) return { ok: false, error: "already_decided" };
+  await writeAudit(db, {
+    tenantId: input.tenantId,
+    itemId: item.id,
+    action: "item_retried",
+    actor: input.userId,
+    details: {},
+  });
   return { ok: true };
 }
 

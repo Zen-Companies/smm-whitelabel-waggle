@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import * as Sentry from "@sentry/nextjs";
+import { after } from "next/server";
 import {
   backfillComments,
   checkAccountsHealth,
@@ -20,11 +21,13 @@ import { finishCatchUps, runCatchUps } from "@/features/catch-up";
 import { crmClient, deliverCrmEvents, sweepInactive, sweepUsage } from "@/features/crm";
 import {
   chargeUsageAtCost,
+  checkPendingFreeMonthCards,
+  releaseCancelledFreeMonthExtras,
   getStripe,
   grantReferralRewards,
   sendTrialReminders,
 } from "@/features/billing";
-import { sendQuietLeadFollowUps } from "@/features/automations";
+import { armPostWords, sendQuietLeadFollowUps } from "@/features/automations";
 import { pruneCalls } from "@/features/mcp";
 import { purgeDueBrands } from "@/features/offboarding";
 import { sweepIdleOrgs } from "@/features/idle";
@@ -33,7 +36,12 @@ import { runWeeklyChecks, scheduleMondayChecks, sendWeeklyEmails } from "@/featu
 import { getProductionSteps, pollFacebookReviews, processDueItems } from "@/features/inbox";
 import { publishQueuedPosts, scheduleRepeats, settleMockPosts } from "@/features/publishing";
 import { embedPendingEntries, findFactsAfterConnect } from "@/features/knowledge-base";
-import { buildBusinessProfiles, buildProfileAfterConnect } from "@/features/setup";
+import {
+  buildBusinessProfiles,
+  buildProfileAfterConnect,
+  scheduleWantedPosts,
+  sendResultsEmails,
+} from "@/features/setup";
 import { getClassifier } from "@/lib/classifier";
 import { createDeadline } from "@/lib/jobs";
 import { getLlmClientOrNull } from "@/lib/llm";
@@ -53,8 +61,25 @@ function authorized(request: Request): boolean {
   return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
+/**
+ * Keeps the Zernio webhook warm (hotfix 8 Dec): after a quiet spell its first request took ~6 s
+ * on staging, over Zernio's 5 s, so deliveries timed out and Zernio paused the endpoint. This job
+ * runs every minute; a cheap GET after each run keeps that function awake. Never blocks the job.
+ */
+function warmZernioWebhook(): void {
+  const appUrl = process.env.APP_URL;
+  if (!appUrl) return;
+  after(async () => {
+    await fetch(`${appUrl}/api/webhooks/zernio`, {
+      method: "GET",
+      signal: AbortSignal.timeout(10_000),
+    }).catch(() => undefined);
+  });
+}
+
 export async function POST(request: Request): Promise<Response> {
   if (!authorized(request)) return Response.json({ error: "unauthorized" }, { status: 401 });
+  warmZernioWebhook();
   try {
     const db = getServiceClient();
     const deadline = createDeadline();
@@ -84,6 +109,15 @@ export async function POST(request: Request): Promise<Response> {
       shouldContinue: () => deadline.remainingMs() > 15_000,
     });
     if (resolveSocialProviderMode(process.env) === "mock") await settleMockPosts(db);
+    // Automations round 2 (9 Dec): a live post's own comment word becomes its Zernio automation.
+    const postWords = await armPostWords({
+      db,
+      social: getSocialProvider,
+      shouldContinue: () => deadline.remainingMs() > 15_000,
+    }).catch((e: unknown) => {
+      Sentry.captureException(e);
+      return { error: true };
+    });
     // Posts Round 5: each repeat whose planned post has gone out gets its next one.
     const repeats = await scheduleRepeats({
       db,
@@ -207,6 +241,39 @@ export async function POST(request: Request): Promise<Response> {
       shouldContinue: () => deadline.remainingMs() > 15_000,
     });
 
+    // The free month's card check (30 Nov): no prepaid, a $1 hold released. Normally done on the
+    // return from Checkout; this catches an Owner who closed the page first.
+    const cardChecks = await checkPendingFreeMonthCards({
+      db,
+      stripe: getStripe(),
+      shouldContinue: () => deadline.remainingMs() > 15_000,
+    }).catch((e: unknown) => {
+      Sentry.captureException(e);
+      return { error: true };
+    });
+
+    // A free month cancelled with extras waiting on its first bill: those pending items are
+    // deleted, so they're never billed (30 Nov).
+    const freeMonthExtras = await releaseCancelledFreeMonthExtras({
+      db,
+      stripe: getStripe(),
+      shouldContinue: () => deadline.remainingMs() > 15_000,
+    }).catch((e: unknown) => {
+      Sentry.captureException(e);
+      return { error: true };
+    });
+
+    // Quiet accounts (4 Dec): setup's saved posts, scheduled once the stored plan is paid, however
+    // the owner paid (onboarding fix 5), should nobody do it on the success page first.
+    const nextPosts = await scheduleWantedPosts({
+      db,
+      social: getSocialProvider,
+      shouldContinue: () => deadline.remainingMs() > 15_000,
+    }).catch((e: unknown) => {
+      Sentry.captureException(e);
+      return { error: true };
+    });
+
     // Pricing Bible (24 Nov): the reminder before the first charge, queued by Stripe's
     // trial_will_end (3 days before), emailed to the Owner(s) once per subscription.
     const trialReminders = await sendTrialReminders({
@@ -317,6 +384,18 @@ export async function POST(request: Request): Promise<Response> {
       return { error: true };
     });
 
+    // Quiet accounts (4 Dec): the one results email right after the read, quiet and new paths
+    // only, behind QUIET_PATH_ENABLED.
+    const resultsEmails = await sendResultsEmails({
+      db,
+      mailer: getMailer(),
+      appUrl: process.env.APP_URL ?? "",
+      shouldContinue: () => deadline.remainingMs() > 8_000,
+    }).catch((e: unknown) => {
+      Sentry.captureException(e);
+      return { error: true };
+    });
+
     // The Monday email to Owners, after each Monday check-up (never after Check now).
     const weeklyEmails = await sendWeeklyEmails({
       db,
@@ -329,11 +408,13 @@ export async function POST(request: Request): Promise<Response> {
     });
 
     return Response.json({
+      postWords,
       weeklyQueued,
       weekly,
       weeklyEmails,
       crm,
       morningAfter,
+      resultsEmails,
       crmSweep,
       digests,
       ...items,
@@ -345,6 +426,9 @@ export async function POST(request: Request): Promise<Response> {
       referralsCredited: referralRewards.credited,
       referralsBanked: referralRewards.banked,
       trialReminders,
+      cardChecks,
+      freeMonthExtras,
+      nextPosts,
       kbEmbedFailed: kb.failed,
       dmWindowsEscalated,
       nudges,

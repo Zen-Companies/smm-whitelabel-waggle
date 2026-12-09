@@ -3,19 +3,24 @@
 import { useId, useState, type ReactNode } from "react";
 import { cn } from "cn";
 import { PlatformMark } from "@/components/app/platform-mark";
-import { switchNote, switchSteps, type SwitchPlatform } from "./connect-help";
-import { OkLine, StepRow } from "@/features/auth";
+import { isSwitchPlatform, type SwitchPlatform } from "./connect-help";
+import { SwitchStepsBody } from "@/features/auth";
 
-// Connect fix 2 (board approved 24 Nov): the rule above the Instagram and Facebook buttons, and
-// "How to switch (30 sec)" opening the drawn steps in place, one platform at a time.
+// Connect fix 2 (board approved 24 Nov): "How to switch (30 sec)" opening the drawn steps in place,
+// one platform at a time. HIG pass (7 Dec): the rule box that listed what each platform needs is
+// gone (each tile says it, from connect-hints); the link sits under the platform list.
 
-const LABEL: Record<SwitchPlatform, string> = { instagram: "Instagram", facebook: "Facebook" };
+const LABEL: Record<SwitchPlatform, string> = {
+  instagram: "Instagram",
+  facebook: "Facebook",
+  tiktok: "TikTok",
+};
 const TAB_KEY = "waggle.switch-tab";
 
 function readTab(): SwitchPlatform | null {
   try {
     const v = window.localStorage.getItem(TAB_KEY);
-    return v === "instagram" || v === "facebook" ? v : null;
+    return isSwitchPlatform(v) ? v : null;
   } catch {
     return null;
   }
@@ -29,35 +34,11 @@ function saveTab(tab: SwitchPlatform) {
   }
 }
 
-/** One line per platform: what each needs (each with its own mark). */
-function RuleLines({ platforms }: { platforms: SwitchPlatform[] }) {
-  return (
-    <ul className="flex min-w-[200px] flex-1 flex-col gap-1.5 text-[13.5px]">
-      {platforms.map((p) => (
-        <li key={p} className="flex items-center gap-2">
-          <PlatformMark platform={p} size={18} />
-          {p === "instagram" ? (
-            <span>
-              <b className="font-semibold">Instagram</b> needs a{" "}
-              <b className="font-semibold">business or creator</b> account
-            </span>
-          ) : (
-            <span>
-              <b className="font-semibold">Facebook</b> needs a{" "}
-              <b className="font-semibold">Page you manage</b>
-            </span>
-          )}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 const TOGGLE =
   "text-ink inline-flex min-h-11 shrink-0 cursor-pointer items-center px-1 text-[13.5px] font-semibold underline underline-offset-4 hover:text-ink-2";
 
 /**
- * The rule, and the steps it opens. `connect` holds each platform's "I switched, connect …"
+ * "How to switch (30 sec)", and the steps it opens. `connect` holds each platform's "I switched, connect …"
  * button (a form made on the server).
  */
 export function SwitchHelp({
@@ -99,10 +80,7 @@ export function SwitchHelp({
   );
   return (
     <div className="flex flex-col gap-3">
-      <div className="border-honey-border border-l-honey bg-surface flex flex-wrap items-center gap-3 rounded-xl border border-l-4 px-3 py-2">
-        <RuleLines platforms={platforms} />
-        {toggle}
-      </div>
+      <div className="flex">{toggle}</div>
       {open && (
         <section
           id={panelId}
@@ -145,22 +123,5 @@ export function SwitchHelp({
         </section>
       )}
     </div>
-  );
-}
-
-/** The drawn steps for one platform and the "it's free" line. */
-export function SwitchStepsBody({ platform }: { platform: SwitchPlatform }) {
-  return (
-    <>
-      <StepRow
-        steps={switchSteps(platform)}
-        label={
-          platform === "facebook"
-            ? "How to make a Facebook Page"
-            : "How to switch Instagram to business or creator"
-        }
-      />
-      <OkLine>{switchNote(platform)}</OkLine>
-    </>
   );
 }

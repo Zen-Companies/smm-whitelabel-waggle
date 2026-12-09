@@ -1,5 +1,6 @@
 "use server";
 
+import * as Sentry from "@sentry/nextjs";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { z } from "zod";
@@ -8,7 +9,7 @@ import { getTenantFor, NOT_ALLOWED } from "@/features/tenants";
 import { writeAudit } from "@/lib/audit";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/service";
-import { AUTONOMY_MODES, CONFIGURABLE_CATEGORIES } from "./autonomy";
+import { AUTONOMY_MODES, modeAllowed, SETTABLE_CATEGORIES } from "./autonomy";
 import { getSocialProvider } from "@/lib/social";
 import {
   approveDraft,
@@ -19,6 +20,7 @@ import {
   unhideComment,
   rejectDraft,
   REPLY_MAX,
+  retryItem,
   undoApproval,
   writeOwnerReply,
   writeTemplateReply,
@@ -26,6 +28,8 @@ import {
 } from "./decisions";
 import { writeRepliesForWaiting } from "./replies-back";
 import { sendApprovedReplyAfterUndoWindow } from "./send-now";
+import { retryNow } from "./retry-now";
+import { getProductionSteps } from "@/features/inbox";
 import type { FirstApproval } from "./first-approval";
 import { loadFirstApproval } from "./first-approval-data";
 import { loadSendingProgress } from "./send-schedule";
@@ -36,10 +40,13 @@ export interface AutonomyFormState {
   saved?: boolean;
 }
 
-const schema = z.object({
-  category: z.enum(CONFIGURABLE_CATEGORIES),
-  mode: z.enum(AUTONOMY_MODES),
-});
+// Unclear messages and complaints (2 Dec): Off or Ask me first, never Auto-reply.
+const schema = z
+  .object({
+    category: z.enum(SETTABLE_CATEGORIES),
+    mode: z.enum(AUTONOMY_MODES),
+  })
+  .refine((v) => modeAllowed(v.category, v.mode));
 
 /** Owner changes a category's mode (PRD F9). Applies to the next item in that category. */
 export async function updateAutonomyMode(
@@ -303,6 +310,37 @@ export async function markHandledAction(
   });
   revalidatePath("/inbox", "layout");
   return result.ok ? {} : { error: DECISION_ERRORS[result.error] };
+}
+
+/** "Try again" on a message Waggle couldn't read or answer (4 Dec). Feedback in place. */
+export async function retryItemAction(
+  _prev: DecisionFormState & { retried?: boolean },
+  formData: FormData,
+): Promise<DecisionFormState & { retried?: boolean }> {
+  const parsed = z.object({ itemId: z.uuid() }).safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { error: "Something went wrong. Please reload." };
+  const tenant = await getTenantFor("replies.approve");
+  if (!tenant) return { error: NOT_ALLOWED };
+  const result = await retryItem(getServiceClient(), {
+    tenantId: tenant.id,
+    userId: tenant.userId,
+    itemId: parsed.data.itemId,
+  });
+  // Read and answered right away; the job runner covers it if this run can't (4 Dec).
+  if (result.ok) {
+    after(() =>
+      retryNow({ db: getServiceClient(), steps: getProductionSteps() }, parsed.data.itemId).catch(
+        (error) => {
+          // Ids only (rule 10); the job runner still picks it up.
+          Sentry.captureException(error, { extra: { itemId: parsed.data.itemId } });
+        },
+      ),
+    );
+  }
+  revalidatePath("/inbox", "layout");
+  if (result.ok) return { retried: true };
+  if (result.error === "cant_retry") return { error: "This one can't be tried again." };
+  return { error: DECISION_ERRORS[result.error] };
 }
 
 export interface SpamFormState {

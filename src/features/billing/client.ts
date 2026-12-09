@@ -2,3 +2,4 @@
 // exports server-only code).
 export { UpgradeLink } from "./upgrade-link";
 export { WELCOME_HREF } from "./upgrade";
+export { checkoutPageHref } from "./checkout-page-link";

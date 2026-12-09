@@ -34,11 +34,11 @@ export function PostOptionsFields({
     setOptions((o) => ({ ...o, [platform]: { ...o[platform], ...patch } }));
   const opt = (p: string): PlatformPostOptions => options[p] ?? {};
   const shown = platforms.filter((p) => SHOWS_AS.has(p));
-  const commentOn = platforms.filter(
-    (p) => FIRST_COMMENT.includes(p) && opt(p).as !== "story",
-  );
+  const commentOn = platforms.filter((p) => FIRST_COMMENT.includes(p) && opt(p).as !== "story");
   // Only what's still picked goes to the server.
-  const payload = Object.fromEntries(platforms.filter((p) => options[p]).map((p) => [p, options[p]]));
+  const payload = Object.fromEntries(
+    platforms.filter((p) => options[p]).map((p) => [p, options[p]]),
+  );
 
   return (
     <div className="flex flex-col gap-4">
@@ -57,7 +57,7 @@ export function PostOptionsFields({
                 aria-pressed={textFor === p}
                 // Opening it copies nothing: until the owner edits it, it follows the caption.
                 onClick={() => setTextFor(textFor === p ? null : p)}
-                className="border-line-strong data-[on=true]:border-ink data-[on=true]:bg-subtle inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-sm"
+                className="border-line-strong data-[on=true]:border-ink data-[on=true]:bg-subtle inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-sm"
                 data-on={textFor === p}
               >
                 <PlatformMark platform={p} size={18} />
@@ -102,11 +102,19 @@ export function PostOptionsFields({
                 <PlatformMark platform={p} size={20} />
                 {platformLabel(p)}
               </span>
-              <div className="segmented" role="radiogroup" aria-label={`${platformLabel(p)}: how it shows`}>
+              <div
+                className="segmented"
+                role="radiogroup"
+                aria-label={`${platformLabel(p)}: how it shows`}
+              >
                 {(["post", "story", "reel"] as const).map((v) => {
                   const disabled = (v === "reel" && !hasVideo) || (v === "story" && !hasMedia);
                   return (
-                    <label key={v} data-active={(opt(p).as ?? "post") === v || undefined} aria-disabled={disabled}>
+                    <label
+                      key={v}
+                      data-active={(opt(p).as ?? "post") === v || undefined}
+                      aria-disabled={disabled}
+                    >
                       <input
                         type="radio"
                         name={`as-${p}`}
@@ -159,7 +167,10 @@ export function PostOptionsFields({
           </h3>
           <div className="segmented self-start" role="radiogroup" aria-label="Who can watch it">
             {(["public", "unlisted", "private"] as const).map((v) => (
-              <label key={v} data-active={(opt("youtube").visibility ?? "public") === v || undefined}>
+              <label
+                key={v}
+                data-active={(opt("youtube").visibility ?? "public") === v || undefined}
+              >
                 <input
                   type="radio"
                   name="yt-visibility"
@@ -181,7 +192,9 @@ export function PostOptionsFields({
             checked={!!opt("youtube").aiLabel}
             onChange={(v) => set("youtube", { aiLabel: v })}
           />
-          <p className="meta">Vertical or square videos up to 3 minutes become Shorts on their own.</p>
+          <p className="meta">
+            Vertical or square videos up to 3 minutes become Shorts on their own.
+          </p>
         </section>
       )}
 
@@ -214,7 +227,10 @@ export function PostOptionsFields({
                 value={(opt("instagram").collaborators ?? []).join(", ")}
                 onChange={(e) =>
                   set("instagram", {
-                    collaborators: e.target.value.split(",").map((s) => s.trim()).slice(0, 3),
+                    collaborators: e.target.value
+                      .split(",")
+                      .map((s) => s.trim())
+                      .slice(0, 3),
                   })
                 }
                 placeholder="@kape.lover"
@@ -274,7 +290,7 @@ function Check({
   onChange: (v: boolean) => void;
 }) {
   return (
-    <label className="flex min-h-9 items-center gap-3 text-sm">
+    <label className="flex min-h-11 items-center gap-3 text-sm">
       <input
         type="checkbox"
         checked={checked}

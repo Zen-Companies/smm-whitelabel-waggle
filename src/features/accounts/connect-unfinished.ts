@@ -3,6 +3,8 @@
 // stops the sign-in dialog, and Waggle heard nothing. From the connect_attempts rows (Fix 1), the
 // Connect button says so in place. Pure: no I/O.
 
+import { connectHint } from "@/lib/social/connect-hints";
+import { isFinishPlatform, type FinishPlatform } from "./connect-finish";
 import { CONNECT_ABANDON_AFTER_MS } from "./connect-trace";
 
 /** A try shows as unfinished once it is this old (sooner, the owner may still be signing in). */
@@ -14,6 +16,10 @@ export interface ConnectTry {
   platform: string;
   startedAt: string;
   outcome: string | null;
+  /** The owner came back to Waggle without finishing (8 Dec). */
+  cameBackAt?: string | null;
+  /** The owner already said what happened (8 Dec). */
+  ownerReason?: string | null;
 }
 
 const startOf = (a: ConnectTry): number => new Date(a.startedAt).getTime();
@@ -68,11 +74,54 @@ export interface UnfinishedConnect {
   platform: string;
   showInMs: number;
   hideInMs: number;
+  /** Came back without finishing and not yet asked "What happened?" on the server (8 Dec). */
+  ask: boolean;
 }
 
 /** The note's words. */
 export function unfinishedNoteText(label: string): string {
   return `Didn't finish connecting ${label}? This usually happens when an ad blocker or a strict privacy setting blocks ${label}'s sign-in. Try a private window or Chrome, or turn the blocker off, then try again.`;
+}
+
+/**
+ * What the "Didn't finish?" note says (board RPhoneConnectRescue, approved 9 Dec). On a computer,
+ * today's words (ad blockers and privacy settings). On a phone, for the platforms whose sign-in
+ * jumps into their own app (Instagram, Facebook, TikTok): the phone reason, the platform's
+ * requirement with "How to switch", Try again and Finish on my computer.
+ */
+export type UnfinishedNoteContent =
+  | { device: "computer"; text: string }
+  | {
+      device: "phone";
+      platform: FinishPlatform;
+      title: string;
+      line: string;
+      /** "Needs: a business or creator account, not personal.", or null with no hint. */
+      needs: string | null;
+    };
+
+/** Pure: "A business or creator account" → "a business or creator account" (not "DMs …"). */
+export function lowerFirst(text: string): string {
+  return /^[A-Z](?![A-Z])/.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text;
+}
+
+/** Pure: the note's content for this platform on this device. */
+export function unfinishedNoteContent(
+  platform: string,
+  label: string,
+  phone: boolean,
+): UnfinishedNoteContent {
+  if (!phone || !isFinishPlatform(platform)) {
+    return { device: "computer", text: unfinishedNoteText(label) };
+  }
+  const needs = connectHint(platform)?.needs;
+  return {
+    device: "phone",
+    platform,
+    title: `Didn't finish connecting ${label}?`,
+    line: `Phones sometimes lose the sign-in when ${label} opens its app.`,
+    needs: needs ? `Needs: ${lowerFirst(needs)}.` : null,
+  };
 }
 
 /** "Having trouble?": the same tips, short. */

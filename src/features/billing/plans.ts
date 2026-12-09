@@ -128,10 +128,10 @@ export function checkoutAllowed(plan: Plan): boolean {
   return plan.id !== "free" && plan.forSale && !isCustomPrice(plan.id);
 }
 
-/** Pure: Business as the plan card and pop-ups say it: "Custom price · 10+ accounts · about 1,500 replies". */
+/** Pure: Business as the plan card and pop-ups say it: "Custom price · 10+ platforms · about 1,500 replies". */
 export function customPriceLine(plan: Plan): string {
   const n = (v: number) => v.toLocaleString("en-US");
-  return `Custom price · ${n(plan.accounts)}+ accounts · about ${n(plan.replies)} replies`;
+  return `Custom price · ${n(plan.accounts)}+ platforms · about ${n(plan.replies)} replies`;
 }
 
 /**
@@ -354,6 +354,43 @@ export function parsePlanSettings(
 }
 
 /** Pure: what a plan's card says it includes, from the plan as staff set it. */
+/** Pure: 4 → "4th", 2 → "2nd". */
+export function ordinal(n: number): string {
+  const v = n % 100;
+  const suffix =
+    v >= 11 && v <= 13
+      ? "th"
+      : (({ 1: "st", 2: "nd", 3: "rd" } as const)[(n % 10) as 1 | 2 | 3] ?? "th");
+  return `${n}${suffix}`;
+}
+
+/**
+ * Pure: a plan's lines when the plan page opens from setup's 3 saved posts (quiet accounts, 6a,
+ * approved 4 Dec): posting first, then Worker Bee answering.
+ */
+export function postingBullets(plan: Pick<Plan, "accounts">): string[] {
+  return [
+    "Schedule posts at your best hours",
+    `One post to every account, ${plan.accounts.toLocaleString("en-US")} platforms`,
+    "Worker Bee answers comments and DMs",
+  ];
+}
+
+/** A paid plan's line for replying on its own. */
+export const AUTO_REPLY_BULLET = "Replies on its own, once you trust it";
+/** The same line as Worker Bee says it on the upgrade pop-up (its WORKER_BEE_LINE). */
+export const WORKER_BEE_BULLET =
+  "Worker Bee answers regular questions for you, day or night, once you trust it";
+
+/**
+ * Pure: the plan page reached from a paid feature (board "Two wordings, by why they came",
+ * approved 2 Dec) leads with Worker Bee: its line first, in the pop-up's words.
+ */
+export function workerBeeFirst(bullets: string[]): string[] {
+  if (!bullets.includes(AUTO_REPLY_BULLET)) return bullets;
+  return [WORKER_BEE_BULLET, ...bullets.filter((b) => b !== AUTO_REPLY_BULLET)];
+}
+
 export function planBullets(plan: Plan): string[] {
   const n = (v: number) => v.toLocaleString("en-US");
   const who =
@@ -366,18 +403,19 @@ export function planBullets(plan: Plan): string[] {
           ? "Unlimited businesses and team members"
           : "Unlimited businesses, just you"
         : `${plan.brands} businesses${plan.features.team ? " and team members" : ", just you"}`;
-  // Free has no add-ons (19 Nov); Business is 10 or more accounts, sized on a call.
+  // Free has no add-ons (19 Nov); Business is 10 or more, sized on a call. "Platforms" in the app's
+  // words (approved 2 Dec).
   const accounts =
     plan.id === "free"
-      ? `${n(plan.accounts)} account${plan.accounts === 1 ? "" : "s"}, no add-ons`
+      ? `${n(plan.accounts)} platform${plan.accounts === 1 ? "" : "s"}, no add-ons`
       : plan.id === "team" && !plan.forSale
-        ? `${n(plan.accounts)}+ accounts`
-        : `${n(plan.accounts)} accounts, then $${EXTRAS.accountUsd} each`;
+        ? `${n(plan.accounts)}+ platforms`
+        : `${n(plan.accounts)} platforms, then $${EXTRAS.accountUsd} each`;
   return [
     who,
     accounts,
     `About ${n(plan.replies)} AI replies a month`,
-    plan.features.autoReply ? "Replies on its own, once you trust it" : "You approve every reply",
+    plan.features.autoReply ? AUTO_REPLY_BULLET : "You approve every reply",
     ...(plan.features.leadsFlagged ? ["Leads and complaints flagged"] : []),
     ...(plan.features.followUps ? ["Follow-ups for leads that go quiet"] : []),
   ];

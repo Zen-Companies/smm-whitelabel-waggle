@@ -22,7 +22,8 @@ import { connectBanner } from "./connect-banner";
 import { safeReturnPath } from "./connect-return";
 import { ConnectTiles } from "./connect-tiles";
 import { MoreConnections } from "./more-connections";
-import { loadUnfinishedConnect } from "./connect-unfinished-load";
+import { loadUnfinishedConnect, reconcileOpenConnect } from "./connect-unfinished-load";
+import { finishStartedLine, isFinishPlatform, unfinishedBesideFinish } from "./connect-finish";
 
 /** " @name", or " name@x.com" for an address; empty when there's no name. */
 function handleOf(username: string | null): string {
@@ -40,6 +41,10 @@ export async function AccountsCard({
   const params = await searchParams;
   const banner = connectBanner(params);
   const supabase = await createServerSupabase();
+  const mayConnect = can(tenant.role, "accounts.manage");
+  // Finished somewhere else (9 Dec): back here with a try still open, ask Zernio first (at most
+  // once every 15 s per business) so an account finished in the app or another browser shows.
+  if (mayConnect) await reconcileOpenConnect(tenant.id);
   // 25 Nov: an account the owner disconnected (released) isn't listed; its platform's Connect
   // tile comes back instead.
   const { data: accounts } = await supabase
@@ -49,7 +54,6 @@ export async function AccountsCard({
     .is("released_at", null)
     .order("created_at");
   const down = (accounts ?? []).find((a) => a.status !== "active");
-  const mayConnect = can(tenant.role, "accounts.manage");
 
   const connected = [...new Set((accounts ?? []).map((a) => a.platform))];
   const statuses = await loadPlatformStatuses(getServiceClient());
@@ -63,6 +67,8 @@ export async function AccountsCard({
     : null;
   // "Before you connect" (18 Nov): ?before=<id> after a connect whose sign-in names Zernio.
   const before = typeof params.before === "string" ? params.before : null;
+  // "Finish on my computer" (9 Dec): opened from the emailed link, the platform's tile is below.
+  const finishing = isFinishPlatform(params.finish) ? params.finish : null;
   const socialNote =
     mayConnect && before && isPlatformId(before) ? (
       <ConnectNoteBox
@@ -94,11 +100,21 @@ export async function AccountsCard({
       <InAppGuard where="connect" record={recordInAppSwitch} />
       {inApp && <InAppCard app={inApp} device={deviceOf(ua)} where="connect" />}
       {setup}
+      {finishing && !connected.includes(finishing) && (
+        <p role="status" className="banner">
+          {finishStartedLine(name(finishing))}
+        </p>
+      )}
       {socialNote}
       <ConnectTiles
         exclude={[...connected, ...blocked]}
         statuses={statuses}
-        unfinished={unfinished && blocked.includes(unfinished.platform) ? null : unfinished}
+        unfinished={
+          // The finish link's line is on top for its platform: no "Didn't finish?" there too.
+          unfinished && blocked.includes(unfinished.platform)
+            ? null
+            : unfinishedBesideFinish(unfinished, finishing)
+        }
       />
       <MoreConnections before={before} />
     </>

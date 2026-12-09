@@ -23,11 +23,40 @@ export interface SetupTile {
  * sorted, so it reads "–" and "known when sorted" until then.
  */
 export function readingTiles(p: CatchUpProgress): SetupTile[] {
-  return readingCounters(p).map((c) =>
+  const tiles: SetupTile[] = readingCounters(p).map((c) =>
     c.key === "waiting" && stillCounting(p.phase, "waiting")
       ? { key: c.key, value: "–", label: "still waiting", note: "known when sorted", tone: "plain" }
       : { ...c, tone: "plain" },
   );
+  // Quiet accounts (4 Dec): "1 post you made", once the page's own posts are listed.
+  if (typeof p.postsFound === "number") {
+    tiles.unshift({
+      key: "posts",
+      value: formatCount(p.postsFound),
+      label: p.postsFound === 1 ? "post you made" : "posts you made",
+      note: null,
+      tone: "plain",
+    });
+  }
+  return tiles;
+}
+
+/**
+ * The stat that stands out in honey (owner's feedback, 4 Dec): the page's own posts when they were
+ * counted (the quiet path's story), else what's still waiting once it's known. Once a path is
+ * suggested (HIG pass, 7 Dec) the honey follows it: DMs → what's waiting, engagement → posts, so
+ * the colour points at the same thing as SUGGESTED.
+ */
+export function statAccent(
+  tiles: readonly { key: string; value: string }[],
+  suggested?: "dms" | "engagement",
+): string | null {
+  const waiting = tiles.find((t) => t.key === "waiting" || t.key === "noReply");
+  const waitingKey = waiting && waiting.value !== "–" ? waiting.key : null;
+  const posts = tiles.some((t) => t.key === "posts") ? "posts" : null;
+  if (suggested === "dms") return waitingKey ?? posts;
+  if (suggested === "engagement") return posts ?? waitingKey;
+  return posts ?? waitingKey;
 }
 
 /** Once read: comments, messages and no reply (red only when some got none). */
@@ -120,4 +149,18 @@ export function readStateOf(input: {
   if (!a) return "none";
   if (a.readElsewhere) return "before";
   return input.now.getTime() - Date.parse(a.connectedAt) < STARTING_READ_MS ? "starting" : "none";
+}
+
+/** Onboarding fix 6: the "already read" screen's where, and the read-again choice. */
+export interface ReadAgain {
+  /** "@sunnysidebakes was read in FREEDOM10 on 24 Nov." */
+  line: string;
+  /**
+   * allowed: "Read the last 30 days again". wait: "You can read it again on <until>". auto: the
+   * earlier read gave up or its business is gone (it reads again on its own at the next connect;
+   * the button starts it now).
+   */
+  kind: "allowed" | "wait" | "auto";
+  /** "3 Jan" for wait. */
+  until: string | null;
 }

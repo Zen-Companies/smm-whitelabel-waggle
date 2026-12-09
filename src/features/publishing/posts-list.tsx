@@ -1,4 +1,12 @@
-import { CalendarClock, CircleAlert, CircleCheck, CircleSlash, Film, Loader } from "lucide-react";
+import {
+  CalendarClock,
+  CircleAlert,
+  CircleCheck,
+  CircleSlash,
+  Film,
+  Hourglass,
+  Loader,
+} from "lucide-react";
 import Link from "next/link";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { needsNewTime, postStatusWord } from "./calendar";
@@ -24,11 +32,24 @@ import type { RepeatRow } from "./repeat-rule";
 import { sortListRows, type ListSort } from "./list-sort";
 import { ListSortBar } from "./list-sort-bar";
 import { engagementCell, showNum, type MetricRow, type PostResults } from "./post-metrics";
+import { ApprovalControls, DeleteHeldButton } from "./approval-buttons";
 
-const DONE: Record<"edited" | "copied", string> = {
+const DONE: Record<"edited" | "copied" | "sent", string> = {
   edited: "Changes saved. The post goes out with them.",
   copied: "Copied. It's a new post on the calendar.",
+  sent: "Sent for approval. It goes out once an Owner or Admin approves it.",
 };
+
+/** Round 5, part 2: what the viewer may do with a post waiting for approval or sent back. */
+export interface PostApproval {
+  /** Owners and Admins: Approve, Edit, Send back with a note. */
+  canApprove: boolean;
+  /** Its author, Owners and Admins: Edit and Delete. */
+  canChange: boolean;
+  /** Who sent it for approval, and who sent it back ("Maya"). */
+  authorName: string | null;
+  reviewerName: string | null;
+}
 
 // Posts (PRD F3): one post with its status and actions, and the List view. Read through RLS.
 
@@ -51,12 +72,38 @@ export interface PostRow {
   platform_options?: unknown;
   /** Round 5: the repeat it belongs to (↻ on the calendar). */
   repeat_id?: string | null;
+  /** Round 5, part 2: drafts and approval. */
+  created_by?: string | null;
+  submitted_by?: string | null;
+  reviewed_by?: string | null;
+  review_note?: string | null;
+  updated_at?: string;
+  repeat_plan?: unknown;
 }
 
 /** Status is inline text + icon, never a colored chip (design.md §3). */
 function Status({ post, timeZone }: { post: PostRow; timeZone: string }) {
   const fmt = (iso: string) => dateTimeIn(iso, timeZone);
   const s = post.status;
+  if (s === "waiting_approval")
+    return (
+      <span className="text-honey-text inline-flex items-center gap-1.5 text-sm">
+        <Hourglass strokeWidth={1.75} aria-hidden />
+        Waiting for approval
+        {post.queued
+          ? " · next free time"
+          : post.scheduled_for
+            ? ` · for ${fmt(post.scheduled_for)}`
+            : " · posts as soon as it's approved"}
+      </span>
+    );
+  if (s === "sent_back")
+    return (
+      <span className="text-honey-text inline-flex items-center gap-1.5 text-sm">
+        <CircleAlert className="text-honey-text" strokeWidth={1.75} aria-hidden />
+        Sent back
+      </span>
+    );
   if (s === "published")
     return (
       <span className="inline-flex items-center gap-1.5 text-sm">
@@ -126,6 +173,7 @@ export function Post({
   done = null,
   results = null,
   repeat = null,
+  approval = null,
   now,
 }: {
   post: PostRow;
@@ -141,13 +189,16 @@ export function Post({
   editHref?: string;
   duplicateHref?: string;
   /** Round 3: what just happened to this post, said in place. */
-  done?: "edited" | "copied" | null;
+  done?: "edited" | "copied" | "sent" | null;
   /** Round 4: its numbers from the hourly copy, for "How it did" (published posts only). */
   results?: PostResults | null;
   /** Round 5: how it repeats, with Stop repeating. */
   repeat?: RepeatInfo | null;
+  /** Round 5, part 2: a post waiting for approval or sent back, and what the viewer may do. */
+  approval?: PostApproval | null;
   now?: Date;
 }) {
+  const held = post.status === "waiting_approval" || post.status === "sent_back";
   const pick: PickerContext = picker ?? { timeZone, chips: null, busyDays: [] };
   // The platforms it's live on (older rows kept no per-platform results: all its accounts).
   const livePlatforms = post.platform_results.length
@@ -193,7 +244,7 @@ export function Post({
           role="status"
           className="bg-success-soft text-success w-full rounded-xl px-3 py-2 text-sm"
         >
-          {DONE[done]}
+          {done === "edited" && held ? "Changes saved. It still waits for approval." : DONE[done]}
         </p>
       )}
       {first?.url &&
@@ -231,6 +282,27 @@ export function Post({
           )}
         </div>
         <Status post={post} timeZone={timeZone} />
+        {held && approval?.authorName && (
+          <p className="meta">
+            {approval.authorName} sent it for approval
+            {post.status === "sent_back" && approval.reviewerName
+              ? ` · ${approval.reviewerName} sent it back`
+              : ""}
+          </p>
+        )}
+        {post.status === "sent_back" && post.review_note && (
+          <p className="bg-honey-tint text-ink rounded-xl px-3 py-2 text-sm">
+            <b className="font-semibold">
+              {approval?.reviewerName ? `${approval.reviewerName}'s note` : "The note"}:
+            </b>{" "}
+            {post.review_note}
+          </p>
+        )}
+        {held && !!post.repeat_plan && (
+          <p className="meta">
+            ↻ It repeats once it&apos;s approved; later ones go out without asking again.
+          </p>
+        )}
         {repeat && <RepeatPanel repeat={repeat} />}
         {issue && <p className="danger-box">{issue}</p>}
         {failed.length > 0 && (
@@ -241,6 +313,23 @@ export function Post({
               </li>
             ))}
           </ul>
+        )}
+        {held && approval?.canApprove && post.status === "waiting_approval" && editHref && (
+          <ApprovalControls postId={post.id} editHref={editHref} picker={pick} />
+        )}
+        {held && approval?.canChange && (
+          <div className="flex flex-wrap items-start gap-2">
+            {editHref && !(approval.canApprove && post.status === "waiting_approval") && (
+              <Link
+                href={editHref}
+                scroll={false}
+                className={buttonVariants({ variant: "primary" })}
+              >
+                {post.status === "sent_back" ? "Edit and send again" : "Edit"}
+              </Link>
+            )}
+            <DeleteHeldButton postId={post.id} what="post" />
+          </div>
         )}
         <div className="flex flex-wrap items-start gap-2">
           {planned && editHref && (
@@ -312,7 +401,7 @@ export async function loadPosts(tenantId: string) {
     supabase
       .from("posts")
       .select(
-        "id, content, media, status, scheduled_for, queued, published_at, created_at, last_error, failure_reason, target_account_ids, platform_results, zernio_post_id, platform_options, repeat_id",
+        "id, content, media, status, scheduled_for, queued, published_at, created_at, last_error, failure_reason, target_account_ids, platform_results, zernio_post_id, platform_options, repeat_id, created_by, submitted_by, reviewed_by, review_note, updated_at, repeat_plan",
       )
       .eq("tenant_id", tenantId)
       .neq("status", "draft")
@@ -375,6 +464,9 @@ export async function loadRepeats(
 }
 
 const STATUS_TONE: Record<string, string> = {
+  "Waiting for approval": "bg-honey-tint text-honey-text",
+  "Sent back": "bg-honey-tint text-honey-text",
+  Draft: "bg-subtle text-ink-2",
   Posted: "bg-success-soft text-success",
   Planned: "bg-subtle text-ink-2",
   Posting: "bg-subtle text-ink-2",
@@ -384,7 +476,10 @@ const STATUS_TONE: Record<string, string> = {
 /** The List view's two number cells for one post (board 3b): reached, then engagement. */
 function numberCells(word: string, r: PostResults | null): { reached: string; engagement: string } {
   if (word !== "Posted") {
-    return word === "Planned" || word === "Posting"
+    return word === "Planned" ||
+      word === "Posting" ||
+      word === "Waiting for approval" ||
+      word === "Sent back"
       ? { reached: "Not yet", engagement: "Not yet" }
       : { reached: "–", engagement: "–" };
   }
@@ -419,13 +514,15 @@ export function PostsTable({
   openHref: (postId: string) => string;
 }) {
   const attention = posts.filter(needsNewTime);
+  // Round 5, part 2: waiting for approval and sent back come first (someone has to act).
+  const held = posts.filter((p) => p.status === "waiting_approval" || p.status === "sent_back");
   const upcoming = posts
     .filter((p) => ["queued", "scheduled", "publishing"].includes(p.status))
     .sort((a, b) =>
       (a.scheduled_for ?? a.created_at).localeCompare(b.scheduled_for ?? b.created_at),
     );
   const published = posts.filter((p) => p.status === "published").slice(0, 30);
-  const ordered = sortListRows([...attention, ...upcoming, ...published], sort, (p) => {
+  const ordered = sortListRows([...held, ...attention, ...upcoming, ...published], sort, (p) => {
     const r = postStatusWord(p) === "Posted" ? results(p) : null;
     return r?.hasNumbers ? { reached: r.reached, engagement: r.engagement } : null;
   });
@@ -435,13 +532,24 @@ export function PostsTable({
     return {
       p,
       word,
-      when: at ? dateTimeIn(at, timeZone) : p.queued ? "Next free time" : "Not set",
+      when: at
+        ? dateTimeIn(at, timeZone)
+        : p.queued
+          ? "Next free time"
+          : p.status === "waiting_approval"
+            ? "Once approved"
+            : "Not set",
       title: p.content.split("\n")[0] || "Photo",
       where: [...new Set(p.target_account_ids.map((id) => platforms.get(id)).filter(Boolean))].join(
         ", ",
       ),
       cells: numberCells(word, results(p)),
-      action: word === "Needs you" ? "Pick a new time" : "Open",
+      action:
+        word === "Needs you"
+          ? "Pick a new time"
+          : word === "Waiting for approval"
+            ? "Review"
+            : "Open",
     };
   });
   if (!rows.length) {

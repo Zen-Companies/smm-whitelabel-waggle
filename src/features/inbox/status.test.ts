@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { ITEM_STATUSES, nextStatus, type ItemStatus, type StatusEvent } from "./status";
+import {
+  IGNORABLE_STATUSES,
+  isIgnorableStatus,
+  ITEM_STATUSES,
+  nextStatus,
+  type ItemStatus,
+  type StatusEvent,
+} from "./status";
 
 describe("nextStatus", () => {
   it.each<[ItemStatus, StatusEvent, ItemStatus]>([
@@ -25,6 +32,8 @@ describe("nextStatus", () => {
     ["escalated", "redraft", "classified"],
     ["awaiting_approval", "redraft", "classified"],
     ["failed", "handle", "handled"],
+    // "Try again" (4 Dec): back to the start, for a message Waggle couldn't read or answer.
+    ["failed", "retry", "new"],
     ["paused", "resume", "new"],
   ])("%s --%s--> %s (TDD §6)", (from, event, to) => {
     expect(nextStatus(from, event)).toBe(to);
@@ -138,5 +147,24 @@ describe("first connect: drafts past the reveal's 20 (20 Nov)", () => {
     for (const from of ["sending", "sent", "drafted", "handled"] as const) {
       expect(nextStatus(from, "redraft")).toBeNull();
     }
+  });
+});
+
+describe("ignore a person (9 Dec)", () => {
+  it("hides every message still waiting on Waggle or the owner", () => {
+    for (const from of IGNORABLE_STATUSES) {
+      expect(nextStatus(from, "ignored_person")).toBe("ignored");
+    }
+  });
+  it("never touches a reply on its way, sent, or already settled", () => {
+    for (const from of ["sending", "sent", "rejected", "ignored", "handled"] as const) {
+      expect(nextStatus(from, "ignored_person")).toBeNull();
+      expect(isIgnorableStatus(from)).toBe(false);
+    }
+  });
+  it("only known statuses can be restored to", () => {
+    expect(isIgnorableStatus("awaiting_approval")).toBe(true);
+    expect(isIgnorableStatus("sending")).toBe(false);
+    expect(isIgnorableStatus(42)).toBe(false);
   });
 });

@@ -1,7 +1,9 @@
 import { viewerTimeZone } from "@/lib/time/viewer-zone";
 
 import { DraftOnOpenCard } from "./draft-on-open-card";
-import { CircleCheck, Clock3, Mail, X } from "lucide-react";
+import { WorkingFooter } from "./working-footer";
+import { workingText } from "./working-text";
+import { ChevronRight, CircleCheck, Clock3, Mail, X } from "lucide-react";
 
 import Link from "next/link";
 
@@ -107,7 +109,9 @@ import { InboxFiltersButton, InboxSortBar } from "./inbox-filters";
 
 import { MarkConversationSeen, MoveSenderButton } from "./inbox-row-client";
 
-import { isEmailPlatform } from "@/features/inbox";
+import { IgnorePersonLink, IgnoreUndoRows, IgnoringLine } from "./ignore-person";
+
+import { isEmailPlatform, personIgnoredAt } from "@/features/inbox";
 
 import { InboxLive } from "./inbox-live";
 
@@ -303,6 +307,8 @@ function Row({
             )}
           </span>
         </span>
+
+        <ChevronRight className="text-ink-3 size-4 shrink-0 self-center" aria-hidden />
       </Link>
 
       {action && <div className="px-3 pb-2 pl-[60px]">{action}</div>}
@@ -331,6 +337,8 @@ function UpdatesRow({ count, link }: { count: number; link: string }) {
             {count === 1 ? "1 sender" : `${count} senders`} · Waggle doesn&apos;t answer these
           </span>
         </span>
+
+        <ChevronRight className="text-ink-3 size-4 shrink-0 self-center" aria-hidden />
       </Link>
     </li>
   );
@@ -465,10 +473,14 @@ function ReviewReplyFooter({ entry }: { entry: InboxEntry & { status: string } }
 /** The footer of an answered or ignored item: what happened, in one line. */
 
 function SentFooter({ entry }: { entry: InboxEntry & { status: string } }) {
+  // Still being read or answered (4 Dec): not "Answered".
+  const working = workingText(entry.status);
+  if (working) return <WorkingFooter text={working} />;
   const done: Record<string, string> = {
     handled: "Marked as handled",
 
-    ignored: "Ignored: it looked like spam",
+    // Ignore a person (9 Dec): hidden because the owner ignores them.
+    ignored: entry.ignoredPerson ? "Ignored person" : "Ignored: it looked like spam",
 
     rejected: "You chose not to reply",
   };
@@ -720,7 +732,7 @@ export async function InboxView({
               aria-current={f.active ? "page" : undefined}
 
               className={cn(
-                "flex min-h-9 items-center",
+                "flex min-h-11 items-center",
 
                 f.active ? "text-ink font-semibold" : "hover:text-ink text-ink-2",
               )}
@@ -791,7 +803,7 @@ export async function InboxView({
               key={a.key}
               href={a.href}
               aria-label={`Remove ${a.label}`}
-              className="bg-honey-tint border-honey-border text-ink inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 text-xs font-semibold no-underline"
+              className="bg-honey-tint border-honey-border text-ink inline-flex min-h-11 items-center gap-1 rounded-full border px-2.5 text-xs font-semibold no-underline"
             >
               {a.label}
               <X className="size-3.5" aria-hidden />
@@ -828,8 +840,11 @@ export async function InboxView({
           </p>
         ) : updatesView ? (
           <div className="flex flex-col gap-1 pb-3">
-            <Link href={inboxHref("for_you", listQuery)} className="text-ink-2 text-sm">
-              ← All conversations
+            <Link
+              href={inboxHref("for_you", listQuery)}
+              className="text-ink-2 inline-flex min-h-11 items-center self-start text-sm"
+            >
+              ← Inbox
             </Link>
 
             <p className="font-semibold">Updates &amp; newsletters</p>
@@ -917,6 +932,17 @@ export async function InboxView({
   const conversation = selected
     ? await loadConversation(supabase, tenant.id, selected.itemId)
     : null;
+
+  // Ignore a person (approved 9 Dec): Owners and Admins ignore a person from their conversation
+  // (DMs and comments; reviews and calls have no person to ignore).
+  const personKind = selected?.kind === "dm" || selected?.kind === "comment";
+
+  const ignoredAt =
+    selected && personKind ? await personIgnoredAt(supabase, tenant.id, selected.itemId) : null;
+
+  const canIgnore = can(tenant.role, "brand.settings");
+
+  const personName = selected?.authorName ?? "A customer";
 
   // T67: a WhatsApp chat past its 24 hours can only be restarted with an approved template.
 
@@ -1088,12 +1114,10 @@ export async function InboxView({
               ) : entries.length === 0 ? (
                 empty
               ) : (
-                <ul
+                <IgnoreUndoRows
                   className="flex flex-col gap-0.5"
-
-                  aria-label={found ? "Search results" : "Conversations"}
-                >
-                  {entries.map((e, i) => {
+                  label={found ? "Search results" : "Conversations"}
+                  items={entries.map((e, i) => {
                     const meta = metaOf.get(e.itemId);
 
                     const heading =
@@ -1103,44 +1127,50 @@ export async function InboxView({
                         ? meta.group
                         : null;
 
-                    return (
-                      <Fragment key={e.itemId}>
-                        {heading && (
-                          <li className="label flex items-center gap-1.5 px-3 pt-3 pb-1">
-                            {GROUP_LABELS[heading]}
+                    return {
+                      itemId: e.itemId,
 
-                            <span className="text-ink-3 tabular-nums">
-                              {groupCounts.get(heading) ?? 0}
-                            </span>
-                          </li>
-                        )}
+                      groupKey: meta?.groupKey ?? null,
 
-                        <Row
-                          entry={e}
+                      row: (
+                        <Fragment key={e.itemId}>
+                          {heading && (
+                            <li className="label flex items-center gap-1.5 px-3 pt-3 pb-1">
+                              {GROUP_LABELS[heading]}
 
-                          meta={meta}
+                              <span className="text-ink-3 tabular-nums">
+                                {groupCounts.get(heading) ?? 0}
+                              </span>
+                            </li>
+                          )}
 
-                          link={link(e.itemId)}
+                          <Row
+                            entry={e}
 
-                          q={found ? q : undefined}
+                            meta={meta}
 
-                          now={now}
+                            link={link(e.itemId)}
 
-                          selected={e.itemId === selected?.itemId}
+                            q={found ? q : undefined}
 
-                          action={
-                            updatesView && canMove ? (
-                              <MoveSenderButton
-                                itemId={e.itemId}
-                                name={e.authorName ?? "this sender"}
-                              />
-                            ) : undefined
-                          }
-                        />
-                      </Fragment>
-                    );
+                            now={now}
+
+                            selected={e.itemId === selected?.itemId}
+
+                            action={
+                              updatesView && canMove ? (
+                                <MoveSenderButton
+                                  itemId={e.itemId}
+                                  name={e.authorName ?? "this sender"}
+                                />
+                              ) : undefined
+                            }
+                          />
+                        </Fragment>
+                      ),
+                    };
                   })}
-                </ul>
+                />
               )}
 
               {!found && !updatesView && emptyState !== "connect" && updatesCount > 0 && (
@@ -1172,8 +1202,11 @@ export async function InboxView({
             >
               <div className="flex min-h-0 min-w-0 flex-col">
                 {itemParam && (
-                  <Link href={link()} className="text-ink-2 px-5 pt-3 text-sm lg:hidden">
-                    ← All messages
+                  <Link
+                    href={link()}
+                    className="text-ink-2 inline-flex min-h-11 items-center self-start px-5 pt-1 text-sm lg:hidden"
+                  >
+                    ← Inbox
                   </Link>
                 )}
 
@@ -1183,6 +1216,17 @@ export async function InboxView({
 
                 <ConversationPane
                   entry={selected}
+
+                  notice={
+                    ignoredAt ? (
+                      <IgnoringLine
+                        key={`ignoring-${selected.itemId}`}
+                        itemId={selected.itemId}
+                        name={personName}
+                        canChange={canIgnore}
+                      />
+                    ) : null
+                  }
 
                   newCount={selectedMeta?.automated ? 0 : (selectedMeta?.newMessages ?? 0)}
 
@@ -1220,7 +1264,21 @@ export async function InboxView({
 
               {conversation && (
                 <div className="border-line min-h-0 overflow-y-auto border-t p-5 lg:border-t-0 lg:border-l">
-                  <ContextPanel context={conversation.context} />
+                  <ContextPanel
+                    context={conversation.context}
+                    footer={
+                      personKind && canIgnore && !ignoredAt ? (
+                        <IgnorePersonLink
+                          key={`ignore-${selected.itemId}`}
+                          itemId={selected.itemId}
+                          groupKey={selectedMeta?.groupKey ?? null}
+                          name={personName}
+                          index={index}
+                          backHref={link()}
+                        />
+                      ) : null
+                    }
+                  />
                 </div>
               )}
             </div>

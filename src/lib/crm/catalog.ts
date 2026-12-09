@@ -29,11 +29,21 @@ export const CRM_EVENTS = {
   referral_link:
     "The Owner's referral link (25 Nov): fields only (waggle_referral_link), no trigger tag, no workflow. Once per code per Owner, when the code is made or first shown",
   connect_failed:
-    "A connect failed, came back with no account, or was abandoned (2 h, no return); once per brand + platform per 6 h",
+    "A connect failed, came back with no account, or was abandoned (2 h, no return); once per brand + platform per 6 h. `stuck` (8 Dec): 2+ unfinished tries on the platform in 7 days, its own 6 h gap",
   email_changed:
     "A login's email actually changed (after its confirmation link, or changed by our team): the HighLevel contact is moved to the new address first (no new contact), then fields + waggle_old_email. Queued by the database, once per change",
   cancel_undone:
     "The owner keeps the plan before a pending cancel ends (Choose a plan in the app, or Don't cancel / renew in Stripe's portal). Once per undo; waggle_ends_on is blank",
+  phone_saved:
+    "A mobile number was added or changed, or the texting choice changed, after sign-up (the screen after Google, Settings → Account): fields only (phone, SMS Do Not Disturb, waggle_sms_consent), no trigger tag, no workflow (2 Dec)",
+  scan_empty:
+    "The 30-day read of a newly connected platform found nothing to answer (no comments, no DMs that can still be answered): details.platform, details.missed (DMs too old to answer). Once per read (3 Dec)",
+  checkout_abandoned:
+    "A plan checkout was opened and left until Stripe expired it (24 hours, no card): details.free_month. Once per checkout (3 Dec)",
+  read_answers:
+    "Worker Bee's 3 questions while the 30-day read runs (4 Dec): each answer, skip or guess as it's saved, with the path picked after the read. Fields only (waggle_read_*), no trigger tag, no workflow. Once per question and answer",
+  business_request:
+    "Talk to us on the plan page's Business row (5 Dec): the business's name, how many locations and the best way to reach them, with the owner's note, as a note on the contact. A full event (fields + trigger tag) so Walter's team sees it. Once per request",
   account_deleted:
     "The account is going away: the owner closes the organization, our team offboards its last business, or a login deletes itself. Fields + waggle_deleted_on (when the data is fully removed). Sent even after the login or organization is gone",
 } as const;
@@ -46,7 +56,11 @@ export const isCrmEvent = (v: unknown): v is CrmEvent =>
 export const CRM_NOTE_ONLY: ReadonlySet<CrmEvent> = new Set<CrmEvent>(["feedback", "page_rating"]);
 
 /** Events that only write contact fields (no trigger tag, no workflow, no note). */
-export const CRM_FIELDS_ONLY: ReadonlySet<CrmEvent> = new Set<CrmEvent>(["referral_link"]);
+export const CRM_FIELDS_ONLY: ReadonlySet<CrmEvent> = new Set<CrmEvent>([
+  "referral_link",
+  "phone_saved",
+  "read_answers",
+]);
 
 /** Extra tags an event adds next to the trigger tag (18 Nov: Walter's workflow starts on the trigger). */
 export const CRM_EXTRA_TAGS: Partial<Record<CrmEvent, string>> = { signed_up: "waggle-signup" };
@@ -113,6 +127,21 @@ export type CrmConnectField = (typeof CRM_CONNECT_FIELDS)[number];
  */
 export const CRM_ACCOUNT_FIELDS = ["waggle_old_email", "waggle_deleted_on"] as const;
 export type CrmAccountField = (typeof CRM_ACCOUNT_FIELDS)[number];
+
+/**
+ * Sent with `read_answers` only (quiet accounts, 4 Dec), next to every field above; Walter creates
+ * them in HighLevel. want: engagement / brand / replies; want_state: answered / skipped / guessed;
+ * often: rarely / weekly / most_days; reach: know_us / nearby / online; path: busy / quiet / new
+ * (blank until the read is done). Blank when not answered.
+ */
+export const CRM_READ_FIELDS = [
+  "waggle_read_want",
+  "waggle_read_want_state",
+  "waggle_read_often",
+  "waggle_read_reach",
+  "waggle_read_path",
+] as const;
+export type CrmReadField = (typeof CRM_READ_FIELDS)[number];
 
 /** Two events for the same person at least this far apart (the workflow clears the tag first). */
 export const CRM_MIN_GAP_MS = 30_000;

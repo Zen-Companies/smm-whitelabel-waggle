@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  BEFORE_CONNECT,
+  beforeConnectChecks,
   blockedDetails,
   chromeIntentUrl,
   plainPageUrl,
@@ -52,6 +54,9 @@ describe("metaBlockedHere", () => {
     expect(metaBlockedHere({ kind: "instagram-personal" }, "Instagram")).toBe(true);
     expect(metaBlockedHere({ kind: "cancelled", platform: "facebook" }, "Instagram")).toBe(true);
     expect(metaBlockedHere({ kind: "cancelled", platform: "instagram" }, "Facebook")).toBe(true);
+    expect(metaBlockedHere({ kind: "didnt-connect", platform: "instagram" }, "Instagram")).toBe(
+      true,
+    );
   });
   it("leaves other problems and normal browsers alone", () => {
     expect(metaBlockedHere({ kind: "cancelled", platform: "tiktok" }, "Instagram")).toBe(false);
@@ -86,6 +91,10 @@ describe("switchSteps", () => {
     expect(switchSteps("instagram")[2]?.label).toBe("Account type → Switch to professional");
     expect(switchSteps("facebook")).toHaveLength(3);
     expect(switchNote("instagram")).toBe("Free. Your posts and followers stay the same.");
+    // TikTok (launch plan P1-10, 2 Dec).
+    expect(switchSteps("tiktok")).toHaveLength(3);
+    expect(switchSteps("tiktok")[2]?.label).toBe("Account → Switch to Business Account");
+    expect(switchNote("tiktok")).toBe("Free. Your videos and followers stay the same.");
   });
 });
 
@@ -116,9 +125,9 @@ describe("chromeIntentUrl", () => {
     );
   });
   it("keeps the port and the plain http scheme (local)", () => {
-    expect(chromeIntentUrl("http://localhost:3000/welcome")).toBe(
-      "intent://localhost:3000/welcome#Intent;scheme=http;package=com.android.chrome;" +
-        "S.browser_fallback_url=http%3A%2F%2Flocalhost%3A3000%2Fwelcome;end",
+    expect(chromeIntentUrl("http://localhost:3000/connect")).toBe(
+      "intent://localhost:3000/connect#Intent;scheme=http;package=com.android.chrome;" +
+        "S.browser_fallback_url=http%3A%2F%2Flocalhost%3A3000%2Fconnect;end",
     );
   });
   it("refuses anything that is not a web page", () => {
@@ -141,5 +150,30 @@ describe("blockedDetails", () => {
       browser_class: "in_app_tiktok",
       device: "android",
     });
+  });
+});
+
+describe("Before you connect (TikTok too, 9 Dec)", () => {
+  it("opens for Instagram, Facebook and TikTok only", () => {
+    expect([...BEFORE_CONNECT].sort()).toEqual(["facebook", "instagram", "tiktok"]);
+    expect(BEFORE_CONNECT.has("linkedin")).toBe(false);
+  });
+
+  it("TikTok: its needs line, which account to log in to, and the phone tip on a phone", () => {
+    expect(beforeConnectChecks("tiktok", "TikTok", true)).toEqual({
+      checks: [
+        "A business account for DMs (not EU or UK)",
+        "Log in to your business\u2019s TikTok, the one customers message",
+      ],
+      tip: "Tip: if TikTok opens its own app, come back to this tab to finish.",
+    });
+    expect(beforeConnectChecks("tiktok", "TikTok", false).tip).toBeNull();
+  });
+
+  it("Instagram keeps its checks", () => {
+    expect(beforeConnectChecks("instagram", "Instagram", false).checks).toEqual([
+      "A business or creator account, not personal",
+      "Log in to your business\u2019s Instagram, the one customers message",
+    ]);
   });
 });

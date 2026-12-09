@@ -2,7 +2,13 @@
 // /contacts/… (People, Leads, Ad leads, Broadcasts), Teach Waggle /teach/… and Insights
 // /insights/… (routes, 16 Nov; src/lib/routes.ts).
 
-export type NavItem = { href: string; label: string; also?: readonly string[] };
+export type NavItem = {
+  href: string;
+  label: string;
+  also?: readonly string[];
+  /** A shorter word for the phone's bottom bar ("Teach" for Teach Waggle, HIG part 2, 8 Dec). */
+  short?: string;
+};
 
 export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/today", label: "Today" },
@@ -21,6 +27,31 @@ export const BOTTOM_TABS: readonly NavItem[] = [
   { href: "/teach", label: "Teach" },
   { href: "/more", label: "More", also: ["/posts", "/insights", "/settings"] },
 ];
+
+/**
+ * Combined onboarding, part 4 (decision 8, approved 5 Dec; QUIET_PATH_ENABLED): Walter's tabs.
+ * Insights (named "Results" until HIG part 2, 8 Dec: the tab and the page share one name), Teach
+ * Waggle the teach pages ("Teach" on the phone's bottom bar). A computer shows all six in the
+ * sidebar; a phone shows five at the bottom, with Settings under the avatar.
+ */
+export const SHELL_TABS: readonly NavItem[] = [
+  { href: "/today", label: "Today" },
+  { href: "/inbox", label: "Inbox" },
+  { href: "/posts", label: "Posts" },
+  { href: "/insights", label: "Insights" },
+  { href: "/teach", label: "Teach Waggle", short: "Teach" },
+  { href: "/settings", label: "Settings" },
+];
+
+/** Pure: the tabs for the sidebar (desktop) or the bottom bar (phone). */
+export function shellTabs(place: "desktop" | "phone"): readonly NavItem[] {
+  return place === "desktop" ? SHELL_TABS : SHELL_TABS.filter((t) => t.href !== "/settings");
+}
+
+/** Pure: the word a tab shows; the phone's bottom bar uses the short one when there is one. */
+export function tabLabel(item: NavItem, place: "desktop" | "phone"): string {
+  return place === "phone" ? (item.short ?? item.label) : item.label;
+}
 
 export function isActive(item: NavItem, pathname: string): boolean {
   return [item.href, ...(item.also ?? [])].some(

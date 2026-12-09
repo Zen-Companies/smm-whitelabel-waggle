@@ -123,7 +123,9 @@ describe("the name, best source first (24 Nov)", () => {
     // Sure (exact page name) or confirmed/edited by the owner: left alone.
     expect(nameFromLateAi({ pending: false, guessedFrom: null, current: "Mine", ai })).toBeNull();
     // Same name, or nothing usable: nothing to do.
-    expect(nameFromLateAi({ pending: false, guessedFrom: "instagram", current: ai, ai })).toBeNull();
+    expect(
+      nameFromLateAi({ pending: false, guessedFrom: "instagram", current: ai, ai }),
+    ).toBeNull();
     expect(
       nameFromLateAi({ pending: true, guessedFrom: null, current: "My business", ai: null }),
     ).toBeNull();

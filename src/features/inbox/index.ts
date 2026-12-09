@@ -37,3 +37,12 @@ export {
   loadSameSender,
 } from "./one-reply";
 export type { ConversationMessage } from "./one-reply";
+export {
+  ignoredContactIds,
+  ignorePerson,
+  listIgnoredPeople,
+  personIgnoredAt,
+  unignorePerson,
+} from "./ignore-person";
+export type { IgnoredPerson, PersonResult } from "./ignore-person";
+export { senderKeyOf } from "./ignored-people";

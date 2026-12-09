@@ -25,6 +25,9 @@ export function retrievalQuery(text: string, history: ThreadMessage[] = []): str
   return [...previous.map((m) => m.text), text].join("\n").trim();
 }
 
+/** The first prompt version that shows a comment's post caption (versions are dates). */
+const POST_PROMPT_SINCE: DraftPromptVersion = "2026-12-09.1";
+
 export interface GeneratedDraft {
   result: DraftResult;
   facts: KbMatch[];
@@ -51,6 +54,32 @@ export function garbledToOwner(result: DraftResult): DraftResult {
 }
 
 /**
+ * Pure: whether a draft goes to the owner as "needs you" (needs_human) instead of waiting for
+ * their OK. 2 Dec: an unclear message's question or a complaint's apology needs no business info,
+ * and the owner approves every one of them, so the model's "not covered" doesn't hand it over. A
+ * garbled reply still does, and so do an amount or contact not in the facts and a reply too long.
+ */
+export function handOver(input: {
+  category: string;
+  result: DraftResult;
+  garbled: boolean;
+  issues: GroundingIssue[];
+  tooLong: string | null;
+}): { needsHuman: boolean; needsHumanReason: string | null } {
+  const { result, issues, tooLong } = input;
+  const ownerCall = input.category === "unclear" || input.category === "complaint";
+  const modelSays = ownerCall ? input.garbled : result.needsHuman;
+  const needsHuman = modelSays || issues.length > 0 || !!tooLong;
+  const needsHumanReason = needsHuman
+    ? [ownerCall && !modelSays ? null : result.reason, ...issues, tooLong]
+        .filter(Boolean)
+        .join("; ")
+        .slice(0, 300) || "not covered"
+    : null;
+  return { needsHuman, needsHumanReason };
+}
+
+/**
  * Retrieval + LLM draft + grounding check, without storing anything. Shared by the job step and
  * scripts/draft-preview so the preview shows exactly what production would draft.
  */
@@ -74,6 +103,11 @@ export async function generateDraft(
     calendar?: CalendarContext | null;
     /** The owner's confirmed voice (style only); never a source of facts. */
     voice?: VoiceProfile | null;
+    /**
+     * A comment's post caption (Automations round 2, 9 Dec): the reply is about that post, and
+     * an amount in the owner's caption counts as grounded (rule 8).
+     */
+    postCaption?: string | null;
   },
 ): Promise<GeneratedDraft> {
   const prompts = DRAFT_PROMPTS[input.promptVersion ?? DRAFT_PROMPT_VERSION];
@@ -98,22 +132,29 @@ export async function generateDraft(
       platform: input.platform,
       calendar: input.calendar ?? null,
       voice: input.voice ?? null,
+      postCaption: input.postCaption ?? null,
     }),
     signal: input.signal?.(),
   });
-  const result = garbledToOwner(toDraftResult(object));
+  const raw = toDraftResult(object);
+  const result = garbledToOwner(raw);
 
-  // Rule 8: an amount or contact the facts don't contain goes to the owner, not out.
-  const issues = groundingIssues(result.reply, facts);
+  // Rule 8: an amount or contact the facts (or the owner's own post) don't contain goes to the
+  // owner, not out. Older prompt versions never saw the caption, so it counts only for this one.
+  const sawPost = (input.promptVersion ?? DRAFT_PROMPT_VERSION) >= POST_PROMPT_SINCE;
+  const issues = groundingIssues(result.reply, facts, sawPost ? input.postCaption : null);
   // Longer than the platform takes: the owner shortens it (it would be refused when sent).
   const max = input.platform ? inboxRules(input.platform).replyMax : null;
   const tooLong =
     max && result.reply.length > max
       ? `too long for ${platformLabel(input.platform!)} (${max} characters max)`
       : null;
-  const needsHuman = result.needsHuman || issues.length > 0 || !!tooLong;
-  const needsHumanReason = needsHuman
-    ? [result.reason, ...issues, tooLong].filter(Boolean).join("; ").slice(0, 300) || "not covered"
-    : null;
+  const { needsHuman, needsHumanReason } = handOver({
+    category: input.category,
+    result,
+    garbled: result !== raw,
+    issues,
+    tooLong,
+  });
   return { result, facts, model, issues, needsHuman, needsHumanReason };
 }

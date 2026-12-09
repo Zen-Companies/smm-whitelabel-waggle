@@ -15,6 +15,8 @@ import {
 } from "./digest";
 import type { Mailer } from "@/lib/email/mailer";
 import { onlyConfirmed, unconfirmedUserIds } from "@/lib/email/confirmations";
+import { sendConfirmReminder, sendFirstAlertUnconfirmed } from "@/features/tenants";
+import { firstAlertPage, unconfirmedAlertAction } from "./unconfirmed";
 
 // Sends queued alerts (the `alerts` outbox, filled by DB triggers and the nudge sweep). Runs in
 // the job route; webhooks never send (rule 3). Each alert is one email to the tenant's owners.
@@ -39,6 +41,8 @@ export interface DeliverSummary {
   failed: number;
   /** Alerts that went only into people's summaries. */
   batched: number;
+  /** Alerts waiting for an owner to confirm their email (1 Dec). */
+  held: number;
 }
 
 type AlertRow = {
@@ -50,7 +54,24 @@ type AlertRow = {
   lead_id: string | null;
   details: Json;
   attempts: number;
+  created_at: string;
 };
+
+/**
+ * P0 "owner alerts" (1 Dec): nobody confirmed can be told yet, but someone who can act signed up
+ * and hasn't confirmed their email. The alert waits (checked again every few hours, up to a
+ * week) and they get a "confirm your email" reminder with the count, at most once a day. Before,
+ * these failed at once as "no_owner_email" and the owner never heard.
+ */
+export const HOLD_RETRY_MS = 6 * 60 * 60_000;
+export const HOLD_MAX_MS = 7 * 24 * 60 * 60_000;
+
+class HeldForConfirmError extends Error {
+  constructor() {
+    super("owner_email_unconfirmed");
+    this.name = "HeldForConfirmError";
+  }
+}
 
 class PermanentAlertError extends Error {
   constructor(readonly code: string) {
@@ -72,7 +93,14 @@ async function escalationReasonOf(db: ServiceClient, itemId: string, status: str
     .maybeSingle();
   const d = (data?.details ?? {}) as Record<string, unknown>;
   const pick = (v: unknown) => (typeof v === "string" ? v : null);
-  if (d.reason === "fail") return "retries_exhausted";
+  // Which step failed (3 Dec): reading, writing the reply, or sending it.
+  if (d.reason === "fail") {
+    return d.step === "new"
+      ? "read_failed"
+      : d.step === "classified"
+        ? "draft_failed"
+        : "retries_exhausted";
+  }
   if (d.reason === "delivery_failed") return "delivery_failed";
   return pick(d.policyReason) ?? pick(d.sendReason) ?? null;
 }
@@ -187,6 +215,8 @@ async function contentOf(db: ServiceClient, alert: AlertRow): Promise<AlertConte
   }
 }
 
+type Person = { userId: string; email: string; name: string | null; role: string };
+
 /**
  * Who gets an alert (T55): everyone who can act on it. A lost connection goes to owners and
  * admins (they reconnect); messages to owners, admins and members (they approve). Viewers get
@@ -196,7 +226,10 @@ async function recipients(
   db: ServiceClient,
   tenantId: string,
   kind: string,
-): Promise<{ userId: string; email: string }[]> {
+): Promise<{
+  to: Person[];
+  unconfirmed: Person[];
+}> {
   // Connections and paid channels (RCS) are set up by owners and admins.
   const roles =
     kind === "disconnect" || kind === "rcs_status"
@@ -204,17 +237,33 @@ async function recipients(
       : ["owner", "admin", "member"];
   const { data: members, error } = await db
     .from("tenant_members")
-    .select("user_id")
+    .select("user_id, role")
     .eq("tenant_id", tenantId)
     .in("role", roles);
   if (error) throw new Error(`owner lookup failed: ${error.message}`);
-  const out: { userId: string; email: string }[] = [];
+  const out: Person[] = [];
   for (const m of members ?? []) {
     const { data } = await db.auth.admin.getUserById(m.user_id);
-    if (data.user?.email) out.push({ userId: m.user_id, email: data.user.email });
+    const meta = data.user?.user_metadata as { full_name?: unknown; name?: unknown } | undefined;
+    const name =
+      typeof meta?.full_name === "string"
+        ? meta.full_name
+        : typeof meta?.name === "string"
+          ? meta.name
+          : null;
+    if (data.user?.email) {
+      out.push({ userId: m.user_id, email: data.user.email, name, role: m.role });
+    }
   }
   // Confirm later (hotfix 21 Nov): nothing goes to an email that isn't confirmed yet.
-  return onlyConfirmed(out, await unconfirmedUserIds(db, out.map((p) => p.userId)));
+  const waiting = await unconfirmedUserIds(
+    db,
+    out.map((p) => p.userId),
+  );
+  return {
+    to: onlyConfirmed(out, waiting),
+    unconfirmed: out.filter((p) => waiting.has(p.userId)),
+  };
 }
 
 /** Each person's choice, else the site default (design "Waggle emails", 18 Nov). */
@@ -230,7 +279,7 @@ export async function emailFrequencies(
   ]);
   const fallback: Frequency = isFrequency(site?.default_frequency)
     ? site.default_frequency
-    : "hourly";
+    : "twice_daily";
   const out = new Map<string, Frequency>();
   for (const id of userIds) out.set(id, fallback);
   for (const p of prefs ?? []) {
@@ -242,11 +291,20 @@ export async function emailFrequencies(
 export async function deliverPendingAlerts(deps: DeliverDeps): Promise<DeliverSummary> {
   const { db, mailer } = deps;
   const now = deps.now?.() ?? new Date();
-  const summary: DeliverSummary = { sent: 0, logged: 0, retried: 0, failed: 0, batched: 0 };
+  const summary: DeliverSummary = {
+    sent: 0,
+    logged: 0,
+    retried: 0,
+    failed: 0,
+    batched: 0,
+    held: 0,
+  };
 
   let query = db
     .from("alerts")
-    .select("id, tenant_id, kind, item_id, social_account_id, lead_id, details, attempts")
+    .select(
+      "id, tenant_id, kind, item_id, social_account_id, lead_id, details, attempts, created_at",
+    )
     .eq("status", "pending")
     .or(`next_attempt_at.is.null,next_attempt_at.lte.${now.toISOString()}`);
   if (deps.tenantId) query = query.eq("tenant_id", deps.tenantId);
@@ -267,13 +325,126 @@ export async function deliverPendingAlerts(deps: DeliverDeps): Promise<DeliverSu
     const attempts = alert.attempts + 1;
 
     try {
-      const [content, people, { data: tenant }] = await Promise.all([
+      const [content, reach, { data: tenant }] = await Promise.all([
         contentOf(db, alert),
         recipients(db, alert.tenant_id, alert.kind),
         db.from("tenants").select("name, offboarded_at").eq("id", alert.tenant_id).single(),
       ]);
       // T21: nobody is told about a brand our team offboarded.
       if (tenant?.offboarded_at) throw new PermanentAlertError("brand_offboarded");
+      const people = reach.to;
+      let pendingCount: number | null = null;
+      const waitingNow = async () => {
+        if (pendingCount === null) {
+          const { count } = await db
+            .from("alerts")
+            .select("id", { count: "exact", head: true })
+            .eq("tenant_id", alert.tenant_id)
+            .eq("status", "pending");
+          pendingCount = Math.max(1, count ?? 1);
+        }
+        return pendingCount;
+      };
+      // Onboarding fix 1 (4 Dec): the first message alert also goes to an Owner who hasn't
+      // confirmed, content-free, its button confirming the address and opening the message.
+      // Claimed once per person; later alerts wait for the confirm as before.
+      let firstSent: { mode: "sent" | "logged"; providerId: string | null } | null = null;
+      const firstTo = new Set<string>();
+      if (reach.unconfirmed.length) {
+        const { data: firstRows, error: firstErr } = await db
+          .from("email_confirmations")
+          .select("user_id, first_alert_sent_at")
+          .in(
+            "user_id",
+            reach.unconfirmed.map((p) => p.userId),
+          );
+        if (firstErr) throw new Error(`first alert lookup failed: ${firstErr.message}`);
+        const had = new Set(
+          (firstRows ?? []).filter((r) => r.first_alert_sent_at).map((r) => r.user_id),
+        );
+        for (const p of reach.unconfirmed) {
+          const action = unconfirmedAlertAction({
+            kind: alert.kind,
+            role: p.role,
+            hadFirstAlert: had.has(p.userId),
+          });
+          if (action !== "first_alert") continue;
+          const result = await sendFirstAlertUnconfirmed(
+            db,
+            mailer,
+            {
+              userId: p.userId,
+              name: p.name,
+              businessName: tenant?.name ?? "your business",
+              waiting: await waitingNow(),
+              next: firstAlertPage({ kind: alert.kind, itemId: alert.item_id }),
+              appUrl: deps.appUrl,
+              idempotencyKey: `first-alert:${alert.id}:${p.userId}`,
+            },
+            now,
+          );
+          if (!result) continue;
+          firstSent = result;
+          firstTo.add(p.userId);
+          await writeAudit(db, {
+            tenantId: alert.tenant_id,
+            itemId: alert.item_id,
+            action: "alert_sent_unconfirmed",
+            actor: "system",
+            details: { alertId: alert.id, kind: alert.kind, userId: p.userId, mode: result.mode },
+          });
+        }
+      }
+      if (people.length === 0 && firstSent) {
+        // Nobody confirmed, but the Owner got the first alert: this one is done.
+        await db
+          .from("alerts")
+          .update({
+            status: firstSent.mode,
+            sent_at: now.toISOString(),
+            provider_id: firstSent.providerId,
+            last_error: null,
+          })
+          .eq("id", alert.id);
+        await writeAudit(db, {
+          tenantId: alert.tenant_id,
+          itemId: alert.item_id,
+          action: "alert_sent",
+          actor: "system",
+          details: {
+            alertId: alert.id,
+            kind: alert.kind,
+            mode: firstSent.mode,
+            batchedFor: 0,
+            unconfirmed: firstTo.size,
+          },
+        });
+        summary[firstSent.mode] += 1;
+        continue;
+      }
+      if (people.length === 0 && reach.unconfirmed.length > 0) {
+        // Only people who haven't confirmed, and their first alert was used: hold it and remind
+        // them (1 Dec), at most once a day.
+        const count = await waitingNow();
+        for (const p of reach.unconfirmed) {
+          const reminded = await sendConfirmReminder(
+            db,
+            { id: p.userId, name: p.name },
+            { businessName: tenant?.name ?? "your business", waiting: count },
+            now,
+          );
+          if (reminded) {
+            await writeAudit(db, {
+              tenantId: alert.tenant_id,
+              itemId: alert.item_id,
+              action: "alert_confirm_reminder_sent",
+              actor: "system",
+              details: { alertId: alert.id, userId: p.userId, waiting: count },
+            });
+          }
+        }
+        throw new HeldForConfirmError();
+      }
       if (people.length === 0) throw new PermanentAlertError("no_owner_email");
 
       // 18 Nov: people on "every hour" / "every 2 hours" get it in their summary instead.
@@ -329,7 +500,23 @@ export async function deliverPendingAlerts(deps: DeliverDeps): Promise<DeliverSu
       });
       summary[mode] += 1;
     } catch (err) {
-      const permanent = err instanceof PermanentAlertError;
+      if (
+        err instanceof HeldForConfirmError &&
+        now.getTime() - new Date(alert.created_at).getTime() < HOLD_MAX_MS
+      ) {
+        // Waits for the confirm: the try isn't counted, it's looked at again in a few hours.
+        await db
+          .from("alerts")
+          .update({
+            attempts: alert.attempts,
+            last_error: err.message,
+            next_attempt_at: new Date(now.getTime() + HOLD_RETRY_MS).toISOString(),
+          })
+          .eq("id", alert.id);
+        summary.held += 1;
+        continue;
+      }
+      const permanent = err instanceof PermanentAlertError || err instanceof HeldForConfirmError;
       const message = (err instanceof Error ? `${err.name}: ${err.message}` : String(err)).slice(
         0,
         500,
@@ -372,6 +559,34 @@ export interface DigestSummary {
 /** A claim older than this is taken again (a run that died mid-send). */
 const STALE_CLAIM_MS = 30 * 60_000;
 
+/** Where a business is when nothing else says (the weekly check-up's fallback too). */
+const FALLBACK_ZONE = "America/New_York";
+
+/** Each business's time zone: the Owner's browser zone saved on the organization's bill. */
+async function businessZones(db: ServiceClient, tenantIds: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (!tenantIds.length) return out;
+  const { data: tenants } = await db
+    .from("tenants")
+    .select("id, organization_id")
+    .in("id", tenantIds);
+  const orgIds = [
+    ...new Set((tenants ?? []).map((t) => t.organization_id).filter((id): id is string => !!id)),
+  ];
+  const { data: bills } = orgIds.length
+    ? await db
+        .from("org_billing")
+        .select("organization_id, time_zone")
+        .in("organization_id", orgIds)
+    : { data: [] as { organization_id: string; time_zone: string | null }[] };
+  const zoneOf = new Map((bills ?? []).map((b) => [b.organization_id, b.time_zone]));
+  for (const t of tenants ?? []) {
+    const z = t.organization_id ? zoneOf.get(t.organization_id) : null;
+    if (z) out.set(t.id, z);
+  }
+  return out;
+}
+
 /**
  * Sends the summaries that are due (design "Waggle emails", 18 Nov): one email per person and
  * business, once their oldest waiting entry has waited their interval. Claimed first so two runs
@@ -398,12 +613,19 @@ export async function deliverDueDigests(deps: DeliverDeps): Promise<DigestSummar
     groups.set(key, [...(groups.get(key) ?? []), e]);
   }
   const freq = await emailFrequencies(db, [...new Set(waiting.map((e) => e.user_id))]);
+  const zones = await businessZones(db, [...new Set(waiting.map((e) => e.tenant_id))]);
 
   for (const entries of groups.values()) {
     if (deps.shouldContinue && !deps.shouldContinue()) break;
     const { user_id: userId, tenant_id: tenantId } = entries[0];
     // Someone who switched to "right away" gets what's waiting now.
-    if (!digestDue(new Date(entries[0].created_at), freq.get(userId) ?? "hourly", now)) continue;
+    const due = digestDue(
+      new Date(entries[0].created_at),
+      freq.get(userId) ?? "twice_daily",
+      now,
+      zones.get(tenantId) ?? FALLBACK_ZONE,
+    );
+    if (!due) continue;
     const ids = entries.map((e) => e.id);
     const { data: claimed } = await db
       .from("alert_digest_entries")

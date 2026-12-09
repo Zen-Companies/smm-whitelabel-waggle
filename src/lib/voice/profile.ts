@@ -52,7 +52,7 @@ const flat = (s: string, max: number) =>
     .slice(0, max);
 
 /**
- * The YOUR VOICE block of the draft prompt (2026-12-01.1). Says twice that it is style only: the
+ * The YOUR VOICE block of the draft prompt (2026-12-09.2). Says twice that it is style only: the
  * examples' prices, times, names and promises are never facts.
  */
 export function voicePromptBlock(voice: VoiceProfile | null | undefined): string | null {

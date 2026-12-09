@@ -46,8 +46,8 @@ Every extra is self-serve, so no one has to talk to sales.
 |   |   |   |
 |---|---|---|
 |Extra|Price|How it works|
-|Extra connected account|$10 a month each|Added to any plan|
-|Reply top-up|$15 for 200 more replies, one time|One click: charged to the card on file right away (also during the free trial). Unused top-up replies carry over one month|
+|Extra connected account|$10 a month each|Added to any plan. In the free month nothing is charged: the first bill has the free days it was connected, then $10 a month|
+|Reply top-up|$15 for 200 more replies, one time|One click: charged to the card on file right away, on Solo and Team (also in the free month); never on Free. Unused top-up replies carry over one month|
 |Automatic top-up|$15 each time, at most 2 a month|Opt-in only, off by default, charged to the card on file when replies run out, email receipt every time|
 |Solo, paid yearly|$490 a year (about $40.83 a month)|2 months free|
 |Team, paid yearly|$990 a year (about $82.50 a month)|2 months free|
@@ -65,7 +65,7 @@ Since 24 November (final). The first two run as Black Friday, then every day unt
 |   |   |   |   |
 |---|---|---|---|
 |Offer|Terms|Who gets it|Where it can be said|
-|First month free|Solo or Team, with a card; nothing to pay for 30 days, then the plan's price. A reminder email 3 days before the first charge; the billing date shown in the app. Cancel before then and pay nothing|Every organization that never had a paid plan|Everywhere (once Febron confirms it is live)|
+|First month free|Solo or Team, with a card (checked with a $1 hold, released; no prepaid cards); the full plan, nothing to pay until the first charge, taken 2 days before the free month ends (a weekend moves it to the Friday before). A reminder email 3 days before the first charge; the real date shown in the app ("$0 today, then $49 on <date>"). Cancel before then and pay nothing|Every organization that never had a paid plan|Everywhere (once Febron confirms it is live)|
 |Give a month, get a month|The friend picks Solo or Team with a card: first month free. The referrer gets a month off after the friend's first real payment. Business (a call) is not part of it|Anyone with a Waggle referral link|Everywhere (once Febron confirms it is live)|
 |Destin seeds|90 days free|Up to 25 local Destin businesses, in exchange for a testimonial, a monthly 15-minute call and permission to share their results|Offered directly, not in ads|
 
@@ -174,6 +174,7 @@ Updated 18 November 2026. Billing is built but not switched on: no one is charge
 |   |   |   |
 |---|---|---|
 |Date|Change|Decided by|
+|30 November 2026 (the free month, final)|The free month is the full plan: Solo 3 accounts (Team 6), its replies, everything it includes. Extra accounts in the free month are allowed at $10 a month; nothing is charged in the free month: the first bill has the free days each extra was connected, then $10 a month. The card is checked at sign-up with a $1 hold, released; prepaid cards can't start a free month ("This card can't be used for the free month. Please use a debit or credit card."). The first charge is taken 2 days before the free month ends, on the Friday before when that's a weekend, and the real date is shown everywhere. Solo and Team can buy 200 replies for $15 in the free month as often as they want; Free never can (it upgrades to Solo or Team). Replaces the 1-account free month and "Start Solo now · $49" of the same day, and "no top-ups in the free month". Unchanged: card at sign-up, Solo by default, locked until the free month starts, unpaid or ended plans disconnect after 3 days, Free organizations untouched. Built on branch `free-month-final` (docs/tdd.md)|Jason|
 |30 November 2026 (no Free for new sign-ups)|New sign-ups no longer get Free: every new business starts on Solo (Team if picked) with the first month free and a card at sign-up; the free month connects 1 account, and a 2nd starts the plan right away (Solo $49 today, 3 accounts; Team $99, 6), renewing from that day. A free month that ends unpaid ends access; its accounts disconnect after 3 days, answers and history kept. Businesses already on Free keep Free exactly as it is. Staff → Switches can bring Free back for new sign-ups. Prices, plans, the 30-day free month, referrals and promotions unchanged. Built on branch `no-free-plan` (docs/tdd.md)|Febron (from Walter)|
 |24 November 2026 (FINAL)|Free $0 (1 account, 100 replies, approve-first, no add-ons, no card); Solo $49 (3 accounts, ~300 replies) and Team $99 (6 accounts, ~750 replies) with the first month free, card required, billed after, every day; Business a custom price by call (10+ accounts, ~1,500 replies), no checkout. Reminder before the first charge and the billing date in the app. Give a month, get a month (friend on Solo or Team). Runs as Black Friday, then every day until about 1,000 subscribers; never say it ends on a date. Retired: 7-day trial, founding $79 (0 redemptions), $199 Business checkout. Extras unchanged. Not public until Febron confirms live|Jason|
 |20 November 2026 (Walter's flow)|The trial is back: 7 days free with a card when a Free organization picks its first paid plan (Solo or Team); never again after a paid plan or a trial. Prices also shown per day on Your plan and the upgrade pop-ups ("about $1.61 a day": monthly × 12 ÷ 365, yearly ÷ 365; none for Business, priced on a call)|Febron (from Walter's demo; per-day is marketing framing of the same prices, no Jason check needed)|

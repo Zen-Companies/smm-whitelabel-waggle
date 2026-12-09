@@ -1,17 +1,13 @@
 import { randomUUID } from "node:crypto";
-import type Stripe from "stripe";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { sweepEndedFreeMonths } from "@/features/accounts/free-month-sweep";
-import { endTrialNow } from "@/features/billing/end-trial";
 import { saveSignupMode, loadSignupMode } from "@/features/billing/signup-mode";
-import { billingFromSubscription } from "@/features/billing/subscription";
 import {
   accountLimitKind,
   loadOrgAccess,
   loadOrgPlan,
   orgOnFree,
   replyLimitReached,
-  roomForAnotherAccount,
 } from "@/features/billing/usage";
 import { MockSocialProvider } from "@/lib/social/mock";
 import { anonClient, serviceClient, uniqueEmail } from "./helpers";
@@ -115,70 +111,6 @@ describe("a new sign-up", () => {
       trial_ends_at: new Date(Date.now() + 30 * DAY).toISOString(),
     });
     expect((await loadOrgAccess(db, orgId)).access).toEqual({ open: true });
-  });
-});
-
-describe("the free month", () => {
-  it("connects 1 account; a 2nd opens Start Solo now; paying now lifts it to Solo's 3", async () => {
-    const { orgId, tenantId } = await newOwner("Corner Bakery");
-    await bill(orgId, {
-      status: "trialing",
-      trial_ends_at: new Date(Date.now() + 25 * DAY).toISOString(),
-    });
-    expect(await roomForAnotherAccount(db, tenantId)).toBe(true);
-    await connect(tenantId, "instagram");
-    // Phone and SMS don't count, as today.
-    await connect(tenantId, "sms");
-    expect(await roomForAnotherAccount(db, tenantId)).toBe(false);
-    expect(await accountLimitKind(db, orgId)).toBe("free_month");
-    const plan = await loadOrgPlan(db, orgId);
-    expect(plan).toMatchObject({ plan: "solo", freeMonth: true, extraAccounts: 0 });
-    expect(plan!.details.accounts).toBe(1);
-
-    // "Start Solo now · $49": Stripe (a fake) ends the trial and charges; the app stores it.
-    const sub = {
-      id: `sub_it_${orgId.slice(0, 8)}`,
-      status: "active",
-      customer: `cus_it_${orgId.slice(0, 8)}`,
-      cancel_at_period_end: false,
-      trial_end: Math.floor(Date.now() / 1000),
-      trial_start: Math.floor((Date.now() - 5 * DAY) / 1000),
-      metadata: { organization_id: orgId },
-      items: {
-        data: [
-          {
-            quantity: 1,
-            current_period_end: Math.floor((Date.now() + 30 * DAY) / 1000),
-            price: { lookup_key: "waggle_solo_monthly" },
-          },
-        ],
-      },
-    };
-    const update = vi.fn(async () => sub);
-    const stripe = {
-      subscriptions: { retrieve: vi.fn(async () => ({ id: sub.id, status: "trialing" })), update },
-    } as unknown as { subscriptions: Pick<Stripe["subscriptions"], "retrieve" | "update"> };
-    const r = await endTrialNow(stripe, sub.id, `end-trial:${orgId}:k`);
-    expect(r.ok).toBe(true);
-    expect(update).toHaveBeenCalledWith(
-      sub.id,
-      expect.objectContaining({ trial_end: "now", payment_behavior: "error_if_incomplete" }),
-      { idempotencyKey: `end-trial:${orgId}:k` },
-    );
-    await db
-      .from("org_billing")
-      .update({
-        ...billingFromSubscription(sub as unknown as Stripe.Subscription),
-        first_paid_at: new Date().toISOString(),
-      })
-      .eq("organization_id", orgId);
-
-    // The tapped connect carries on: Solo has room for 3.
-    expect(await roomForAnotherAccount(db, tenantId)).toBe(true);
-    const paid = await loadOrgPlan(db, orgId);
-    expect(paid).toMatchObject({ plan: "solo", freeMonth: false });
-    expect(paid!.details.accounts).toBe(3);
-    expect(await accountLimitKind(db, orgId)).toBe("plan");
   });
 });
 

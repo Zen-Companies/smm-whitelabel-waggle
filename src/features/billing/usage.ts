@@ -12,7 +12,7 @@ import {
   type PlanId,
   UNCOUNTED_FILTER,
 } from "./plans";
-import { FREE_MONTH_ACCOUNTS, freeMonthCapped, orgAccess, type OrgAccess } from "./access";
+import { orgAccess, type OrgAccess } from "./access";
 import { tryAutoTopUp } from "./auto-top-up";
 import { loadBilling, loadFreePlan, loadTopUps, type BillingRecord } from "./billing-store";
 import { getStripe } from "./stripe-client";
@@ -58,8 +58,8 @@ export interface OrgPlan {
   topUpsThisMonth: number;
   carriedReplies: number;
   /**
-   * A new organization's free month (no Free plan, 30 Nov): its accounts are FREE_MONTH_ACCOUNTS
-   * (in `details`), no extras, until it pays.
+   * In its free month (Stripe trialing). The free month is the full plan (Jason, 30 Nov): the
+   * plan's accounts, extras and top-ups as on any plan; nothing is charged until the first bill.
    */
   freeMonth: boolean;
 }
@@ -89,7 +89,7 @@ export async function loadOrgPlan(
   orgId: string,
   now: Date = new Date(),
 ): Promise<OrgPlan | null> {
-  const [bill, freePlan] = await Promise.all([loadBilling(db, orgId), loadFreePlan(db, orgId)]);
+  const bill = await loadBilling(db, orgId);
   const id = orgPlanId(bill);
   if (id === "free") {
     if (await hasTestBrand(db, orgId)) return null;
@@ -103,18 +103,15 @@ export async function loadOrgPlan(
     };
   }
   if (!bill) return null;
-  const planned = (await loadPlans(db))[id];
-  // The free month connects 1 account (board C); Solo's 3 or Team's 6 once paid.
-  const freeMonth = freeMonthCapped({ freePlan, status: bill.status });
-  const details = freeMonth ? { ...planned, accounts: FREE_MONTH_ACCOUNTS } : planned;
+  const details = (await loadPlans(db))[id];
   const topUps = await loadTopUps(db, orgId, details.replies, now);
   return {
     plan: id,
     details,
-    extraAccounts: freeMonth ? 0 : bill.extra_accounts,
+    extraAccounts: bill.extra_accounts,
     topUpsThisMonth: topUps.thisMonth,
     carriedReplies: topUps.carried,
-    freeMonth,
+    freeMonth: bill.status === "trialing",
   };
 }
 
@@ -234,17 +231,22 @@ export async function orgOnFree(db: ServiceClient, orgId: string): Promise<boole
 }
 
 /**
- * For Connect, once the plan's accounts are all in use: which refusal shows. "free": Free's
- * upgrade pop-up (as before). "free_month": a new organization's free month (1 account), the
- * Start Solo now pop-up (board C). "plan": the "accounts all in use" line (add an extra).
+ * A paid plan is on: Solo, Team or Business, live (its free month counts). Read from the stored
+ * bill, so it's what Stripe's last stored event (or the checkout's return) said (quiet accounts,
+ * part 3: the saved posts are scheduled once this is true).
  */
-export async function accountLimitKind(
-  db: ServiceClient,
-  orgId: string,
-): Promise<"free" | "free_month" | "plan"> {
-  if (await orgOnFree(db, orgId)) return "free";
-  const plan = await loadOrgPlan(db, orgId);
-  return plan?.freeMonth ? "free_month" : "plan";
+export async function orgOnPaidPlan(db: ServiceClient, orgId: string): Promise<boolean> {
+  const bill = await loadBilling(db, orgId);
+  return !!bill && planIsLive(bill.status) && isPaidPlanId(bill.plan);
+}
+
+/**
+ * For Connect, once the plan's accounts are all in use: which refusal shows. "free": Free's
+ * upgrade pop-up (as before). "plan": the "accounts all in use" line (add an extra), in the free
+ * month too (Jason, 30 Nov: the 4th account is an extra, nothing charged until the first bill).
+ */
+export async function accountLimitKind(db: ServiceClient, orgId: string): Promise<"free" | "plan"> {
+  return (await orgOnFree(db, orgId)) ? "free" : "plan";
 }
 
 /**

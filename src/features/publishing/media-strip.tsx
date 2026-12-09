@@ -36,6 +36,8 @@ export function MediaStrip({
   onTap,
   onDropFiles,
   disabled = false,
+  max = CAROUSEL_MAX,
+  help = null,
 }: {
   items: StripItem[];
   /** The id of the file input + Add opens. */
@@ -46,6 +48,10 @@ export function MediaStrip({
   onTap: (index: number) => void;
   onDropFiles: (files: File[]) => void;
   disabled?: boolean;
+  /** How many files the post takes (setup's first post: one). */
+  max?: number;
+  /** The line under the strip in place of the reorder and crop help. */
+  help?: string | null;
 }) {
   const strip = useRef<HTMLOListElement>(null);
   const [drag, setDragState] = useState<{ from: number; over: number } | null>(null);
@@ -63,7 +69,7 @@ export function MediaStrip({
     timer: ReturnType<typeof setTimeout> | null;
   } | null>(null);
   const [holding, setHolding] = useState(false);
-  const full = items.length >= CAROUSEL_MAX;
+  const full = items.length >= max;
 
   // While a photo is being dragged by touch, the strip mustn't scroll (a non-passive listener).
   useEffect(() => {
@@ -102,7 +108,7 @@ export function MediaStrip({
       <div className="flex items-baseline justify-between gap-2">
         <span className="text-sm font-medium">Photos and videos</span>
         <span className="meta tabular-nums">
-          {items.length} of {CAROUSEL_MAX}
+          {items.length} of {max}
         </span>
       </div>
       <ol
@@ -128,7 +134,7 @@ export function MediaStrip({
               <button
                 type="button"
                 disabled={disabled}
-                aria-label={`${item.kind === "video" ? "Video" : "Photo"} ${i + 1} of ${items.length}${i === 0 ? ", the cover" : ""}${item.kind === "image" ? ". Tap to crop it" : ""}`}
+                aria-label={`${item.kind === "video" ? "Video" : "Photo"} ${i + 1} of ${items.length}${i === 0 ? ", the cover" : ""}${item.kind === "image" && max > 1 ? ". Tap to crop it" : ""}`}
                 aria-describedby="strip-help"
                 onContextMenu={(e) => e.preventDefault()}
                 onKeyDown={(e) => {
@@ -224,11 +230,11 @@ export function MediaStrip({
                     ) : null}
                   </span>
                 )}
-                <span className="bg-ink/75 absolute top-1 left-1 rounded-full px-1.5 text-[10px] leading-4 font-semibold text-white tabular-nums">
+                <span className="bg-ink/75 absolute top-1 left-1 rounded-full px-1.5 text-xs leading-4 font-semibold text-white tabular-nums">
                   {i + 1}
                 </span>
-                {i === 0 && (
-                  <span className="bg-honey absolute right-1 bottom-1 rounded-full px-1.5 text-[10px] leading-4 font-semibold text-[#17140F]">
+                {i === 0 && max > 1 && (
+                  <span className="bg-honey absolute right-1 bottom-1 rounded-full px-1.5 text-xs leading-4 font-semibold text-[#17140F]">
                     Cover
                   </span>
                 )}
@@ -275,7 +281,8 @@ export function MediaStrip({
       <p id="strip-help" className="meta">
         {holding
           ? "Drag it to its new place."
-          : "Drag to change the order (on a phone, hold a photo, then drag). The first one is the cover. Tap a photo to crop it."}
+          : (help ??
+            "Drag to change the order (on a phone, hold a photo, then drag). The first one is the cover. Tap a photo to crop it.")}
       </p>
       {items
         .filter((it) => it.status === "error" && it.error)

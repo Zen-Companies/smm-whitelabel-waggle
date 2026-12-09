@@ -35,18 +35,26 @@ select is(
        'catch_ups',
        -- deleted by the tenants_forget_purged_connect_attempts trigger (Fix 1, 24 Nov)
        'connect_attempts',
+       -- deleted by the tenants_forget_purged_connect_finish_links trigger (phone rescue, 9 Dec)
+       'connect_finish_links',
        -- deleted by the tenants_forget_purged_inbox_rows trigger (Inbox by sender, 26 Nov)
        'inbox_reads',
        -- deleted by the tenants_forget_purged_weekly_checks trigger (weekly check-up, 26 Nov)
        'weekly_checks',
        -- deleted by the tenants_forget_purged_post_repeats trigger (Posts Round 5, 27 Nov)
        'post_repeats',
+       -- deleted by the tenants_forget_purged_setup_post_ideas trigger (quiet accounts, 4 Dec)
+       'setup_post_ideas',
+       -- deleted by the tenants_forget_purged_business_requests trigger (Talk to us, 5 Dec)
+       'business_requests',
        -- deleted by the tenants_forget_purged_ai_setup trigger (Set up with your AI, 30 Nov)
        'setup_items', 'voice_profiles',
        -- kept: costs and the audit trail
        'ai_usage', 'audit_log',
        -- kept: feedback stays with the person (its tenant_id is set null if the brand row goes)
-       'feedback')),
+       'feedback',
+       -- kept: a person's steps from sign-up to card (1 Dec; tenant_id set null if the brand goes)
+       'journey_steps')),
   null,
   'every tenant table is deleted by purge_tenant or kept on purpose'
 );

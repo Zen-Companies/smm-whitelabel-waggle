@@ -29,7 +29,7 @@ vi.mock("@/lib/crm", () => ({
 const writeAudit = vi.fn(async () => undefined);
 vi.mock("@/lib/audit", () => ({ writeAudit: (...a: unknown[]) => writeAudit(...(a as [])) }));
 
-const { applyStripeEvent, paidFields } = await import("./billing-store");
+const { applyStripeEvent, paidFields, trialExtrasAfter } = await import("./billing-store");
 
 const TRIAL_END = Date.parse("2026-12-24T10:00:00Z") / 1000;
 const sub = {
@@ -69,6 +69,10 @@ function fakeDb(stored: Record<string, unknown>) {
       update: (row: Record<string, unknown>) => {
         writes.push(`${table} ${JSON.stringify(row)}`);
         return { eq: () => Promise.resolve({ error: null }) };
+      },
+      insert: (row: Record<string, unknown>) => {
+        writes.push(`${table} insert ${String(row.action ?? "")}`);
+        return Promise.resolve({ error: null });
       },
     };
     return q;
@@ -173,6 +177,44 @@ describe("CRM events from Stripe (30 Nov)", () => {
   });
 });
 
+describe("checkout.session.expired (drop-offs, 3 Dec)", () => {
+  const expired = (metadata: Record<string, string>) =>
+    ({
+      id: "evt_exp",
+      type: "checkout.session.expired",
+      created: Date.parse("2026-12-03T10:00:00Z") / 1000,
+      data: {
+        object: {
+          id: "cs_1",
+          created: Date.parse("2026-12-02T10:00:00Z") / 1000,
+          metadata,
+        },
+      },
+    }) as unknown as Stripe.Event;
+
+  it("records a plan checkout that was left, on the organization's timeline", async () => {
+    const d = fakeDb({ organization_id: "org-1" });
+    expect(
+      await applyStripeEvent(
+        d.client,
+        expired({ kind: "plan", organization_id: "org-1", card_check: "1" }),
+      ),
+    ).toBe("checkout expired");
+    expect(writeAudit).toHaveBeenCalledWith(
+      d.client,
+      expect.objectContaining({ action: "billing.checkout_expired", actor: "system" }),
+    );
+  });
+
+  it("ignores other checkouts (top-ups) and ones without an organization", async () => {
+    const d = fakeDb({});
+    expect(
+      await applyStripeEvent(d.client, expired({ kind: "top_up", organization_id: "o" })),
+    ).toBe("ignored");
+    expect(await applyStripeEvent(d.client, expired({ kind: "plan" }))).toBe("ignored");
+  });
+});
+
 describe("paidFields (no Free plan, 30 Nov)", () => {
   const now = new Date("2026-12-10T12:00:00Z");
   it("marks the first payment once, and never moves it", () => {
@@ -203,5 +245,18 @@ describe("paidFields (no Free plan, 30 Nov)", () => {
         now,
       ),
     ).toEqual({});
+  });
+});
+
+describe("trialExtrasAfter (Jason, 30 Nov): the free month's extras once the first bill is made", () => {
+  it("clears the running total when the free month is billed, keeps it otherwise", () => {
+    const t = { status: "trialing", trial_extra_cents: 723 };
+    expect(trialExtrasAfter(t, "active")).toEqual({ trial_extra_cents: 0 });
+    expect(trialExtrasAfter(t, "past_due")).toEqual({ trial_extra_cents: 0 });
+    expect(trialExtrasAfter(t, "trialing")).toEqual({});
+    // Cancelled in the free month: the jobs route deletes the pending items first.
+    expect(trialExtrasAfter(t, "canceled")).toEqual({});
+    expect(trialExtrasAfter({ status: "active", trial_extra_cents: 0 }, "active")).toEqual({});
+    expect(trialExtrasAfter(null, "active")).toEqual({});
   });
 });

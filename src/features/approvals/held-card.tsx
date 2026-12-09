@@ -8,13 +8,14 @@ import { Button } from "@/components/ui/button";
 import {
   markHandledAction,
   ownerReplyAction,
+  retryItemAction,
   replyPubliclyAction,
   type DecisionFormState,
   type OwnerReplyState,
 } from "./actions";
 import type { InboxEntry } from "./inbox-data";
 import { REPLY_MAX } from "./limits";
-import { reasonChip, URGENT_CHIPS } from "./reason-chip";
+import { chipTone, reasonChip } from "./reason-chip";
 import { StateLabel } from "@/components/app/state-mark";
 import { inboxRules, platformLabel } from "@/lib/social/platforms";
 
@@ -73,6 +74,11 @@ const HELD: Record<string, string> = {
   mode_off: "Replies are off for this kind of message.",
   ai_cap_reached: "You've used this month's AI allowance, so no reply was suggested.",
   dm_window_closing: "The reply window closes within the hour.",
+  // Wording A (4 Dec): an error, with Try again first, not "please answer it yourself".
+  read_failed:
+    "Waggle couldn't read this message after 3 tries. Tap Try again, or reply to it yourself.",
+  draft_failed:
+    "Waggle couldn't write a reply after 3 tries. Tap Try again, or write one yourself.",
 };
 
 /** Reasons where Waggle wasn't sure what the message is: offer to hide it as spam. */
@@ -135,9 +141,11 @@ function HeldCardBody({ entry, reason }: { entry: InboxEntry; reason: string | n
   const chip = reasonChip({ ...entry, status: failed ? "failed" : "escalated" });
   // T72: the owner can answer here in their own words (not after a send failed: that needs
   // the platform itself, and not where the reply rules don't allow a reply).
+  // A message Waggle couldn't read or answer (3 Dec) is the owner's to answer, like any held one.
+  const unanswered = reason === "read_failed" || reason === "draft_failed";
   const canWrite =
     !failed &&
-    (entry as { status?: string }).status !== "failed" &&
+    ((entry as { status?: string }).status !== "failed" || unanswered) &&
     entry.kind !== "call" &&
     !unsureSpam(reason, entry);
 
@@ -159,7 +167,7 @@ function HeldCardBody({ entry, reason }: { entry: InboxEntry; reason: string | n
       ) : (
         <p className="flex flex-wrap items-center gap-2 text-[13px]">
           <StateLabel
-            state={URGENT_CHIPS.has(chip) ? "needs" : "waiting"}
+            state={chipTone(chip) === "error" ? "needs" : "waiting"}
             className="font-semibold"
           >
             {chip}
@@ -178,19 +186,22 @@ function HeldCardBody({ entry, reason }: { entry: InboxEntry; reason: string | n
       {!failed && (
         <p className="bg-subtle text-ink-2 rounded-xl px-4 py-3">
           {heldText(reason, entry)} {guess ? `${guess} ` : ""}
-          {canWrite
-            ? unsure
-              ? "Write your reply below, mark it as handled, or hide it if it's spam."
-              : "Write your reply below, or mark it as handled if you answered elsewhere."
-            : unsure
-              ? `Reply on ${platform} and mark it as handled, or hide it if it's spam.`
-              : `Reply on ${platform}, then mark it as handled.`}
+          {unanswered
+            ? ""
+            : canWrite
+              ? unsure
+                ? "Write your reply below, mark it as handled, or hide it if it's spam."
+                : "Write your reply below, or mark it as handled if you answered elsewhere."
+              : unsure
+                ? `Reply on ${platform} and mark it as handled, or hide it if it's spam.`
+                : `Reply on ${platform}, then mark it as handled.`}
         </p>
       )}
+      {unanswered && <TryAgain itemId={entry.itemId} />}
       {canWrite && <OwnReply entry={entry} />}
       <form action={action} className="flex flex-wrap items-center gap-2">
         <input type="hidden" name="itemId" value={entry.itemId} />
-        <Button type="submit" variant="primary" disabled={pending}>
+        <Button type="submit" variant={unanswered ? "secondary" : "primary"} disabled={pending}>
           {pending ? "Saving…" : "Mark as handled"}
         </Button>
         {unsure && (
@@ -218,6 +229,34 @@ function HeldCardBody({ entry, reason }: { entry: InboxEntry; reason: string | n
         )}
       </form>
     </div>
+  );
+}
+
+/** "Try again" (4 Dec): back to the start for a message Waggle couldn't read or answer. */
+function TryAgain({ itemId }: { itemId: string }) {
+  const [state, action, pending] = useActionState<
+    DecisionFormState & { retried?: boolean },
+    FormData
+  >(retryItemAction, {});
+  if (state.retried) {
+    return (
+      <p role="status" className="text-ink-2 text-sm font-semibold">
+        Trying again. Waggle will read it and write a reply in a minute or two.
+      </p>
+    );
+  }
+  return (
+    <form action={action} className="flex flex-wrap items-center gap-2">
+      <input type="hidden" name="itemId" value={itemId} />
+      <Button type="submit" variant="primary" disabled={pending}>
+        {pending ? "Trying again…" : "Try again"}
+      </Button>
+      {state.error && (
+        <p role="alert" className="text-danger text-sm">
+          {state.error}
+        </p>
+      )}
+    </form>
   );
 }
 
@@ -280,7 +319,7 @@ function OwnReply({ entry }: { entry: InboxEntry }) {
           </span>
           <Link
             href="/settings/accounts"
-            className="bg-honey text-ink hover:bg-honey-hover inline-flex min-h-9 items-center rounded-md px-3.5 font-semibold no-underline"
+            className="bg-honey text-ink hover:bg-honey-hover inline-flex min-h-11 items-center rounded-md px-3.5 font-semibold no-underline"
           >
             Reconnect
           </Link>

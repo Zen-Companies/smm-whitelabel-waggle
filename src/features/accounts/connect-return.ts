@@ -13,13 +13,15 @@ const RETURN_PAGES = [
   "/settings/accounts",
   "/settings",
   "/setup",
-  "/welcome",
+  "/connect",
   "/today",
   "/inbox",
   "/posts",
   "/contacts",
   "/insights",
   "/teach",
+  // After the card, the platform they paid for opens its own What you missed (2 Dec).
+  "/catch-up",
 ] as const;
 
 /** Params a connect adds; an origin never carries old ones forward. */
@@ -66,7 +68,7 @@ export function safeReturnPath(raw: unknown): string | null {
  * its Connect step. Anything not allowed falls back to Settings → Connected accounts.
  */
 export function connectOrigin(raw: unknown): string {
-  if (raw === "setup") return "/welcome";
+  if (raw === "setup") return "/connect";
   return safeReturnPath(raw) ?? DEFAULT_RETURN;
 }
 

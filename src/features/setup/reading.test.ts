@@ -5,6 +5,7 @@ import {
   READING_STALL_MS,
   readingHealth,
   readingTiles,
+  statAccent,
   readStateOf,
   readTiles,
   STARTING_READ_MS,
@@ -37,6 +38,13 @@ describe("readingTiles", () => {
     const tiles = readingTiles(progress({ phase: "drafting", waiting: 5 }));
     expect(tiles[2].value).toBe("5");
     expect(tiles[2].note).toBeNull();
+  });
+
+  it("leads with the page's own posts once they're listed (quiet accounts, 4 Dec)", () => {
+    expect(readingTiles(progress({ postsFound: null })).map((t) => t.key)).not.toContain("posts");
+    const tiles = readingTiles(progress({ postsFound: 1 }));
+    expect(tiles[0]).toMatchObject({ key: "posts", value: "1", label: "post you made" });
+    expect(readingTiles(progress({ postsFound: 2 }))[0].label).toBe("posts you made");
   });
 });
 
@@ -138,5 +146,22 @@ describe("readStateOf", () => {
   });
   it("is none without a readable account", () => {
     expect(readStateOf({ hasCatchUp: false, account: null, now })).toBe("none");
+  });
+});
+
+describe("statAccent", () => {
+  it("follows the suggested path once there is one", () => {
+    const tiles = readingTiles(progress({ postsFound: 3, phase: "ready", waiting: 5 }));
+    expect(statAccent(tiles, "dms")).toBe("waiting");
+    expect(statAccent(tiles, "engagement")).toBe("posts");
+  });
+  it("puts the page's own posts in honey when they were counted", () => {
+    expect(statAccent(readingTiles(progress({ postsFound: 2 })))).toBe("posts");
+  });
+  it("else what's waiting, once it's known", () => {
+    expect(statAccent(readingTiles(progress({ postsFound: null })))).toBeNull();
+    expect(
+      statAccent(readingTiles(progress({ postsFound: null, phase: "ready", waiting: 3 }))),
+    ).toBe("waiting");
   });
 });

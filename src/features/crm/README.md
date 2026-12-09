@@ -42,18 +42,22 @@ HighLevel's workflows can send the right emails. The contract is Walter's "Waggl
 | cancel_undone                                                                                            | `billing/billing-store.ts` (Stripe) and `billing/plan-actions.ts` (choosing a plan), one key                       |
 | email_changed                                                                                            | the database: trigger `crm_email_changed` on `auth.users`                                                          |
 | account_deleted                                                                                          | `orgs/settings-actions.ts` (Close), `offboarding/offboard.ts` (last business), `account/actions.ts` (Delete login) |
+| business_request                                                                                         | `billing/business-request.ts` (Talk to us on the plan page; the request as a note)                                 |
 
 ## Failed connects (Fix 1, 24 Nov)
 
 `connect_failed` is queued for the person who tried (`features/accounts/connect-trace-store.ts`) when a
 connect comes back with an error, comes back with no account, or has no return after 2 hours (the jobs
-route's 15-minute sweep). At most once per brand + platform per 6 hours. Besides every usual field
+route's 15-minute sweep). At most once per brand + platform per 6 hours. Stuck (8 Dec): when an
+abandoned try makes 2 or more tries on the platform in 7 days that never finished (abandoned, or came
+back to Waggle without finishing) with no success after them, the event says `stuck` instead of
+`abandoned`, at most once per brand + platform per 6 hours counted on stuck events alone. Besides every usual field
 (`waggle_platform` too) it sends four more, which must exist in HighLevel:
 
 | Field                     | Value                                                                        |
 | ------------------------- | ---------------------------------------------------------------------------- |
 | `waggle_connect_platform` | the platform id (`instagram`, `facebook`, …)                                 |
-| `waggle_connect_error`    | Zernio's `error` code, or `no_account` / `abandoned`                         |
+| `waggle_connect_error`    | Zernio's `error` code, or `no_account` / `abandoned` / `stuck`               |
 | `waggle_connect_fixable`  | `yes` / `no` / `unknown` (Zernio's `is_user_fixable`)                        |
 | `waggle_connect_in_app`   | `yes` / `no`: started inside Instagram's, Facebook's or TikTok's own browser |
 

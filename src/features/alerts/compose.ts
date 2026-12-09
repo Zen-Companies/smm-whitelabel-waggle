@@ -70,7 +70,11 @@ export function escalationReason(reason: string | null, status: string): string 
     account_inactive: "The account was disconnected before the reply went out.",
     tenant_inactive: "Your subscription isn't active, so the reply wasn't sent.",
     send_rejected: "The platform refused the reply.",
-    retries_exhausted: "Waggle couldn't process or send it after 3 tries.",
+    read_failed:
+      "Waggle couldn't read this message after 3 tries. Tap Try again, or reply to it yourself.",
+    draft_failed:
+      "Waggle couldn't write a reply after 3 tries. Tap Try again, or write one yourself.",
+    retries_exhausted: "Waggle's reply couldn't be sent after 3 tries.",
     missed_call: "Nobody picked up. Call them back when you can.",
     voicemail: "They left a voicemail. Listen to it in Waggle.",
     delivery_failed: "The reply was sent but not delivered.",
@@ -134,6 +138,10 @@ export function composeAlert(
         [
           `${who} sent a ${where(content.platform, content.itemKind)} that Waggle handed to you.`,
           escalationReason(content.reason, content.status),
+          // 2 Dec: a complaint or unclear message with a suggested reply, never sent on its own.
+          ...(content.status === "awaiting_approval"
+            ? ["A suggested reply is waiting for your OK. It won't go out on its own."]
+            : []),
         ],
         { href: itemUrl(appUrl, content.itemId), label: "Open the message" },
         { text: content.status === "failed" ? "Couldn't be answered" : "Needs you", tone: "needs" },

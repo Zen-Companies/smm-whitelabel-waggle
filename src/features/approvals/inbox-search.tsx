@@ -52,7 +52,7 @@ export function InboxSearch({ initial }: { initial: string }) {
         e.preventDefault();
         go(value.trim());
       }}
-      className="border-line bg-page focus-within:border-honey focus-within:ring-honey/40 flex min-h-11 items-center gap-2.5 rounded-xl border px-3.5 focus-within:ring-3"
+      className="border-line bg-page focus-within:border-honey focus-within:ring-honey/40 flex h-11 items-center gap-2.5 rounded-xl border px-3.5 focus-within:ring-3"
     >
       <Search className="text-ink-3 size-[18px] shrink-0" strokeWidth={2} aria-hidden />
       <label htmlFor="inbox-search" className="sr-only">
@@ -67,7 +67,7 @@ export function InboxSearch({ initial }: { initial: string }) {
         placeholder="Search names and messages"
         aria-busy={pending || undefined}
         autoComplete="off"
-        className="placeholder:text-ink-3 min-w-0 flex-1 bg-transparent text-[15px] outline-none [&::-webkit-search-cancel-button]:hidden"
+        className="placeholder:text-ink-3 min-w-0 flex-1 bg-transparent text-base outline-none md:text-sm [&::-webkit-search-cancel-button]:hidden"
       />
       {value ? (
         <button
@@ -77,7 +77,7 @@ export function InboxSearch({ initial }: { initial: string }) {
             go("");
             input.current?.focus();
           }}
-          className="text-ink-2 hover:text-ink -mr-1.5 min-h-9 rounded-md px-1.5 text-[13px] font-medium"
+          className="text-ink-2 hover:text-ink -mr-1.5 min-h-11 rounded-md px-1.5 text-[13px] font-medium"
         >
           Clear
         </button>

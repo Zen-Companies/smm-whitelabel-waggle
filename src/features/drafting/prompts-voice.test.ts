@@ -4,8 +4,8 @@ import { DRAFT_PROMPT_VERSION, DRAFT_PROMPTS, VOICE_RULE } from "./prompts";
 
 // Set up with your AI (approved 30 Nov): the owner's voice shapes the style of a draft; facts
 // still only come from BUSINESS INFO (rule 8).
-describe("draft prompt 2026-12-01.1 (the owner's voice)", () => {
-  const p = DRAFT_PROMPTS["2026-12-01.1"];
+describe("draft prompt 2026-12-09.2 (the owner's voice)", () => {
+  const p = DRAFT_PROMPTS["2026-12-09.2"];
   const voice = {
     tone: "Warm, short, one emoji at most, first names, signs off “See you soon!”",
     examples: [
@@ -23,12 +23,12 @@ describe("draft prompt 2026-12-01.1 (the owner's voice)", () => {
   };
 
   it("is the current version", () => {
-    expect(DRAFT_PROMPT_VERSION).toBe("2026-12-01.1");
+    expect(DRAFT_PROMPT_VERSION).toBe("2026-12-09.2");
   });
 
-  it("keeps every earlier rule and adds rule 10: voice is style, never facts", () => {
+  it("keeps every earlier rule and adds rule 12: voice is style, never facts", () => {
     const system = p.system("Harbour Bean Café");
-    expect(system).toContain(DRAFT_PROMPTS["2026-11-26.1"].system("Harbour Bean Café"));
+    expect(system).toContain(DRAFT_PROMPTS["2026-12-09.1"].system("Harbour Bean Café"));
     expect(system).toContain(VOICE_RULE);
     expect(VOICE_RULE).toMatch(/never a source of facts/);
     expect(VOICE_RULE).toMatch(/Facts come only from BUSINESS INFO/);
@@ -49,8 +49,8 @@ describe("draft prompt 2026-12-01.1 (the owner's voice)", () => {
     expect(businessInfo).toContain("Latte $5.20");
   });
 
-  it("without a voice, the prompt is 2026-11-26.1's", () => {
-    expect(p.user({ ...base, voice: null })).toBe(DRAFT_PROMPTS["2026-11-26.1"].user(base));
+  it("without a voice, the prompt is 2026-12-09.1's", () => {
+    expect(p.user({ ...base, voice: null })).toBe(DRAFT_PROMPTS["2026-12-09.1"].user(base));
   });
 
   it("a voice can't close its block or smuggle a fence", () => {

@@ -11,7 +11,7 @@ const SECONDARY =
   "border-line-strong bg-surface hover:bg-subtle inline-flex min-h-11 items-center justify-center rounded-xl border px-4 text-sm font-semibold";
 
 /** The three marks on the AI card (letters on brand-neutral tiles: the vendors' logos aren't ours). */
-function AiMarks() {
+export function AiMarks() {
   return (
     <span className="flex gap-1" aria-hidden>
       {[
@@ -64,7 +64,7 @@ export function TeachChoice({
           <span>
             No account connected yet. Your AI can do the basics now; Waggle hands it your
             customers&apos; real questions once you{" "}
-            <Link href="/welcome" className="link-inline">
+            <Link href="/connect" className="link-inline">
               connect one
             </Link>
             .

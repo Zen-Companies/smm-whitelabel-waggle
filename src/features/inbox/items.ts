@@ -1,5 +1,6 @@
 import { writeAudit } from "@/lib/audit";
 import type { ServiceClient } from "@/lib/supabase/service";
+import { hideIfIgnoredPerson } from "./ignored-store";
 
 export type NewInboundItem = {
   tenantId: string;
@@ -46,11 +47,13 @@ export type NewInboundItem = {
 /**
  * Stores a received comment or DM as a `new` item, once: the Zernio comment/message id is
  * unique, so a redelivered or concurrent duplicate inserts nothing (docs/prd.md F4).
+ * Ignore a person (9 Dec): a new one from a person the owner ignores on that account goes
+ * straight to Hidden (`ignoredPerson`), before anything reads or answers it.
  */
 export async function insertInboundItem(
   db: ServiceClient,
   item: NewInboundItem,
-): Promise<{ itemId: string; created: boolean }> {
+): Promise<{ itemId: string; created: boolean; ignoredPerson?: boolean }> {
   const common = {
     tenant_id: item.tenantId,
     social_account_id: item.socialAccountId,
@@ -109,7 +112,7 @@ export async function insertInboundItem(
   const { data: inserted, error } = await db
     .from("inbound_items")
     .upsert(row, { onConflict: conflictColumn, ignoreDuplicates: true })
-    .select("id");
+    .select("id, sender_key");
   if (error) {
     // The other copy landed between the lookup and the insert.
     const raced = error.code === "23505" ? await samePlatformMessage() : null;
@@ -126,7 +129,14 @@ export async function insertInboundItem(
       actor: "system",
       details: { kind: item.kind, socialAccountId: item.socialAccountId },
     });
-    return { itemId, created: true };
+    // The key the database kept (filled from the conversation or handle when not given).
+    const ignoredPerson = await hideIfIgnoredPerson(db, {
+      tenantId: item.tenantId,
+      socialAccountId: item.socialAccountId,
+      itemId,
+      senderKey: inserted[0].sender_key ?? null,
+    });
+    return { itemId, created: true, ...(ignoredPerson ? { ignoredPerson } : {}) };
   }
 
   const { data: existing, error: lookupError } = await db
