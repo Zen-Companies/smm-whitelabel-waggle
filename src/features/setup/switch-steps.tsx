@@ -3,8 +3,8 @@
 import { useId, useState, type ReactNode } from "react";
 import { cn } from "cn";
 import { PlatformMark } from "@/components/app/platform-mark";
-import { isSwitchPlatform, switchNote, switchSteps, type SwitchPlatform } from "./connect-help";
-import { OkLine, StepRow } from "@/features/auth";
+import { isSwitchPlatform, type SwitchPlatform } from "./connect-help";
+import { SwitchStepsBody } from "@/features/auth";
 
 // Connect fix 2 (board approved 24 Nov): "How to switch (30 sec)" opening the drawn steps in place,
 // one platform at a time. HIG pass (7 Dec): the rule box that listed what each platform needs is
@@ -123,24 +123,5 @@ export function SwitchHelp({
         </section>
       )}
     </div>
-  );
-}
-
-/** The drawn steps for one platform and the "it's free" line. */
-export function SwitchStepsBody({ platform }: { platform: SwitchPlatform }) {
-  return (
-    <>
-      <StepRow
-        steps={switchSteps(platform)}
-        label={
-          platform === "facebook"
-            ? "How to make a Facebook Page"
-            : platform === "tiktok"
-              ? "How to switch TikTok to a business account"
-              : "How to switch Instagram to business or creator"
-        }
-      />
-      <OkLine>{switchNote(platform)}</OkLine>
-    </>
   );
 }

@@ -14,7 +14,13 @@ import { can, initialsOf, isOrgRole, respondToInvite, ROLE_LABEL } from "@/featu
 import { headers } from "next/headers";
 import { leaveSteps, parseHandoffPlatform, switchedLine } from "@/features/auth";
 import { platformLabel } from "@/lib/social/platforms";
-import { connectBanner, loadUnfinishedConnect, type UnfinishedConnect } from "@/features/accounts";
+import {
+  connectBanner,
+  isFinishPlatform,
+  loadUnfinishedConnect,
+  reconcileOpenConnect,
+  type UnfinishedConnect,
+} from "@/features/accounts";
 import {
   freeAccountsFull,
   orgOnFree,
@@ -153,6 +159,9 @@ async function Content({
   if (hasBrand) {
     const tenant = await getCurrentTenant();
     if (!can(tenant.role, "accounts.manage")) redirect("/today");
+    // Finished somewhere else (9 Dec): a try still open may have finished in the platform's app,
+    // another browser or on a computer; ask Zernio first so it shows as connected, not a retry.
+    await reconcileOpenConnect(tenant.id);
     const [{ data: accounts }, { data: t }] = await Promise.all([
       db.from("social_accounts").select("platform, status").eq("tenant_id", tenant.id),
       db.from("tenants").select("setup_done_at").eq("id", tenant.id).single(),
@@ -208,6 +217,8 @@ async function Content({
     const switchedText = switchedTo
       ? switchedLine(leaveSteps(device).browser, platformLabel(switchedTo))
       : null;
+    // "Finish on my computer" (9 Dec): opened from the emailed link.
+    const finishing = isFinishPlatform(params.finish) ? params.finish : null;
     return (
       <>
         {keys && (
@@ -265,6 +276,7 @@ async function Content({
             invites={<InviteList invites={invites} email={user.email} />}
             email={user.email}
             switched={switchedText}
+            finishing={finishing}
           />
         )}
       </>

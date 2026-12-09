@@ -3,7 +3,13 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { StateMark } from "@/components/app/state-mark";
-import { appSwitchTip, connectHint, isIosAgent } from "@/lib/social/connect-hints";
+import { appSwitchTip, connectHint, isPhoneAgent } from "@/lib/social/connect-hints";
+import { isFinishPlatform } from "./connect-finish";
+import {
+  PhoneUnfinishedNote,
+  rememberNoteDismissed,
+  wasNoteDismissed,
+} from "./connect-rescue-note";
 import {
   connectTroubleTips,
   unfinishedNoteText,
@@ -11,32 +17,15 @@ import {
 } from "./connect-unfinished";
 
 // "Didn't finish?" and "Having trouble?" (approved 26 Nov): in place by the Connect button, never
-// a toast (design.md §5).
-
-const dismissKey = (id: string) => `waggle:connect-unfinished-dismissed:${id}`;
-
-function wasDismissed(id: string): boolean {
-  try {
-    return localStorage.getItem(dismissKey(id)) === "1";
-  } catch {
-    return false;
-  }
-}
-
-function rememberDismissed(id: string) {
-  try {
-    localStorage.setItem(dismissKey(id), "1");
-  } catch {
-    // private window or blocked storage: hidden for this visit only
-  }
-}
+// a toast (design.md §5). On a phone, for Instagram, Facebook and TikTok, the phone's note instead
+// (board RPhoneConnectRescue, approved 9 Dec): computers keep today's words.
 
 /**
  * The note for a connect that never came back: shows once the try is a minute old, goes at 2
  * hours, and × hides it for that try on this device. `tryAgain` starts a new connect the normal
  * way (the Connect button's own start, or the setup tile's form); `other` is setup's "Connect
- * another platform". Under the note, what the platform needs (7 Dec) and, on an iPhone, the
- * Instagram tip.
+ * another platform". Under the note, what the platform needs (7 Dec) and, on a phone, the app
+ * tip (9 Dec).
  */
 export function UnfinishedNote({
   unfinished,
@@ -52,12 +41,13 @@ export function UnfinishedNote({
   const [due, setDue] = useState(unfinished.showInMs === 0);
   const [over, setOver] = useState(false);
   const [dismissed, setDismissed] = useState(false);
-  const [ios, setIos] = useState(false);
+  // Known after mounting (the user agent is the browser's): null until then.
+  const [phone, setPhone] = useState<boolean | null>(null);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reads browser storage once
-    setDismissed(wasDismissed(unfinished.id));
-    setIos(isIosAgent(navigator.userAgent));
+    setDismissed(wasNoteDismissed(unfinished.id));
+    setPhone(isPhoneAgent(navigator.userAgent));
     const show = window.setTimeout(() => setDue(true), unfinished.showInMs);
     const hide = window.setTimeout(() => setOver(true), unfinished.hideInMs);
     return () => {
@@ -66,11 +56,22 @@ export function UnfinishedNote({
     };
   }, [unfinished.id, unfinished.showInMs, unfinished.hideInMs]);
 
-  if (!due || over || dismissed) return null;
+  if (!due || over || dismissed || phone === null) return null;
+  if (phone && isFinishPlatform(unfinished.platform)) {
+    return (
+      <PhoneUnfinishedNote
+        platform={unfinished.platform}
+        label={label}
+        attemptId={unfinished.id}
+        tryAgain={tryAgain}
+        onDismiss={() => setDismissed(true)}
+      />
+    );
+  }
   const detail = connectHint(unfinished.platform)?.detail;
-  const tip = appSwitchTip(unfinished.platform, ios);
+  const tip = appSwitchTip(unfinished.platform, phone);
   const dismiss = () => {
-    rememberDismissed(unfinished.id);
+    rememberNoteDismissed(unfinished.id);
     setDismissed(true);
   };
   return (

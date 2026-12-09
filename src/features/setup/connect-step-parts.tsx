@@ -52,15 +52,18 @@ function ConnectForm({
 export function BeforeConnect({
   platform,
   hasBrand,
-  ios = false,
+  phone = false,
+  started = null,
 }: {
   platform: string;
   hasBrand: boolean;
-  /** On an iPhone: Instagram's "come back to this tab" tip. */
-  ios?: boolean;
+  /** On a phone: the "come back to this tab" tip for Instagram, Facebook and TikTok (9 Dec). */
+  phone?: boolean;
+  /** Opened from "Finish on my computer": the line saying it started on the phone (9 Dec). */
+  started?: string | null;
 }) {
   const label = platformLabel(platform);
-  const tip = appSwitchTip(platform, ios);
+  const tip = appSwitchTip(platform, phone);
   // The account this platform needs: the same line as its tile (connect-hints, from Zernio's
   // docs). It said "business or creator account" for every platform, Instagram's rule (7 Dec).
   const needs = connectHint(platform)?.needs ?? null;
@@ -72,6 +75,7 @@ export function BeforeConnect({
       <h2 id="before-connect-title" className="font-display pr-8 text-[22px] font-semibold">
         Before you connect {label}
       </h2>
+      {started && <p className="text-ink-2 -mt-2 text-sm">{started}</p>}
       <ul className="border-line bg-surface flex flex-col gap-2 rounded-xl border px-4 py-3 text-sm">
         {needs && (
           <li className="flex items-center gap-2">
@@ -194,12 +198,12 @@ const PROBLEM_BOX =
   "border-line bg-surface flex flex-col items-center gap-3 rounded-2xl border px-5 py-6 text-center";
 
 /**
- * What this platform needs before connecting (7 Dec), and on an iPhone the Instagram tip: under a
+ * What this platform needs before connecting (7 Dec), and on a phone the app tip (9 Dec): under a
  * failed or cancelled connect, so the owner sees why before trying again.
  */
-function NeedsHint({ platform, ios }: { platform: string; ios: boolean }) {
+function NeedsHint({ platform, phone }: { platform: string; phone: boolean }) {
   const detail = connectHint(platform)?.detail;
-  const tip = appSwitchTip(platform, ios);
+  const tip = appSwitchTip(platform, phone);
   if (!detail && !tip) return null;
   return (
     <div className="bg-subtle text-ink-2 flex w-full max-w-[440px] flex-col gap-1 rounded-xl px-3.5 py-2.5 text-left text-[13px]">
@@ -224,13 +228,13 @@ export function ConnectProblemBox({
   problem,
   hasBrand,
   finishHref = "/today",
-  ios = false,
+  phone = false,
 }: {
   problem: Exclude<ConnectProblem, { kind: "free-full" }>;
   hasBrand: boolean;
   finishHref?: string;
-  /** On an iPhone: Instagram's and Threads' "come back to this tab" tip. */
-  ios?: boolean;
+  /** On a phone: the "come back to this tab" tip (Instagram, Threads, Facebook, TikTok). */
+  phone?: boolean;
 }) {
   if (problem.kind === "message") {
     return (
@@ -258,7 +262,7 @@ export function ConnectProblemBox({
           {didntConnectTitle(problem.platform, problem.reason)}
         </h2>
         <p className="text-ink-2 max-w-[440px] text-sm">{problem.body}</p>
-        <NeedsHint platform={problem.platform} ios={ios} />
+        <NeedsHint platform={problem.platform} phone={phone} />
         <GetHelp />
         <span className="flex flex-wrap items-center justify-center gap-3">
           <Link href="/connect" className={QUIET}>
@@ -354,7 +358,7 @@ export function ConnectProblemBox({
         <h2 className="font-display text-[22px] leading-tight font-semibold">
           {label} sign-in was cancelled
         </h2>
-        <NeedsHint platform={problem.platform} ios={ios} />
+        <NeedsHint platform={problem.platform} phone={phone} />
         <span className="flex flex-wrap items-center justify-center gap-3">
           <Link href="/connect" className={QUIET}>
             Connect another platform

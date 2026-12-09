@@ -118,20 +118,36 @@ export function connectHint(platform: string): ConnectHint | null {
     : null;
 }
 
-/** Platforms that sign in through Instagram, which an iPhone may open in its own app. */
-const OPENS_INSTAGRAM = new Set<string>(["instagram", "threads"]);
+/**
+ * The app a phone may jump into during each platform's sign-in (Threads signs in through
+ * Instagram). Seen in production (7 Dec, then 2-9 Dec on iPhones and Android), not in the docs.
+ */
+const SIGN_IN_APP: Readonly<Record<string, string>> = {
+  instagram: "Instagram",
+  threads: "Instagram",
+  facebook: "Facebook",
+  tiktok: "TikTok",
+};
 
 /**
- * Pure: the iPhone tip for Instagram and Threads, else null. Seen in production (7 Dec), not in
- * the docs: Instagram's sign-in can open the Instagram app and leave the owner there.
+ * Pure: on a phone (iPhone, iPad or Android), the tip for a platform whose sign-in can open its own
+ * app and leave the owner there (board RPhoneConnectRescue, approved 9 Dec: every phone, Instagram,
+ * Facebook and TikTok, each naming its own app). Computers: null.
  */
-export function appSwitchTip(platform: string, ios: boolean): string | null {
-  return ios && OPENS_INSTAGRAM.has(platform)
-    ? "Tip: if Instagram opens its own app, come back to this tab to finish."
-    : null;
+export function appSwitchTip(platform: string, phone: boolean): string | null {
+  const app = SIGN_IN_APP[platform];
+  return phone && app ? `Tip: if ${app} opens its own app, come back to this tab to finish.` : null;
 }
 
 /** Pure: an iPhone or iPad user agent (iPadOS reports as a Mac with touch, so only the name). */
 export function isIosAgent(ua: string | null | undefined): boolean {
   return !!ua && /iPhone|iPad|iPod/.test(ua);
+}
+
+/**
+ * Pure: a phone or tablet, the same way the in-app check tells them apart (auth's deviceOf: iPhone,
+ * iPad, iPod or Android), plus any other agent that says "Mobi".
+ */
+export function isPhoneAgent(ua: string | null | undefined): boolean {
+  return !!ua && /iPhone|iPad|iPod|Android|Mobi/i.test(ua);
 }

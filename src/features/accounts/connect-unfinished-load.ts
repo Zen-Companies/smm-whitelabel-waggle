@@ -2,6 +2,9 @@ import "server-only";
 import * as Sentry from "@sentry/nextjs";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
+import { getSocialProvider } from "@/lib/social";
+import { getServiceClient } from "@/lib/supabase/service";
+import { reconcileConnectedAccounts } from "./connect-reconcile";
 import { CONNECT_ABANDON_AFTER_MS } from "./connect-trace";
 import { unfinishedConnect, unfinishedTimers, type UnfinishedConnect } from "./connect-unfinished";
 
@@ -47,4 +50,33 @@ export async function loadUnfinishedConnect(
     ...unfinishedTimers(open, now),
     ask: !!open.cameBackAt && !open.ownerReason,
   };
+}
+
+/**
+ * Finished somewhere else (board RPhoneConnectRescue, F1, approved 9 Dec): before "Didn't finish?"
+ * shows on setup's Connect step or Settings › Connected accounts, a try still open (no outcome,
+ * under 2 hours old) may have finished in the platform's app, another browser or on a computer.
+ * Asks Zernio for the business's accounts (reconcileConnectedAccounts: at most once every 15 s per
+ * business, held in the database) so an account that's there shows as connected, not as a retry.
+ * Call it before reading the accounts. Never stops the page: on an error, nothing changes.
+ */
+export async function reconcileOpenConnect(
+  tenantId: string,
+  now: Date = new Date(),
+): Promise<void> {
+  const db = getServiceClient();
+  try {
+    const since = new Date(now.getTime() - CONNECT_ABANDON_AFTER_MS).toISOString();
+    const { count, error } = await db
+      .from("connect_attempts")
+      .select("id", { count: "exact", head: true })
+      .eq("tenant_id", tenantId)
+      .is("outcome", null)
+      .gte("started_at", since);
+    if (error) throw new Error(`connect_attempts open read failed: ${error.message}`);
+    if (!count) return;
+    await reconcileConnectedAccounts({ db, social: getSocialProvider, now }, tenantId);
+  } catch (e) {
+    Sentry.captureException(e, { extra: { tenantId, step: "reconcile_open_connect" } });
+  }
 }
