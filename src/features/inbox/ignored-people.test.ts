@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { ignoreAuditSchema, isIgnoredSender, senderKeyOf, undoPlan } from "./ignored-people";
+import {
+  ignoreAuditSchema,
+  ignoredPersonName,
+  isIgnoredSender,
+  senderKeyOf,
+  undoPlan,
+} from "./ignored-people";
 import { senderKeyFor } from "./sender-key";
 
 const A = "11111111-1111-4111-8111-111111111111";
@@ -121,5 +127,21 @@ describe("ignoreAuditSchema", () => {
     expect(
       ignoreAuditSchema.safeParse({ itemId: "x", socialAccountId: B, hidden: [] }).success,
     ).toBe(false);
+  });
+});
+
+describe("ignoredPersonName (Settings › Ignored people, staging test 9 Dec)", () => {
+  it("the DM conversation's name wins over the latest comment's handle", () => {
+    expect(
+      ignoredPersonName({ conversationName: "Sam Rivera", latestAuthorName: "sam.rivera" }),
+    ).toBe("Sam Rivera");
+  });
+  it("no conversation: their latest message's name, else A customer", () => {
+    expect(ignoredPersonName({ conversationName: null, latestAuthorName: "sam.rivera" })).toBe(
+      "sam.rivera",
+    );
+    expect(ignoredPersonName({ conversationName: "  ", latestAuthorName: null })).toBe(
+      "A customer",
+    );
   });
 });

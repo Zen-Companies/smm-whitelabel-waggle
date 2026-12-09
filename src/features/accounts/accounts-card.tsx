@@ -23,7 +23,7 @@ import { safeReturnPath } from "./connect-return";
 import { ConnectTiles } from "./connect-tiles";
 import { MoreConnections } from "./more-connections";
 import { loadUnfinishedConnect, reconcileOpenConnect } from "./connect-unfinished-load";
-import { finishStartedLine, isFinishPlatform } from "./connect-finish";
+import { finishStartedLine, isFinishPlatform, unfinishedBesideFinish } from "./connect-finish";
 
 /** " @name", or " name@x.com" for an address; empty when there's no name. */
 function handleOf(username: string | null): string {
@@ -109,7 +109,12 @@ export async function AccountsCard({
       <ConnectTiles
         exclude={[...connected, ...blocked]}
         statuses={statuses}
-        unfinished={unfinished && blocked.includes(unfinished.platform) ? null : unfinished}
+        unfinished={
+          // The finish link's line is on top for its platform: no "Didn't finish?" there too.
+          unfinished && blocked.includes(unfinished.platform)
+            ? null
+            : unfinishedBesideFinish(unfinished, finishing)
+        }
       />
       <MoreConnections before={before} />
     </>

@@ -20,6 +20,21 @@ describe("the post's word (Automations round 2, part C)", () => {
     expect(suggestPostWord("#2025 sale")).toBe("SALE");
   });
 
+  it("prefers the product's name near the start over the longest word (staging test, 9 Dec)", () => {
+    expect(suggestPostWord("New Ube Latte, only ₱180 this week! Available at both branches.")).toBe(
+      "UBE",
+    );
+    expect(
+      suggestPostWord("Introducing our Matcha Cloud ☁️ Get yours today at any of our stores"),
+    ).toBe("MATCHA");
+    expect(suggestPostWord("Come try the Sourdough this Saturday!")).toBe("SOURDOUGH");
+    expect(suggestPostWord("50% OFF everything this weekend. Don't miss out!")).toBe("INFO");
+    expect(suggestPostWord("₱99 only! Today!")).toBe("INFO");
+    const w = suggestPostWord("Our Strawberrycheesecakedeluxe is here and the Mango too");
+    expect(w).toBe("MANGO");
+    expect(w.length).toBeLessThanOrEqual(12);
+  });
+
   it("writes the DM from the caption only, without tags or links", () => {
     expect(postWordMessage(caption)).toBe(
       "Hi {first name}! New: ube cheesecake, ₱180 a slice, only this weekend!",

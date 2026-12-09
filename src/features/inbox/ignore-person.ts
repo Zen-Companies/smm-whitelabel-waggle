@@ -3,6 +3,7 @@ import type { ServiceClient } from "@/lib/supabase/service";
 import {
   IGNORE_MAX_ITEMS,
   ignoreAuditSchema,
+  ignoredPersonName,
   senderKeyOf,
   undoPlan,
   UNDO_IGNORE_WINDOW_MS,
@@ -308,15 +309,29 @@ export async function listIgnoredPeople(
   if (error) throw new Error(`inbox_senders lookup failed: ${error.message}`);
   const people = await Promise.all(
     (senders ?? []).map(async (s) => {
-      const { data: item } = await db
-        .from("inbound_items")
-        .select("id, author_name, social_accounts (platform)")
-        .eq("tenant_id", tenantId)
-        .eq("social_account_id", s.social_account_id)
-        .eq("sender_key", s.sender_key)
-        .order("received_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
+      const [{ data: item }, { data: conversation }] = await Promise.all([
+        db
+          .from("inbound_items")
+          .select("id, author_name, social_accounts (platform)")
+          .eq("tenant_id", tenantId)
+          .eq("social_account_id", s.social_account_id)
+          .eq("sender_key", s.sender_key)
+          .order("received_at", { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+        // Their DM conversation's name (what the Inbox conversation shows): stable, unlike the
+        // latest message's author, which is a handle on a comment.
+        db
+          .from("conversations")
+          .select("participant_name")
+          .eq("tenant_id", tenantId)
+          .eq("social_account_id", s.social_account_id)
+          .eq("participant_external_id", s.sender_key)
+          .not("participant_name", "is", null)
+          .order("created_at", { ascending: true })
+          .limit(1)
+          .maybeSingle(),
+      ]);
       if (!item || !s.ignored_at) return null;
       const row = item as unknown as {
         id: string;
@@ -325,7 +340,10 @@ export async function listIgnoredPeople(
       };
       return {
         itemId: row.id,
-        name: row.author_name ?? "A customer",
+        name: ignoredPersonName({
+          conversationName: conversation?.participant_name,
+          latestAuthorName: row.author_name,
+        }),
         platform: row.social_accounts?.platform ?? "instagram",
         ignoredAt: s.ignored_at,
       };

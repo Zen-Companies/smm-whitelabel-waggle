@@ -1,6 +1,13 @@
 export { AutomationsView, isAutomationKind } from "./automations-view";
 export { sendQuietLeadFollowUps } from "./quiet-leads-store";
-export { asksForMenu, menuAnswerFrom, suggestAutomations } from "./suggestions";
+export {
+  asksFor,
+  asksForMenu,
+  menuAnswerFrom,
+  oneAnswerKind,
+  ownerAnswerFrom,
+  suggestAutomations,
+} from "./suggestions";
 export type { AutomationSuggestion, ReadSignals, SuggestionsScreen } from "./suggestions";
 export { nextPostWord, suggestionsDecided } from "./suggestions-store";
 export { loadOnItsOwnWeek } from "./week-data";

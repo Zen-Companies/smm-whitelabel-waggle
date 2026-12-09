@@ -14,6 +14,7 @@ import {
   isFinishToken,
   mayMakeFinishLink,
   parseFinishEnded,
+  unfinishedBesideFinish,
 } from "./connect-finish";
 
 const now = new Date("2026-12-09T10:00:00Z");
@@ -65,7 +66,7 @@ describe("Finish on my computer: the link's rules", () => {
       "/connect?finish=instagram&before=instagram",
     );
     expect(finishLanding("tiktok", { setupDone: false, hasAccounts: false })).toBe(
-      "/connect?finish=tiktok",
+      "/connect?finish=tiktok&before=tiktok",
     );
     expect(finishLanding("facebook", { setupDone: true, hasAccounts: false })).toBe(
       "/settings/accounts?finish=facebook",
@@ -118,5 +119,17 @@ describe("Finish on my computer: the words", () => {
     expect(firstNameOf({ full_name: "  Sam Reyes " })).toBe("Sam");
     expect(firstNameOf({})).toBe("there");
     expect(firstNameOf(undefined)).toBe("there");
+  });
+});
+
+describe("unfinishedBesideFinish (staging test, 9 Dec)", () => {
+  const tiktok = { id: "a1", platform: "tiktok" };
+  it("the finish link's platform: no old Didn't finish note beside the finish line", () => {
+    expect(unfinishedBesideFinish(tiktok, "tiktok")).toBeNull();
+  });
+  it("another platform, or no finish link: the note stays", () => {
+    expect(unfinishedBesideFinish(tiktok, "instagram")).toBe(tiktok);
+    expect(unfinishedBesideFinish(tiktok, null)).toBe(tiktok);
+    expect(unfinishedBesideFinish(null, "tiktok")).toBeNull();
   });
 });

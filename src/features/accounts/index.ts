@@ -43,6 +43,7 @@ export { loadUnfinishedConnect, reconcileOpenConnect } from "./connect-unfinishe
 export {
   FINISH_PLATFORMS,
   finishStartedLine,
+  unfinishedBesideFinish,
   isFinishPlatform,
   parseFinishEnded,
   type FinishPlatform,
