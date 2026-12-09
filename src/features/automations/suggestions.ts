@@ -148,7 +148,8 @@ export interface SuggestionsScreen {
 }
 
 /** The owner's answer for the type's one-answer row: a link, or (menu only) a short answer. */
-export type OwnerAnswer = { link: string | null; answer: string | null } | null;
+/** `from`: the Business info answer it came from (its title), shown as "From your answer …". */
+export type OwnerAnswer = { link: string | null; answer: string | null; from?: string } | null;
 
 /** What the read found, counted by the setup feature from the pulled messages. */
 export interface ReadSignals {
@@ -204,7 +205,7 @@ export function suggestAutomations(s: ReadSignals): SuggestionsScreen | null {
       why: `${people(s.asks)} ${one.why}`,
       title: one.title,
       message,
-      where: "One answer for everyone · on all your posts",
+      where: oneAnswerWhere(s.answer?.from),
       on: true,
     });
   }
@@ -279,11 +280,21 @@ export function ownerAnswerFrom(
   ];
   for (const e of about) {
     const link = linkIn(e.content, kind === "info");
-    if (link) return { link, answer: null };
+    if (link) return { link, answer: null, from: e.title.trim() || undefined };
   }
   if (kind !== "menu") return null;
   const short = about.find((e) => e.content.trim() && e.content.trim().length <= MENU_ANSWER_MAX);
-  return short ? { link: null, answer: short.content.trim() } : null;
+  return short
+    ? { link: null, answer: short.content.trim(), from: short.title.trim() || undefined }
+    : null;
+}
+
+/** The small line under a one-answer row: which Business info answer it's built from (board round 3). */
+export function oneAnswerWhere(from: string | undefined): string {
+  const title = from?.replace(/\s+/g, " ").trim().slice(0, 60);
+  return title
+    ? `From your answer "${title}" · on all your posts`
+    : "One answer for everyone · on all your posts";
 }
 
 /** The owner's menu answer (round 2's name for the food case). */

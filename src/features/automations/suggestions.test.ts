@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  oneAnswerWhere,
   asksFor,
   asksForMenu,
   oneAnswerKind,
@@ -140,11 +141,11 @@ describe("asksForMenu and menuAnswerFrom", () => {
         { title: "Opening hours", content: "7am to 9pm, see https://x.ph/hours" },
         { title: "Menu", content: "Our full menu: https://harbourbean.ph/menu." },
       ]),
-    ).toEqual({ link: "https://harbourbean.ph/menu", answer: null });
+    ).toMatchObject({ link: "https://harbourbean.ph/menu", answer: null });
     expect(
       menuAnswerFrom([{ title: "What we serve", content: "See our menu at harbourbean.ph/menu" }]),
-    ).toEqual({ link: "harbourbean.ph/menu", answer: null });
-    expect(menuAnswerFrom([{ title: "Menu", content: "Coffee and cakes." }])).toEqual({
+    ).toMatchObject({ link: "harbourbean.ph/menu", answer: null });
+    expect(menuAnswerFrom([{ title: "Menu", content: "Coffee and cakes." }])).toMatchObject({
       link: null,
       answer: "Coffee and cakes.",
     });
@@ -327,15 +328,21 @@ describe("round 3: the one-answer row follows the business type (approved 9 Dec)
       { title: "Website", content: "northpixel.studio" },
       { title: "Contact", content: "Email hi@northpixel.studio" },
     ];
-    expect(ownerAnswerFrom("quote", kb)).toEqual({ link: "rivera-plumbing.ph/book", answer: null });
-    expect(ownerAnswerFrom("book", kb)).toEqual({ link: "rivera-plumbing.ph/book", answer: null });
-    expect(ownerAnswerFrom("info", kb)).toEqual({ link: "northpixel.studio", answer: null });
+    expect(ownerAnswerFrom("quote", kb)).toMatchObject({
+      link: "rivera-plumbing.ph/book",
+      answer: null,
+    });
+    expect(ownerAnswerFrom("book", kb)).toMatchObject({
+      link: "rivera-plumbing.ph/book",
+      answer: null,
+    });
+    expect(ownerAnswerFrom("info", kb)).toMatchObject({ link: "northpixel.studio", answer: null });
     expect(ownerAnswerFrom("info", [kb[3]])).toBeNull();
     expect(ownerAnswerFrom("shop", kb)).toBeNull();
     expect(ownerAnswerFrom("view", [{ title: "Listings", content: "All our units." }])).toBeNull();
     expect(
       ownerAnswerFrom("view", [{ title: "Listings", content: "https://homes.ph/listings" }]),
-    ).toEqual({ link: "https://homes.ph/listings", answer: null });
+    ).toMatchObject({ link: "https://homes.ph/listings", answer: null });
   });
 
   it("the Zernio automation uses the type's word", () => {
@@ -353,5 +360,13 @@ describe("round 3: the one-answer row follows the business type (approved 9 Dec)
     expect(suggestionAutomation({ kind: "info", message: "Here" }, "acc")?.keywords).toEqual([
       "INFO",
     ]);
+  });
+});
+
+describe("oneAnswerWhere (board round 3: which answer it came from)", () => {
+  it("names the Business info answer, else says it's one answer for everyone", () => {
+    expect(oneAnswerWhere("Booking")).toBe('From your answer "Booking" · on all your posts');
+    expect(oneAnswerWhere(undefined)).toBe("One answer for everyone · on all your posts");
+    expect(oneAnswerWhere("  ")).toBe("One answer for everyone · on all your posts");
   });
 });
