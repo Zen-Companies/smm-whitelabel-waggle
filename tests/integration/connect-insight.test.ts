@@ -38,11 +38,19 @@ beforeAll(async () => {
     .eq("id", tenantId)
     .single();
   orgId = t?.organization_id ?? null;
+  // Another business, of another owner: create_owner_tenant returns the existing business when
+  // the same owner already has one, so a second login is needed for a different business.
+  const { data: otherUser, error: otherError } = await anonClient().auth.signUp({
+    email: uniqueEmail(),
+    password: "password123",
+  });
+  if (otherError || !otherUser.user) throw otherError ?? new Error("no other user");
   const { data: other } = await db.rpc("create_owner_tenant", {
-    p_user_id: userId,
+    p_user_id: otherUser.user.id,
     p_name: "Connect insight IT other",
   });
   otherTenantId = other![0].tenant_id;
+  if (otherTenantId === tenantId) throw new Error("expected two different businesses");
 });
 
 afterAll(async () => {
