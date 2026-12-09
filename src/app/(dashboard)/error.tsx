@@ -1,13 +1,14 @@
 "use client";
 
 import * as Sentry from "@sentry/nextjs";
+import posthog from "posthog-js";
 import { useEffect } from "react";
 import { BeeResting } from "@/components/app/bee";
 import { Button } from "@/components/ui/button";
 
 /**
  * Something went wrong (docs/design.md §6): the bee rests on a closed honeycomb. Calm and plain,
- * no jokes. The error goes to Sentry by its digest only (rule 10).
+ * no jokes. The error goes to Sentry and PostHog by its digest only (rule 10).
  */
 export default function DashboardError({
   error,
@@ -18,6 +19,9 @@ export default function DashboardError({
 }) {
   useEffect(() => {
     Sentry.captureException(error);
+    // Error boundaries catch the error before window.onerror, so PostHog hears it here (a no-op
+    // when PostHog isn't initialized: not production).
+    if (posthog.__loaded) posthog.captureException(error);
   }, [error]);
 
   return (
