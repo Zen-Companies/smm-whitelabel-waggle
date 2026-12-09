@@ -1,10 +1,44 @@
 // Putting CRM events in the queue (crm_events). Database writes only, so it's safe from the Stripe
 // webhook (rule 3); the jobs route sends them (features/crm). A dedupe key makes every call safe
-// to repeat: the same thing happening twice is queued once.
+// to repeat: the same thing happening twice is queued once. A newly queued event also goes to
+// PostHog (production only), sent after the response inside a request, so webhooks don't wait.
 
 import type { Json } from "@/lib/supabase/database.types";
 import type { ServiceClient } from "@/lib/supabase/service";
-import type { CrmEvent } from "./catalog";
+import { captureServerEvent } from "@/lib/posthog-server";
+import { CRM_FIELDS_ONLY, type CrmEvent } from "./catalog";
+
+/**
+ * The detail values PostHog may get with a CRM event: ids, plan names, platform ids, counts and
+ * short codes. Never emails, names, notes or free text (CLAUDE.md rule 10).
+ */
+export const POSTHOG_DETAILS = [
+  "after_paying",
+  "from_plan",
+  "plan",
+  "platform",
+  "days_inactive",
+  "free_month",
+  "missed",
+  "via",
+  "connect_platform",
+  "connect_error",
+  "connect_fixable",
+  "connect_in_app",
+] as const;
+
+/** The PostHog properties for a queued CRM event: the allowlisted details and the organization. */
+export function posthogProperties(
+  input: Pick<QueuedCrmEvent, "details"> & { orgId: string | null },
+): Record<string, string | number | boolean> {
+  const properties: Record<string, string | number | boolean> = {};
+  if (input.orgId) properties.organization_id = input.orgId;
+  for (const key of POSTHOG_DETAILS) {
+    const value = input.details?.[key];
+    if (value !== undefined) properties[key] = value;
+  }
+  return properties;
+}
 
 export interface QueuedCrmEvent {
   event: CrmEvent;
@@ -32,18 +66,33 @@ export async function queueCrmEvent(
   db: ServiceClient,
   input: QueuedCrmEvent & { userId: string; orgId: string | null },
 ): Promise<void> {
-  const { error } = await db.from("crm_events").upsert(
-    {
-      organization_id: input.orgId,
-      user_id: input.userId,
-      event: input.event,
-      details: { ...(input.details ?? {}), ...(input.note ? { note: input.note } : {}) } as Json,
-      dedupe_key: `${input.dedupeKey}:${input.userId}`,
-      ...(input.notBefore ? { next_attempt_at: input.notBefore.toISOString() } : {}),
-    },
-    { onConflict: "dedupe_key", ignoreDuplicates: true },
-  );
+  // `.select("id")` returns only the row this call inserted: with ignoreDuplicates the upsert is
+  // INSERT ... ON CONFLICT DO NOTHING RETURNING, so a repeat (same dedupe key) returns no row.
+  const { data, error } = await db
+    .from("crm_events")
+    .upsert(
+      {
+        organization_id: input.orgId,
+        user_id: input.userId,
+        event: input.event,
+        details: { ...(input.details ?? {}), ...(input.note ? { note: input.note } : {}) } as Json,
+        dedupe_key: `${input.dedupeKey}:${input.userId}`,
+        ...(input.notBefore ? { next_attempt_at: input.notBefore.toISOString() } : {}),
+      },
+      { onConflict: "dedupe_key", ignoreDuplicates: true },
+    )
+    .select("id");
   if (error) throw new Error(`crm: queueing ${input.event} failed: ${error.message}`);
+
+  // Product analytics (production only): the same moment, once, on the person the browser
+  // identifies (the Supabase user id). Fields-only events aren't product actions. Never throws.
+  if (data && data.length > 0 && !CRM_FIELDS_ONLY.has(input.event)) {
+    await captureServerEvent({
+      distinctId: input.userId,
+      event: input.event,
+      properties: posthogProperties(input),
+    });
+  }
 }
 
 /** The same event for every owner of the organization. */
