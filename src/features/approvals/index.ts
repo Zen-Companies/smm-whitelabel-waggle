@@ -22,6 +22,7 @@ export {
 export type { DecisionResult, HideSpamResult, OwnerReplyResult } from "./decisions";
 export { InboxSkeleton } from "./inbox-skeleton";
 export { InboxView } from "./inbox-view";
+export { IgnoredPeopleSection } from "./ignored-people-section";
 export { RepliesBackLine } from "./replies-back-line";
 export {
   countInboxTabs,

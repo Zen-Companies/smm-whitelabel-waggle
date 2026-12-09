@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { AccountSection } from "@/features/account";
 import { AccountsCard, ConnectedCount } from "@/features/accounts";
 import { NotificationSettings } from "@/features/alerts";
+import { IgnoredPeopleSection } from "@/features/approvals";
 import { AssistantsCard } from "@/features/mcp";
 import { listMyOrgs, OrgGeneralSection, TeamSection } from "@/features/orgs";
 import { BusinessSettings, getCurrentTenant } from "@/features/tenants";
@@ -39,6 +40,8 @@ const BRAND_SECTIONS = [
   { key: "accounts", label: "Connected accounts" },
   { key: "notifications", label: "Tell me when" },
   { key: "business", label: "Business profile" },
+  // Ignore a person (approved 9 Dec): a row under the business.
+  { key: "ignored", label: "Ignored people" },
   // MCP (docs/mcp/PLAN.md §4.2): per login, not per brand.
   { key: "ai-assistants", label: "AI assistants" },
   // T67: only listed while the brand has WhatsApp connected.
@@ -227,6 +230,7 @@ async function Body({ params: route, searchParams }: SettingsProps) {
             </Link>
           </div>
         )}
+        {section === "ignored" && <IgnoredPeopleSection />}
         {section === "ai-assistants" && <AssistantsCard />}
         {section === "whatsapp" && <WhatsAppTemplatesSection />}
         {section === "phone" && hasPhone && <PhoneSection />}

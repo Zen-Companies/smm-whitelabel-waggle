@@ -467,7 +467,7 @@ async function mapComment(
   if ("rejected" in resolved) return rejected(resolved.rejected);
   if (await isOurReply(deps.db, tenantId, e.comment.id)) return skipped("own_reply");
 
-  const { created } = await insertInboundItem(deps.db, {
+  const { created, ignoredPerson } = await insertInboundItem(deps.db, {
     kind: "comment",
     tenantId,
     socialAccountId: resolved.accountId,
@@ -484,6 +484,8 @@ async function mapComment(
     text: e.comment.text,
     receivedAt: e.comment.createdAt,
   });
+  // Ignore a person (9 Dec): stored straight as Hidden.
+  if (ignoredPerson) return { outcome: "processed", detail: "ignored_person" };
   return { outcome: "processed", detail: created ? "item_created" : "item_exists" };
 }
 
@@ -661,7 +663,7 @@ async function mapMessage(
         })
       : false;
 
-  const { itemId, created } = await insertInboundItem(db, {
+  const { itemId, created, ignoredPerson } = await insertInboundItem(db, {
     kind: "dm",
     tenantId,
     socialAccountId: resolved.accountId,
@@ -679,6 +681,8 @@ async function mapMessage(
     text: email ? readableEmailText(e.message.text ?? "") : (e.message.text ?? ""),
     receivedAt: e.message.sentAt,
   });
+  // Ignore a person (9 Dec): stored straight as Hidden, before the automated-sender check.
+  if (ignoredPerson) return { outcome: "processed", detail: "ignored_person" };
   if (created && automated) {
     await transitionItem(db, {
       itemId,

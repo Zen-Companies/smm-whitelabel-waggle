@@ -22,6 +22,8 @@ export const SETTINGS_SECTIONS = [
   "accounts",
   "notifications",
   "business",
+  // Ignore a person (approved 9 Dec): Settings › Ignored people, under the business.
+  "ignored",
   "ai-assistants",
   "whatsapp",
   "phone",
