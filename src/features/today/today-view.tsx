@@ -55,6 +55,7 @@ import { platformLabel } from "@/lib/social/platforms";
 import { createServerSupabase, getCurrentUser } from "@/lib/supabase/server";
 
 import { loadToday } from "./data";
+import { OnItsOwnWeek } from "./on-its-own";
 
 import { Greeting, LocalWhen, TodayDate } from "./greeting";
 
@@ -439,6 +440,11 @@ export async function TodayView() {
             </div>
           )}
 
+          {/* Automations round 2 (approved 9 Dec): what ran on its own this week, under the
+              tiles, only when something did. Streams in; never holds Today up. */}
+          <Suspense fallback={null}>
+            <OnItsOwnWeek tenantId={tenant.id} profileId={tenant.zernioProfileId} />
+          </Suspense>
           <div className="flex flex-wrap items-start gap-6">
             <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-6">
               {quiet ? (

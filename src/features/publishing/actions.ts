@@ -24,6 +24,7 @@ import type { StoredMedia } from "./publish";
 import { isUploadedVideoUrl, isVideoType, videoFilename, videoProblem } from "./video";
 import { driveKind, isUploadedImageUrl, ONEDRIVE_VIDEO_MAX_BYTES, postableItems } from "./onedrive";
 import { parsePostOptions, postOptionsRow, withoutMedia, type PostOptions } from "./post-options";
+import { parsePostWord, POST_WORD_PLATFORMS } from "@/features/automations";
 import { CAROUSEL_MAX, platformFiles, type PostFile } from "./carousel";
 import { readyGoogleOptions } from "./google-post";
 import { loadBusinessPhone } from "./google-phone";
@@ -41,7 +42,7 @@ import { postsHandOnly } from "./hand-posting-server";
 export interface ComposeState {
   error?: string;
   /** Field the error belongs to (design.md §4: errors stay where they happened). */
-  field?: "content" | "accounts" | "when" | "image" | "youtubeTitle";
+  field?: "content" | "accounts" | "when" | "image" | "youtubeTitle" | "postWord";
   /** Set when the post was saved: the form resets and the new post shows in the list. */
   savedAt?: number;
   /** The saved post (Round 3: a duplicate opens on it). */
@@ -274,6 +275,20 @@ async function prepareCompose(
       options[platform]?.pick,
     );
     if (files) options[platform] = { ...options[platform], media: optionMedia(files) };
+  }
+
+  // Automations round 2, part C (approved 9 Dec): "Comment a word to get the details by DM", for
+  // Instagram and Facebook. The automation is made once the post is live (armPostWords).
+  const word = parsePostWord((k) => formData.get(k));
+  if (!word.ok) return { ok: false, state: { error: word.error, field: "postWord" } };
+  if (word.value) {
+    for (const platform of POST_WORD_PLATFORMS) {
+      if (!picked.has(platform)) continue;
+      options[platform] = {
+        ...options[platform],
+        commentDm: { word: word.value.word, message: word.value.message },
+      };
+    }
   }
 
   // Round 4: Google's post kind and button. Call now dials the business phone from Business info.

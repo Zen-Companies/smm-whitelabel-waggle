@@ -1669,7 +1669,9 @@ export class MockSocialProvider implements SocialProvider {
       id,
       profileId: input.profileId,
       platform: "instagram",
-      postTitle: null,
+      trigger: input.automation.trigger ?? "comment",
+      platformPostId: input.automation.platformPostId ?? null,
+      postTitle: input.automation.postTitle ?? null,
       dmMessage: input.automation.dmMessage ?? null,
       button: input.automation.button ?? null,
       commentReply: input.automation.commentReply ?? null,
@@ -1696,8 +1698,13 @@ export class MockSocialProvider implements SocialProvider {
         ambiguous: false,
       });
     if (input.automation) {
+      // Like Zernio's update: what fires it and its post stay as created.
+      const { trigger, platformPostId, postTitle, ...rest } = input.automation;
+      void trigger;
+      void platformPostId;
+      void postTitle;
       Object.assign(a, {
-        ...input.automation,
+        ...rest,
         dmMessage: input.automation.dmMessage ?? null,
         button: input.automation.button ?? null,
         commentReply: input.automation.commentReply ?? null,
@@ -1714,8 +1721,9 @@ export class MockSocialProvider implements SocialProvider {
   async listCommentAutomationLogs(): Promise<{
     entries: CommentAutomationLogEntry[];
     misses: number;
+    hasMore: boolean;
   }> {
-    return { entries: [], misses: 0 };
+    return { entries: [], misses: 0, hasMore: false };
   }
 
   /** Posting times per profile (T75); the mock works out the next slots in UTC. */

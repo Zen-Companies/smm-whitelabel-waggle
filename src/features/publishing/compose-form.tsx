@@ -51,6 +51,8 @@ import { GoogleFields } from "./google-fields";
 import { googleProblems } from "./google-post";
 import { MediaDropZone } from "./media-drop";
 import { MediaStrip, type StripItem } from "./media-strip";
+import { PostWordField, type PostWordStart } from "./post-word-field";
+import { POST_WORD_PLATFORMS } from "@/features/automations/client";
 import { clock12, dayKeyIn, fromWallClock, wallClockIn } from "./post-time";
 import {
   cropChoicesFor,
@@ -214,6 +216,11 @@ export interface ComposeFormProps {
    * next free slot and a repeat show locked in place with the plan page (the server refuses too).
    */
   handOnly?: boolean;
+  /**
+   * Automations round 2 (9 Dec): the word chosen in setup for the next post ("Comment WIN to
+   * enter"): a new post opens with it switched on.
+   */
+  postWord?: PostWordStart | null;
 }
 
 /**
@@ -295,6 +302,7 @@ function ComposeFields({
   businessPhone = null,
   needsApproval = false,
   handOnly = false,
+  postWord = null,
   state,
   action,
   pending: actionPending,
@@ -768,6 +776,13 @@ function ComposeFields({
           )
         : "Pick when the first one goes out."
       : null;
+  // Automations round 2: a post opened again keeps its word; a new one may start with setup's.
+  const savedWord = initial?.options.instagram?.commentDm ?? initial?.options.facebook?.commentDm;
+  const wordStart: PostWordStart | null = savedWord
+    ? { on: true, word: savedWord.word, message: savedWord.message }
+    : initial
+      ? null
+      : postWord;
   const fieldError = (field: ComposeState["field"]) =>
     state.field === field && state.error ? (
       <p role="alert" className="text-danger text-sm">
@@ -983,6 +998,16 @@ function ComposeFields({
                   setDirty(true);
                 }}
               />
+              {/* Automations round 2 (P1): a word on this post, Instagram and Facebook only (Free
+                  posts by hand, so no automation can be tied to its post). */}
+              {!handOnly && pickedPlatforms.some((p) => POST_WORD_PLATFORMS.has(p)) && (
+                <PostWordField
+                  caption={text}
+                  start={wordStart}
+                  disabled={pending}
+                  error={fieldError("postWord")}
+                />
+              )}
             </div>
 
             {/* Photos and videos (Posts media, approved 16 Nov; Round 4: up to 20, a strip). The

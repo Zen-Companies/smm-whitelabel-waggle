@@ -475,6 +475,8 @@ async function mapComment(
     // Set even for posts not published through Zernio; the reply endpoint accepts it (§7.4).
     zernioPostId: e.comment.platformPostId,
     permalink: e.post?.permalink ?? null,
+    // Replies read the post (9 Dec): the owner's caption, for the draft and its price check.
+    postCaption: e.post?.content?.trim().slice(0, WEBHOOK_CAPTION_MAX) || null,
     authorName: e.comment.author.username ?? e.comment.author.name ?? null,
     senderKey: senderKeyFor({
       kind: "comment",
@@ -488,6 +490,9 @@ async function mapComment(
   if (ignoredPerson) return { outcome: "processed", detail: "ignored_person" };
   return { outcome: "processed", detail: created ? "item_created" : "item_exists" };
 }
+
+/** How much of a commented post's caption is kept (the draft prompt reads up to 1000). */
+const WEBHOOK_CAPTION_MAX = 1000;
 
 /** Pure: the commenter is the connected account itself ("@cafe" vs "cafe", any case). */
 export function sameHandle(author: string | undefined, account: string): boolean {
@@ -799,6 +804,7 @@ async function mapPost(
         platform: p.platform,
         accountId: p.accountId ?? null,
         status: p.status,
+        platformPostId: p.platformPostId ?? null,
         url: p.publishedUrl ?? null,
         error: customerText(p.error ?? null),
         errorCategory: p.errorCategory ?? null,

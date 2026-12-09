@@ -333,6 +333,11 @@ const commentAutomationSchema = z.object({
   id: z.string().min(1),
   name: z.string().catch(""),
   platform: z.string().catch(""),
+  trigger: z
+    .enum(["comment", "live_comment", "story_reply", "story_mention"])
+    .nullish()
+    .catch(null),
+  platformPostId: z.string().nullish().catch(null),
   accountId: z.string().catch(""),
   keywords: z.array(z.string()).catch([]),
   matchMode: z.enum(["exact", "contains", "word"]).catch("contains"),
@@ -367,6 +372,7 @@ const commentAutomationLogsSchema = z.object({
           commenterName: z.string().nullish(),
           commenterUsername: z.string().nullish(),
           status: z.enum(["pending", "sent", "failed", "skipped", "gated"]).catch("pending"),
+          source: z.string().nullish().catch(null),
           createdAt: z.string().nullish(),
         })
         .nullable()
@@ -374,6 +380,7 @@ const commentAutomationLogsSchema = z.object({
     )
     .catch([]),
   misses: z.object({ total: z.number().optional() }).nullish().catch(null),
+  pagination: z.object({ hasMore: z.boolean().optional() }).nullish().catch(null),
 });
 const presignSchema = z.object({ uploadUrl: z.url(), publicUrl: z.url() });
 const replySchema = z.object({ data: z.object({ commentId: z.string().min(1) }) });
@@ -3608,6 +3615,8 @@ export class ZernioSocialProvider implements SocialProvider {
                   id: a.id,
                   name: a.name,
                   platform: a.platform,
+                  trigger: a.trigger ?? "comment",
+                  platformPostId: a.platformPostId || null,
                   accountId: a.accountId,
                   keywords: a.keywords,
                   matchMode: a.matchMode,
@@ -3646,7 +3655,12 @@ export class ZernioSocialProvider implements SocialProvider {
           body: {
             profileId: input.profileId,
             accountId: input.automation.accountId,
-            trigger: "comment",
+            trigger: input.automation.trigger ?? "comment",
+            // Automations round 2: one post, else every post (account-wide).
+            ...(input.automation.platformPostId
+              ? { platformPostId: input.automation.platformPostId }
+              : {}),
+            ...(input.automation.postTitle ? { postTitle: input.automation.postTitle } : {}),
             isActive: input.isActive,
             ...automationBody(input.automation),
           },
@@ -3689,13 +3703,18 @@ export class ZernioSocialProvider implements SocialProvider {
     });
   }
 
-  async listCommentAutomationLogs(input: { id: string; limit?: number; signal?: AbortSignal }) {
+  async listCommentAutomationLogs(input: {
+    id: string;
+    limit?: number;
+    skip?: number;
+    signal?: AbortSignal;
+  }) {
     return call("listCommentAutomationLogs", async (withFetch) => {
       const { data } = await this.zernio.commentautomations.listCommentAutomationLogs(
         withFetch({
           signal: input.signal,
           path: { automationId: input.id },
-          query: { limit: input.limit ?? 10 },
+          query: { limit: input.limit ?? 10, ...(input.skip ? { skip: input.skip } : {}) },
         }),
       );
       const parsed = parse(commentAutomationLogsSchema, data, "listCommentAutomationLogs");
@@ -3710,11 +3729,13 @@ export class ZernioSocialProvider implements SocialProvider {
                     : (l.commenterName ?? "Someone"),
                   status: l.status,
                   at: l.createdAt ?? null,
+                  source: l.source ?? null,
                 },
               ]
             : [],
         ),
         misses: parsed.misses?.total ?? 0,
+        hasMore: parsed.pagination?.hasMore ?? false,
       };
     });
   }

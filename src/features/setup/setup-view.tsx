@@ -43,6 +43,7 @@ import { waitingFinding } from "./engagement-path";
 import { ensureReadPath, loadReadState } from "./read-answers";
 import { isStartPath, type StartPath } from "./start-path";
 import type { SetupData } from "./setup-data";
+import { loadOnItsOwn, type OnItsOwnData } from "./on-its-own-data";
 
 // Setup steps 2 and 3 (Walter's flow, one screen at a time; boards approved 20 Nov), on the
 // first-connect engine. Step 1 (Connect) is /welcome.
@@ -253,6 +254,7 @@ export async function SetupView({
             atResults={requested === "wanted" || requested === "replies"}
             choice={read.choice}
             quiet={read.quiet}
+            onItsOwn={read.onItsOwn ?? null}
           />
         </ReadingProvider>
       </SetupFrame>
@@ -335,6 +337,8 @@ async function quietRead(
 ): Promise<{
   quiet: QuietScreen | null;
   choice: { startPath: StartPath | null; homeHref: string } | null;
+  /** Automations round 2 (9 Dec): "Waggle can do these on its own", until answered. */
+  onItsOwn?: OnItsOwnData | null;
 }> {
   const { d, now } = input;
   const p = d.progress;
@@ -358,6 +362,20 @@ async function quietRead(
     // Free's home is What's waiting; with a plan, Today.
     const choice = enabled ? { startPath, homeHref: input.onFree ? "/catch-up" : "/today" } : null;
     if (p.phase === "reading") return { quiet: null, choice };
+    // Automations round 2 (approved 9 Dec): shown after the choice, on both paths. A failure only
+    // skips the screen.
+    const onItsOwn = enabled
+      ? await loadOnItsOwn(db, {
+          tenantId: input.tenantId,
+          progress: p,
+          businessName: d.namePending ? null : d.brandName,
+        }).catch((err: unknown) => {
+          Sentry.captureException(err, {
+            extra: { tenantId: input.tenantId, step: "on_its_own" },
+          });
+          return null;
+        })
+      : null;
     const messages = p.commentsFound + p.messagesFound;
     const postsFound = p.postsFound ?? null;
     const path = await ensureReadPath(
@@ -368,9 +386,9 @@ async function quietRead(
     );
     // Onboarding fix 4: no path yet while Instagram keeps the messages private (step 2 shows "We
     // couldn't read your messages") or the same read is reading them.
-    if (!path || !enabled) return { quiet: null, choice };
+    if (!path || !enabled) return { quiet: null, choice, onItsOwn };
     // A busy page shows its engagement screen only once the owner picks it.
-    if (path === "busy" && startPath !== "engagement") return { quiet: null, choice };
+    if (path === "busy" && startPath !== "engagement") return { quiet: null, choice, onItsOwn };
     const { tag, guessed } = wantTag(state.answers, {
       postsFound,
       messagesFound: messages,
@@ -383,6 +401,7 @@ async function quietRead(
     ]);
     return {
       choice,
+      onItsOwn,
       quiet: {
         path: path === "new" ? "new" : "quiet",
         busy: path === "busy",

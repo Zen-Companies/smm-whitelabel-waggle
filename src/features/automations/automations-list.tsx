@@ -12,10 +12,13 @@ import { CommentDmForm, type AutomationAccount } from "./comment-dm-form";
 /** The brand's comment-to-DM automations with on/off, edit and delete, and "New". */
 export function AutomationsList({
   automations,
+  weekLines = {},
   accounts,
   canEdit,
 }: {
   automations: CommentAutomation[];
+  /** Automations round 2: "This post · this week: 18 sent · last 2 h ago", by automation id. */
+  weekLines?: Record<string, string>;
   accounts: AutomationAccount[];
   canEdit: boolean;
 }) {
@@ -24,17 +27,31 @@ export function AutomationsList({
   return (
     <div className="flex flex-col gap-5">
       {automations.length === 0 && (
-        <EmptySpot>No comment to DM yet. Pick a word; when someone comments it, Waggle sends them a message.</EmptySpot>
+        <EmptySpot>
+          No comment to DM yet. Pick a word; when someone comments it, Waggle sends them a message.
+        </EmptySpot>
       )}
       {automations.length > 0 && (
         <ul className="card divide-line flex flex-col divide-y">
           {automations.map((a) => (
-            <Row key={a.id} a={a} canEdit={canEdit} onEdit={() => setOpen(a.id)} />
+            <Row
+              key={a.id}
+              a={a}
+              week={weekLines[a.id] ?? null}
+              canEdit={canEdit}
+              onEdit={() => setOpen(a.id)}
+            />
           ))}
         </ul>
       )}
       {canEdit && open === null && (
-        <Button type="button" variant="primary" className="self-start" onClick={() => setOpen("new")} disabled={!accounts.length}>
+        <Button
+          type="button"
+          variant="primary"
+          className="self-start"
+          onClick={() => setOpen("new")}
+          disabled={!accounts.length}
+        >
           New comment to DM
         </Button>
       )}
@@ -43,29 +60,62 @@ export function AutomationsList({
           label={editing ? `Edit “${editing.name}”` : "New comment to DM"}
           onClose={() => setOpen(null)}
         >
-          <p className="text-ink-2 text-sm">When someone comments a word, Waggle sends them a message.</p>
-          <CommentDmForm key={open} accounts={accounts} editing={editing} onDone={() => setOpen(null)} />
+          <p className="text-ink-2 text-sm">
+            When someone comments a word, Waggle sends them a message.
+          </p>
+          <CommentDmForm
+            key={open}
+            accounts={accounts}
+            editing={editing}
+            onDone={() => setOpen(null)}
+          />
         </SidePanel>
       )}
       {!accounts.length && (
-        <p className="meta">Connect Instagram, Facebook, TikTok, Threads, LinkedIn or YouTube first.</p>
+        <p className="meta">
+          Connect Instagram, Facebook, TikTok, Threads, LinkedIn or YouTube first.
+        </p>
       )}
     </div>
   );
 }
 
-function Row({ a, canEdit, onEdit }: { a: CommentAutomation; canEdit: boolean; onEdit: () => void }) {
-  const [state, toggle, toggling] = useActionState<AutomationFormState, FormData>(toggleCommentDm, {});
-  const [delState, remove, removing] = useActionState<AutomationFormState, FormData>(deleteCommentDm, {});
+function Row({
+  a,
+  week,
+  canEdit,
+  onEdit,
+}: {
+  a: CommentAutomation;
+  week: string | null;
+  canEdit: boolean;
+  onEdit: () => void;
+}) {
+  const [state, toggle, toggling] = useActionState<AutomationFormState, FormData>(
+    toggleCommentDm,
+    {},
+  );
+  const [delState, remove, removing] = useActionState<AutomationFormState, FormData>(
+    deleteCommentDm,
+    {},
+  );
   const [confirm, setConfirm] = useState(false);
-  const words = a.keywords.length ? a.keywords.map((k) => `“${k}”`).join(", ") : "any comment";
+  const words =
+    a.trigger === "story_mention"
+      ? "a story mention"
+      : a.keywords.length
+        ? a.keywords.map((k) => `“${k}”`).join(", ")
+        : "any comment";
   return (
     <li className="flex flex-wrap items-start gap-3 px-4 py-3.5">
       <PlatformMark platform={a.platform} size={30} />
       <span className="flex min-w-[200px] flex-1 flex-col">
         <b className="font-semibold">{a.name}</b>
+        {/* Automations round 2: where it runs and its week, from Zernio's run logs. */}
+        {week && <span className="text-ink-2 text-sm">{week}</span>}
         <span className="meta">
-          {words} · {a.postTitle ? `Post: ${a.postTitle}` : "Any post"} · {a.stats.dmsSent || a.stats.triggered} sent
+          {words} · {a.postTitle ? `Post: ${a.postTitle}` : "Any post"} ·{" "}
+          {a.stats.dmsSent || a.stats.triggered} sent
           {a.stats.dmsFailed ? ` · ${a.stats.dmsFailed} couldn't be sent` : ""}
           {a.stats.linkClicks ? ` · ${a.stats.linkClicks} link clicks` : ""}
         </span>
