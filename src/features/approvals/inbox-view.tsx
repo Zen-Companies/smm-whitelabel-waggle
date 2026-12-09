@@ -109,7 +109,9 @@ import { InboxFiltersButton, InboxSortBar } from "./inbox-filters";
 
 import { MarkConversationSeen, MoveSenderButton } from "./inbox-row-client";
 
-import { isEmailPlatform } from "@/features/inbox";
+import { IgnorePersonLink, IgnoreUndoRows, IgnoringLine } from "./ignore-person";
+
+import { isEmailPlatform, personIgnoredAt } from "@/features/inbox";
 
 import { InboxLive } from "./inbox-live";
 
@@ -477,7 +479,8 @@ function SentFooter({ entry }: { entry: InboxEntry & { status: string } }) {
   const done: Record<string, string> = {
     handled: "Marked as handled",
 
-    ignored: "Ignored: it looked like spam",
+    // Ignore a person (9 Dec): hidden because the owner ignores them.
+    ignored: entry.ignoredPerson ? "Ignored person" : "Ignored: it looked like spam",
 
     rejected: "You chose not to reply",
   };
@@ -930,6 +933,17 @@ export async function InboxView({
     ? await loadConversation(supabase, tenant.id, selected.itemId)
     : null;
 
+  // Ignore a person (approved 9 Dec): Owners and Admins ignore a person from their conversation
+  // (DMs and comments; reviews and calls have no person to ignore).
+  const personKind = selected?.kind === "dm" || selected?.kind === "comment";
+
+  const ignoredAt =
+    selected && personKind ? await personIgnoredAt(supabase, tenant.id, selected.itemId) : null;
+
+  const canIgnore = can(tenant.role, "brand.settings");
+
+  const personName = selected?.authorName ?? "A customer";
+
   // T67: a WhatsApp chat past its 24 hours can only be restarted with an approved template.
 
   const waWindow =
@@ -1100,12 +1114,10 @@ export async function InboxView({
               ) : entries.length === 0 ? (
                 empty
               ) : (
-                <ul
+                <IgnoreUndoRows
                   className="flex flex-col gap-0.5"
-
-                  aria-label={found ? "Search results" : "Conversations"}
-                >
-                  {entries.map((e, i) => {
+                  label={found ? "Search results" : "Conversations"}
+                  items={entries.map((e, i) => {
                     const meta = metaOf.get(e.itemId);
 
                     const heading =
@@ -1115,44 +1127,50 @@ export async function InboxView({
                         ? meta.group
                         : null;
 
-                    return (
-                      <Fragment key={e.itemId}>
-                        {heading && (
-                          <li className="label flex items-center gap-1.5 px-3 pt-3 pb-1">
-                            {GROUP_LABELS[heading]}
+                    return {
+                      itemId: e.itemId,
 
-                            <span className="text-ink-3 tabular-nums">
-                              {groupCounts.get(heading) ?? 0}
-                            </span>
-                          </li>
-                        )}
+                      groupKey: meta?.groupKey ?? null,
 
-                        <Row
-                          entry={e}
+                      row: (
+                        <Fragment key={e.itemId}>
+                          {heading && (
+                            <li className="label flex items-center gap-1.5 px-3 pt-3 pb-1">
+                              {GROUP_LABELS[heading]}
 
-                          meta={meta}
+                              <span className="text-ink-3 tabular-nums">
+                                {groupCounts.get(heading) ?? 0}
+                              </span>
+                            </li>
+                          )}
 
-                          link={link(e.itemId)}
+                          <Row
+                            entry={e}
 
-                          q={found ? q : undefined}
+                            meta={meta}
 
-                          now={now}
+                            link={link(e.itemId)}
 
-                          selected={e.itemId === selected?.itemId}
+                            q={found ? q : undefined}
 
-                          action={
-                            updatesView && canMove ? (
-                              <MoveSenderButton
-                                itemId={e.itemId}
-                                name={e.authorName ?? "this sender"}
-                              />
-                            ) : undefined
-                          }
-                        />
-                      </Fragment>
-                    );
+                            now={now}
+
+                            selected={e.itemId === selected?.itemId}
+
+                            action={
+                              updatesView && canMove ? (
+                                <MoveSenderButton
+                                  itemId={e.itemId}
+                                  name={e.authorName ?? "this sender"}
+                                />
+                              ) : undefined
+                            }
+                          />
+                        </Fragment>
+                      ),
+                    };
                   })}
-                </ul>
+                />
               )}
 
               {!found && !updatesView && emptyState !== "connect" && updatesCount > 0 && (
@@ -1199,6 +1217,17 @@ export async function InboxView({
                 <ConversationPane
                   entry={selected}
 
+                  notice={
+                    ignoredAt ? (
+                      <IgnoringLine
+                        key={`ignoring-${selected.itemId}`}
+                        itemId={selected.itemId}
+                        name={personName}
+                        canChange={canIgnore}
+                      />
+                    ) : null
+                  }
+
                   newCount={selectedMeta?.automated ? 0 : (selectedMeta?.newMessages ?? 0)}
 
                   newSince={seenAt}
@@ -1235,7 +1264,21 @@ export async function InboxView({
 
               {conversation && (
                 <div className="border-line min-h-0 overflow-y-auto border-t p-5 lg:border-t-0 lg:border-l">
-                  <ContextPanel context={conversation.context} />
+                  <ContextPanel
+                    context={conversation.context}
+                    footer={
+                      personKind && canIgnore && !ignoredAt ? (
+                        <IgnorePersonLink
+                          key={`ignore-${selected.itemId}`}
+                          itemId={selected.itemId}
+                          groupKey={selectedMeta?.groupKey ?? null}
+                          name={personName}
+                          index={index}
+                          backHref={link()}
+                        />
+                      ) : null
+                    }
+                  />
                 </div>
               )}
             </div>

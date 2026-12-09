@@ -62,6 +62,8 @@ export interface InboxEntry {
   attachments?: Attachment[];
   /** T72: false when the account it came in on stopped connecting (sending can't work). */
   accountActive?: boolean;
+  /** Ignore a person (9 Dec): hidden because the owner ignores its sender. */
+  ignoredPerson?: boolean;
 }
 
 export interface InboxData {
@@ -351,11 +353,13 @@ export async function loadTodaySummary(
       p_tenant_id: tenantId,
       p_statuses: [...NEEDS_OWNER],
     }),
+    // Ignore a person (9 Dec): nothing about an ignored person reaches the day's line.
     supabase
       .from("inbound_items")
       .select("id", { count: "exact", head: true })
       .eq("tenant_id", tenantId)
       .eq("status", "ignored")
+      .eq("ignored_person", false)
       .gte("received_at", since),
     supabase
       .from("inbound_items")
@@ -394,6 +398,7 @@ export async function loadTodayActivity(
       .select("id, kind, author_name, text, received_at")
       .eq("tenant_id", tenantId)
       .eq("status", "ignored")
+      .eq("ignored_person", false)
       .gte("received_at", since)
       .order("received_at", { ascending: false })
       .limit(limit),
@@ -563,7 +568,7 @@ export async function loadEntries(
   let query = supabase
     .from("inbound_items")
     .select(
-      "id, kind, status, attempts, author_name, text, received_at, category, confidence, classifier_used, permalink, hidden_on_platform_at, review_recommends, review_rating, conversation_id, answered_on_platform_at, call_voicemail, call_duration_seconds, attachments, " +
+      "id, kind, status, attempts, author_name, text, received_at, category, confidence, classifier_used, permalink, hidden_on_platform_at, review_recommends, review_rating, conversation_id, answered_on_platform_at, call_voicemail, call_duration_seconds, attachments, ignored_person, " +
         "social_accounts (platform, status), conversations (last_customer_message_at, subject)",
     )
     .eq("tenant_id", tenantId);
@@ -593,6 +598,7 @@ export async function loadEntries(
     call_voicemail: boolean | null;
     call_duration_seconds: number | null;
     attachments: unknown;
+    ignored_person: boolean | null;
     social_accounts: { platform: string; status: string } | null;
     conversations: { last_customer_message_at: string | null; subject: string | null } | null;
   }[];
@@ -657,6 +663,7 @@ export async function loadEntries(
       answeredOnPlatformAt: r.answered_on_platform_at,
       attachments: parseAttachments(r.attachments),
       accountActive: (r.social_accounts?.status ?? "active") === "active",
+      ignoredPerson: r.ignored_person === true,
       subject: r.conversations?.subject ?? null,
       call:
         r.kind === "call"

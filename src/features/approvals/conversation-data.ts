@@ -103,7 +103,9 @@ export function activityLines(
         else if (to === "new" && d.reason === "retry") text = "Trying again";
         else if (to === "handled")
           text = d.reason === "answered_together" ? null : "Marked as handled";
-        else if (to === "ignored") text = "Hidden as spam";
+        else if (to === "ignored")
+          // Ignore a person (9 Dec): hidden because the owner ignores them.
+          text = d.reason === "ignored_person" ? "Ignored person" : "Hidden as spam";
         else if (to === "paused") text = "Waiting for the account to reconnect";
         break;
       case "draft_created":
@@ -181,7 +183,8 @@ export async function loadConversation(
   };
 
   // Inbox by sender (26 Nov): the whole row: a person's DMs, an email sender across threads, a
-  // commenter across posts. The latest 50, shown oldest first.
+  // commenter across posts. The latest 50, shown oldest first. Spam stays out; an ignored
+  // person's own messages stay in (Ignore a person, 9 Dec).
   const columns =
     "id, text, received_at, status, attachments, permalink, post_caption, conversations (subject)";
   const grouped = item.group_key && (item.kind === "dm" || item.kind === "comment");
@@ -191,7 +194,7 @@ export async function loadConversation(
         .select(columns)
         .eq("tenant_id", tenantId)
         .eq("group_key", item.group_key!)
-        .or(`status.neq.ignored,id.eq.${item.id}`)
+        .or(`status.neq.ignored,ignored_person.is.true,id.eq.${item.id}`)
         .order("received_at", { ascending: false })
         .limit(50)
     : item.conversation_id
@@ -200,7 +203,7 @@ export async function loadConversation(
           .select(columns)
           .eq("tenant_id", tenantId)
           .eq("conversation_id", item.conversation_id)
-          .or(`status.neq.ignored,id.eq.${item.id}`)
+          .or(`status.neq.ignored,ignored_person.is.true,id.eq.${item.id}`)
           .order("received_at", { ascending: false })
           .limit(50)
       : await supabase.from("inbound_items").select(columns).eq("id", item.id);

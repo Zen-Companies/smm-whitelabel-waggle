@@ -1286,6 +1286,8 @@ export type Database = {
         Row: {
           automated: boolean
           automated_reason: string | null
+          ignored_at: string | null
+          ignored_by: string | null
           moved_by: string | null
           moved_to_for_you_at: string | null
           sender_key: string
@@ -1296,6 +1298,8 @@ export type Database = {
         Insert: {
           automated?: boolean
           automated_reason?: string | null
+          ignored_at?: string | null
+          ignored_by?: string | null
           moved_by?: string | null
           moved_to_for_you_at?: string | null
           sender_key: string
@@ -1306,6 +1310,8 @@ export type Database = {
         Update: {
           automated?: boolean
           automated_reason?: string | null
+          ignored_at?: string | null
+          ignored_by?: string | null
           moved_by?: string | null
           moved_to_for_you_at?: string | null
           sender_key?: string
@@ -1343,6 +1349,7 @@ export type Database = {
           created_at: string
           hidden_on_platform_at: string | null
           id: string
+          ignored_person: boolean
           kind: string
           last_error: string | null
           locked_at: string | null
@@ -1383,6 +1390,7 @@ export type Database = {
           created_at?: string
           hidden_on_platform_at?: string | null
           id?: string
+          ignored_person?: boolean
           kind: string
           last_error?: string | null
           locked_at?: string | null
@@ -1422,6 +1430,7 @@ export type Database = {
           created_at?: string
           hidden_on_platform_at?: string | null
           id?: string
+          ignored_person?: boolean
           kind?: string
           last_error?: string | null
           locked_at?: string | null

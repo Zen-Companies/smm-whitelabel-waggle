@@ -105,6 +105,8 @@ export function rowNote(entry: InboxEntry & { status: string }): RowNote {
       };
     }
     case "ignored":
+      // Ignore a person (9 Dec): hidden because the owner ignores them.
+      if (entry.ignoredPerson) return { tone: "none", text: "Ignored person" };
       return { tone: "none", text: "Ignored: looked like spam" };
     case "handled":
       return { tone: "done", text: "Handled by you" };
