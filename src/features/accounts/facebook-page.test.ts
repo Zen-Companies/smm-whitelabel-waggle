@@ -12,6 +12,7 @@ import {
   pickDecision,
   pickedHref,
   pickErrorHref,
+  traceOf,
   usesOwnPicker,
   validPick,
   type PickCookie,
@@ -86,6 +87,26 @@ describe("return addresses", () => {
     );
     expect(pickErrorHref(ctx, "no_facebook_pages")).toBe(
       "/settings/accounts?connecting=facebook&error=no_facebook_pages&platform=facebook",
+    );
+  });
+
+  it("carries Zernio's request_id and stage to the final redirect (8 Dec)", () => {
+    const ctx = { via: "here" as const, origin: "/settings/accounts", firstAccount: false };
+    const trace = traceOf(new URLSearchParams("request_id=req_123&stage=select_page&step=x"));
+    expect(trace).toEqual({ requestId: "req_123", stage: "select_page" });
+    expect(pickedHref(ctx, { accountId: "a1", username: null, profileId: "p1" }, trace)).toBe(
+      "/settings/accounts?connecting=facebook&connected=facebook&accountId=a1&profileId=p1&request_id=req_123&stage=select_page",
+    );
+    expect(pickErrorHref(ctx, "no_facebook_pages", trace)).toBe(
+      "/settings/accounts?connecting=facebook&error=no_facebook_pages&platform=facebook&request_id=req_123&stage=select_page",
+    );
+    // Odd values are left out, and none sent means none added.
+    expect(traceOf(new URLSearchParams("request_id=a%20b&stage=" + "s".repeat(41)))).toEqual({
+      requestId: null,
+      stage: null,
+    });
+    expect(pickErrorHref(ctx, "x", traceOf(new URLSearchParams()))).toBe(
+      "/settings/accounts?connecting=facebook&error=x&platform=facebook",
     );
   });
 });

@@ -20,7 +20,7 @@ export async function loadUnfinishedConnect(
   const since = new Date(now.getTime() - CONNECT_ABANDON_AFTER_MS).toISOString();
   const { data, error } = await supabase
     .from("connect_attempts")
-    .select("id, platform, started_at, outcome")
+    .select("id, platform, started_at, outcome, came_back_at, owner_reason")
     .eq("tenant_id", tenantId)
     .gte("started_at", since)
     .order("started_at", { ascending: false })
@@ -36,8 +36,15 @@ export async function loadUnfinishedConnect(
     platform: r.platform,
     startedAt: r.started_at,
     outcome: r.outcome,
+    cameBackAt: r.came_back_at,
+    ownerReason: r.owner_reason,
   }));
   const open = unfinishedConnect(tries, connectedPlatforms, now, 0);
   if (!open) return null;
-  return { id: open.id, platform: open.platform, ...unfinishedTimers(open, now) };
+  return {
+    id: open.id,
+    platform: open.platform,
+    ...unfinishedTimers(open, now),
+    ask: !!open.cameBackAt && !open.ownerReason,
+  };
 }

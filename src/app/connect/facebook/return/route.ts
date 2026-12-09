@@ -15,6 +15,7 @@ import {
   pickErrorHref,
   pickedHref,
   sealPick,
+  traceOf,
   type PickCookie,
 } from "@/features/accounts";
 import { getTenantFor } from "@/features/tenants";
@@ -33,12 +34,14 @@ const go = (request: NextRequest, href: string) =>
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
   const ctx = parseReturnContext(params);
+  // Zernio's request_id and stage, kept to the final redirect (8 Dec).
+  const trace = traceOf(params);
   if (!asksForPage(params)) return go(request, passThroughHref(ctx, params));
 
   const tenant = await getTenantFor("accounts.manage");
   if (!tenant) return go(request, connectErrorHref(ctx.origin, "not_allowed", "facebook"));
   const ret = parseSelectPageReturn(params);
-  if (!ret) return go(request, pickErrorHref(ctx, "invalid_callback"));
+  if (!ret) return go(request, pickErrorHref(ctx, "invalid_callback", trace));
   // The sign-in is for the business open now (another tab may have switched it).
   if (!tenant.zernioProfileId || tenant.zernioProfileId !== ret.profileId) {
     return go(request, connectErrorHref(ctx.origin, "expired", "facebook"));
@@ -55,13 +58,16 @@ export async function GET(request: NextRequest) {
     origin: ctx.origin,
     firstAccount: ctx.firstAccount,
     createdAt: Date.now(),
+    requestId: trace.requestId,
+    stage: trace.stage,
   };
   const db = getServiceClient();
   try {
     const { pages } = await loadPickerPages({ db }, tenant, pick);
     const decision = pickDecision(pages);
     // Today's "Facebook didn't share a Page" (setup and Settings say it in place).
-    if (decision.kind === "none") return go(request, pickErrorHref(ctx, "no_facebook_pages"));
+    if (decision.kind === "none")
+      return go(request, pickErrorHref(ctx, "no_facebook_pages", trace));
     if (decision.kind === "auto") {
       const account = await connectPickedPage(
         { db },
@@ -69,11 +75,15 @@ export async function GET(request: NextRequest) {
       );
       return go(
         request,
-        pickedHref(ctx, {
-          accountId: account.accountId,
-          username: account.username,
-          profileId: ret.profileId,
-        }),
+        pickedHref(
+          ctx,
+          {
+            accountId: account.accountId,
+            username: account.username,
+            profileId: ret.profileId,
+          },
+          trace,
+        ),
       );
     }
   } catch (error) {

@@ -9,6 +9,8 @@ import { connectNoteCopy, safeContinueUrl } from "./connect-note";
 import { startConnect } from "./start-connect";
 import type { UnfinishedConnect } from "./connect-unfinished";
 import { ConnectTrouble, UnfinishedNote } from "./connect-unfinished-note";
+import { ConnectAsk } from "./connect-ask";
+import { noteConnectTap, rememberTap } from "./connect-tap";
 
 /** The channel /connect/done tells: "this one is connected". */
 export const CONNECT_CHANNEL = "waggle-connect";
@@ -104,11 +106,15 @@ export function ConnectButton({
 
   const begin = () =>
     startTransition(async () => {
+      // 8 Dec: the browser's details go with the start; the tap is remembered once it leaves.
+      noteConnectTap();
       const r = await startConnect(id, "here", here);
       if (r.kind === "go") {
         const url = safeContinueUrl(r.url) ?? (r.url.startsWith("/") ? r.url : null);
-        if (url) window.location.assign(url);
-        else
+        if (url) {
+          rememberTap(id);
+          window.location.assign(url);
+        } else
           setPhase({ at: "error", text: `Couldn't start connecting ${label}. Please try again.` });
       } else if (r.kind === "note") setPhase({ at: "note" });
       else if (r.kind === "connected") router.refresh();
@@ -122,9 +128,11 @@ export function ConnectButton({
     const tab = window.open("", "_blank");
     if (tab) tab.opener = null;
     setPhase({ at: "waiting", url: null, blocked: !tab, after: null });
+    noteConnectTap();
     startTransition(async () => {
       const r = await startConnect(id, "tab", here);
       if (r.kind === "open") {
+        rememberTap(id);
         const url = safeContinueUrl(r.url);
         if (!url) {
           tab?.close();
@@ -165,25 +173,36 @@ export function ConnectButton({
           {phase.text}
         </p>
       )}
-      {phase.at === "idle" && unfinished && unfinished.id !== retriedId && (
-        <UnfinishedNote
-          unfinished={unfinished}
-          label={label}
-          tryAgain={
-            <Button
-              type="button"
-              variant="primary"
-              disabled={pending}
-              onClick={() => {
-                setRetriedId(unfinished.id);
-                begin();
-              }}
-            >
-              Try again
-            </Button>
-          }
-        />
-      )}
+      {/* "What happened?" (8 Dec) on coming back without finishing; until then, or after ×,
+          the "Didn't finish?" tips. */}
+      <ConnectAsk
+        platform={id}
+        label={label}
+        initial={unfinished?.ask ? { attemptId: unfinished.id, platform: id } : null}
+        onTryAgain={begin}
+        paused={phase.at !== "idle" && phase.at !== "error"}
+        fallback={
+          phase.at === "idle" && unfinished && unfinished.id !== retriedId ? (
+            <UnfinishedNote
+              unfinished={unfinished}
+              label={label}
+              tryAgain={
+                <Button
+                  type="button"
+                  variant="primary"
+                  disabled={pending}
+                  onClick={() => {
+                    setRetriedId(unfinished.id);
+                    begin();
+                  }}
+                >
+                  Try again
+                </Button>
+              }
+            />
+          ) : null
+        }
+      />
       {trouble && (phase.at === "idle" || phase.at === "error") && <ConnectTrouble />}
       {phase.at === "note" && (
         <div ref={box} data-connect-open className="basis-full pt-1">

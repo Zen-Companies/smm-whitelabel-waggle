@@ -181,6 +181,13 @@ describe("connectFailedDetails", () => {
     );
     expect(connectFailedDetails({ ...base, isUserFixable: false }).connect_fixable).toBe("no");
   });
+  it("stuck (8 Dec): the CRM hears stuck instead of abandoned", () => {
+    expect(
+      connectFailedDetails({ ...base, outcome: "abandoned", error: null, stuck: true })
+        .connect_error,
+    ).toBe("stuck");
+    expect(connectFailedDetails({ ...base, stuck: false }).connect_error).toBe("no_facebook_pages");
+  });
 });
 
 describe("mayQueueConnectFailed", () => {
