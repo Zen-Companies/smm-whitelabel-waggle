@@ -5,6 +5,8 @@ import {
   ignoringLine,
   initialsOf,
   UNDO_IGNORE_MS,
+  undoLineStale,
+  undoMsLeft,
 } from "./ignore-words";
 
 describe("ignore a person: the approved words (9 Dec)", () => {
@@ -37,5 +39,19 @@ describe("initialsOf", () => {
     expect(initialsOf("@jun.tan")).toBe("JT");
     expect(initialsOf("carlo")).toBe("C");
     expect(initialsOf("  ")).toBe("?");
+  });
+});
+
+describe("the Undo line's 6 seconds (staging test, 9 Dec)", () => {
+  it("count from when the line first shows, not from the tap", () => {
+    expect(undoMsLeft(null, 10_000)).toBeNull();
+    expect(undoMsLeft(10_000, 10_000)).toBe(6_000);
+    expect(undoMsLeft(10_000, 14_500)).toBe(1_500);
+    expect(undoMsLeft(10_000, 20_000)).toBe(0);
+  });
+
+  it("a line not shown within a minute of the Ignore is dropped", () => {
+    expect(undoLineStale(0, 3_000)).toBe(false);
+    expect(undoLineStale(0, 60_001)).toBe(true);
   });
 });

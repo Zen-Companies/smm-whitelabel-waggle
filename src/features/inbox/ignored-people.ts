@@ -42,6 +42,19 @@ export function senderKeyOf(item: {
   return senderKeyFor({ kind: "comment", authorName: item.authorName ?? null });
 }
 
+/**
+ * Settings › Ignored people's name for a person (staging test, 9 Dec: it showed "Sam Rivera" one
+ * day and "sam.rivera" the next, from whichever message came last). The DM conversation's name,
+ * the one the Inbox conversation shows, wins over a comment's handle; then their latest message's
+ * name; then "A customer".
+ */
+export function ignoredPersonName(input: {
+  conversationName: string | null | undefined;
+  latestAuthorName: string | null | undefined;
+}): string {
+  return input.conversationName?.trim() || input.latestAuthorName?.trim() || "A customer";
+}
+
 /** Whether a sender row says the person is ignored now. */
 export function isIgnoredSender(row: { ignored_at: string | null } | null | undefined): boolean {
   return !!row?.ignored_at;

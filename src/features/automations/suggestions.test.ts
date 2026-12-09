@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  asksFor,
   asksForMenu,
+  oneAnswerKind,
+  ownerAnswerFrom,
+  SUGGESTION_WORD,
   menuAnswerFrom,
   suggestAutomations,
   suggestionAutomation,
@@ -10,12 +14,13 @@ import {
 
 const busyCafe: ReadSignals = {
   platform: "instagram",
+  businessType: "food",
   messages: 41,
-  menuAsks: 4,
+  asks: 4,
   priceAsks: 6,
   pricePosts: 3,
   storyMentions: null,
-  menu: { link: "harbourbean.ph/menu", answer: null },
+  answer: { link: "harbourbean.ph/menu", answer: null },
   businessName: "Harbour Bean",
 };
 
@@ -53,16 +58,16 @@ describe("suggestAutomations (Automations round 2, approved 9 Dec)", () => {
   });
 
   it("the menu needs both people asking and a menu answer in the business info", () => {
-    expect(suggestAutomations({ ...busyCafe, menu: null })!.suggestions.map((s) => s.kind)).toEqual(
-      ["story_thanks"],
-    );
     expect(
-      suggestAutomations({ ...busyCafe, menuAsks: 0 })!.suggestions.map((s) => s.kind),
+      suggestAutomations({ ...busyCafe, answer: null })!.suggestions.map((s) => s.kind),
     ).toEqual(["story_thanks"]);
+    expect(suggestAutomations({ ...busyCafe, asks: 0 })!.suggestions.map((s) => s.kind)).toEqual([
+      "story_thanks",
+    ]);
     expect(
       suggestAutomations({
         ...busyCafe,
-        menu: { link: null, answer: "Coffee, cakes, sandwiches." },
+        answer: { link: null, answer: "Coffee, cakes, sandwiches." },
       })!.suggestions[0].message,
     ).toBe("Here's our menu, {first name}: Coffee, cakes, sandwiches.");
   });
@@ -71,7 +76,7 @@ describe("suggestAutomations (Automations round 2, approved 9 Dec)", () => {
     const quiet = suggestAutomations({
       ...busyCafe,
       messages: 3,
-      menuAsks: 0,
+      asks: 0,
       priceAsks: 0,
       pricePosts: 0,
     })!;
@@ -92,7 +97,7 @@ describe("suggestAutomations (Automations round 2, approved 9 Dec)", () => {
     const full = suggestAutomations({ ...busyCafe, messages: 4 })!;
     expect(full.suggestions).toHaveLength(3);
     expect(full.price).toBeNull();
-    const one = suggestAutomations({ ...busyCafe, priceAsks: 1, pricePosts: 1, menuAsks: 1 })!;
+    const one = suggestAutomations({ ...busyCafe, priceAsks: 1, pricePosts: 1, asks: 1 })!;
     expect(one.price).toEqual({ why: "1 person asked about prices" });
     expect(one.suggestions[0].why).toBe("1 person asked for your menu");
   });
@@ -177,5 +182,176 @@ describe("suggestionAutomation (what Zernio gets)", () => {
 
   it("the giveaway waits for the next post", () => {
     expect(suggestionAutomation({ kind: "giveaway", message: "You're in" }, "acc")).toBeNull();
+  });
+});
+
+describe("round 3: the one-answer row follows the business type (approved 9 Dec)", () => {
+  const plumber: ReadSignals = {
+    platform: "facebook",
+    businessType: "services",
+    messages: 30,
+    asks: 5,
+    priceAsks: 4,
+    pricePosts: 2,
+    storyMentions: null,
+    answer: { link: "rivera-plumbing.ph/book", answer: null },
+    businessName: "Rivera Plumbing",
+  };
+
+  it("T1, a plumber: QUOTE with the board's message, and the prices ✓ line", () => {
+    expect(suggestAutomations(plumber)).toEqual({
+      suggestions: [
+        {
+          kind: "quote",
+          why: "5 people asked for a quote",
+          title: "Reply to anyone who comments QUOTE",
+          message:
+            "Thanks {first name}! Tell us what you need and your area, or book a call here: rivera-plumbing.ph/book",
+          where: "One answer for everyone · on all your posts",
+          on: true,
+        },
+      ],
+      price: { why: "4 people asked about prices, on 2 different posts" },
+    });
+    // On Instagram too: trades don't get story thanks (decision 2).
+    expect(
+      suggestAutomations({ ...plumber, platform: "instagram" })!.suggestions.map((s) => s.kind),
+    ).toEqual(["quote"]);
+  });
+
+  it("T2, a vague category: the INFO fallback, only with a website link", () => {
+    const studio: ReadSignals = {
+      ...plumber,
+      platform: "instagram",
+      businessType: null,
+      asks: 3,
+      priceAsks: 0,
+      pricePosts: 0,
+      answer: { link: "northpixel.studio", answer: null },
+    };
+    expect(suggestAutomations(studio)!.suggestions).toEqual([
+      {
+        kind: "info",
+        why: "3 people asked for more info",
+        title: "Send your website to anyone who comments INFO",
+        message: "Here you go, {first name}: northpixel.studio",
+        where: "One answer for everyone · on all your posts",
+        on: true,
+      },
+    ]);
+    expect(suggestAutomations({ ...studio, answer: null })).toBeNull();
+    expect(oneAnswerKind("something-new")).toBe("info");
+    expect(oneAnswerKind(undefined)).toBe("info");
+  });
+
+  it("a salon: BOOK and story thanks on Instagram", () => {
+    const salon = suggestAutomations({
+      ...plumber,
+      platform: "instagram",
+      businessType: "beauty",
+      asks: 1,
+      priceAsks: 0,
+      answer: { link: "https://glow.ph/book", answer: null },
+      businessName: "Glow Salon",
+    })!;
+    expect(salon.suggestions.map((s) => [s.kind, s.why, s.title])).toEqual([
+      ["book", "1 person asked to book", "Send your booking link to anyone who comments BOOK"],
+      ["story_thanks", null, "Thank people who mention you in a story"],
+    ]);
+    expect(salon.suggestions[0].message).toBe(
+      "Here's where to book, {first name}: https://glow.ph/book",
+    );
+  });
+
+  it("every type's word, title and why line", () => {
+    const row = (businessType: string) =>
+      suggestAutomations({
+        ...plumber,
+        businessType,
+        asks: 2,
+        priceAsks: 0,
+        answer: { link: "x.ph/a", answer: null },
+      })!.suggestions[0];
+    expect(row("health").title).toBe("Send your booking link to anyone who comments BOOK");
+    expect(row("fitness").why).toBe("2 people asked to book");
+    expect([row("shop").title, row("shop").why]).toEqual([
+      "Send your shop link to anyone who comments SHOP",
+      "2 people asked where to buy",
+    ]);
+    expect([row("realestate").title, row("realestate").why]).toEqual([
+      "Send your listings to anyone who comments VIEW",
+      "2 people asked about listings",
+    ]);
+    expect(row("food").why).toBe("2 people asked for your menu");
+  });
+
+  it("no link: no row (only the menu may be a short answer); nobody asked: no row", () => {
+    const noLink = { ...plumber, answer: { link: null, answer: "Call us on 0917 000 0000" } };
+    expect(suggestAutomations(noLink)!.suggestions).toEqual([]);
+    expect(suggestAutomations({ ...plumber, answer: null })!.suggestions).toEqual([]);
+    expect(suggestAutomations({ ...plumber, asks: 0, priceAsks: 0 })).toBeNull();
+  });
+
+  it("story thanks only for food, beauty, fitness and shop", () => {
+    const story = (businessType: string | null) =>
+      suggestAutomations({ ...busyCafe, businessType, asks: 0 })?.suggestions.some(
+        (s) => s.kind === "story_thanks",
+      ) ?? false;
+    expect(["food", "beauty", "fitness", "shop"].map(story)).toEqual([true, true, true, true]);
+    expect(["services", "realestate", "health", "other", null].map(story)).toEqual([
+      false,
+      false,
+      false,
+      false,
+      false,
+    ]);
+  });
+
+  it("asks per type; 'price list' is a menu ask only for food", () => {
+    expect(asksFor("menu", "Do you have a price list?")).toBe(true);
+    expect(asksFor("quote", "Do you have a price list?")).toBe(false);
+    expect(asksFor("quote", "Can I get a quote for a leaking pipe?")).toBe(true);
+    expect(asksFor("quote", "do you cover Makati?")).toBe(true);
+    expect(asksFor("book", "Any slots on Saturday?")).toBe(true);
+    expect(asksFor("book", "Love this colour")).toBe(false);
+    expect(asksFor("shop", "where to buy this?")).toBe(true);
+    expect(asksFor("view", "Is the unit still available?")).toBe(true);
+    expect(asksFor("info", "more details pls")).toBe(true);
+    expect(asksFor("info", "nice work!")).toBe(false);
+  });
+
+  it("finds the owner's link by the type's topic, titles first, nothing invented", () => {
+    const kb = [
+      { title: "Hours", content: "8 to 5, see https://rivera.ph/hours" },
+      { title: "Booking", content: "Book a call at rivera-plumbing.ph/book." },
+      { title: "Website", content: "northpixel.studio" },
+      { title: "Contact", content: "Email hi@northpixel.studio" },
+    ];
+    expect(ownerAnswerFrom("quote", kb)).toEqual({ link: "rivera-plumbing.ph/book", answer: null });
+    expect(ownerAnswerFrom("book", kb)).toEqual({ link: "rivera-plumbing.ph/book", answer: null });
+    expect(ownerAnswerFrom("info", kb)).toEqual({ link: "northpixel.studio", answer: null });
+    expect(ownerAnswerFrom("info", [kb[3]])).toBeNull();
+    expect(ownerAnswerFrom("shop", kb)).toBeNull();
+    expect(ownerAnswerFrom("view", [{ title: "Listings", content: "All our units." }])).toBeNull();
+    expect(
+      ownerAnswerFrom("view", [{ title: "Listings", content: "https://homes.ph/listings" }]),
+    ).toEqual({ link: "https://homes.ph/listings", answer: null });
+  });
+
+  it("the Zernio automation uses the type's word", () => {
+    expect(SUGGESTION_WORD).toMatchObject({ quote: "QUOTE", book: "BOOK", info: "INFO" });
+    expect(
+      suggestionAutomation({ kind: "quote", message: "Thanks {first name}! x.ph/book" }, "acc"),
+    ).toEqual({
+      name: "Reply to quotes: comment QUOTE",
+      accountId: "acc",
+      keywords: ["QUOTE"],
+      matchMode: "word",
+      dmMessage: "Thanks {{first_name}}! x.ph/book",
+      once: true,
+    });
+    expect(suggestionAutomation({ kind: "info", message: "Here" }, "acc")?.keywords).toEqual([
+      "INFO",
+    ]);
   });
 });

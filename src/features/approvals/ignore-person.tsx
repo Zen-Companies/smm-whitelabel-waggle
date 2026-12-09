@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useState, useSyncExternalStore, useTransition } from "react";
-import { ignoredLine, ignoringLine, UNDO_IGNORE_MS } from "./ignore-words";
+import { ignoredLine, ignoringLine, undoLineStale, undoMsLeft } from "./ignore-words";
 import { ignorePersonAction, unignorePersonAction } from "./ignore-person-actions";
 
 // Ignore a person (approved 9 Dec, board "Ignore a person"). One tap on "Ignore this person"
@@ -17,7 +17,13 @@ type Pending = {
   name: string;
   /** Where the row was in the list. */
   index: number;
-  at: number;
+  /** When the Ignore happened (a line not shown within UNDO_LINE_WAIT_MS is dropped). */
+  ignoredAt: number;
+  /**
+   * When the Undo line first showed in the Inbox; null until then. The 6 seconds start here, not
+   * at the tap, so the trip back to the Inbox doesn't eat into them (staging test, 9 Dec).
+   */
+  at: number | null;
   restoring?: boolean;
   error?: string;
 };
@@ -70,7 +76,14 @@ export function IgnorePersonLink({
               setError(res.error);
               return;
             }
-            setPending({ itemId, groupKey, name, index: Math.max(0, index), at: Date.now() });
+            setPending({
+              itemId,
+              groupKey,
+              name,
+              index: Math.max(0, index),
+              ignoredAt: Date.now(),
+              at: null,
+            });
             router.push(backHref);
           })
         }
@@ -102,16 +115,14 @@ export function IgnoreUndoRows({
 }) {
   const p = usePending();
 
-  // Time's up: the line goes (unless an Undo is on its way).
+  // Time's up: the line goes (unless an Undo is on its way). Counted from when it first showed.
   useEffect(() => {
     if (!p || p.restoring) return;
-    const left = UNDO_IGNORE_MS - (Date.now() - p.at);
-    const timer = setTimeout(
-      () => {
-        if (pending === p) setPending(null);
-      },
-      Math.max(0, left),
-    );
+    const left = undoMsLeft(p.at, Date.now());
+    if (left === null) return;
+    const timer = setTimeout(() => {
+      if (pending === p) setPending(null);
+    }, left);
     return () => clearTimeout(timer);
   }, [p]);
 
@@ -136,6 +147,12 @@ export function IgnoreUndoRows({
 function UndoRow({ p }: { p: Pending }) {
   const router = useRouter();
   const [, start] = useTransition();
+  // Shown: the 6 seconds start now (or, back in the Inbox long after the Ignore, it goes).
+  useEffect(() => {
+    if (p.at !== null || pending !== p) return;
+    const now = Date.now();
+    setPending(undoLineStale(p.ignoredAt, now) ? null : { ...p, at: now });
+  }, [p]);
   return (
     <li className="bg-honey-tint flex min-h-11 items-center gap-2 rounded-[14px] py-1 pr-1 pl-3">
       <span role="status" className="text-ink-2 min-w-0 flex-1 truncate">

@@ -47,7 +47,7 @@ export function finishLinkUsable(
 
 /**
  * Pure: where the link lands once signed in. Setup's Connect step while the business has no
- * account and setup isn't done (Instagram and Facebook open their "Before you connect" there);
+ * account and setup isn't done (each opens its "Before you connect" there; TikTok too since 9 Dec);
  * else Settings › Connected accounts. `finish` shows the "You started this on your phone" line.
  */
 export function finishLanding(
@@ -55,14 +55,25 @@ export function finishLanding(
   state: { setupDone: boolean; hasAccounts: boolean },
 ): string {
   if (state.setupDone || state.hasAccounts) return `/settings/accounts?finish=${platform}`;
-  const before = platform === "tiktok" ? "" : `&before=${platform}`;
-  return `/connect?finish=${platform}${before}`;
+  return `/connect?finish=${platform}&before=${platform}`;
 }
 
 /** Pure: why a link didn't work, from the ended page's address. */
 export type FinishEnded = "expired" | "other-login";
 export function parseFinishEnded(value: unknown): FinishEnded {
   return value === "other-login" ? "other-login" : "expired";
+}
+
+/**
+ * Pure: the "Didn't finish connecting <Platform>?" try to show, given the platform the finish
+ * link opened. That one is being finished here, so its old note gives way to the finish line
+ * (staging test, 9 Dec: both showed under the same tile).
+ */
+export function unfinishedBesideFinish<T extends { platform: string }>(
+  unfinished: T | null,
+  finishing: string | null,
+): T | null {
+  return unfinished && finishing && unfinished.platform === finishing ? null : unfinished;
 }
 
 /** Pure: the line on the computer once the link opened Connect. */

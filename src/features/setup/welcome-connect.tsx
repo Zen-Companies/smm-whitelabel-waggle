@@ -9,6 +9,7 @@ import {
   ConnectAsk,
   ConnectTrouble,
   finishStartedLine,
+  unfinishedBesideFinish,
   UnfinishedNote,
   type UnfinishedConnect,
 } from "@/features/accounts";
@@ -164,7 +165,7 @@ function ConnectTile({
     box,
     "hover:border-honey min-h-[68px] cursor-pointer transition-colors duration-150",
   );
-  // Instagram and Facebook: "Before you connect" first, in place (23 Nov).
+  // Instagram, Facebook and TikTok (9 Dec): "Before you connect" first, in place (23 Nov).
   if (BEFORE_CONNECT.has(id)) {
     return (
       <Link
@@ -220,7 +221,7 @@ export function WelcomeConnect({
   statuses: PlatformStatuses;
   /** "See all N platforms" opened. */
   all: boolean;
-  /** "Before you connect" open for this platform (Instagram or Facebook). */
+  /** "Before you connect" open for this platform (Instagram, Facebook or TikTok). */
   before: string | null;
   problem: ConnectProblem | null;
   /** Inside Instagram's, Facebook's, Messenger's or TikTok's browser: the tiles that would fail
@@ -278,9 +279,12 @@ export function WelcomeConnect({
   // cancelled sign-in) shows the block card, never a Meta button that would fail here again.
   const metaProblemInApp = metaBlockedHere(problem, inApp);
   // Not for a platform that can't sign in here (Instagram or Facebook inside their own browser).
+  // Opened from "Finish on my computer" for this platform: the try is being finished here, so the
+  // computer's old "Didn't finish connecting?" note gives way to the finish line (9 Dec).
+  const notFinishing = unfinishedBesideFinish(unfinished, finishing);
   const retry =
-    unfinished && hasBrand && usableHere([unfinished.platform], inApp).length > 0
-      ? unfinished
+    notFinishing && hasBrand && usableHere([notFinishing.platform], inApp).length > 0
+      ? notFinishing
       : null;
   const retryNote = retry ? (
     <UnfinishedNote

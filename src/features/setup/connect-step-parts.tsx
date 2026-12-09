@@ -8,7 +8,7 @@ import { appSwitchTip, connectHint } from "@/lib/social/connect-hints";
 import { connectFirstAccount } from "./actions";
 import { ConnectSubmit } from "./connect-pending";
 import { didntConnectTitle, type ConnectProblem } from "./first-connect";
-import { switchSteps } from "./connect-help";
+import { beforeConnectChecks, switchSteps } from "./connect-help";
 import { PRIMARY, QUIET, SECONDARY } from "./setup-frame";
 import { OkLine, PROGRESS_SAVED, StepRow } from "@/features/auth";
 import { HelpButton } from "@/features/feedback";
@@ -16,8 +16,8 @@ import { HelpButton } from "@/features/feedback";
 // Setup step 1's states around leaving for a sign-in (board "Setup, start to finish", approved
 // 23 Nov): "Before you connect", what came back wrong, and Free with its account used.
 
-/** Instagram and Facebook: where a personal account fails, so Waggle says what to sign in with. */
-export const BEFORE_CONNECT = new Set<string>(["instagram", "facebook"]);
+/** Instagram, Facebook and TikTok: Waggle says what to sign in with first (connect-help). */
+export { BEFORE_CONNECT } from "./connect-help";
 
 function Bee({ width = 30 }: { width?: number }) {
   return (
@@ -63,10 +63,9 @@ export function BeforeConnect({
   started?: string | null;
 }) {
   const label = platformLabel(platform);
-  const tip = appSwitchTip(platform, phone);
   // The account this platform needs: the same line as its tile (connect-hints, from Zernio's
   // docs). It said "business or creator account" for every platform, Instagram's rule (7 Dec).
-  const needs = connectHint(platform)?.needs ?? null;
+  const { checks, tip } = beforeConnectChecks(platform, label, phone);
   return (
     <section aria-labelledby="before-connect-title" className="flex flex-col gap-4">
       <span className="bee-bob self-center">
@@ -77,16 +76,12 @@ export function BeforeConnect({
       </h2>
       {started && <p className="text-ink-2 -mt-2 text-sm">{started}</p>}
       <ul className="border-line bg-surface flex flex-col gap-2 rounded-xl border px-4 py-3 text-sm">
-        {needs && (
-          <li className="flex items-center gap-2">
+        {checks.map((check) => (
+          <li key={check} className="flex items-center gap-2">
             <StateMark state="working" />
-            <span>{needs}</span>
+            <span>{check}</span>
           </li>
-        )}
-        <li className="flex items-center gap-2">
-          <StateMark state="working" />
-          <span>Log in to your business’s {label}, the one customers message</span>
-        </li>
+        ))}
       </ul>
       {tip && <p className="text-ink-2 text-[13px]">{tip}</p>}
       {/* HIG (7 Dec): on a phone the main action full width, "Pick another" full width under

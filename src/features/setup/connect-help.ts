@@ -2,6 +2,7 @@
 // switch, and block Instagram and Facebook inside their own in-app browsers. Pure, tested.
 
 import { blockedPlatforms, type BreakerApp, type Device } from "@/features/auth";
+import { appSwitchTip, connectHint } from "@/lib/social/connect-hints";
 
 // Moved to the auth feature with the in-app hotfix (27 Nov): sign-up and sign-in use them too.
 export {
@@ -62,5 +63,31 @@ export function blockedDetails(app: InApp, device: Device) {
           ? "in_app_tiktok"
           : "in_app_facebook",
     device,
+  };
+}
+
+/**
+ * The platforms whose tile opens "Before you connect" first (23 Nov): Instagram and Facebook,
+ * where a personal account fails; TikTok too (9 Dec), whose DMs need a business account outside
+ * the EU and UK and whose sign-in can open the TikTok app on a phone.
+ */
+export const BEFORE_CONNECT: ReadonlySet<string> = new Set(["instagram", "facebook", "tiktok"]);
+
+/**
+ * Pure: "Before you connect <Platform>"'s checks (the account it needs, from connect-hints, then
+ * which account to log in to) and, on a phone, the come-back-to-this-tab tip.
+ */
+export function beforeConnectChecks(
+  platform: string,
+  label: string,
+  phone: boolean,
+): { checks: string[]; tip: string | null } {
+  const needs = connectHint(platform)?.needs ?? null;
+  return {
+    checks: [
+      ...(needs ? [needs] : []),
+      `Log in to your business’s ${label}, the one customers message`,
+    ],
+    tip: appSwitchTip(platform, phone),
   };
 }
