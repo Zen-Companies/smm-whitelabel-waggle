@@ -57,3 +57,4 @@ waggle-design-kit.zip
 
 # Agent worktrees (temporary copies of the repo): keep them out of the dev watcher and Tailwind
 .claude/worktrees/
+.env.local

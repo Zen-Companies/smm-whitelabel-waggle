@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Inter, Outfit } from "next/font/google";
 import { THEME_BOOT_SCRIPT } from "@/components/app/theme";
+import { PostHogIdentity } from "@/components/app/time-zone-cookie";
 import { APP_DESCRIPTION } from "@/lib/seo";
 import { Analytics } from "@vercel/analytics/next";
 import "./globals.css";
@@ -38,6 +39,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body className="flex min-h-full flex-col">
         {children}
+        <PostHogIdentity />
         {/* Vercel Web Analytics (Walter, 6 Dec): visits per ad (UTMs), pages, browsers. Cookieless. */}
         <Analytics />
       </body>

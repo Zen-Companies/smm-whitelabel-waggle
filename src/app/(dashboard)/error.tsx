@@ -1,6 +1,7 @@
 "use client";
 
 import * as Sentry from "@sentry/nextjs";
+import posthog from "posthog-js";
 import { useEffect } from "react";
 import { BeeResting } from "@/components/app/bee";
 import { Button } from "@/components/ui/button";
@@ -18,6 +19,8 @@ export default function DashboardError({
 }) {
   useEffect(() => {
     Sentry.captureException(error);
+    // React error boundaries swallow the error before window.onerror, so report it here.
+    posthog.captureException(error);
   }, [error]);
 
   return (

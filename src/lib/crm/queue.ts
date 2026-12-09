@@ -5,6 +5,22 @@
 import type { Json } from "@/lib/supabase/database.types";
 import type { ServiceClient } from "@/lib/supabase/service";
 import type { CrmEvent } from "./catalog";
+import { captureServerEvent } from "@/lib/posthog-server";
+import { postHogLog } from "@/lib/posthog-logs";
+
+/** Events that only fill contact fields: not product actions, so PostHog doesn't get them. */
+const NOT_FOR_POSTHOG: ReadonlySet<CrmEvent> = new Set<CrmEvent>(["read_answers", "referral_link"]);
+
+/** The plain detail values safe to send to PostHog (no emails, notes or free text). */
+const POSTHOG_DETAILS = [
+  "after_paying",
+  "from_plan",
+  "platform",
+  "days_inactive",
+  "free_month",
+  "missed",
+  "via",
+] as const;
 
 export interface QueuedCrmEvent {
   event: CrmEvent;
@@ -32,18 +48,41 @@ export async function queueCrmEvent(
   db: ServiceClient,
   input: QueuedCrmEvent & { userId: string; orgId: string | null },
 ): Promise<void> {
-  const { error } = await db.from("crm_events").upsert(
-    {
-      organization_id: input.orgId,
-      user_id: input.userId,
+  const { data, error } = await db
+    .from("crm_events")
+    .upsert(
+      {
+        organization_id: input.orgId,
+        user_id: input.userId,
+        event: input.event,
+        details: { ...(input.details ?? {}), ...(input.note ? { note: input.note } : {}) } as Json,
+        dedupe_key: `${input.dedupeKey}:${input.userId}`,
+        ...(input.notBefore ? { next_attempt_at: input.notBefore.toISOString() } : {}),
+      },
+      { onConflict: "dedupe_key", ignoreDuplicates: true },
+    )
+    .select("id");
+  if (error) {
+    postHogLog("error", "crm event queueing failed", { event: input.event });
+    throw new Error(`crm: queueing ${input.event} failed: ${error.message}`);
+  }
+
+  // Product analytics: the same lifecycle moment, once (a repeated call inserts no row). The person
+  // is the Supabase user id the browser identifies with.
+  if (data?.length && !NOT_FOR_POSTHOG.has(input.event)) {
+    const properties: Record<string, string | number | boolean> = {};
+    if (input.orgId) properties.organization_id = input.orgId;
+    for (const key of POSTHOG_DETAILS) {
+      const value = input.details?.[key];
+      if (value !== undefined) properties[key] = value;
+    }
+    postHogLog("info", "crm event queued", {
       event: input.event,
-      details: { ...(input.details ?? {}), ...(input.note ? { note: input.note } : {}) } as Json,
-      dedupe_key: `${input.dedupeKey}:${input.userId}`,
-      ...(input.notBefore ? { next_attempt_at: input.notBefore.toISOString() } : {}),
-    },
-    { onConflict: "dedupe_key", ignoreDuplicates: true },
-  );
-  if (error) throw new Error(`crm: queueing ${input.event} failed: ${error.message}`);
+      posthogDistinctId: input.userId,
+      ...(input.orgId ? { organization_id: input.orgId } : {}),
+    });
+    await captureServerEvent({ distinctId: input.userId, event: input.event, properties });
+  }
 }
 
 /** The same event for every owner of the organization. */

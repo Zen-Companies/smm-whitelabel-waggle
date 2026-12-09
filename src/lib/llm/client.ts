@@ -9,6 +9,7 @@ import {
 } from "ai";
 import type { z } from "zod";
 import type { ResolvedModel, ResolvedModels } from "./provider";
+import { flushLlmTelemetry, llmTelemetry } from "./telemetry";
 import { openRouterCostUsd, type UsageRecorder } from "./usage";
 
 export interface LlmCallContext {
@@ -62,13 +63,19 @@ export function createLlmClient(deps: { models: ResolvedModels; usage: UsageReco
     resolved: ResolvedModel<LanguageModel>,
     input: GenerateObjectInput<T>,
   ) {
-    const result = await generateText({
-      model: resolved.model,
-      system: input.system,
-      prompt: input.prompt,
-      output: Output.object({ schema: input.schema }),
-      abortSignal: input.signal,
-    });
+    let result;
+    try {
+      result = await generateText({
+        model: resolved.model,
+        system: input.system,
+        prompt: input.prompt,
+        output: Output.object({ schema: input.schema }),
+        abortSignal: input.signal,
+        ...llmTelemetry(input),
+      });
+    } finally {
+      flushLlmTelemetry();
+    }
     const model = result.response.modelId || resolved.id;
     await usage.record({
       tenantId: input.tenantId,
@@ -127,6 +134,7 @@ export function createLlmClient(deps: { models: ResolvedModels; usage: UsageReco
           stopWhen: stepCountIs(Math.max(1, Math.min(input.maxSteps, AGENT_MAX_STEPS))),
           abortSignal: input.signal,
           onStepEnd: recordStep,
+          ...llmTelemetry(input),
         });
         return {
           object: result.output,
@@ -134,6 +142,7 @@ export function createLlmClient(deps: { models: ResolvedModels; usage: UsageReco
           steps: result.steps.length,
         };
       } finally {
+        flushLlmTelemetry();
         await Promise.all(recorded);
       }
     },
@@ -142,11 +151,16 @@ export function createLlmClient(deps: { models: ResolvedModels; usage: UsageReco
       const resolved = models.embedding;
       // A hung embedding model must fail fast, not leave a try or a draft spinning.
       const timeout = AbortSignal.timeout(EMBED_TIMEOUT_MS);
-      const result = await embed({
-        model: resolved.model,
-        value: input.value,
-        abortSignal: input.signal ? AbortSignal.any([input.signal, timeout]) : timeout,
-      });
+      let result;
+      try {
+        result = await embed({
+          model: resolved.model,
+          value: input.value,
+          abortSignal: input.signal ? AbortSignal.any([input.signal, timeout]) : timeout,
+        });
+      } finally {
+        flushLlmTelemetry();
+      }
       await usage.record({
         tenantId: input.tenantId,
         itemId: input.itemId,
