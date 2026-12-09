@@ -3,7 +3,7 @@ import { viewerTimeZone } from "@/lib/time/viewer-zone";
 import { DraftOnOpenCard } from "./draft-on-open-card";
 import { WorkingFooter } from "./working-footer";
 import { workingText } from "./working-text";
-import { CircleCheck, Clock3, Mail, X } from "lucide-react";
+import { ChevronRight, CircleCheck, Clock3, Mail, X } from "lucide-react";
 
 import Link from "next/link";
 
@@ -305,6 +305,8 @@ function Row({
             )}
           </span>
         </span>
+
+        <ChevronRight className="text-ink-3 size-4 shrink-0 self-center" aria-hidden />
       </Link>
 
       {action && <div className="px-3 pb-2 pl-[60px]">{action}</div>}
@@ -333,6 +335,8 @@ function UpdatesRow({ count, link }: { count: number; link: string }) {
             {count === 1 ? "1 sender" : `${count} senders`} · Waggle doesn&apos;t answer these
           </span>
         </span>
+
+        <ChevronRight className="text-ink-3 size-4 shrink-0 self-center" aria-hidden />
       </Link>
     </li>
   );
@@ -833,8 +837,11 @@ export async function InboxView({
           </p>
         ) : updatesView ? (
           <div className="flex flex-col gap-1 pb-3">
-            <Link href={inboxHref("for_you", listQuery)} className="text-ink-2 text-sm">
-              ← All conversations
+            <Link
+              href={inboxHref("for_you", listQuery)}
+              className="text-ink-2 inline-flex min-h-11 items-center self-start text-sm"
+            >
+              ← Inbox
             </Link>
 
             <p className="font-semibold">Updates &amp; newsletters</p>
@@ -1177,8 +1184,11 @@ export async function InboxView({
             >
               <div className="flex min-h-0 min-w-0 flex-col">
                 {itemParam && (
-                  <Link href={link()} className="text-ink-2 px-5 pt-3 text-sm lg:hidden">
-                    ← All messages
+                  <Link
+                    href={link()}
+                    className="text-ink-2 inline-flex min-h-11 items-center self-start px-5 pt-1 text-sm lg:hidden"
+                  >
+                    ← Inbox
                   </Link>
                 )}
 

@@ -607,16 +607,26 @@ export type Database = {
       }
       connect_attempts: {
         Row: {
+          away_ms: number | null
+          came_back_at: string | null
+          client: Json | null
           connect_token: string | null
           error: string | null
           error_message: string | null
           error_reason: string | null
+          first_account: boolean | null
           id: string
           is_user_fixable: boolean | null
           mode: string | null
+          ms_on_screen_before_tap: number | null
           organization_id: string | null
+          origin_screen: string | null
           outcome: string | null
           outcome_at: string | null
+          owner_note: string | null
+          owner_reason: string | null
+          owner_reason_at: string | null
+          plan: string | null
           platform: string
           platform_error: string | null
           returned_at: string | null
@@ -624,25 +634,37 @@ export type Database = {
           started_at: string
           step: string | null
           tenant_id: string
+          try_number: number | null
           user_agent: string | null
           user_agent_class: string | null
           user_id: string | null
+          welcome_screen: boolean | null
           zernio_account_id: string | null
           zernio_profile_id: string | null
           zernio_request_id: string | null
         }
         ComputedFields: never
         Insert: {
+          away_ms?: number | null
+          came_back_at?: string | null
+          client?: Json | null
           connect_token?: string | null
           error?: string | null
           error_message?: string | null
           error_reason?: string | null
+          first_account?: boolean | null
           id?: string
           is_user_fixable?: boolean | null
           mode?: string | null
+          ms_on_screen_before_tap?: number | null
           organization_id?: string | null
+          origin_screen?: string | null
           outcome?: string | null
           outcome_at?: string | null
+          owner_note?: string | null
+          owner_reason?: string | null
+          owner_reason_at?: string | null
+          plan?: string | null
           platform: string
           platform_error?: string | null
           returned_at?: string | null
@@ -650,24 +672,36 @@ export type Database = {
           started_at?: string
           step?: string | null
           tenant_id: string
+          try_number?: number | null
           user_agent?: string | null
           user_agent_class?: string | null
           user_id?: string | null
+          welcome_screen?: boolean | null
           zernio_account_id?: string | null
           zernio_profile_id?: string | null
           zernio_request_id?: string | null
         }
         Update: {
+          away_ms?: number | null
+          came_back_at?: string | null
+          client?: Json | null
           connect_token?: string | null
           error?: string | null
           error_message?: string | null
           error_reason?: string | null
+          first_account?: boolean | null
           id?: string
           is_user_fixable?: boolean | null
           mode?: string | null
+          ms_on_screen_before_tap?: number | null
           organization_id?: string | null
+          origin_screen?: string | null
           outcome?: string | null
           outcome_at?: string | null
+          owner_note?: string | null
+          owner_reason?: string | null
+          owner_reason_at?: string | null
+          plan?: string | null
           platform?: string
           platform_error?: string | null
           returned_at?: string | null
@@ -675,9 +709,11 @@ export type Database = {
           started_at?: string
           step?: string | null
           tenant_id?: string
+          try_number?: number | null
           user_agent?: string | null
           user_agent_class?: string | null
           user_id?: string | null
+          welcome_screen?: boolean | null
           zernio_account_id?: string | null
           zernio_profile_id?: string | null
           zernio_request_id?: string | null

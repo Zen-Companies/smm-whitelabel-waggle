@@ -1,4 +1,5 @@
-export { CatchUpCard } from "./catch-up-card";
+export { CatchUpCard, CatchUpCardView, CatchUpRow, loadCatchUpView } from "./catch-up-card";
+export type { CatchUpView } from "./catch-up-card";
 export { MissedList } from "./missed-list";
 export { runCatchUps, startCatchUp } from "./job";
 export { finishCatchUps } from "./finish";

@@ -12,6 +12,7 @@ import {
   failedTries,
   unfinishedTries,
   flagsFor,
+  stuckLine,
   latest,
   listHref,
   matchesAll,
@@ -151,6 +152,42 @@ describe("whereLine and flags", () => {
       "Offboarded",
       "Test",
     ]);
+  });
+  it("stuck (8 Dec): one red flag per platform, whatever the stage, not when offboarded", () => {
+    const now = new Date("2026-11-24T12:00:00Z");
+    const st = {
+      platform: "instagram",
+      tries: 3,
+      cameBack: 0,
+      reasons: [],
+      lastStartedAt: "2026-11-24T10:00:00Z",
+    };
+    const base = {
+      stage: "step2" as const,
+      failedTries: 0,
+      lastActivityAt: null,
+      offboardedAt: null,
+      isTest: false,
+      now,
+    };
+    expect(flagsFor({ ...base, stuck: [st] })).toEqual([
+      {
+        key: "stuck_instagram",
+        label: "Stuck on Instagram: 3 tries, never came back",
+        tone: "red",
+      },
+    ]);
+    expect(flagsFor({ ...base, offboardedAt: "2026-11-20T00:00:00Z", stuck: [st] })).toEqual([
+      { key: "offboarded", label: "Offboarded", tone: "grey" },
+    ]);
+  });
+  it("stuckLine says whether they came back", () => {
+    expect(stuckLine({ platform: "tiktok", tries: 2, cameBack: 2 })).toBe(
+      "Stuck on TikTok: 2 tries, came back without finishing",
+    );
+    expect(stuckLine({ platform: "facebook", tries: 3, cameBack: 1 })).toBe(
+      "Stuck on Facebook: 3 tries, 1 came back without finishing",
+    );
   });
   it("latest picks the newest time", () => {
     expect(latest(null, "2026-11-01T00:00:00Z", undefined, "2026-11-03T00:00:00Z")).toBe(

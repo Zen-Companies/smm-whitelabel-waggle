@@ -29,7 +29,7 @@ export const CRM_EVENTS = {
   referral_link:
     "The Owner's referral link (25 Nov): fields only (waggle_referral_link), no trigger tag, no workflow. Once per code per Owner, when the code is made or first shown",
   connect_failed:
-    "A connect failed, came back with no account, or was abandoned (2 h, no return); once per brand + platform per 6 h",
+    "A connect failed, came back with no account, or was abandoned (2 h, no return); once per brand + platform per 6 h. `stuck` (8 Dec): 2+ unfinished tries on the platform in 7 days, its own 6 h gap",
   email_changed:
     "A login's email actually changed (after its confirmation link, or changed by our team): the HighLevel contact is moved to the new address first (no new contact), then fields + waggle_old_email. Queued by the database, once per change",
   cancel_undone:

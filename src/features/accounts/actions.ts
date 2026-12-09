@@ -20,7 +20,9 @@ import {
   DEFAULT_RETURN,
   firstConnectHref,
 } from "./connect-return";
+import { connectStartDetails } from "./connect-start-details";
 import { recordConnectStart, traceQuietly } from "./connect-trace-store";
+import { facebookReturnHref, usesOwnPicker } from "./facebook-page";
 import { isFirstAccount } from "./first-account";
 import { disconnectSocialAccount } from "./disconnect";
 import { limitPopupHref } from "./free-full";
@@ -79,11 +81,12 @@ export async function connectAccount(formData: FormData): Promise<void> {
     if (popup) redirect(popup);
     redirect(connectErrorHref(origin, "accounts_full", platform));
   }
-  const back = connectReturnHref({
-    origin,
-    platform,
-    firstAccount: await isFirstAccount(db, tenant.id),
-  });
+  const firstAccount = await isFirstAccount(db, tenant.id);
+  // Facebook comes back to Waggle's own one-Page picker first (approved 8 Dec).
+  const ownPicker = usesOwnPicker(platform);
+  const back = ownPicker
+    ? facebookReturnHref({ via: "here", origin, firstAccount })
+    : connectReturnHref({ origin, platform, firstAccount });
 
   let authUrl: string;
   try {
@@ -93,6 +96,7 @@ export async function connectAccount(formData: FormData): Promise<void> {
       platform,
       profileId,
       redirectUrl: `${process.env.APP_URL}${back}`,
+      ...(ownPicker ? { headless: true } : {}),
     }));
     await writeAudit(db, {
       tenantId: tenant.id,
@@ -101,8 +105,9 @@ export async function connectAccount(formData: FormData): Promise<void> {
       details: { platform },
     });
     // Fix 1 (24 Nov): every connect is recorded, so a failed or abandoned one leaves a trace.
+    // 8 Dec: with the device, the screen it started from and the try's context.
     const userAgent = (await headers()).get("user-agent");
-    await traceQuietly(() =>
+    await traceQuietly(async () =>
       recordConnectStart(db, {
         tenantId: tenant.id,
         organizationId: tenant.organizationId,
@@ -110,6 +115,12 @@ export async function connectAccount(formData: FormData): Promise<void> {
         platform: platform,
         mode: "form",
         userAgent,
+        details: await connectStartDetails({
+          userAgent,
+          origin,
+          firstAccount,
+          welcomeScreen: !ownPicker,
+        }),
       }),
     );
   } catch (error) {

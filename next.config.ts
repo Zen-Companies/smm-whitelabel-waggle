@@ -16,6 +16,9 @@ const nextConfig: NextConfig = {
   },
   env: {
     NEXT_PUBLIC_SENTRY_DSN: process.env.SENTRY_DSN ?? "",
+    // PostHog sends from production only (lib/posthog-enabled): the browser needs Vercel's
+    // VERCEL_ENV too, set at build time ("production", "preview"; empty locally).
+    NEXT_PUBLIC_VERCEL_ENV: process.env.VERCEL_ENV ?? "",
   },
   // The app is never listed by search engines, production included: gowaggle.ai is the public
   // site (hotfix 26 Nov). Belt and braces with robots.txt and the root layout's robots metadata.

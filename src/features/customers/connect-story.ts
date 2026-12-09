@@ -27,6 +27,9 @@ export interface TraceAttempt {
   userAgentClass: string | null;
   userAgent: string | null;
   zernioRequestId: string | null;
+  /** 8 Dec: the owner came back to Waggle without finishing, and after how long. */
+  cameBackAt?: string | null;
+  awayMs?: number | null;
 }
 
 /** The window of Zernio's log one try is read over. */
@@ -41,7 +44,7 @@ export function logWindow(startedAt: string, now: Date): { from: string; to: str
 export type StepState = "done" | "failed" | "waiting" | "todo" | "unknown";
 
 export interface TraceStep {
-  key: "tapped" | "link" | "signin" | "back" | "connected";
+  key: "tapped" | "link" | "signin" | "came_back" | "back" | "connected";
   at: string | null;
   title: string;
   by: "Waggle" | "Zernio";
@@ -205,14 +208,18 @@ export function deduce(a: TraceAttempt, linkAt: string | null, now: Date): Deduc
   const name = platformName(a.platform);
   const since = Date.parse(linkAt ?? a.startedAt);
   const mins = minutesBetween(since, now.getTime());
-  const open = a.returnedAt === null && isOpen(a, now);
-  const headline = open
-    ? `In progress · ${mins} min, probably still on ${name}'s screens. Nothing back yet, not an error on our side.`
-    : a.outcome === "returned_without_account"
-      ? `Came back from ${name}'s sign-in without an account.`
-      : a.returnedAt === null
-        ? nothingBackLine(a.platform, false)
-        : `Didn't finish ${name}'s sign-in.`;
+  const cameBack = !!a.cameBackAt && a.returnedAt === null;
+  const open = a.returnedAt === null && isOpen(a, now) && !cameBack;
+  const after = cameBackDetail(a.awayMs ?? null);
+  const headline = cameBack
+    ? `Came back to Waggle${after ? ` ${after}` : ""} without finishing ${name}'s sign-in.`
+    : open
+      ? `In progress · ${mins} min, probably still on ${name}'s screens. Nothing back yet, not an error on our side.`
+      : a.outcome === "returned_without_account"
+        ? `Came back from ${name}'s sign-in without an account.`
+        : a.returnedAt === null
+          ? nothingBackLine(a.platform, false)
+          : `Didn't finish ${name}'s sign-in.`;
 
   const inApp = a.userAgentClass ? IN_APP[a.userAgentClass] : undefined;
   let reason: string | null = null;
@@ -338,6 +345,18 @@ export function buildStory(input: {
     }
   }
 
+  // 8 Dec: back in Waggle by themselves, not through the sign-in's return.
+  if (a.cameBackAt && !a.returnedAt) {
+    steps.push({
+      ...blank,
+      key: "came_back",
+      at: a.cameBackAt,
+      title: "Came back to Waggle without finishing",
+      by: "Waggle",
+      state: "failed",
+      detail: cameBackDetail(a.awayMs ?? null),
+    });
+  }
   steps.push({
     ...blank,
     key: "back",
@@ -482,4 +501,88 @@ export function groupLabel(group: readonly { platform: string; startedAt: string
   const times = group.map((a) => Date.parse(a.startedAt));
   const spread = gapText(Math.max(...times) - Math.min(...times));
   return `${name} ×${group.length} (${group.length === 2 ? `${spread} apart` : `within ${spread}`})`;
+}
+
+// ── What happened after the tap (8 Dec) ─────────────────────────────────────────────────────────
+
+/** "after 8 s", or null when the time isn't known. */
+export function cameBackDetail(awayMs: number | null): string | null {
+  return awayMs === null || awayMs < 0 ? null : `after ${gapText(awayMs)}`;
+}
+
+/** "Came back after 8 s without finishing", for a try that came back with nothing finished. */
+export function cameBackLine(a: {
+  cameBackAt: string | null;
+  awayMs: number | null;
+  returnedAt: string | null;
+}): string | null {
+  if (!a.cameBackAt || a.returnedAt) return null;
+  const after = cameBackDetail(a.awayMs);
+  return after ? `Came back ${after} without finishing` : "Came back without finishing";
+}
+
+/** The owner's answer to "What happened?", in the chip's own words. */
+const REASON_WORDS: Record<string, string> = {
+  closed: "I closed it",
+  error: "It showed an error",
+  no_business_account: "I don't have a business account or Page",
+  couldnt_log_in: "I couldn't log in",
+  other: "Something else",
+};
+
+export const reasonWords = (reason: string | null): string | null =>
+  reason ? (REASON_WORDS[reason] ?? reason) : null;
+
+/** 'They said: "I closed it"', with their note when given. */
+export function ownerSaidLine(reason: string | null, note: string | null): string | null {
+  const words = reasonWords(reason);
+  if (!words) return null;
+  return note ? `They said: "${words}" · "${note}"` : `They said: "${words}"`;
+}
+
+const SCREENS: Record<string, string> = {
+  setup_connect: "Setup › Connect",
+  setup_step2: "Setup › step 2",
+  next_account: "Setup › next account",
+  settings_accounts: "Settings › Connected accounts",
+  settings: "Settings",
+  today: "Today",
+  catch_up: "What you missed",
+};
+
+/** Where the tap was, in plain words ("Setup › Connect"). */
+export function screenName(origin: string | null): string | null {
+  if (!origin) return null;
+  return (
+    SCREENS[origin] ??
+    origin
+      .split("_")
+      .filter(Boolean)
+      .map((w, i) => (i === 0 ? w.charAt(0).toUpperCase() + w.slice(1) : w))
+      .join(" ")
+  );
+}
+
+/** "From Setup › Connect · 3rd try · first account · 12 s on the screen before tapping". */
+export function contextLine(a: {
+  originScreen: string | null;
+  tryNumber: number | null;
+  firstAccount: boolean | null;
+  msOnScreenBeforeTap: number | null;
+}): string | null {
+  const parts: string[] = [];
+  const screen = screenName(a.originScreen);
+  if (screen) parts.push(`From ${screen}`);
+  if (a.tryNumber !== null && a.tryNumber >= 0) parts.push(`${ordinal(a.tryNumber + 1)} try`);
+  if (a.firstAccount) parts.push("first account");
+  if (a.msOnScreenBeforeTap !== null) {
+    parts.push(`${gapText(a.msOnScreenBeforeTap)} on the screen before tapping`);
+  }
+  return parts.length ? parts.join(" · ") : null;
+}
+
+function ordinal(n: number): string {
+  const tens = n % 100;
+  if (tens >= 11 && tens <= 13) return `${n}th`;
+  return `${n}${n % 10 === 1 ? "st" : n % 10 === 2 ? "nd" : n % 10 === 3 ? "rd" : "th"}`;
 }

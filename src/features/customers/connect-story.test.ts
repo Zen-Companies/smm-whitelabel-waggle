@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import type { ProviderLog } from "@/lib/social";
 import {
   buildStory,
+  cameBackLine,
+  contextLine,
+  ownerSaidLine,
+  screenName,
   connectStatusLabel,
   deduce,
   findLinkRequest,
@@ -194,6 +198,78 @@ describe("buildStory", () => {
   it("no link in the log reads as unknown, not failed", () => {
     const s = buildStory({ attempt: attempt(), logs: [], nextStartedAt: null, now: at(5) });
     expect(s.steps[1]).toMatchObject({ state: "unknown", detail: "not in Zernio's log" });
+  });
+});
+
+describe("after the tap (8 Dec)", () => {
+  it("a come-back without finishing is its own step and the most likely headline", () => {
+    const s = buildStory({
+      attempt: attempt({ cameBackAt: iso(0.15), awayMs: 8000 }),
+      logs: [linkOk],
+      nextStartedAt: null,
+      now: at(1),
+    });
+    expect(s.steps.map((x) => x.key)).toEqual([
+      "tapped",
+      "link",
+      "signin",
+      "came_back",
+      "back",
+      "connected",
+    ]);
+    expect(s.steps[3]).toMatchObject({
+      title: "Came back to Waggle without finishing",
+      detail: "after 8 s",
+      state: "failed",
+    });
+    expect(s.likely?.headline).toBe(
+      "Came back to Waggle after 8 s without finishing Facebook's sign-in.",
+    );
+  });
+
+  it("no come-back step once the sign-in's return arrived", () => {
+    const s = buildStory({
+      attempt: attempt({ cameBackAt: iso(0.1), awayMs: 6000, returnedAt: iso(1) }),
+      logs: null,
+      nextStartedAt: null,
+      now: at(2),
+    });
+    expect(s.steps.map((x) => x.key)).toEqual(["tapped", "back", "connected"]);
+  });
+
+  it("staff lines: came back, what they said, where and which try", () => {
+    expect(cameBackLine({ cameBackAt: T0, awayMs: 8000, returnedAt: null })).toBe(
+      "Came back after 8 s without finishing",
+    );
+    expect(cameBackLine({ cameBackAt: T0, awayMs: null, returnedAt: null })).toBe(
+      "Came back without finishing",
+    );
+    expect(cameBackLine({ cameBackAt: null, awayMs: null, returnedAt: null })).toBeNull();
+    expect(ownerSaidLine("closed", null)).toBe('They said: "I closed it"');
+    expect(ownerSaidLine("other", "It asked for a code")).toBe(
+      'They said: "Something else" · "It asked for a code"',
+    );
+    expect(ownerSaidLine(null, null)).toBeNull();
+    expect(screenName("setup_connect")).toBe("Setup › Connect");
+    expect(screenName("catch_up_instagram")).toBe("Catch up instagram");
+    expect(
+      contextLine({
+        originScreen: "settings_accounts",
+        tryNumber: 2,
+        firstAccount: true,
+        msOnScreenBeforeTap: 12_000,
+      }),
+    ).toBe(
+      "From Settings › Connected accounts · 3rd try · first account · 12 s on the screen before tapping",
+    );
+    expect(
+      contextLine({
+        originScreen: null,
+        tryNumber: 10,
+        firstAccount: null,
+        msOnScreenBeforeTap: null,
+      }),
+    ).toBe("11th try");
   });
 });
 

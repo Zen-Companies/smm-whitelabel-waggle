@@ -6,6 +6,7 @@ import { Suspense } from "react";
 
 import {
   AccountBanner,
+  ConnectComeBack,
   ConnectResult,
   ConnectTrace,
   connectAccount,
@@ -364,6 +365,10 @@ function ShellParts({
           <ConnectResult />
           <ConnectTrace />
         </div>
+      </Suspense>
+      {/* 8 Dec: a connect's details at the tap, and coming back without finishing. */}
+      <Suspense fallback={null}>
+        <ConnectComeBack />
       </Suspense>
 
       <Suspense fallback={null}>

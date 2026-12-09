@@ -15,7 +15,7 @@ import {
 } from "./actions";
 import type { InboxEntry } from "./inbox-data";
 import { REPLY_MAX } from "./limits";
-import { reasonChip, URGENT_CHIPS } from "./reason-chip";
+import { chipTone, reasonChip } from "./reason-chip";
 import { StateLabel } from "@/components/app/state-mark";
 import { inboxRules, platformLabel } from "@/lib/social/platforms";
 
@@ -167,7 +167,7 @@ function HeldCardBody({ entry, reason }: { entry: InboxEntry; reason: string | n
       ) : (
         <p className="flex flex-wrap items-center gap-2 text-[13px]">
           <StateLabel
-            state={URGENT_CHIPS.has(chip) ? "needs" : "waiting"}
+            state={chipTone(chip) === "error" ? "needs" : "waiting"}
             className="font-semibold"
           >
             {chip}

@@ -1,5 +1,5 @@
 import type { PostTimelinePoint } from "@/lib/social/analytics-types";
-import { formatName, shortDate } from "./format";
+import { formatName, full, shortDate } from "./format";
 import { platformLabel } from "@/lib/social/platforms";
 
 // Posts (T50): filtering, sorting, the CSV and a post's first 14 days. Pure.
@@ -111,6 +111,20 @@ export function postMeta(p: PostMetricRow): string {
   ]
     .filter(Boolean)
     .join(" · ");
+}
+
+/**
+ * A post's three numbers on a phone row (HIG pass part 2, 8 Dec): "812 reached · 64 likes ·
+ * 9 comments". Stories have only reach; "…" while the platform is still counting.
+ */
+export function postRowNumbers(p: PostMetricRow): string {
+  if (isPending(p)) return "…";
+  const count = (n: number, one: string, many: string) => `${full(n)} ${n === 1 ? one : many}`;
+  const reached = `${full(p.reach)} reached`;
+  if (p.format === "story") return reached;
+  return [reached, count(p.likes, "like", "likes"), count(p.comments, "comment", "comments")].join(
+    " · ",
+  );
 }
 
 /** First line of a caption, or a stand-in. */

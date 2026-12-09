@@ -1,6 +1,7 @@
 import "server-only";
 import { loadTenantAiSpend, type AiSpend } from "@/lib/llm";
 import type { ServiceClient } from "@/lib/supabase/service";
+import { stuckPlatforms, type Stuck } from "@/features/accounts";
 import { emailsOf } from "@/lib/supabase/users";
 import type { User } from "@supabase/supabase-js";
 import {
@@ -98,6 +99,8 @@ export interface CustomerRow {
   planLabel: string;
   flags: Flag[];
   handles: string[];
+  /** Platforms they're stuck on (8 Dec); business rows only. */
+  stuck?: Stuck[];
 }
 
 interface Shared {
@@ -132,7 +135,9 @@ async function gather(db: ServiceClient, tenants: Shared["tenants"]) {
     inChunks(ids, (c) =>
       db
         .from("connect_attempts")
-        .select("tenant_id, platform, outcome, started_at, outcome_at, user_agent_class")
+        .select(
+          "tenant_id, platform, outcome, started_at, outcome_at, user_agent_class, returned_at, came_back_at, owner_reason",
+        )
         .in("tenant_id", c),
     ),
     inChunks(ids, (c) =>
@@ -239,7 +244,23 @@ function rowFor(
     outcome: a.outcome,
     startedAt: a.started_at,
     userAgentClass: a.user_agent_class,
+    returnedAt: a.returned_at,
+    cameBackAt: a.came_back_at,
+    ownerReason: a.owner_reason,
   }));
+  // Stuck on a platform (8 Dec): 2+ tries in 7 days that never finished, not connected now.
+  const stuck: Stuck[] = stuckPlatforms(
+    attempts.map((a) => ({
+      platform: a.platform,
+      startedAt: a.startedAt,
+      outcome: a.outcome,
+      returnedAt: a.returnedAt ?? null,
+      cameBackAt: a.cameBackAt ?? null,
+      ownerReason: a.ownerReason ?? null,
+    })),
+    now,
+    [...new Set(live.filter((a) => a.status === "active").map((a) => a.platform))],
+  );
   const checkouts = g.checkoutsBy.get(t.id) ?? [];
   const startedAt = lastOf(checkouts, "billing.checkout_started");
   const lastStart = checkouts.find(
@@ -322,12 +343,14 @@ function rowFor(
       stage,
       failedTries: failedTries(attempts),
       unfinishedTries: unfinishedTries(attempts, now),
+      stuck,
       lastActivityAt,
       offboardedAt: t.offboarded_at,
       isTest: t.is_test,
       now,
     }),
     handles: accounts.flatMap((a) => (a.username ? [a.username] : [])),
+    stuck,
   };
 }
 
@@ -523,6 +546,18 @@ export interface AttemptRow {
   zernioRequestId: string | null;
   zernioAccountId: string | null;
   zernioProfileId: string | null;
+  /** 8 Dec: what happened after the tap, and the try's context. */
+  cameBackAt: string | null;
+  awayMs: number | null;
+  ownerReason: string | null;
+  ownerNote: string | null;
+  client: unknown;
+  originScreen: string | null;
+  firstAccount: boolean | null;
+  tryNumber: number | null;
+  msOnScreenBeforeTap: number | null;
+  plan: string | null;
+  welcomeScreen: boolean | null;
 }
 
 export interface CustomerDetail {
@@ -654,7 +689,7 @@ export async function loadCustomerDetail(
     db
       .from("connect_attempts")
       .select(
-        "id, platform, mode, started_at, returned_at, outcome, outcome_at, error, error_reason, error_message, is_user_fixable, stage, step, platform_error, user_agent_class, user_agent, zernio_request_id, zernio_account_id, zernio_profile_id",
+        "id, platform, mode, started_at, returned_at, outcome, outcome_at, error, error_reason, error_message, is_user_fixable, stage, step, platform_error, user_agent_class, user_agent, zernio_request_id, zernio_account_id, zernio_profile_id, came_back_at, away_ms, owner_reason, owner_note, client, origin_screen, first_account, try_number, ms_on_screen_before_tap, plan, welcome_screen",
       )
       .eq("tenant_id", tenantId)
       .order("started_at", { ascending: false })
@@ -759,6 +794,17 @@ export async function loadCustomerDetail(
     zernioRequestId: a.zernio_request_id,
     zernioAccountId: a.zernio_account_id,
     zernioProfileId: a.zernio_profile_id,
+    cameBackAt: a.came_back_at,
+    awayMs: a.away_ms,
+    ownerReason: a.owner_reason,
+    ownerNote: a.owner_note,
+    client: a.client,
+    originScreen: a.origin_screen,
+    firstAccount: a.first_account,
+    tryNumber: a.try_number,
+    msOnScreenBeforeTap: a.ms_on_screen_before_tap,
+    plan: a.plan,
+    welcomeScreen: a.welcome_screen,
   }));
 
   const emailEvents: TimelineEvent[] = [];

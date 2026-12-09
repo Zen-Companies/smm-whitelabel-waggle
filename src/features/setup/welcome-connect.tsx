@@ -6,6 +6,7 @@ import { BrandMark, PlatformMark } from "@/components/app/platform-mark";
 import { StateMark } from "@/components/app/state-mark";
 import {
   connectAccount,
+  ConnectAsk,
   ConnectTrouble,
   UnfinishedNote,
   type UnfinishedConnect,
@@ -277,31 +278,43 @@ export function WelcomeConnect({
     unfinished && hasBrand && usableHere([unfinished.platform], inApp).length > 0
       ? unfinished
       : null;
+  const retryNote = retry ? (
+    <UnfinishedNote
+      unfinished={retry}
+      label={labelOf(retry.platform)}
+      other={
+        <Link
+          href="/connect"
+          scroll={false}
+          className="action-link inline-flex min-h-11 items-center text-sm"
+        >
+          Connect another platform
+        </Link>
+      }
+      tryAgain={
+        <form action={connectAccount}>
+          <input type="hidden" name="platform" value={retry.platform} />
+          <input type="hidden" name="back" value="/connect" />
+          <ConnectSubmit platform={labelOf(retry.platform)} className={PRIMARY}>
+            Try again
+          </ConnectSubmit>
+        </form>
+      }
+    />
+  ) : null;
   const tiles = (
     <div className="flex flex-col gap-2 sm:gap-3">
-      {retry && (
-        <UnfinishedNote
-          unfinished={retry}
-          label={labelOf(retry.platform)}
-          other={
-            <Link
-              href="/connect"
-              scroll={false}
-              className="action-link inline-flex min-h-11 items-center text-sm"
-            >
-              Connect another platform
-            </Link>
-          }
-          tryAgain={
-            <form action={connectAccount}>
-              <input type="hidden" name="platform" value={retry.platform} />
-              <input type="hidden" name="back" value="/connect" />
-              <ConnectSubmit platform={labelOf(retry.platform)} className={PRIMARY}>
-                Try again
-              </ConnectSubmit>
-            </form>
-          }
+      {/* "What happened?" (8 Dec): back from a sign-in without finishing, asked in place here;
+          until then, or after ×, the "Didn't finish?" tips. */}
+      {hasBrand ? (
+        <ConnectAsk
+          platform={null}
+          initial={retry?.ask ? { attemptId: retry.id, platform: retry.platform } : null}
+          back="/connect"
+          fallback={retryNote}
         />
+      ) : (
+        retryNote
       )}
       <ul className="flex flex-col gap-2.5" aria-label="Where to connect">
         {shown.map((f, i) => (

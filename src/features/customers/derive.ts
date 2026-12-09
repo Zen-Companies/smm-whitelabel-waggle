@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { parseUtmCookie, type Utm } from "@/lib/crm";
 import { platformLabel } from "@/lib/social/platforms";
+import type { Stuck } from "@/features/accounts";
 
 // Staff → Customers (board "Staff → Customers: trace every business", approved 24 Nov): where a
 // business stopped, its flags, where it came from, and one timeline. Pure, tested. Counts, codes
@@ -80,6 +81,10 @@ export interface AttemptLite {
   outcome: string | null;
   startedAt: string;
   userAgentClass: string | null;
+  /** 8 Dec: for the stuck rule (left out where not read). */
+  returnedAt?: string | null;
+  cameBackAt?: string | null;
+  ownerReason?: string | null;
 }
 
 /**
@@ -204,13 +209,36 @@ export function whereLine(input: {
   }
 }
 
+// ── Stuck on a platform (8 Dec) ───────────────────────────────────────────────────────────────
+
+/**
+ * Staff wording: "Stuck on Instagram: 3 tries, never came back", "…, came back without
+ * finishing", or "…, 1 came back without finishing" when only some did.
+ */
+export function stuckLine(s: Pick<Stuck, "platform" | "tries" | "cameBack">): string {
+  const how =
+    s.cameBack === 0
+      ? "never came back"
+      : s.cameBack >= s.tries
+        ? "came back without finishing"
+        : `${s.cameBack} came back without finishing`;
+  return `Stuck on ${platformName(s.platform)}: ${s.tries} tries, ${how}`;
+}
+
 // ── Flags ───────────────────────────────────────────────────────────────────────────────────────
 
 export const IDLE_AFTER_DAYS = 2;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface Flag {
-  key: "connect_failed" | "didnt_finish" | "checkout_abandoned" | "idle" | "offboarded" | "test";
+  key:
+    | "connect_failed"
+    | "didnt_finish"
+    | `stuck_${string}`
+    | "checkout_abandoned"
+    | "idle"
+    | "offboarded"
+    | "test";
   label: string;
   tone: "red" | "honey" | "grey";
 }
@@ -220,6 +248,8 @@ export function flagsFor(input: {
   failedTries: number;
   /** Tries with nothing back (not an error on our side); left out where not counted. */
   unfinishedTries?: number;
+  /** Platforms they're stuck on (8 Dec); left out where not worked out. */
+  stuck?: readonly Stuck[];
   lastActivityAt: string | null;
   offboardedAt: string | null;
   isTest: boolean;
@@ -237,6 +267,12 @@ export function flagsFor(input: {
       label: `Didn't finish ×${input.unfinishedTries}`,
       tone: "grey",
     });
+  }
+  // Stuck (8 Dec): 2+ tries on a platform in 7 days that never finished, whatever the stage.
+  if (!input.offboardedAt) {
+    for (const st of input.stuck ?? []) {
+      out.push({ key: `stuck_${st.platform}`, label: stuckLine(st), tone: "red" });
+    }
   }
   if (input.stage === "checkout") {
     out.push({ key: "checkout_abandoned", label: "Checkout abandoned", tone: "honey" });

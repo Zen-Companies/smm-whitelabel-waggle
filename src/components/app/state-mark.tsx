@@ -2,10 +2,11 @@ import { cn } from "cn";
 
 // States as honeycomb cells (design.md §4 "Beyond text", rule 3, option B approved 16 Nov): the
 // word stays plain; a small hexagon beside it carries the meaning, so it reads without colour.
-//   working: full honey · waiting: half honey · needs: red outline with a bar
+//   working: full honey · waiting: half honey · needs: red outline with a bar (something broke)
+//   attention: honey outline with a bar (a person needs the owner: a complaint, a bad review; HIG 8 Dec)
 //   off: empty outline · soon: dashed outline · busy: honey, gently pulsing (Waggle is on it)
 
-export type State = "working" | "waiting" | "needs" | "off" | "soon" | "busy";
+export type State = "working" | "waiting" | "needs" | "attention" | "off" | "soon" | "busy";
 
 const HEX = "M7 1 13 4.5v7L7 15 1 11.5v-7Z";
 
@@ -28,6 +29,17 @@ export function StateMark({ state, size = 12 }: { state: State; size?: number })
           <path
             d="M7 5v4.5M7 11.3v.2"
             stroke="var(--danger)"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+          />
+        </>
+      )}
+      {state === "attention" && (
+        <>
+          <path d={HEX} fill="none" stroke="var(--honey-text)" strokeWidth="1.4" />
+          <path
+            d="M7 5v4.5M7 11.3v.2"
+            stroke="var(--honey-text)"
             strokeWidth="1.6"
             strokeLinecap="round"
           />
@@ -66,9 +78,11 @@ export function StateLabel({
         "inline-flex items-center gap-1.5 text-sm whitespace-nowrap",
         state === "needs"
           ? "text-danger"
-          : state === "off" || state === "soon"
-            ? "text-ink-3"
-            : "text-ink",
+          : state === "attention"
+            ? "text-honey-text"
+            : state === "off" || state === "soon"
+              ? "text-ink-3"
+              : "text-ink",
         className,
       )}
     >

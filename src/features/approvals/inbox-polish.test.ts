@@ -41,6 +41,7 @@ describe("tabOf", () => {
 describe("rowState", () => {
   it("maps a row to its honeycomb", () => {
     expect(rowState("failed", "complaint")).toBe("needs");
+    expect(rowState("escalated", "complaint")).toBe("attention");
     expect(rowState("escalated", "lead")).toBe("working");
     expect(rowState("sent", "done")).toBe("working");
     expect(rowState("escalated", "info")).toBe("waiting");

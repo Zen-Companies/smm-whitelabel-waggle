@@ -15,6 +15,12 @@ import { getServiceClient } from "@/lib/supabase/service";
 import { embedEntry } from "./embeddings";
 import { BLANK, hasBlanks } from "./gap-helper";
 import { KB_CONTENT_MAX, KB_TITLE_MAX } from "./limits";
+import {
+  deletedTopicSchema,
+  RESTORE_WINDOW_MS,
+  toDeletedTopic,
+  type DeletedTopic,
+} from "./undo-delete";
 
 export interface KbFormState {
   error?: string;
@@ -331,29 +337,103 @@ export async function updateKbEntry(_prev: KbFormState, formData: FormData): Pro
   return { saved: true };
 }
 
-export async function deleteKbEntry(formData: FormData): Promise<void> {
-  const { id } = idSchema.parse(Object.fromEntries(formData));
+/**
+ * Delete topic (HIG board, approved 8 Dec): deleted at once, no "Are you sure?". The whole topic
+ * comes back so the list can offer Undo in its place for a few seconds (`restoreKbEntry`).
+ */
+export async function deleteKbEntry(
+  id: string,
+): Promise<{ deleted: DeletedTopic | null } | { error: string }> {
+  const parsed = idSchema.safeParse({ id });
+  if (!parsed.success) return { error: "Couldn't save. Please try again." };
   const tenant = await getTenantFor("brand.settings");
-  if (!tenant) return;
+  if (!tenant) return { error: NOT_ALLOWED };
   const supabase = await createServerSupabase();
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("kb_entries")
     .delete()
-    .eq("id", id)
+    .eq("id", parsed.data.id)
     .eq("tenant_id", tenant.id)
-    .select("id");
-  if (data?.length) {
-    await writeAudit(getServiceClient(), {
+    .select(
+      "id, title, content, created_at, needs_check, found_kind, found_source, found_catch_up_id, checked_at, checked_by",
+    );
+  if (error) return { error: "Couldn't save. Please try again." };
+  const row = data?.[0];
+  revalidatePath("/teach/business-info");
+  revalidatePath("/teach");
+  // Already gone (another tab): nothing to undo, the list just shows without it.
+  if (!row) return { deleted: null };
+  await writeAudit(getServiceClient(), {
+    tenantId: tenant.id,
+    action: "kb_entry_deleted",
+    actor: tenant.userId,
+    // The topic itself, so Undo restores the server's copy, never what the browser sends.
+    details: { kbEntryId: row.id, topic: toDeletedTopic(row) },
+  });
+  redraftLater(tenant.id, row.id, tenant.userId);
+  return { deleted: toDeletedTopic(row) };
+}
+
+/**
+ * Undo after Delete topic: the same topic back, with its id, place in the list and checked state.
+ * Only a topic this person deleted in this brand in the last few minutes (the audit row says so);
+ * written with the service role after the role check, since owners may only insert a title and
+ * text. Audited `kb_entry_restored`. A topic already back is fine (a second tap).
+ */
+export async function restoreKbEntry(id: string): Promise<{ restored: true } | { error: string }> {
+  const parsedId = idSchema.safeParse({ id });
+  if (!parsedId.success) return { error: "Couldn't save. Please try again." };
+  const tenant = await getTenantFor("brand.settings");
+  if (!tenant) return { error: NOT_ALLOWED };
+  const db = getServiceClient();
+  const { data: deletedRows } = await db
+    .from("audit_log")
+    .select("details")
+    .eq("tenant_id", tenant.id)
+    .eq("action", "kb_entry_deleted")
+    .eq("actor", tenant.userId)
+    .eq("details->>kbEntryId", parsedId.data.id)
+    .gte("created_at", new Date(Date.now() - RESTORE_WINDOW_MS).toISOString())
+    .order("created_at", { ascending: false })
+    .limit(1);
+  const saved = deletedTopicSchema.safeParse(
+    (deletedRows?.[0]?.details as { topic?: unknown } | null | undefined)?.topic,
+  );
+  if (!saved.success || saved.data.id !== parsedId.data.id) {
+    return { error: "Couldn't save. Please try again." };
+  }
+  const t = saved.data;
+  const { error } = await db.from("kb_entries").insert({
+    id: t.id,
+    tenant_id: tenant.id,
+    title: t.title,
+    content: t.content,
+    created_at: t.createdAt,
+    needs_check: t.needsCheck,
+    found_kind: t.foundKind,
+    found_source: t.foundSource,
+    found_catch_up_id: t.foundCatchUpId,
+    checked_at: t.checkedAt,
+    checked_by: t.checkedBy,
+  });
+  // 23505: it's already back (Undo tapped twice).
+  if (error && error.code !== "23505") {
+    Sentry.captureException(error, { extra: { kbEntryId: t.id } });
+    return { error: "Couldn't save. Please try again." };
+  }
+  if (!error) {
+    await writeAudit(db, {
       tenantId: tenant.id,
-      action: "kb_entry_deleted",
+      action: "kb_entry_restored",
       actor: tenant.userId,
-      details: { kbEntryId: id },
+      details: { kbEntryId: t.id, from: "undo" },
     });
-    redraftLater(tenant.id, id, tenant.userId);
+    embedLater(t.id);
+    redraftLater(tenant.id, t.id, tenant.userId);
   }
   revalidatePath("/teach/business-info");
   revalidatePath("/teach");
-  redirect("/teach/business-info");
+  return { restored: true };
 }
 
 /**

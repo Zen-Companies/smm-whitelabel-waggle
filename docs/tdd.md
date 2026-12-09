@@ -963,6 +963,27 @@ Spec "Walter's flow" (build B), boards "Walter's flow in Waggle" and "Setup step
   ×, remembered per try id in localStorage. The 1-minute wait runs in the browser from the server's clock
   (`showInMs`); a back/forward-cache restore refreshes the page. "Having trouble?" under each sign-in Connect button
   opens the browser tips in place. A try that came back (failed, no account) keeps the existing banner only.
+- After the tap (owner's request, 8 Dec; migration `connect_attempt_details`, additive, no policy change):
+  - Start: `client` jsonb (≤ 2 KB: os + version, browser + version, phone/tablet/desktop, model, in-app browser
+    Instagram/Facebook/Messenger/TikTok/LinkedIn/other, viewport, pixel ratio, language, time zone, cookies on,
+    home-screen app) from the user agent (`connect-device.ts`, pure, no npm parser) plus a 5-minute cookie
+    `waggle_connect_client` the browser sets at the tap (read once and cleared by the start, zod-checked);
+    `origin_screen`, `first_account`, `try_number` (earlier tries for the platform), `ms_on_screen_before_tap`,
+    `plan` ("solo · trialing"), `welcome_screen` (false for Facebook's headless sign-in).
+  - "Before you connect" in this tab no longer records a try (Continue records the real one); it used to leave an
+    extra try that the sweep marked abandoned.
+  - Came back: `ConnectComeBack` (app and setup layouts) remembers a tap in localStorage; when a page loads or becomes
+    visible again without the return's params, `reportConnectCameBack` sets `came_back_at` / `away_ms` on the
+    business's latest try for that platform if it's still open, 2 s to 2 h old, and not marked yet (audit
+    `account_connect_came_back`). The outcome stays open; the sweep still decides abandoned.
+  - "What happened?" (`ConnectAsk`, in place by the Connect button and in setup's Connect list): chips save
+    `owner_reason` (+ `owner_note` ≤ 200 for Something else) once per try (audit `connect_reason_given`, no note
+    text). Once per try per device (localStorage).
+  - Stuck: 2+ tries on a platform in 7 days abandoned or came back without finishing, no success after, platform not
+    connected (`stuckPlatforms`). Staff → Customers shows "Stuck on <Platform>: N tries, …" (flag + detail box with
+    the owner's reasons and last device); the sweep audits `account_connect_stuck` and the CRM's `connect_failed`
+    says `stuck` (own 6-hour gap).
+  - Facebook's own picker carries Zernio's `request_id` and `stage` to its final redirect (pick cookie + params).
 - Sign-ups with no business (26 Nov): a login whose organizations hold no business (never tapped Connect) is a list row
   too, "No business yet" / "Signed up · never tapped Connect" (stage `no_business`, also a "Stuck at" option and tile),
   from the newest 1000 personal organizations, staff left out (`signups.ts`, pure); its page is

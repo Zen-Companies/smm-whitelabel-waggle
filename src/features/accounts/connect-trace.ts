@@ -156,12 +156,15 @@ export interface AttemptFacts {
   error: string | null;
   isUserFixable: boolean | null;
   userAgentClass: string | null;
+  /** Stuck (8 Dec): 2+ unfinished tries on the platform in 7 days; the CRM hears "stuck". */
+  stuck?: boolean;
 }
 
 /** Pure: the `connect_failed` details (become the waggle_connect_* fields, see features/crm). */
 export function connectFailedDetails(a: AttemptFacts): Record<string, string> {
-  const error =
-    a.outcome === "abandoned"
+  const error = a.stuck
+    ? "stuck"
+    : a.outcome === "abandoned"
       ? "abandoned"
       : a.outcome === "returned_without_account"
         ? "no_account"

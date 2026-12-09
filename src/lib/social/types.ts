@@ -291,6 +291,21 @@ export interface AccountCategory {
   description: string | null;
 }
 
+/** A Facebook Page the owner allowed, for Waggle's one-Page picker (no access token). */
+export interface FacebookPage {
+  id: string;
+  name: string;
+  username: string | null;
+  category: string | null;
+}
+
+/** The Facebook user who signed in, as the headless return carries it (`userProfile`). */
+export interface FacebookUserProfile {
+  id?: string;
+  name?: string;
+  profilePicture?: string;
+}
+
 export const EMPTY_ACCOUNT_CATEGORY: AccountCategory = {
   name: null,
   category: null,
@@ -878,11 +893,47 @@ export interface SocialProvider {
     externalId: string;
     idempotencyKey?: string;
   }): Promise<{ profileId: string; alreadyExisted: boolean }>;
+  /**
+   * `headless` (Facebook only, "One Facebook Page per business", approved 8 Dec): no Zernio
+   * screens. After Facebook sign-in the browser comes back to `redirectUrl` with
+   * `step=select_page` and the sign-in data, and Waggle shows its own one-Page picker
+   * (listFacebookPages, selectFacebookPage). Zernio refuses its welcome screen with headless, so
+   * none of the welcome branding is sent then.
+   */
   getConnectUrl(input: {
     platform: SocialPlatform;
     profileId: string;
     redirectUrl: string;
+    headless?: boolean;
   }): Promise<{ authUrl: string }>;
+  /**
+   * The Pages the owner allowed on Facebook's screen (`GET /v1/connect/facebook/select-page`,
+   * headless). The user token goes in `X-Temp-Token`, never the query. Page access tokens are
+   * dropped here: never kept or logged.
+   */
+  listFacebookPages(
+    input: { profileId: string; tempToken: string; connectToken: string } & CallOptions,
+  ): Promise<{ pages: FacebookPage[]; truncated: boolean }>;
+  /**
+   * Connects exactly one Page (`POST /v1/connect/facebook/select-page` with `pageId`, never
+   * `pageIds`). account.connected follows by webhook as after any connect.
+   */
+  selectFacebookPage(
+    input: {
+      profileId: string;
+      pageId: string;
+      tempToken: string;
+      connectToken: string;
+      userProfile: FacebookUserProfile;
+    } & CallOptions,
+  ): Promise<{ accountId: string; username: string | null; displayName: string | null }>;
+  /**
+   * A profile's Facebook accounts with the Page each one is (`GET /v1/accounts?platform=facebook`:
+   * `platformUserId` is the Page id). For greying a Page already on another business.
+   */
+  listFacebookAccounts(
+    input: { profileId: string } & CallOptions,
+  ): Promise<{ accountId: string; pageId: string | null; name: string | null }[]>;
   /**
    * Bluesky (T60): connects with the handle and an app password typed in Waggle
    * (`POST /v1/connect/bluesky/credentials`; state `{userId}-{profileId}`, userId is

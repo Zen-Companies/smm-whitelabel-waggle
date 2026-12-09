@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { draftReason, reasonChip } from "./reason-chip";
+import { CHIP_TONE_CLASS, chipTone, draftReason, reasonChip } from "./reason-chip";
 
 const entry = (over: Partial<Parameters<typeof reasonChip>[0]>) => ({
   status: "escalated",
@@ -51,5 +51,15 @@ describe("reason chips (T71, T72)", () => {
       why: "Waggle never sends these on its own.",
       urgent: false,
     });
+  });
+
+  it("red only for errors: upset customers and bad reviews are honey (HIG part 2, 8 Dec)", () => {
+    expect(chipTone("Couldn't send")).toBe("error");
+    expect(chipTone(reasonChip(entry({ category: "complaint" })))).toBe("attention");
+    expect(chipTone(reasonChip(entry({ kind: "review", reviewRating: 1 })))).toBe("attention");
+    expect(chipTone("Unhappy review")).toBe("attention");
+    expect(chipTone("Sent a photo")).toBe("calm");
+    expect(CHIP_TONE_CLASS.attention).toBe("bg-honey-tint text-honey-text");
+    expect(CHIP_TONE_CLASS.attention).not.toContain("danger");
   });
 });

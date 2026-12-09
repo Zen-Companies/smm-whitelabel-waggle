@@ -14,6 +14,10 @@ export interface ConnectTry {
   platform: string;
   startedAt: string;
   outcome: string | null;
+  /** The owner came back to Waggle without finishing (8 Dec). */
+  cameBackAt?: string | null;
+  /** The owner already said what happened (8 Dec). */
+  ownerReason?: string | null;
 }
 
 const startOf = (a: ConnectTry): number => new Date(a.startedAt).getTime();
@@ -68,6 +72,8 @@ export interface UnfinishedConnect {
   platform: string;
   showInMs: number;
   hideInMs: number;
+  /** Came back without finishing and not yet asked "What happened?" on the server (8 Dec). */
+  ask: boolean;
 }
 
 /** The note's words. */

@@ -40,5 +40,42 @@ export { CONNECT_COOKIE } from "./connect-go";
 export { safeContinueUrl } from "./connect-note";
 export { loadUnfinishedConnect } from "./connect-unfinished-load";
 export { ConnectTrouble, UnfinishedNote } from "./connect-unfinished-note";
+export { ConnectAsk } from "./connect-ask";
+export { ConnectComeBack } from "./connect-come-back";
+export {
+  OWNER_REASON_LABEL,
+  isOwnerReason,
+  stuckPlatforms,
+  type OwnerReason,
+  type Stuck,
+  type StuckTry,
+} from "./connect-insight";
+export { deviceLine, readStoredClient } from "./connect-device";
 export type { UnfinishedConnect } from "./connect-unfinished";
 export { sweepEndedFreeMonths } from "./free-month-sweep";
+export {
+  asksForPage,
+  contextOf,
+  FACEBOOK_PICKER_PATH,
+  normalReturnHref,
+  pageInitials,
+  pageSubline,
+  parseReturnContext,
+  parseSelectPageReturn,
+  passThroughHref,
+  pickDecision,
+  pickErrorHref,
+  pickedHref,
+  traceOf,
+} from "./facebook-page";
+export type { PickCookie, PickerPage } from "./facebook-page";
+export {
+  connectPickedPage,
+  loadPickerPages,
+  PICK_COOKIE,
+  pickCookieOptions,
+  readPick,
+  sealPick,
+} from "./facebook-page-server";
+export { connectFacebookPage } from "./facebook-page-actions";
+export { FacebookPagePicker } from "./facebook-page-picker";
