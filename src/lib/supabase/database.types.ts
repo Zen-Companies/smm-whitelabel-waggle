@@ -735,6 +735,57 @@ export type Database = {
           },
         ]
       }
+      connect_finish_links: {
+        Row: {
+          attempt_id: string | null
+          created_at: string
+          expires_at: string
+          id: string
+          platform: string
+          tenant_id: string
+          token_hash: string
+          used_at: string | null
+          user_id: string
+        }
+        Insert: {
+          attempt_id?: string | null
+          created_at?: string
+          expires_at: string
+          id?: string
+          platform: string
+          tenant_id: string
+          token_hash: string
+          used_at?: string | null
+          user_id: string
+        }
+        Update: {
+          attempt_id?: string | null
+          created_at?: string
+          expires_at?: string
+          id?: string
+          platform?: string
+          tenant_id?: string
+          token_hash?: string
+          used_at?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "connect_finish_links_attempt_id_fkey"
+            columns: ["attempt_id"]
+            isOneToOne: false
+            referencedRelation: "connect_attempts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "connect_finish_links_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       conversations: {
         Row: {
           followed_up_at: string | null

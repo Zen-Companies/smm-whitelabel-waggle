@@ -1,52 +1,54 @@
 "use client";
 
-import { useEffect, useId, useState, useTransition, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
 import { X } from "lucide-react";
-import { cn } from "cn";
 import { Button } from "@/components/ui/button";
+import { isPhoneAgent } from "@/lib/social/connect-hints";
 import { platformLabel } from "@/lib/social/platforms";
 import { connectAccount } from "./actions";
-import {
-  OWNER_NOTE_MAX,
-  OWNER_REASON_LABEL,
-  OWNER_REASONS,
-  type OwnerReason,
-} from "./connect-insight";
+import { isFinishPlatform } from "./connect-finish";
+import { PhoneUnfinishedNote } from "./connect-rescue-note";
 import { CAME_BACK_EVENT, rememberAsked, wasAsked, type CameBack } from "./connect-tap";
-import { giveConnectReason } from "./connect-trace-actions";
+import { WhatHappenedChips } from "./connect-what-happened";
 
 // "What happened?" (owner's request, approved to build 8 Dec): when the owner comes back to
 // Waggle from a connect's sign-in without finishing, one line in place where the connect started
 // (setup's Connect step, Settings → Connected accounts), never a toast or a pop-up (design.md §4).
 // Chips save the reason on the try; Try again starts the same connect; × hides it. At most once
-// per try on this device.
+// per try on this device. On a phone, for Instagram, Facebook and TikTok (9 Dec), the question is
+// part of the one "Didn't finish?" note (connect-rescue-note.tsx), its chips smaller underneath.
 
 export interface AskTarget {
   attemptId: string;
   platform: string;
 }
 
-type Stage = "ask" | "other" | "thanks" | "hidden";
-
-const CHIP =
-  "border-line-strong bg-surface text-ink hover:bg-subtle inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-medium disabled:opacity-60";
+type Stage = "ask" | "thanks" | "hidden";
 
 /** Try again as a form (setup's tiles and Settings' plain forms): the normal connect. */
-function TryAgainForm({ platform, back }: { platform: string; back: string }) {
+function TryAgainForm({
+  platform,
+  back,
+  primary = false,
+}: {
+  platform: string;
+  back: string;
+  primary?: boolean;
+}) {
   return (
     <form action={connectAccount}>
       <input type="hidden" name="platform" value={platform} />
       <input type="hidden" name="back" value={back} />
-      <TryAgainSubmit />
+      <TryAgainSubmit primary={primary} />
     </form>
   );
 }
 
-function TryAgainSubmit() {
+function TryAgainSubmit({ primary }: { primary: boolean }) {
   const { pending } = useFormStatus();
   return (
-    <Button type="submit" variant="quiet" disabled={pending}>
+    <Button type="submit" variant={primary ? "primary" : "quiet"} disabled={pending}>
       {pending ? "Opening…" : "Try again"}
     </Button>
   );
@@ -78,11 +80,15 @@ export function ConnectAsk({
 }) {
   const [target, setTarget] = useState<AskTarget | null>(null);
   const [stage, setStage] = useState<Stage>("ask");
-  const [note, setNote] = useState("");
-  const [failed, setFailed] = useState(false);
-  const [saving, startSaving] = useTransition();
+  // Known after mounting (the user agent is the browser's): null until then, so a phone never
+  // flashes the computer's box first.
+  const [phone, setPhone] = useState<boolean | null>(null);
   const questionId = useId();
-  const noteId = useId();
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the user agent once
+    setPhone(isPhoneAgent(navigator.userAgent));
+  }, []);
 
   // The server's try, unless this device asked about it already.
   useEffect(() => {
@@ -98,8 +104,6 @@ export function ConnectAsk({
       if (!d || (platform && d.platform !== platform) || wasAsked(d.attemptId)) return;
       setTarget({ attemptId: d.attemptId, platform: d.platform });
       setStage("ask");
-      setNote("");
-      setFailed(false);
     };
     window.addEventListener(CAME_BACK_EVENT, onCameBack);
     return () => window.removeEventListener(CAME_BACK_EVENT, onCameBack);
@@ -112,20 +116,38 @@ export function ConnectAsk({
   }, [showing, target]);
 
   if (!target || stage === "hidden") return <>{fallback}</>;
-  if (paused) return null;
+  if (paused || phone === null) return null;
 
   const name = label ?? (target.platform === "twitter" ? "X" : platformLabel(target.platform));
-  const send = (reason: OwnerReason, withNote: string | null) =>
-    startSaving(async () => {
-      setFailed(false);
-      const r = await giveConnectReason({
-        attemptId: target.attemptId,
-        reason,
-        note: withNote ?? undefined,
-      }).catch(() => ({ ok: false }));
-      if (r.ok) setStage("thanks");
-      else setFailed(true);
-    });
+
+  // On a phone (9 Dec): one note with the phone reason, Try again, Finish on my computer and the
+  // chips underneath, instead of this box and the "Didn't finish?" note.
+  if (phone && isFinishPlatform(target.platform)) {
+    return (
+      <PhoneUnfinishedNote
+        platform={target.platform}
+        label={name}
+        attemptId={target.attemptId}
+        onDismiss={() => setStage("hidden")}
+        tryAgain={
+          onTryAgain ? (
+            <Button
+              type="button"
+              variant="primary"
+              onClick={() => {
+                setStage("hidden");
+                onTryAgain();
+              }}
+            >
+              Try again
+            </Button>
+          ) : (
+            <TryAgainForm platform={target.platform} back={back} primary />
+          )
+        }
+      />
+    );
+  }
 
   const tryAgain = onTryAgain ? (
     <Button
@@ -170,51 +192,7 @@ export function ConnectAsk({
               <X className="size-4" aria-hidden />
             </button>
           </div>
-          <div className="flex flex-wrap gap-2">
-            {OWNER_REASONS.map((r) => (
-              <button
-                key={r}
-                type="button"
-                disabled={saving}
-                aria-pressed={r === "other" ? stage === "other" : undefined}
-                onClick={() => (r === "other" ? setStage("other") : send(r, null))}
-                className={cn(CHIP, r === "other" && stage === "other" && "border-honey")}
-              >
-                {OWNER_REASON_LABEL[r]}
-              </button>
-            ))}
-          </div>
-          {stage === "other" && (
-            <form
-              className="flex flex-wrap items-center gap-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                send("other", note.trim() || null);
-              }}
-            >
-              <label htmlFor={noteId} className="sr-only">
-                What happened? (optional)
-              </label>
-              <input
-                id={noteId}
-                type="text"
-                value={note}
-                maxLength={OWNER_NOTE_MAX}
-                onChange={(e) => setNote(e.target.value)}
-                placeholder="What happened? (optional)"
-                autoComplete="off"
-                className="border-line-strong bg-surface min-h-11 min-w-0 flex-1 basis-56 rounded-md border px-3 text-sm"
-              />
-              <Button type="submit" variant="primary" disabled={saving}>
-                {saving ? "Sending…" : "Send"}
-              </Button>
-            </form>
-          )}
-          {failed && (
-            <p role="alert" className="text-danger">
-              Couldn&apos;t save that. Please try again.
-            </p>
-          )}
+          <WhatHappenedChips attemptId={target.attemptId} onSaved={() => setStage("thanks")} />
           <div className="flex flex-wrap items-center gap-2">{tryAgain}</div>
         </>
       )}

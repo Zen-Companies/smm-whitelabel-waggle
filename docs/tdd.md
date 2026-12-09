@@ -986,6 +986,22 @@ Spec "Walter's flow" (build B), boards "Walter's flow in Waggle" and "Setup step
     the owner's reasons and last device); the sweep audits `account_connect_stuck` and the CRM's `connect_failed`
     says `stuck` (own 6-hour gap).
   - Facebook's own picker carries Zernio's `request_id` and `stage` to its final redirect (pick cookie + params).
+- Connecting on a phone: the rescue (board RPhoneConnectRescue, approved 9 Dec; migration `connect_finish_links`):
+  - `appSwitchTip(platform, phone)` tips every phone (iPhone, iPad, Android: `isPhoneAgent`) for Instagram, Threads
+    (names Instagram), Facebook and TikTok; computers get none.
+  - On a phone, for Instagram, Facebook and TikTok, "Didn't finish?" and "What happened?" are one note
+    (`PhoneUnfinishedNote`): the phone reason, `Needs: …` with How to switch (the drawn steps, moved to
+    `features/auth/switch-steps-*`), Try again, Finish on my computer, smaller chips. Computers keep today's note.
+  - Finish on my computer: `sendFinishLink` (accounts.manage) stores a 32-byte token's SHA-256 in
+    `connect_finish_links` (tenant, user, platform, optional try; RLS on, no policies, service role only), 30 minutes,
+    3 per login per hour, and emails the login's own address (Resend frame). `/connect/finish?t=` reads it first
+    (someone else signed in: `/connect/finish/ended?why=other-login`, nothing used), uses it once
+    (`update … where used_at is null and expires_at > now returning`), signs in with an admin `magiclink` hashed token
+    verified on the server (as Fix 8), opens the brand, and lands on `/connect?finish=` (setup, no account yet) or
+    `/settings/accounts?finish=`. Audits `connect_finish_link_sent` / `connect_finish_link_used` (ids only).
+  - Finished elsewhere: `/connect` and Settings › Accounts run `reconcileOpenConnect` (Zernio, at most every 15 s per
+    business) when a try is open; the phone's "Check your email" panel asks `checkFinishedElsewhere` every 6 s while
+    visible and shows "<Platform> is connected" / "Finished on your computer.".
 - Sign-ups with no business (26 Nov): a login whose organizations hold no business (never tapped Connect) is a list row
   too, "No business yet" / "Signed up · never tapped Connect" (stage `no_business`, also a "Stuck at" option and tile),
   from the newest 1000 personal organizations, staff left out (`signups.ts`, pure); its page is

@@ -38,7 +38,18 @@ export {
 } from "./health";
 export { CONNECT_COOKIE } from "./connect-go";
 export { safeContinueUrl } from "./connect-note";
-export { loadUnfinishedConnect } from "./connect-unfinished-load";
+export { loadUnfinishedConnect, reconcileOpenConnect } from "./connect-unfinished-load";
+// Connecting on a phone: the rescue (9 Dec): "Finish on my computer" and its one-time link.
+export {
+  FINISH_PLATFORMS,
+  finishStartedLine,
+  isFinishPlatform,
+  parseFinishEnded,
+  type FinishPlatform,
+} from "./connect-finish";
+export { openFinishLink } from "./connect-finish-open";
+export { FinishEndedView } from "./finish-ended-view";
+export { FinishConfirmView } from "./finish-confirm-view";
 export { ConnectTrouble, UnfinishedNote } from "./connect-unfinished-note";
 export { ConnectAsk } from "./connect-ask";
 export { ConnectComeBack } from "./connect-come-back";

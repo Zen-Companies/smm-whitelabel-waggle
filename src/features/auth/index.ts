@@ -29,6 +29,9 @@ export { InAppCard } from "./in-app-card";
 export { InAppGuard } from "./in-app-guard";
 export type { RecordInAppSwitch } from "./in-app-guard";
 export { OkLine, PROGRESS_SAVED, StepPhone, StepRow } from "./step-drawings";
+export { isSwitchPlatform, switchNote, switchSteps } from "./switch-steps-data";
+export type { SwitchPlatform } from "./switch-steps-data";
+export { SwitchStepsBody } from "./switch-steps-body";
 export {
   handoffLanding,
   handoffPlatform,

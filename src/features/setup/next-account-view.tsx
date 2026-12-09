@@ -12,8 +12,9 @@ import {
   loadOrgPlan,
   TRIAL,
 } from "@/features/billing";
+import { InAppGuard } from "@/features/auth";
 import { can } from "@/features/orgs";
-import { getCurrentTenant } from "@/features/tenants";
+import { getCurrentTenant, recordInAppSwitch } from "@/features/tenants";
 import { isPlatformId, platformLabel } from "@/lib/social/platforms";
 import { connectHint } from "@/lib/social/connect-hints";
 import { getServiceClient } from "@/lib/supabase/service";
@@ -148,6 +149,9 @@ export async function NextAccountView({
           )}
         </p>
       </div>
+      {/* Any app's browser (phone rescue, 9 Dec): the same warning as setup's first Connect and
+          Settings, before a Connect that would fail inside it. */}
+      {canConnect && <InAppGuard where="connect" record={recordInAppSwitch} />}
       {canConnect && rows.length > 0 && (
         <ul className="flex flex-col gap-2.5">
           {rows.map((p) => {

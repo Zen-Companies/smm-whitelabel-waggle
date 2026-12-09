@@ -8,6 +8,7 @@ import {
   connectAccount,
   ConnectAsk,
   ConnectTrouble,
+  finishStartedLine,
   UnfinishedNote,
   type UnfinishedConnect,
 } from "@/features/accounts";
@@ -202,7 +203,10 @@ export function WelcomeConnect({
   invites,
   email,
   switched = null,
+  finishing = null,
 }: {
+  /** "Finish on my computer" (9 Dec): opened from the emailed link for this platform. */
+  finishing?: string | null;
   /** Fix 8: "You're in Safari now. Connect Instagram.", once, after the one-time sign-in link. */
   switched?: string | null;
   /** Started the free month with a card: the honeycomb on top (card-first, 30 Nov). */
@@ -398,12 +402,17 @@ export function WelcomeConnect({
             don't break the connect (the breakers get the card below, from the server). */}
         <InAppGuard where="connect" record={recordInAppSwitch} />
         {switched && !inApp && <SwitchedLine text={switched} />}
+        {finishing && finishing !== beforeOpen && !connected.includes(finishing) && (
+          <p role="status" className="banner">
+            {finishStartedLine(labelOf(finishing))}
+          </p>
+        )}
         {problem && problem.kind !== "free-full" && !metaProblemInApp && (
           <ConnectProblemBox
             problem={problem}
             hasBrand={hasBrand}
             finishHref={free ? "/catch-up" : "/today"}
-            ios={device === "ios"}
+            phone={device !== "other"}
           />
         )}
         {free && (free.full || problem?.kind === "free-full") ? (
@@ -424,7 +433,12 @@ export function WelcomeConnect({
           <>
             {tiles}
             <BeforeConnectSheet>
-              <BeforeConnect platform={beforeOpen} hasBrand={hasBrand} ios={device === "ios"} />
+              <BeforeConnect
+                platform={beforeOpen}
+                hasBrand={hasBrand}
+                phone={device !== "other"}
+                started={finishing === beforeOpen ? finishStartedLine(labelOf(beforeOpen)) : null}
+              />
             </BeforeConnectSheet>
           </>
         ) : (

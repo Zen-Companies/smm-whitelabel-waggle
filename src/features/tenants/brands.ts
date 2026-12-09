@@ -101,6 +101,19 @@ export async function openBrand(tenantId: string): Promise<boolean> {
 }
 
 /**
+ * Opens a brand and its organization for this browser when RLS can't be asked yet (the session was
+ * made in this same request: "Finish on my computer", 9 Dec). Only call it after checking on the
+ * server, with the service role, that this login is a member of the brand.
+ */
+export async function openCheckedBrand(
+  tenantId: string,
+  organizationId: string | null,
+): Promise<void> {
+  await setBrandCookie(tenantId);
+  if (organizationId) await setOrgCookie(organizationId);
+}
+
+/**
  * The organization the user is working in (T54), also on pages without an open brand
  * (/welcome): the organization cookie's, else the open brand's, else their personal one.
  */
