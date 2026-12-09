@@ -1053,6 +1053,69 @@ describe("ZernioSocialProvider", () => {
     });
   });
 
+  it("createCommentAutomation: a story mention, and a post of its own (Automations round 2)", async () => {
+    respond = () => json({ success: true, automation: { id: "ca_2" } }, 201);
+    await provider.createCommentAutomation({
+      profileId: "prof_1",
+      isActive: true,
+      automation: {
+        name: "Thank story mentions",
+        accountId: "acc_ig",
+        trigger: "story_mention",
+        keywords: [],
+        matchMode: "contains",
+        dmMessage: "Thanks {{first_name}}!",
+        once: true,
+      },
+    });
+    expect(captured[0].body).toMatchObject({ trigger: "story_mention", keywords: [] });
+    expect(captured[0].body).not.toHaveProperty("platformPostId");
+    await provider.createCommentAutomation({
+      profileId: "prof_1",
+      isActive: true,
+      automation: {
+        name: "Ube: comment SPECIAL",
+        accountId: "acc_ig",
+        platformPostId: "178",
+        postTitle: "Ube cheesecake",
+        keywords: ["SPECIAL"],
+        matchMode: "word",
+        dmMessage: "Hi",
+        once: true,
+      },
+    });
+    expect(captured[1].body).toMatchObject({
+      trigger: "comment",
+      platformPostId: "178",
+      postTitle: "Ube cheesecake",
+    });
+  });
+
+  it("listCommentAutomationLogs pages and reads each one's door and time", async () => {
+    respond = () =>
+      json({
+        logs: [
+          {
+            id: "l1",
+            commenterUsername: "jen",
+            status: "sent",
+            source: "comment",
+            createdAt: "2026-12-09T10:00:00Z",
+          },
+          { id: "l2", status: "failed", createdAt: "2026-12-08T10:00:00Z" },
+        ],
+        pagination: { hasMore: true },
+      });
+    const res = await provider.listCommentAutomationLogs({ id: "ca_1", limit: 100, skip: 100 });
+    expect(captured[0].url.pathname).toBe("/api/v1/comment-automations/ca_1/logs");
+    expect(captured[0].url.searchParams.get("skip")).toBe("100");
+    expect(res.hasMore).toBe(true);
+    expect(res.entries).toEqual([
+      { id: "l1", who: "@jen", status: "sent", at: "2026-12-09T10:00:00Z", source: "comment" },
+      { id: "l2", who: "Someone", status: "failed", at: "2026-12-08T10:00:00Z", source: null },
+    ]);
+  });
+
   it("listCommentAutomations reads each automation and its numbers (T77a)", async () => {
     respond = () =>
       json({
@@ -1079,6 +1142,8 @@ describe("ZernioSocialProvider", () => {
       button: { title: "Menu", url: "https://a.b" },
       once: false,
       matchMode: "contains",
+      trigger: "comment",
+      platformPostId: null,
       stats: { triggered: 5, dmsSent: 4, dmsFailed: 1, linkClicks: 0 },
     });
   });

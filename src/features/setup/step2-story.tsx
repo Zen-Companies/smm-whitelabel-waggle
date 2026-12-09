@@ -41,6 +41,8 @@ import { PRIMARY, QUIET, ScreenButton, ScreenTitle } from "./setup-frame";
 import { messagesOffShown } from "./quiet-path";
 import { MessagesOffView, MessagesReadingView } from "./messages-off";
 import { QuietView, type QuietScreen } from "./quiet-view";
+import type { OnItsOwnData } from "./on-its-own-data";
+import { OnItsOwnView, SwitchedOnLine } from "./on-its-own-view";
 import {
   answerableLine,
   bandDelays,
@@ -126,6 +128,11 @@ export interface Step2StoryProps {
    * when the read found fewer than 5 messages. Null: today's results.
    */
   quiet?: QuietScreen | null;
+  /**
+   * Automations round 2 (approved 9 Dec): "Waggle can do these on its own", after the choice on
+   * both paths, until the owner answers it. Null: skipped (answered, or nothing fits).
+   */
+  onItsOwn?: OnItsOwnData | null;
 }
 
 const REDUCE = "(prefers-reduced-motion: reduce)";
@@ -238,6 +245,8 @@ function Results({
   const [picked, setPicked] = useState<StartPath | null>(null);
   // "Skip, use what's new from now" under Read again (owner, 7 Dec).
   const [skippedReread, setSkippedReread] = useState(false);
+  // Automations round 2: answered here (how many were switched on), before the refresh.
+  const [decided, setDecided] = useState<number | null>(null);
   const p = props.progress;
   // Onboarding fix 4: Instagram kept the messages private: not "quiet" on comments alone. The
   // third result of the scan (combined onboarding, 5 Dec), under the step bar.
@@ -265,10 +274,25 @@ function Results({
         </div>
       );
     }
+    // Automations round 2 (approved 9 Dec): "Waggle can do these on its own", then the path.
+    if (props.onItsOwn && decided === null) {
+      return (
+        <OnItsOwnView
+          screen={props.onItsOwn.screen}
+          accountId={props.onItsOwn.accountId}
+          trialHref={props.onItsOwn.trialHref}
+          top={<ScanTop platformId={p.platform} platform={props.platform} />}
+          onDone={setDecided}
+        />
+      );
+    }
+    // "✓ 2 automations are on" on the next screen (unchanged from here).
+    const onLine = decided ? <SwitchedOnLine on={decided} /> : null;
     if (path === "dms" && dmsLanding(p.waiting) === "nothing") {
       return (
         <div className="mx-auto flex w-full max-w-[608px] flex-1 flex-col gap-4">
           <ScanTop platformId={p.platform} platform={props.platform} third="Answer them" />
+          {onLine}
           {props.freeAsk && <MarkMissedSeen waiting={p.waiting} visit="first" />}
           <NothingToCatchUp
             progress={p}
@@ -279,7 +303,12 @@ function Results({
       );
     }
     if (path === "engagement" && props.quiet) {
-      return <QuietView screen={props.quiet} skip={<QuietSkip props={props} />} fromChoice />;
+      return (
+        <>
+          {onLine}
+          <QuietView screen={props.quiet} skip={<QuietSkip props={props} />} fromChoice />
+        </>
+      );
     }
     // Picked engagement, its screen still on the way (the page loads it again with the pick):
     // the loading bee, never the older results flashing first (owner, 7 Dec).
@@ -287,6 +316,7 @@ function Results({
       return (
         <div className="mx-auto flex w-full max-w-[608px] flex-1 flex-col gap-4">
           <ScanTop platformId={p.platform} platform={props.platform} />
+          {onLine}
           <SetupLoading />
         </div>
       );
@@ -294,18 +324,21 @@ function Results({
     // DMs with 5 or more waiting: Walter's 5 What you missed (combined onboarding, part 2).
     if (path === "dms") {
       return (
-        <MissedDms
-          firstName={props.firstName}
-          brandName={props.brandName}
-          platformId={p.platform}
-          platform={props.platform}
-          locked={props.locked}
-          dms={props.pastDms ? props.closeToday : props.dmsOpen}
-          comments={props.commentsOpen}
-          closeToday={props.pastDms}
-          more={props.more}
-          onFree={!!props.freeAsk}
-        />
+        <>
+          {onLine}
+          <MissedDms
+            firstName={props.firstName}
+            brandName={props.brandName}
+            platformId={p.platform}
+            platform={props.platform}
+            locked={props.locked}
+            dms={props.pastDms ? props.closeToday : props.dmsOpen}
+            comments={props.commentsOpen}
+            closeToday={props.pastDms}
+            more={props.more}
+            onFree={!!props.freeAsk}
+          />
+        </>
       );
     }
   }

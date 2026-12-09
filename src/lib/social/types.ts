@@ -186,6 +186,8 @@ export interface PostPlatformResult {
   /** Zernio's account id; missing on rows saved before 25 Nov. */
   accountId?: string | null;
   status: string;
+  /** The post's id on the platform, once published (from the post.published webhook). */
+  platformPostId?: string | null;
   url: string | null;
   error: string | null;
   /** Zernio's stable failure category (auth_expired, user_content, …). */
@@ -803,11 +805,22 @@ export interface ChatFlow {
   completed: number;
 }
 
+/**
+ * What fires a comment automation (Zernio `trigger`). `story_mention` (Instagram only) answers
+ * people who mention the account in their story: no keywords, no post (docs.zernio.com
+ * /comment-automations/create-comment-automation). Automations round 2 (9 Dec).
+ */
+export type CommentTrigger = "comment" | "live_comment" | "story_reply" | "story_mention";
+
 /** A comment-to-DM automation (T77a, `/v1/comment-automations`). */
 export interface CommentAutomation {
   id: string;
   name: string;
   platform: string;
+  /** What fires it; rows Zernio sent without one are comments. */
+  trigger: CommentTrigger;
+  /** The one post it answers on (`platformPostId`), or null for every post (account-wide). */
+  platformPostId: string | null;
   /** Zernio account id. */
   accountId: string;
   keywords: string[];
@@ -826,6 +839,12 @@ export interface CommentAutomation {
 export interface CommentAutomationInput {
   name: string;
   accountId: string;
+  /** Create only (Automations round 2): what fires it; left out, a comment. */
+  trigger?: CommentTrigger;
+  /** Create only: the one post it answers on (its platform media id); left out, every post. */
+  platformPostId?: string;
+  /** Create only: a snippet of that post, shown by Zernio as the post's title. */
+  postTitle?: string;
   keywords: string[];
   matchMode: "exact" | "contains" | "word";
   dmMessage?: string;
@@ -840,6 +859,8 @@ export interface CommentAutomationLogEntry {
   who: string;
   status: "pending" | "sent" | "failed" | "skipped" | "gated";
   at: string | null;
+  /** Which door fired it (comment, story_mention, dm…); null on Zernio's older rows. */
+  source: string | null;
 }
 
 /** Which of Zernio's activity logs to read (`GET /v1/logs` `type`). */
@@ -1416,8 +1437,8 @@ export interface SocialProvider {
   deleteCommentAutomation(input: { id: string } & CallOptions): Promise<void>;
   /** The latest comments it acted on, newest first, and how many comments matched no keyword. */
   listCommentAutomationLogs(
-    input: { id: string; limit?: number } & CallOptions,
-  ): Promise<{ entries: CommentAutomationLogEntry[]; misses: number }>;
+    input: { id: string; limit?: number; skip?: number } & CallOptions,
+  ): Promise<{ entries: CommentAutomationLogEntry[]; misses: number; hasMore: boolean }>;
   /** The brand's default queue, or null when it has none yet (T75). */
   getQueue(input: { profileId: string } & CallOptions): Promise<PostingQueue | null>;
   /** Replaces the brand's default queue (creates it the first time). */

@@ -27,7 +27,7 @@ import {
   grantReferralRewards,
   sendTrialReminders,
 } from "@/features/billing";
-import { sendQuietLeadFollowUps } from "@/features/automations";
+import { armPostWords, sendQuietLeadFollowUps } from "@/features/automations";
 import { pruneCalls } from "@/features/mcp";
 import { purgeDueBrands } from "@/features/offboarding";
 import { sweepIdleOrgs } from "@/features/idle";
@@ -109,6 +109,15 @@ export async function POST(request: Request): Promise<Response> {
       shouldContinue: () => deadline.remainingMs() > 15_000,
     });
     if (resolveSocialProviderMode(process.env) === "mock") await settleMockPosts(db);
+    // Automations round 2 (9 Dec): a live post's own comment word becomes its Zernio automation.
+    const postWords = await armPostWords({
+      db,
+      social: getSocialProvider,
+      shouldContinue: () => deadline.remainingMs() > 15_000,
+    }).catch((e: unknown) => {
+      Sentry.captureException(e);
+      return { error: true };
+    });
     // Posts Round 5: each repeat whose planned post has gone out gets its next one.
     const repeats = await scheduleRepeats({
       db,
@@ -399,6 +408,7 @@ export async function POST(request: Request): Promise<Response> {
     });
 
     return Response.json({
+      postWords,
       weeklyQueued,
       weekly,
       weeklyEmails,

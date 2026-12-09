@@ -115,7 +115,7 @@ describe("POST /api/webhooks/zernio", () => {
     expect(await second.json()).toEqual({ outcome: "duplicate" });
     const { data: items } = await db
       .from("inbound_items")
-      .select("tenant_id, kind, status, text, author_name, zernio_post_id, permalink")
+      .select("tenant_id, kind, status, text, author_name, zernio_post_id, permalink, post_caption")
       .eq("zernio_comment_id", payload.comment.id);
     expect(items).toEqual([
       {
@@ -126,6 +126,7 @@ describe("POST /api/webhooks/zernio", () => {
         author_name: "hungry.harriet",
         zernio_post_id: "17890000000000001",
         permalink: "https://www.instagram.com/p/DEMO01/",
+        post_caption: "Fresh croissants today!",
       },
     ]);
     expect(await count("webhook_events", "id", payload.id)).toBe(1);
