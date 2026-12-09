@@ -35,6 +35,8 @@ select is(
        'catch_ups',
        -- deleted by the tenants_forget_purged_connect_attempts trigger (Fix 1, 24 Nov)
        'connect_attempts',
+       -- deleted by the tenants_forget_purged_connect_finish_links trigger (phone rescue, 9 Dec)
+       'connect_finish_links',
        -- deleted by the tenants_forget_purged_inbox_rows trigger (Inbox by sender, 26 Nov)
        'inbox_reads',
        -- deleted by the tenants_forget_purged_weekly_checks trigger (weekly check-up, 26 Nov)

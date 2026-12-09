@@ -30,3 +30,20 @@ create policy "no oauth clients" on public.connect_finish_links as restrictive f
   using ((select auth.jwt() ->> 'client_id') is null)
   with check ((select auth.jwt() ->> 'client_id') is null);
 revoke all on public.connect_finish_links from anon, authenticated;
+
+-- A purged brand's finish links go with it (T21), like its connect attempts.
+create function private.forget_purged_connect_finish_links()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  delete from public.connect_finish_links where tenant_id = new.id;
+  return new;
+end;
+$$;
+
+create trigger tenants_forget_purged_connect_finish_links after update of purged_at on public.tenants
+  for each row when (old.purged_at is null and new.purged_at is not null)
+  execute function private.forget_purged_connect_finish_links();
