@@ -1,23 +1,30 @@
 import { writeAudit } from "@/lib/audit";
 import type { ServiceClient } from "@/lib/supabase/service";
 
-// Onboarding gate (owner, 7 Dec): until the owner is through onboarding (a first win, or leaving
-// through one of setup's own links), an app page sends them back to setup. Settings → Account
-// and Staff always open. Pure decision here; the dashboard layout applies it.
+// Onboarding gate (owner, 7 Dec): until the owner is through onboarding, an app page sends them
+// back to setup. Settings → Account and Staff always open. Pure decision here; the dashboard
+// layout applies it.
+//
+// Only 3 things end onboarding (owner, 10 Dec): Finish later, Go to my home, and the first win.
+// Nothing else does: a path button, a link into the app or an app page opened by accident brings
+// the owner back into setup. (Before 10 Dec a visit from a setup page's link counted as leaving,
+// "left".)
 
-export type OnboardingDoneHow = "first_win" | "left" | "setup_done";
+export type OnboardingDoneHow = "first_win" | "finish_later" | "go_home" | "setup_done";
 
-/** Setup's own pages: a link from one of these into the app is the owner choosing to leave. */
-const SETUP_PAGES = [
-  "/setup",
-  "/connect",
-  "/connect-more",
-  "/checkout",
-  "/catch-up",
-  "/phone",
-  "/welcome",
-  "/start",
-];
+/** The owner's own ways out of onboarding (the first win is reached, not chosen). */
+export const ONBOARDING_EXITS = ["finish_later", "go_home"] as const;
+export type OnboardingExit = (typeof ONBOARDING_EXITS)[number];
+export const isOnboardingExit = (v: unknown): v is OnboardingExit =>
+  typeof v === "string" && (ONBOARDING_EXITS as readonly string[]).includes(v);
+
+/** Where a way out lands: the owner's home (Today; Free's home redirects there too). */
+const EXIT_HOMES = ["/today", "/catch-up"];
+
+/** Pure: the page a way out opens: one of the homes, else Today. */
+export function exitHome(to: unknown): string {
+  return typeof to === "string" && EXIT_HOMES.includes(to) ? to : "/today";
+}
 
 const under = (p: string, base: string) => p === base || p.startsWith(`${base}/`);
 
@@ -30,24 +37,38 @@ function pathOf(url: string | null | undefined): string | null {
   }
 }
 
-export type OnboardingGate = { kind: "open" } | { kind: "leave" } | { kind: "resume"; to: string };
+/**
+ * App pages setup itself sends the owner to mid-onboarding, so they open: Settings → Account and
+ * Settings → Accounts (setup's "manage your accounts" links), Your plan (the plan step), and Staff.
+ */
+const OPEN_MID_ONBOARDING = ["/settings/account", "/settings/accounts", "/plan", "/admin"];
+
+export type OnboardingGate = { kind: "open" } | { kind: "resume"; to: string };
 
 /**
  * What an app page does for an owner mid-onboarding. `done`: through onboarding already.
- * `referer`: the page the request came from (a setup page means one of its links was tapped).
+ * Everyone else (not done) is sent back to setup, whatever page they came from.
  */
 export function onboardingGate(input: {
   enabled: boolean;
   done: boolean;
   path: string;
-  referer: string | null;
 }): OnboardingGate {
   if (!input.enabled || input.done) return { kind: "open" };
   const p = pathOf(input.path) ?? "/";
-  if (under(p, "/settings/account") || under(p, "/admin")) return { kind: "open" };
-  const from = pathOf(input.referer);
-  if (from && SETUP_PAGES.some((s) => under(from, s))) return { kind: "leave" };
+  if (OPEN_MID_ONBOARDING.some((base) => under(p, base))) return { kind: "open" };
   return { kind: "resume", to: "/setup" };
+}
+
+/**
+ * Back in onboarding (onboarding audit, 10 Dec): an owner who took a way out (Finish later, Go to
+ * my home, or "left" before 10 Dec) and then picks where to start on setup's choice (browser Back
+ * to it, or a saved tab) is onboarding again: reopened, so setup's next screens and their Back
+ * lead through setup instead of the app's assistant with "← Today". A first win, setup finished
+ * or an older business stays done.
+ */
+export function reopensOnboarding(how: string | null | undefined): boolean {
+  return how === "left" || isOnboardingExit(how);
 }
 
 /** Marks the business through onboarding, once (true when this call did it). Audited. */

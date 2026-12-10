@@ -18,7 +18,7 @@ import {
 } from "@/features/auth";
 import { authErrorType, SiteAnalytics, trackSiteEvent } from "@/features/ad-tracking/client";
 import { recordInAppSwitch } from "./in-app-actions";
-import { signupStartPath, type StartPlan } from "@/lib/checkout-link";
+import { googleSignupNext, type StartPlan } from "@/lib/checkout-link";
 import { PASSWORD_MIN } from "./password";
 import { EXISTING_LOGIN, existingLoginLinks } from "./existing-login";
 import { PasswordInput } from "./password-input";
@@ -86,7 +86,8 @@ export function AuthForm({
   const [edited, setEdited] = useState(false);
   const isSignup = mode === "signup";
   const withPlan = isSignup ? plan : undefined;
-  const googleNext = withPlan ? signupStartPath(withPlan) : next;
+  // Google sign-up lands on Connect like the email one, never on sign-in's default (Settings).
+  const googleNext = isSignup ? googleSignupNext(withPlan, next) : next;
   const formError = edited ? undefined : state.error;
   // Fix 9: this email already has a login. HIG pass (7 Dec, design.md §9.7): they can't go on
   // without choosing, so it's a pop-up (bottom sheet on a phone, centred box on a computer), not a

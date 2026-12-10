@@ -51,9 +51,8 @@ import {
   signOut,
 } from "@/features/tenants";
 
-import * as Sentry from "@sentry/nextjs";
 import { quietPathEnabled } from "@/lib/flags/quiet-path";
-import { markOnboardingDone, onboardingGate } from "@/lib/setup/onboarding";
+import { onboardingGate } from "@/lib/setup/onboarding";
 import { PATH_HEADER } from "@/lib/routes";
 import { getServiceClient } from "@/lib/supabase/service";
 import { getCurrentUser } from "@/lib/supabase/server";
@@ -211,18 +210,19 @@ async function PreCardSwitch({ children }: { children: React.ReactNode }) {
     path: h.get(PATH_HEADER) ?? "/",
   });
   if (phoneFirst) redirect(phoneFirst);
-  // Onboarding gate (owner, 7 Dec): mid-onboarding, an app page sends the owner back to setup
-  // unless they came through one of setup's own links (then they've left: remembered).
-  if (brandOrg && quietPathEnabled()) await onboardingFirst(me.id, h);
+  // Onboarding gate (owner, 7 Dec; 10 Dec): mid-onboarding, an app page sends the owner back to
+  // setup until Finish later, Go to my home or the first win.
+  if (brandOrg && quietPathEnabled()) await onboardingFirst(h);
   const orgId = brandOrg ?? openOrg?.id ?? null;
   const role = orgs.find((o) => o.id === orgId)?.role;
-  if (!orgId || !role) return children;
+  if (!orgId || !role) return noBusinessFirst(brandOrg, children);
   const pre = await preCardFor({
     orgId,
     isOwner: can(role, "billing.view"),
     path: h.get(PATH_HEADER) ?? "/",
   });
   if (!pre || pre === "open") {
+    if (!brandOrg) return noBusinessFirst(brandOrg, children);
     await missedFirst({
       orgId,
       isOwner: can(role, "billing.view"),
@@ -234,27 +234,37 @@ async function PreCardSwitch({ children }: { children: React.ReactNode }) {
   return <PreCardShell pre={pre} />;
 }
 
-async function onboardingFirst(userId: string, h: Headers) {
+/**
+ * An organization with no business yet (made at sign-up; its first business comes with the first
+ * connect), onboarding audit 10 Dec: every app page needs a business, so Connect opens now, before
+ * the shell renders. Before this, each part of the shell (sidebar, header, banners, the page)
+ * found no business on its own, inside its Suspense boundary after the page had started
+ * streaming, and on staging that crashed the whole page ("Something went wrong") instead of
+ * redirecting: a Google sign-up landed on /settings with no business yet.
+ */
+async function noBusinessFirst(brandOrg: string | null, children: React.ReactNode) {
+  // getCurrentTenant redirects (Connect, or "this brand was closed") when there's no business.
+  if (!brandOrg) await getCurrentTenant();
+  return children;
+}
+
+async function onboardingFirst(h: Headers) {
   const tenant = await getCurrentTenant();
-  const db = getServiceClient();
-  const { data: t } = await db
+  // Only those who set the business up are held (a teammate's "Go to Today" never loops).
+  if (!can(tenant.role, "brand.settings")) return;
+  const { data: t } = await getServiceClient()
     .from("tenants")
-    .select("onboarding_done_at, setup_done_at")
+    .select("onboarding_done_at")
     .eq("id", tenant.id)
     .maybeSingle();
+  // Only the 3 ways out end onboarding (owner, 10 Dec): an app page opened any other way, a link
+  // from setup included, goes back to setup and marks nothing.
   const gate = onboardingGate({
     enabled: true,
-    done: !t || !!t.onboarding_done_at || !!t.setup_done_at,
+    done: !t || !!t.onboarding_done_at,
     path: h.get(PATH_HEADER) ?? "/",
-    referer: h.get("referer"),
   });
   if (gate.kind === "resume") redirect(gate.to);
-  // A prefetch of a link isn't the owner leaving; only a real visit is.
-  if (gate.kind === "leave" && !h.get("next-router-prefetch")) {
-    await markOnboardingDone(db, { tenantId: tenant.id, how: "left", userId }).catch((e) =>
-      Sentry.captureException(e, { extra: { tenantId: tenant.id, step: "onboarding_left" } }),
-    );
-  }
 }
 
 /**

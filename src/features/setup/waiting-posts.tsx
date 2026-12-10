@@ -8,6 +8,7 @@ import { getServiceClient } from "@/lib/supabase/service";
 import type { WaitingPostsScreen } from "./next-posts-data";
 import { FreeMonthButton, PostRow } from "./next-posts-flow";
 import { PRIMARY, QUIET } from "./setup-frame";
+import { ExitLink } from "./exit-link";
 import { postTitleNow } from "./engagement-path";
 import { loadEngagementHome, MessageRow, OnlyPostingCard } from "./free-home";
 
@@ -211,9 +212,9 @@ export async function WaitingPostsView() {
         <OnlyPostingCard platformId={home.platformId} platformName={home.platformName} />
       )}
       <div className="border-line bg-page sticky bottom-0 z-10 -mx-4 mt-auto flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))]">
-        <Link href={screen.noCard ? "/catch-up" : "/today"} className={cn(QUIET, "no-underline")}>
+        <ExitLink how="go_home" to={screen.noCard ? "/catch-up" : "/today"} className={QUIET}>
           Go to my home
-        </Link>
+        </ExitLink>
         {next && !screen.needsMedia && (
           <Link
             href={`/setup/first-post?saved=${next.id}`}

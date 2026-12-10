@@ -19,6 +19,7 @@ import {
   openBrand,
 } from "@/features/tenants";
 import { ASK_FIRST_IDS, CUSTOM_MAX, isCustomTopic, withAskFirstFloor } from "@/lib/ask-first";
+import { markOnboardingDone } from "@/lib/setup/onboarding";
 import { writeAudit } from "@/lib/audit";
 import { markSetupPassed } from "@/lib/setup/passed";
 import { getSocialProvider } from "@/lib/social";
@@ -312,6 +313,13 @@ export async function skipSetupAnswers(): Promise<void> {
     actor: tenant.userId,
     details: { from: "step2" },
   });
+  // Skip for now leaves setup for the Inbox: a Finish later (owner, 10 Dec), or the onboarding
+  // gate would send them straight back here.
+  await markOnboardingDone(getServiceClient(), {
+    tenantId: tenant.id,
+    how: "finish_later",
+    userId: tenant.userId,
+  }).catch(() => false);
   redirect(WELCOME_HREF);
 }
 
