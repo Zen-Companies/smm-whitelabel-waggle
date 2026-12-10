@@ -20,7 +20,11 @@ export const deletedTopicSchema = z.object({
   createdAt: z.iso.datetime({ offset: true }),
   needsCheck: z.boolean(),
   foundKind: z.enum(["price", "hours", "address", "contact", "answer"]).nullable(),
-  foundSource: z.enum(["facebook_page", "instagram_profile", "post_caption"]).nullable(),
+  foundSource: z
+    .enum(["facebook_page", "instagram_profile", "post_caption", "google_listing", "website"])
+    .nullable(),
+  /** Where on the web (website facts, 10 Dec). Older deletes don't have it. */
+  foundUrl: z.string().max(500).nullable().optional(),
   foundCatchUpId: z.uuid().nullable(),
   checkedAt: z.iso.datetime({ offset: true }).nullable(),
   checkedBy: z.uuid().nullable(),
@@ -37,6 +41,7 @@ export function toDeletedTopic(row: {
   found_kind: string | null;
   found_source: string | null;
   found_catch_up_id: string | null;
+  found_url?: string | null;
   checked_at: string | null;
   checked_by: string | null;
 }): DeletedTopic {
@@ -49,6 +54,7 @@ export function toDeletedTopic(row: {
     foundKind: row.found_kind as DeletedTopic["foundKind"],
     foundSource: row.found_source as DeletedTopic["foundSource"],
     foundCatchUpId: row.found_catch_up_id,
+    foundUrl: row.found_url ?? null,
     checkedAt: row.checked_at,
     checkedBy: row.checked_by,
   };

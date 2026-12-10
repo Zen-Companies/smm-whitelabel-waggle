@@ -16,12 +16,16 @@ export interface FoundEntry {
   content: string;
   kind: FoundKind;
   source: FoundSource;
+  /** The page it was on (website facts, 10 Dec). */
+  url?: string | null;
 }
 
 /** One numbered source the model reads: the profile text or one post caption. */
 export interface FoundSourceText {
   source: FoundSource;
   text: string;
+  /** A website page's address (website facts, 10 Dec). */
+  url?: string;
 }
 
 const DAYS: [string, string][] = [
@@ -108,8 +112,17 @@ export const foundFactsOutputSchema = z.object({
 });
 export type FoundFactsOutput = z.infer<typeof foundFactsOutputSchema>;
 
-export function foundFactsSystemPrompt(businessName: string): string {
-  return `You read what ${businessName} itself published on Instagram or Facebook (its profile and its post captions) and pick out facts a customer might ask about. You get numbered sources.
+/** What the model reads: the account (profile, captions) or the business's website pages. */
+const READS = {
+  account: "on Instagram or Facebook (its profile and its post captions)",
+  website: "on its own website or link-in-bio page (the page text, no pictures)",
+} as const;
+
+export function foundFactsSystemPrompt(
+  businessName: string,
+  reads: keyof typeof READS = "account",
+): string {
+  return `You read what ${businessName} itself published ${READS[reads]} and pick out facts a customer might ask about. You get numbered sources.
 
 Find only what a source states plainly:
 - "prices": an item or service and its price, exactly as written ("Iced latte", "₱180").
@@ -127,6 +140,8 @@ const SOURCE_LABEL: Record<FoundSource, string> = {
   facebook_page: "Facebook Page info",
   instagram_profile: "Instagram profile",
   post_caption: "post caption",
+  google_listing: "Google listing",
+  website: "website page",
 };
 
 export function foundFactsUserPrompt(sources: FoundSourceText[]): string {
@@ -151,6 +166,10 @@ function priceInQuote(price: string, quote: string): boolean {
   return wanted.length > 0 && wanted.every((n) => have.has(n));
 }
 
+/** A website page's address on the entry; nothing for account sources. */
+const urlOf = (sources: FoundSourceText[], i: number) =>
+  sources[i]?.url ? { url: sources[i].url } : {};
+
 const clip = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
 
 /**
@@ -173,6 +192,7 @@ export function toFoundEntries(
       content: clip(prices.map((p) => `${p.item}: ${p.price}`).join("\n"), KB_CONTENT_MAX),
       kind: "price",
       source: sources[prices[0].from].source,
+      ...urlOf(sources, prices[0].from),
     });
   }
   const single: [keyof Pick<FoundFactsOutput, "hours" | "address" | "contact">, string, boolean][] =
@@ -189,6 +209,7 @@ export function toFoundEntries(
       content: clip(fact.text, KB_CONTENT_MAX),
       kind: key === "hours" ? "hours" : key,
       source: sources[fact.from].source,
+      ...urlOf(sources, fact.from),
     });
   }
   for (const a of output.answers) {
@@ -198,6 +219,7 @@ export function toFoundEntries(
       content: clip(a.answer, KB_CONTENT_MAX),
       kind: "answer",
       source: sources[a.from].source,
+      ...urlOf(sources, a.from),
     });
   }
   return out;
