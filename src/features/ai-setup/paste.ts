@@ -2,6 +2,7 @@ import {
   examplesOf,
   VOICE_EXAMPLES_MAX,
   VOICE_TONE_MAX,
+  voiceProfileSchema,
   type VoiceExample,
 } from "@/lib/voice/profile";
 import {
@@ -272,9 +273,14 @@ function finish(p: Omit<ParsedSetup, "empty">): ParsedSetup {
       return true;
     })
     .slice(0, ANSWERS_MAX);
-  const voice = p.voice
-    ? { tone: p.voice.tone, examples: p.voice.examples.slice(0, VOICE_EXAMPLES_MAX) }
-    : null;
+  // A voice needs its tone and 3 to 5 example replies, as Teach Waggle's Your voice and save_voice
+  // ask (staging QA, 10 Dec): a pasted one with fewer is left out, not staged.
+  const pastedVoice = voiceProfileSchema.safeParse(
+    p.voice
+      ? { tone: p.voice.tone, examples: p.voice.examples.slice(0, VOICE_EXAMPLES_MAX) }
+      : null,
+  );
+  const voice = pastedVoice.success ? pastedVoice.data : null;
   const empty = Object.keys(p.business).length === 0 && !offers.length && !voice && !answers.length;
   return { business: p.business, offers, voice, answers, empty };
 }

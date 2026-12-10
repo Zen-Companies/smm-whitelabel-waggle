@@ -138,10 +138,8 @@ Let me know if you want changes!`);
       { item: "Hot water repair", price: null },
       { item: "Drain clearing", price: "from $120" },
     ]);
-    expect(r.voice).toEqual({
-      tone: "Straight to the point",
-      examples: [{ question: "Weekends?", reply: "Yes, Saturdays." }],
-    });
+    // One example isn't a voice (3 to 5 are needed): left out.
+    expect(r.voice).toBeNull();
     expect(r.answers).toHaveLength(1);
   });
 
