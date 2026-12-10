@@ -468,4 +468,19 @@ describe("drafting ignores what isn't confirmed, then uses it", () => {
       ["Area you cover", "Do you have Wi-Fi?", "Do you sell gift cards?"].sort(),
     );
   });
+
+  it("an item the AI writes again is a new one: Looks right on the screen shown before says it changed", async () => {
+    const shown = await loadToCheck(db, cafe.tenantId);
+    await call(claude, "save_business_info", { area: "Anywhere in the city" });
+    const r = await confirmItems(db, {
+      tenantId: cafe.tenantId,
+      actor: owner.id,
+      itemIds: shown.map((i) => i.id),
+      pricesTicked: [],
+    });
+    expect(r).toEqual({ ok: false, error: "changed" });
+    const now = await loadToCheck(db, cafe.tenantId);
+    expect(now.find((i) => i.field === "area")?.content).toBe("Anywhere in the city");
+    expect(now).toHaveLength(shown.length);
+  });
 });

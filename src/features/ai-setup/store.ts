@@ -146,18 +146,15 @@ async function upsertItem(
   if (e1) throw new Error(`setup item lookup failed: ${e1.message}`);
   const now = new Date().toISOString();
   if (existing) {
+    // Written again: a new item replaces the one waiting (staging QA, 10 Dec). Never the same id
+    // with new words, or a review screen opened before could confirm (and tick prices of) what
+    // the owner never saw; with a new id, Looks right on the old screen says it changed.
     const { error } = await db
       .from("setup_items")
-      .update({
-        ...values,
-        source: w.source,
-        client_name: w.clientName,
-        created_by: w.actor,
-        updated_at: now,
-      })
-      .eq("id", existing.id);
+      .update({ status: "discarded", updated_at: now })
+      .eq("id", existing.id)
+      .eq("status", "to_check");
     if (error) throw new Error(`setup item update failed: ${error.message}`);
-    return existing.id;
   }
   const { data, error } = await db
     .from("setup_items")
