@@ -48,6 +48,7 @@ import {
 } from "./chat-store";
 import { afterFactsChanged, factsBefore } from "./fact-sync-store";
 import { heldIds } from "./holds-store";
+import { dropsPublicReply, PUBLIC_REPLY_STAYS } from "./public-reply";
 import { wordTakenBy, wordTakenLine } from "./word-clash";
 
 // The automations chat (Teach redesign part 2). Owner and admin only (decision 18): every action
@@ -218,7 +219,15 @@ export async function saveChatDraft(input: {
       loadDraftIds(db, tenant.id),
     ]);
     for (const { accountId, input: automation } of inputs) {
-      const id = ids.data[accountId];
+      let id: string | undefined = ids.data[accountId];
+      // A public reply taken off a draft: Zernio can't clear it, so the draft (off, never turned
+      // on) is made again without it below, and the old one deleted once the new one exists.
+      let replaces: string | null = null;
+      if (id && owned.has(id) && dropsPublicReply(owned.get(id), automation)) {
+        if (!drafts.has(id) || owned.get(id)!.isActive) return { error: PUBLIC_REPLY_STAYS };
+        replaces = id;
+        id = undefined;
+      }
       if (id && owned.has(id)) {
         await social.updateCommentAutomation({
           id,
@@ -250,6 +259,23 @@ export async function saveChatDraft(input: {
           actor: tenant.userId,
           details: { kind: "comment_dm", automationId: created.id, via: "chat" },
         });
+        if (replaces) {
+          await social.deleteCommentAutomation({
+            id: replaces,
+            signal: AbortSignal.timeout(15_000),
+          });
+          await writeAudit(db, {
+            tenantId: tenant.id,
+            action: "automation_deleted",
+            actor: tenant.userId,
+            details: {
+              kind: "comment_dm",
+              automationId: replaces,
+              via: "chat",
+              replacedBy: created.id,
+            },
+          });
+        }
       }
     }
     // Unticked accounts: their drafts go (never a saved, switched-on automation).
@@ -349,6 +375,7 @@ export async function saveChatChanges(input: {
       menuPhoto,
     );
     if (!one) return { error: RELOAD };
+    if (dropsPublicReply(a, one.input)) return { error: PUBLIC_REPLY_STAYS };
     if (a.isActive) {
       const taken = wordTakenBy(
         {

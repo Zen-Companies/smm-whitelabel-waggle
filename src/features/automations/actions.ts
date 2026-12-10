@@ -15,6 +15,7 @@ import { parseFollowupForm } from "./quiet-leads";
 import { saveFollowups } from "./quiet-leads-store";
 import { planAllowsFollowUps, upgradeLine } from "@/features/billing";
 import { clearHolds, heldIds } from "./holds-store";
+import { dropsPublicReply, PUBLIC_REPLY_STAYS } from "./public-reply";
 import { wordTakenBy, wordTakenLine } from "./word-clash";
 
 export type AutomationFormState = { error?: string; field?: string; savedAt?: number };
@@ -50,6 +51,13 @@ export async function saveCommentDm(
   const id = String(formData.get("id") ?? "") || null;
   const turnOn = formData.get("intent") !== "draft";
   try {
+    // Zernio can't take a public reply off a saved automation (staging QA, 10 Dec).
+    if (id) {
+      const saved = (await listOwned(tenant.zernioProfileId)).find((a) => a.id === id);
+      if (dropsPublicReply(saved, parsed.value)) {
+        return { error: PUBLIC_REPLY_STAYS, field: "commentReply" };
+      }
+    }
     // Decision 7: two all-posts automations on one account can't share a word.
     if (turnOn) {
       const list = await getSocialProvider().listCommentAutomations({
