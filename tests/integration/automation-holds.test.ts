@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { syncFactChanges } from "@/features/automations/fact-sync-store";
 import {
   loadHolds,
@@ -7,7 +7,7 @@ import {
   syncAccountAutomations,
 } from "@/features/automations/holds-store";
 import { MockSocialProvider } from "@/lib/social/mock";
-import type { CommentAutomationInput } from "@/lib/social/types";
+import { SocialProviderError, type CommentAutomationInput } from "@/lib/social/types";
 import { anonClient, serviceClient, uniqueEmail } from "./helpers";
 
 // Teach Waggle → Automations, part 3 (decisions 11, 12, 13 of 10 Dec), against local Supabase
@@ -111,6 +111,71 @@ describe("Pause automations (decision 11)", () => {
     ]);
     await social.deleteCommentAutomation({ id: on });
     await social.deleteCommentAutomation({ id: off });
+  });
+});
+
+describe("When Zernio refuses a switch (staging QA, 10 Dec)", () => {
+  const refuseOnce = () =>
+    vi.spyOn(social, "updateCommentAutomation").mockRejectedValueOnce(
+      new SocialProviderError("Zernio updateCommentAutomation failed (503)", {
+        status: 503,
+        ambiguous: true,
+      }),
+    );
+  const pausedFlag = async () =>
+    (await db.from("tenants").select("automations_paused").eq("id", tenantId).single()).data!
+      .automations_paused;
+
+  it("a pause Zernio refused isn't saved, and trying again finishes it", async () => {
+    const a = await make({ on: true });
+    const b = await make({ on: true, keywords: ["MENU"], name: "Menu on MENU" });
+    refuseOnce();
+    await expect(
+      setAutomationsPaused({ db, social }, { tenantId, profileId, paused: true, actor: userId }),
+    ).rejects.toThrow();
+    expect(await pausedFlag()).toBe(false);
+    vi.restoreAllMocks();
+    await setAutomationsPaused(
+      { db, social },
+      { tenantId, profileId, paused: true, actor: userId },
+    );
+    expect(await pausedFlag()).toBe(true);
+    expect((await get(a)).isActive).toBe(false);
+    expect((await get(b)).isActive).toBe(false);
+
+    // Turning back on: one refused keeps its hold (not off for good), and the next try brings it.
+    refuseOnce();
+    await expect(
+      setAutomationsPaused({ db, social }, { tenantId, profileId, paused: false, actor: userId }),
+    ).rejects.toThrow();
+    vi.restoreAllMocks();
+    expect(await pausedFlag()).toBe(true);
+    expect((await loadHolds(db, tenantId)).length).toBe(1);
+    await setAutomationsPaused(
+      { db, social },
+      { tenantId, profileId, paused: false, actor: userId },
+    );
+    expect(await pausedFlag()).toBe(false);
+    expect((await get(a)).isActive).toBe(true);
+    expect((await get(b)).isActive).toBe(true);
+    expect(await loadHolds(db, tenantId)).toEqual([]);
+    await social.deleteCommentAutomation({ id: a });
+    await social.deleteCommentAutomation({ id: b });
+  });
+
+  it("one deleted in Zernio loses its hold, and the rest come back on", async () => {
+    const a = await make({ on: true });
+    await setAutomationsPaused(
+      { db, social },
+      { tenantId, profileId, paused: true, actor: userId },
+    );
+    await social.deleteCommentAutomation({ id: a });
+    await setAutomationsPaused(
+      { db, social },
+      { tenantId, profileId, paused: false, actor: userId },
+    );
+    expect(await pausedFlag()).toBe(false);
+    expect(await loadHolds(db, tenantId)).toEqual([]);
   });
 });
 

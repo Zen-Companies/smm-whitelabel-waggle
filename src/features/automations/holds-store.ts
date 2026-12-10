@@ -288,30 +288,35 @@ export function holdsByKey(holds: readonly Hold[]): Map<string, Hold[]> {
 
 /**
  * Decision 11: "Only automations" (or "Everything") pauses the brand's automations; turning them
- * back on switches on only the ones Waggle switched off. The owner's choice, audited.
+ * back on switches on only the ones Waggle switched off. The owner's choice, audited. When Zernio
+ * refuses to switch one (staging QA, 10 Dec) it throws and the switch isn't saved, so the owner
+ * sees it didn't work and tries again (what was switched stays held, so a second try finishes).
  */
 export async function setAutomationsPaused(
   deps: HoldDeps,
   input: { tenantId: string; profileId: string | null; paused: boolean; actor: string },
 ): Promise<void> {
   if (input.profileId) {
+    let failed = 0;
     if (input.paused) {
       const { items } = await loadSwitchables(deps.social, input.profileId);
-      await holdAutomations(deps, {
+      ({ failed } = await holdAutomations(deps, {
         tenantId: input.tenantId,
         items,
         inScope: () => true,
         reason: "paused",
         actor: input.actor,
-      });
+      }));
     } else {
-      await liftHolds(deps, {
+      ({ failed } = await liftHolds(deps, {
         tenantId: input.tenantId,
         match: () => true,
         reason: "paused",
         actor: input.actor,
-      });
+      }));
     }
+    if (failed)
+      throw new Error(`${failed} automation(s) not switched ${input.paused ? "off" : "on"}`);
   }
   const { error } = await deps.db
     .from("tenants")
