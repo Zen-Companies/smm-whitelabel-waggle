@@ -29,12 +29,21 @@ import { readableWebsite } from "./listing-run";
 
 export const WEBSITE_PROMPT_VERSION = "2026-12-10.1";
 
+/**
+ * One website's whole read (pages, the AI call, saving) stops here (staging QA, 10 Dec): it runs
+ * inside the minute job and the connect kick, which have 60 s for everything. Facts not embedded
+ * by then are embedded by the job's pending step.
+ */
+export const WEBSITE_BUDGET_MS = 20_000;
+
 export interface WebsiteDeps {
   db: ServiceClient;
   llm: LlmClient | null;
   fetch: FetchDeps;
   now?: Date;
   shouldContinue?: () => boolean;
+  /** Tests: a shorter budget. */
+  budgetMs?: number;
 }
 
 /** The pages as numbered sources for the found-facts prompt. Pure. */
@@ -120,7 +129,8 @@ async function readOne(
   now: Date,
 ): Promise<number> {
   const { db } = deps;
-  const site = await readSite(deps.fetch, url);
+  const budget = AbortSignal.timeout(deps.budgetMs ?? WEBSITE_BUDGET_MS);
+  const site = await readSite(deps.fetch, url, { signal: budget });
   const finish = async (state: "done" | "failed", facts: number, model: string | null) => {
     await db
       .from("business_listings")
@@ -171,6 +181,7 @@ async function readOne(
       system: foundFactsSystemPrompt(tenant?.name ?? "the business", "website"),
       prompt: foundFactsUserPrompt(sources),
       mock: () => mockWebsiteFacts(sources),
+      signal: budget,
     });
     model = result.model;
     entries = keepNew(
@@ -203,6 +214,8 @@ async function readOne(
   await finish("done", ids.length, model);
   if (!ids.length) return 0;
   for (const id of ids) {
+    // Out of time: the rest wait for the job's pending step (kb entries without an embedding).
+    if (budget.aborted) break;
     try {
       await embedEntry({ db, llm: deps.llm }, id);
     } catch (err) {

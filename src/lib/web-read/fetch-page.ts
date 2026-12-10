@@ -78,11 +78,19 @@ const contentTypeOf = (h: string | undefined) => (h ?? "").split(";")[0].trim().
 export async function fetchPage(
   deps: FetchDeps,
   start: string,
-  opts: { accept?: string[]; timeoutMs?: number; maxBytes?: number } = {},
+  opts: {
+    accept?: string[];
+    timeoutMs?: number;
+    maxBytes?: number;
+    /** The whole read's budget (website-run): stops this page too when it runs out. */
+    signal?: AbortSignal;
+  } = {},
 ): Promise<FetchResult> {
   const accept = opts.accept ?? ["text/html", "application/xhtml+xml"];
   const maxBytes = opts.maxBytes ?? PAGE_MAX_BYTES;
-  const signal = AbortSignal.timeout(opts.timeoutMs ?? PAGE_TIMEOUT_MS);
+  const timeout = AbortSignal.timeout(opts.timeoutMs ?? PAGE_TIMEOUT_MS);
+  const signal = opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout;
+  if (signal.aborted) return { ok: false, reason: "timeout", url: start };
   let current = start;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
     const checked = checkUrl(current);

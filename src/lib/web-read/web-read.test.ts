@@ -346,6 +346,13 @@ describe("readSite", () => {
     ]);
     expect(r.skippedSocial).toEqual(["instagram.com"]);
   });
+  it("stops when the read's budget runs out", async () => {
+    const r = await readSite(mockFetchDeps(), "https://sunnyside.example.com/", {
+      signal: AbortSignal.abort(),
+    });
+    expect(r.pages).toEqual([]);
+    expect(r.failed).toBe("timeout");
+  });
   it("a Linktree: the shop and FAQ, socials skipped", async () => {
     const r = await readSite(mockFetchDeps(), "https://linktr.ee/pixelandpine");
     expect(r.linkInBio).toBe(true);
