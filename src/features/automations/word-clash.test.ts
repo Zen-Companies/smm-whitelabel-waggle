@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalWord, wordTakenBy, wordTakenLine } from "./word-clash";
+import { normalWord, wordsOverlap, wordTakenBy, wordTakenLine } from "./word-clash";
 
 const a = (over: Partial<Parameters<typeof wordTakenBy>[1][number]> = {}) => ({
   id: "a1",
@@ -54,5 +54,14 @@ describe("decision 7: the same word in two automations", () => {
     expect(wordTakenLine({ word: "BOOK", name: "Booking link on BOOK" })).toBe(
       "The word BOOK is taken, by “Booking link on BOOK”. Pick another word.",
     );
+  });
+});
+
+describe("wordsOverlap (staging QA, 10 Dec)", () => {
+  it("a word inside a longer one, as whole words, clashes", () => {
+    expect(wordsOverlap("BOOK", "BOOK NOW")).toBe(true);
+    expect(wordsOverlap("book now", "#Book")).toBe(true);
+    expect(wordsOverlap("BOOK", "BOOKING")).toBe(false);
+    expect(wordsOverlap("MENU", "BOOK NOW")).toBe(false);
   });
 });
