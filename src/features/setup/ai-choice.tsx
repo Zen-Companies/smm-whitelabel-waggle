@@ -11,9 +11,9 @@ const SECONDARY =
   "border-line-strong bg-surface hover:bg-subtle inline-flex min-h-11 items-center justify-center rounded-xl border px-4 text-sm font-semibold";
 
 /** The three marks on the AI card (letters on brand-neutral tiles: the vendors' logos aren't ours). */
-export function AiMarks() {
+export function AiMarks({ small = false }: { small?: boolean }) {
   return (
-    <span className="flex gap-1" aria-hidden>
+    <span className={`flex ${small ? "gap-0.5" : "gap-1"}`} aria-hidden>
       {[
         ["G", "#10A37F"],
         ["C", "#D97757"],
@@ -21,7 +21,9 @@ export function AiMarks() {
       ].map(([l, c]) => (
         <span
           key={l}
-          className="inline-flex size-[22px] items-center justify-center rounded-[7px] text-[10px] font-bold text-white"
+          className={`inline-flex items-center justify-center font-bold text-white ${
+            small ? "size-[18px] rounded-[5px] text-[9px]" : "size-[22px] rounded-[7px] text-[10px]"
+          }`}
           style={{ background: c }}
         >
           {l}

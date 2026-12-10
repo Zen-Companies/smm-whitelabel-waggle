@@ -59,9 +59,13 @@ export async function chooseTeachWay(formData: FormData): Promise<void> {
     tenantId: tenant.id,
     action: "setup_teach_way_chosen",
     actor: tenant.userId,
-    details: { way, from },
+    details: { way, from, ...(formData.get("then") === "paste" ? { then: "paste" } : {}) },
   });
-  redirect(way === "ai" ? "/setup?screen=ai" : "/setup?screen=missed");
+  // "Don't want to connect? Copy a prompt into any AI instead." (board RAiCard, 10 Dec).
+  const paste = way === "ai" && formData.get("then") === "paste";
+  redirect(
+    way === "ai" ? (paste ? "/setup?screen=ai-paste" : "/setup?screen=ai") : "/setup?screen=missed",
+  );
 }
 
 const editSchema = z.object({
