@@ -432,4 +432,40 @@ describe("drafting ignores what isn't confirmed, then uses it", () => {
       }),
     ).toMatchObject({ status: "live", title: "Do you have Wi-Fi?" });
   });
+
+  it("the AI staging again reopens the setup: add_answer and update_answer wait to be checked", async () => {
+    expect(
+      await call(claude, "save_business_info", { area: "Within 5 km of the harbour" }),
+    ).toMatchObject({ status: "to_check" });
+    expect(
+      await call(claude, "add_answer", {
+        question: "Do you sell gift cards?",
+        answer: "Yes, any amount.",
+      }),
+    ).toEqual({ entry_id: null, title: "Do you sell gift cards?", status: "to_check" });
+    const { data: wifi } = await db
+      .from("kb_entries")
+      .select("id, content")
+      .eq("tenant_id", cafe.tenantId)
+      .eq("title", "Do you have Wi-Fi?")
+      .single();
+    expect(
+      await call(claude, "update_answer", {
+        entry_id: wifi!.id,
+        question: "Do you have Wi-Fi?",
+        answer: "Yes, free, no password.",
+      }),
+    ).toEqual({ entry_id: wifi!.id, title: "Do you have Wi-Fi?", status: "to_check" });
+    // The live answer stays as it was until the owner confirms.
+    const { data: still } = await db
+      .from("kb_entries")
+      .select("content")
+      .eq("id", wifi!.id)
+      .single();
+    expect(still!.content).toBe("Yes, ask at the counter.");
+    const titles = (await loadToCheck(db, cafe.tenantId)).map((i) => i.title).sort();
+    expect(titles).toEqual(
+      ["Area you cover", "Do you have Wi-Fi?", "Do you sell gift cards?"].sort(),
+    );
+  });
 });

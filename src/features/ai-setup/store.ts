@@ -106,14 +106,24 @@ export async function aiSetupOpen(db: ServiceClient, tenantId: string): Promise<
   return aiSetupIsOpen(await setupRow(db, tenantId));
 }
 
-/** The AI started setting up a brand that hadn't chosen a way yet: it's the AI way now. */
+/**
+ * The AI staged something: the brand's AI setup is open (again) until the owner's next review, so
+ * add_answer and update_answer wait to be checked too (staging QA, 10 Dec: before, only a brand
+ * with no way chosen and setup not done opened it, so a finished or reviewed brand's answers went
+ * live unchecked in the middle of "Set up my Waggle").
+ */
 async function markAiWay(db: ServiceClient, tenantId: string, now = new Date()) {
-  await db
+  const row = await setupRow(db, tenantId);
+  if (aiSetupIsOpen(row)) return;
+  const { error } = await db
     .from("tenants")
-    .update({ teach_way: "ai", ai_setup_started_at: now.toISOString() })
-    .eq("id", tenantId)
-    .is("teach_way", null)
-    .is("setup_done_at", null);
+    .update({
+      teach_way: "ai",
+      ai_setup_started_at: now.toISOString(),
+      ai_setup_reviewed_at: null,
+    })
+    .eq("id", tenantId);
+  if (error) throw new Error(`opening the AI setup failed: ${error.message}`);
 }
 
 // ---------- writing "to check" items ----------
