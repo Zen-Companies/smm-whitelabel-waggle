@@ -115,7 +115,7 @@ describe("Lane 1: Google listing found", () => {
     });
   });
 
-  it("searches once at the first connect, with one details call, and asks", async () => {
+  it("searches once at the first connect, details its results (up to 3), and asks", async () => {
     await findListingsAfterConnect(
       { db, places, social: () => social },
       { tenantId: sunny.tenantId },
@@ -124,7 +124,7 @@ describe("Lane 1: Google listing found", () => {
     expect(row).toMatchObject({
       state: "asking",
       text_searches: 1,
-      details_calls: 1,
+      details_calls: 2,
       place_id: null,
       search_city: "Cebu City",
       website_state: "pending",
@@ -252,7 +252,7 @@ describe("Lane 1: Google listing found", () => {
 });
 
 describe("Not me, Search again and the call cap", () => {
-  it("Not me drops Google's details; Search again uses the last details call; then no more", async () => {
+  it("no match: nothing asked; Search again uses the lookups left; then no more", async () => {
     const places = new MockPlacesClient();
     const b = await business("Moon Bakery", { about: "📍 Davao" });
     // The first search finds two listings that aren't this business: both detailed, nothing asked.
@@ -278,16 +278,20 @@ describe("Not me, Search again and the call cap", () => {
     const row = await listing(b.tenantId);
     expect(row).toMatchObject({ state: "not_found", text_searches: 1, details_calls: 2 });
     expect(row.candidates).toEqual([]);
-    // No details call left: Search again isn't offered, and refuses.
+    // 2 of 4 lookups left: Search again is offered and uses them; after that, no more searches.
     const view = await loadKnowFaster(db, b.tenantId, "instagram");
-    expect(view?.searchAgain).toBeNull();
-    expect(view?.askWebsite).toBe(true);
-    const again = await searchListingAgain(
+    expect(view?.searchAgain).toEqual({ name: "Moon Bakery", city: "Davao" });
+    await searchListingAgain(
       { db, places, social: () => social },
       { tenantId: b.tenantId, userId: b.userId, name: "Moon Bakery", city: "Davao City" },
     );
-    expect(again.result).toBe("no_calls_left");
-    expect(places.searches).toHaveLength(1);
+    expect(await listing(b.tenantId)).toMatchObject({ text_searches: 2, details_calls: 4 });
+    const third = await searchListingAgain(
+      { db, places, social: () => social },
+      { tenantId: b.tenantId, userId: b.userId, name: "Moon", city: "Davao" },
+    );
+    expect(third.result).toBe("no_calls_left");
+    expect(places.searches).toHaveLength(2);
   });
 
   it("Not me, then Search again finds it", async () => {
@@ -306,7 +310,7 @@ describe("Not me, Search again and the call cap", () => {
     );
     expect(again.result).toBe("asking");
     row = await listing(b.tenantId);
-    expect(row).toMatchObject({ state: "asking", text_searches: 2, details_calls: 2 });
+    expect(row).toMatchObject({ state: "asking", text_searches: 2, details_calls: 4 });
     // The cap: nothing more, ever.
     await answerListing(db, { tenantId: b.tenantId, userId: b.userId, answer: "not_on_google" });
     const third = await searchListingAgain(

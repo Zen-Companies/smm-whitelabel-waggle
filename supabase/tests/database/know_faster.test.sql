@@ -25,9 +25,9 @@ insert into public.business_listings (tenant_id, state, skip_reason) values
 select throws_ok($$ update public.business_listings set text_searches = 3
   where tenant_id = 'a9100000-0000-4000-8000-000000000001' $$,
   '23514', null, 'at most 2 searches (1 + Search again)');
-select throws_ok($$ update public.business_listings set details_calls = 3
+select throws_ok($$ update public.business_listings set details_calls = 5
   where tenant_id = 'a9100000-0000-4000-8000-000000000001' $$,
-  '23514', null, 'at most 2 Place Details calls');
+  '23514', null, 'at most 4 Place Details calls');
 select throws_ok($$ update public.business_listings set place_id = 'p1'
   where tenant_id = 'a9100000-0000-4000-8000-000000000001' $$,
   '23514', null, 'the place id is kept only after Yes');

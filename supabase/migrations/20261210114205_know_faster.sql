@@ -41,7 +41,7 @@ create table public.business_listings (
   search_phone text check (char_length(search_phone) <= 40),
   -- Decision 2, also enforced by the claims in code.
   text_searches smallint not null default 0 check (text_searches between 0 and 2),
-  details_calls smallint not null default 0 check (details_calls between 0 and 2),
+  details_calls smallint not null default 0 check (details_calls between 0 and 4),
   -- Only once the owner said Yes (Google allows keeping it).
   place_id text check (char_length(place_id) <= 300),
   -- Google's details being shown (the card, then the unchecked facts); dropped at google_until.

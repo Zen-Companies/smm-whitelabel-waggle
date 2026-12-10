@@ -11,7 +11,6 @@ import { KB_CONTENT_MAX, KB_TITLE_MAX } from "./limits";
 import {
   cityFromText,
   googleFacts,
-  goodMatch,
   judge,
   listingQuery,
   looksOnlineOnly,
@@ -23,10 +22,10 @@ import {
 // Know the business faster (board RKnowFaster, approved 10 Dec): at a brand's first connect,
 // beside the 30-day read, Waggle looks for its Google listing (Places API, no Google login) and
 // notes its website or link in bio for the website reader.
-// - Decision 2: 1 search + 1 Search again + 2 Place Details per brand, ever, claimed in the row
-//   before each call (business_listings.text_searches / details_calls, capped in the DB too).
-//   The first search details its best result; only when that isn't a match does it detail the
-//   second, so a Search again usually has its one details call left.
+// - Decision 2 (raised to 4 details by the owner, 10 Dec): 1 search + 1 Search again + 4 Place
+//   Details per brand, ever, claimed in the row before each call (business_listings.text_searches
+//   / details_calls, capped in the DB too). The first search details up to 3 results, so 2–3
+//   close ones can be shown to pick from ("Pick yours."), and keeps 1 for Search again.
 // - Decision 3: Google's details are shown, not kept as Google data: the card's and the unchecked
 //   facts' details sit in `candidates` until the owner checks them (then they're the owner's
 //   words in Business info) and are dropped 30 days after the search. The place id is kept once
@@ -34,7 +33,9 @@ import {
 // - Decision 5: ask only on name + city or the same phone; decision 6: online-only accounts skip.
 // Ids only in logs and audit rows (rule 10): never names, addresses or phones.
 
-export const DETAILS_MAX = 2;
+export const DETAILS_MAX = 4;
+/** Details calls one search may spend; the first keeps one back for Search again. */
+export const DETAILS_PER_SEARCH = 3;
 export const SEARCHES_MAX = 2;
 /** Google's details are dropped this long after the search, checked or not (decision 3). */
 export const GOOGLE_HOLD_MS = 30 * 24 * 60 * 60 * 1000;
@@ -115,9 +116,10 @@ async function details(
 type SearchResult = "asking" | "not_found" | "no_calls_left";
 
 /**
- * One search (the first, or Search again): claims the search, then details the best result, and
- * the second only when the first isn't a match. Saves "asking" with the match(es) to show, or
- * "not_found" with Google's details dropped at once.
+ * One search (the first, or Search again): claims the search, then details up to 3 results (the
+ * first search keeps one details call back for Search again), so close ones can be offered to
+ * pick from. Saves "asking" with the match(es) to show, or "not_found" with Google's details
+ * dropped at once.
  */
 async function runSearch(
   deps: ListingDeps,
@@ -129,12 +131,18 @@ async function runSearch(
   const { db } = deps;
   if (!deps.places) return "no_calls_left";
   if (!(await claimCall(db, tenantId, "text_searches", SEARCHES_MAX))) return "no_calls_left";
-  const ids = (await deps.places.textSearch({ query })).slice(0, 2);
+  const { data: used } = await db
+    .from("business_listings")
+    .select("text_searches, details_calls")
+    .eq("tenant_id", tenantId)
+    .maybeSingle();
+  const firstSearch = (used?.text_searches ?? 1) <= 1;
+  const budget = detailsBudget(used?.details_calls ?? 0, firstSearch);
+  const ids = (await deps.places.textSearch({ query })).slice(0, budget);
   const seen: PlaceDetails[] = [];
   for (const id of ids) {
     const d = await details(deps, tenantId, id);
     if (d) seen.push(d);
-    if (d && goodMatch(want, d)) break;
   }
   const result = judge(want, seen);
   const show = result.kind === "one" ? [result.place] : result.kind === "pick" ? result.places : [];
@@ -151,6 +159,15 @@ async function runSearch(
     .eq("tenant_id", tenantId);
   if (error) throw new Error(`saving the Google search failed: ${error.message}`);
   return state;
+}
+
+/**
+ * Pure: how many results one search may detail. Up to 3, never past the cap; the first search
+ * keeps one back so Search again can still show a listing.
+ */
+export function detailsBudget(detailsUsed: number, firstSearch: boolean): number {
+  const left = DETAILS_MAX - detailsUsed - (firstSearch ? 1 : 0);
+  return Math.max(0, Math.min(DETAILS_PER_SEARCH, left));
 }
 
 /** The website on the page (bio link), if it's one Waggle may read. */
