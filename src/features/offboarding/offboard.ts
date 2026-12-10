@@ -3,6 +3,7 @@ import { pauseAccountItems } from "@/features/inbox";
 import { writeAudit } from "@/lib/audit";
 import { queueAccountDeleted, queueQuietly } from "@/lib/crm";
 import { JOB_EXTERNAL_TIMEOUT_MS } from "@/lib/jobs";
+import { removePicture } from "@/lib/pictures";
 import { getPlatformPause } from "@/lib/social/platform-pause";
 import type { SocialProvider } from "@/lib/social/types";
 import type { ServiceClient } from "@/lib/supabase/service";
@@ -186,7 +187,7 @@ export async function purgeDueBrands(
   const now = nowOf(deps);
   const { data: due, error } = await db
     .from("tenants")
-    .select("id, zernio_profile_id")
+    .select("id, zernio_profile_id, menu_photo_path")
     .not("offboarded_at", "is", null)
     .is("purged_at", null)
     .lte("purge_after", now.toISOString())
@@ -216,7 +217,16 @@ export async function purgeDueBrands(
       }
       const { data: purged, error: pErr } = await db.rpc("purge_tenant", { p_tenant_id: t.id });
       if (pErr) throw new Error(`purge_tenant failed: ${pErr.message}`);
-      if (purged) summary.purged += 1;
+      if (purged) {
+        summary.purged += 1;
+        // The menu photo is in the public pictures bucket (staging QA, 10 Dec): it goes too.
+        if (t.menu_photo_path) {
+          await removePicture(db, t.menu_photo_path).catch((e: unknown) =>
+            Sentry.captureException(e, { extra: { tenantId: t.id, step: "purge_menu_photo" } }),
+          );
+          await db.from("tenants").update({ menu_photo_path: null }).eq("id", t.id);
+        }
+      }
     } catch (e) {
       summary.failed += 1;
       Sentry.captureException(e, { extra: { tenantId: t.id } });

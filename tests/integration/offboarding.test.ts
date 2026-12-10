@@ -45,7 +45,9 @@ const tenant = async (id: string) =>
   (
     await db
       .from("tenants")
-      .select("offboarded_at, purge_after, purged_at, offboard_issue, zernio_profile_id")
+      .select(
+        "offboarded_at, purge_after, purged_at, offboard_issue, zernio_profile_id, menu_photo_path",
+      )
       .eq("id", id)
       .single()
   ).data!;
@@ -224,15 +226,26 @@ describe("the hard delete after 3 months", () => {
   });
 
   it("deletes the content and the Zernio profile; keeps costs and a scrubbed audit log", async () => {
+    // A menu photo in the public bucket (staging QA, 10 Dec): it goes with the brand.
+    const menuPath = `menus/${brand}/${randomUUID()}.jpg`;
+    await db.storage
+      .from("pictures")
+      .upload(menuPath, new Uint8Array([0xff, 0xd8, 0xff]), { contentType: "image/jpeg" });
     await db
       .from("tenants")
-      .update({ purge_after: new Date(Date.now() - 1000).toISOString() })
+      .update({
+        purge_after: new Date(Date.now() - 1000).toISOString(),
+        menu_photo_path: menuPath,
+      })
       .eq("id", brand);
     expect(await purgeDueBrands(run)).toEqual({ purged: 1, failed: 0 });
     expect(social.deletedProfiles).toContain(profile);
+    const { data: left } = await db.storage.from("pictures").list(`menus/${brand}`);
+    expect(left ?? []).toEqual([]);
 
     const t = await tenant(brand);
     expect(t.purged_at).not.toBeNull();
+    expect(t.menu_photo_path).toBeNull();
     expect(t.zernio_profile_id).toBeNull();
     for (const table of [
       "inbound_items",
