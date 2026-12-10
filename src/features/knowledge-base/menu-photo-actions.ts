@@ -10,6 +10,7 @@ import {
   PICTURE_ERRORS,
   pictureUrl,
   removePicture,
+  sniffPictureType,
   storePicture,
 } from "@/lib/pictures";
 import { getServiceClient } from "@/lib/supabase/service";
@@ -51,11 +52,12 @@ async function change(
   ]);
   let path: string | null = null;
   if (file) {
+    const bytes = await file.arrayBuffer();
+    // Public, and sent in DMs: only a real picture, stored as what its bytes are.
+    const type = sniffPictureType(bytes);
+    if (!type) return { error: PICTURE_ERRORS.type };
     try {
-      path = await storePicture(db, `menus/${tenant.id}`, {
-        type: file.type,
-        bytes: await file.arrayBuffer(),
-      });
+      path = await storePicture(db, `menus/${tenant.id}`, { type, bytes });
     } catch (e) {
       Sentry.captureException(e, { extra: { tenantId: tenant.id, step: "saveMenuPhoto" } });
       return { error: PICTURE_ERRORS.failed };
