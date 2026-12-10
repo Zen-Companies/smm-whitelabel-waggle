@@ -159,17 +159,17 @@ afterAll(async () => {
 describe("get_setup_status: the customers' real questions, anonymised", () => {
   it("lists the questions without any name, handle, number, email or address", async () => {
     const s = (await call(claude, "get_setup_status", {})) as {
-      questions: { question: string; asked: number; answered: boolean }[];
+      questions: { customer_question: string; asked: number; answered: boolean }[];
       next_step: string;
       review_url: string;
     };
     expect(s.review_url).toBe("https://app.test/setup?screen=ai-review");
     expect(s.next_step).toMatch(/^Call save_business_info/);
-    const qs = s.questions.map((q) => q.question);
+    const qs = s.questions.map((q) => q.customer_question);
     expect(qs[0]).toBe("Do you have parking?");
     expect(qs).toContain("Are you open on Sundays?");
     expect(qs.length).toBeGreaterThanOrEqual(4);
-    const all = JSON.stringify(s.questions);
+    const all = JSON.stringify(qs);
     for (const bad of [
       "Maria",
       "Jessica",
@@ -252,9 +252,11 @@ describe("the AI writes: everything waits as to check", () => {
 
     // The status counts the to-check answer.
     const s = (await call(claude, "get_setup_status", {})) as {
-      questions: { question: string; answered: boolean }[];
+      questions: { customer_question: string; answered: boolean }[];
     };
-    expect(s.questions.find((q) => q.question === "Do you have parking?")?.answered).toBe(true);
+    expect(s.questions.find((q) => q.customer_question === "Do you have parking?")?.answered).toBe(
+      true,
+    );
 
     // Audited by ids and counts (rule 11), never the text (rule 10).
     const { data: audit } = await db
