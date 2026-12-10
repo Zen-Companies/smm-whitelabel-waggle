@@ -72,9 +72,10 @@ async function change(
       : "menu_photo_removed",
     actor: tenant.userId,
   });
-  // The old file goes once the automations hold the new one (they're updated first).
-  await afterFactsChanged(db, tenant, facts);
-  await removePicture(db, before?.menu_photo_path);
+  // The old file goes once the automations hold the new one (they're updated first). Only then
+  // (staging QA, 10 Dec): one Zernio didn't update still sends the old file's address.
+  const synced = await afterFactsChanged(db, tenant, facts);
+  if (!synced.failed) await removePicture(db, before?.menu_photo_path);
   revalidatePath("/teach/business-info");
   revalidatePath("/teach/automations", "layout");
   return { url: pictureUrl(path) };

@@ -373,4 +373,28 @@ describe("Business info changes (decision 13)", () => {
     expect(await loadHolds(db, tenantId)).toEqual([]);
     await social.deleteCommentAutomation({ id: photo });
   });
+
+  it("a change Zernio refused is counted, so the old menu photo file isn't deleted", async () => {
+    const photo = await make({
+      on: true,
+      keywords: ["MENU"],
+      name: "Menu on MENU",
+      dmMessage: "Here's our menu!",
+      button: undefined,
+      dmMedia: { type: "image", url: "https://s/m1.jpg" },
+    });
+    vi.spyOn(social, "updateCommentAutomation").mockRejectedValueOnce(
+      new SocialProviderError("Zernio updateCommentAutomation failed (503)", {
+        status: 503,
+        ambiguous: true,
+      }),
+    );
+    const r = await syncFactChanges({ db, social }, ctx(), before, {
+      ...before,
+      menuPhoto: "https://s/m2.jpg",
+    });
+    vi.restoreAllMocks();
+    expect(r).toMatchObject({ updated: 0, failed: 1 });
+    await social.deleteCommentAutomation({ id: photo });
+  });
 });

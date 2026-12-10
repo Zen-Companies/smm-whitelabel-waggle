@@ -47,8 +47,8 @@ export async function afterFactsChanged(
   tenant: { id: string; zernioProfileId: string | null; userId: string },
   before: FactSnapshot | null,
   social: SocialProvider = getSocialProvider(),
-): Promise<{ updated: number; held: number; restored: number }> {
-  const none = { updated: 0, held: 0, restored: 0 };
+): Promise<{ updated: number; held: number; restored: number; failed: number }> {
+  const none = { updated: 0, held: 0, restored: 0, failed: 0 };
   if (!before || !tenant.zernioProfileId) return none;
   try {
     const after = await factSnapshot(db, tenant.id);
@@ -60,7 +60,7 @@ export async function afterFactsChanged(
     );
   } catch (error) {
     Sentry.captureException(error, { extra: { tenantId: tenant.id, step: "afterFactsChanged" } });
-    return none;
+    return { ...none, failed: 1 };
   }
 }
 
@@ -74,13 +74,14 @@ export async function syncFactChanges(
   ctx: { tenantId: string; profileId: string; actor: string },
   before: FactSnapshot,
   after: FactSnapshot,
-): Promise<{ updated: number; held: number; restored: number }> {
+): Promise<{ updated: number; held: number; restored: number; failed: number }> {
   const changes = factChanges(before, after);
   const holds = await loadHolds(deps.db, ctx.tenantId);
   const back = HELD_FACTS.filter(
     (f) => factValue(after, f) && holds.some((h) => h.reason === "fact_removed" && h.fact === f),
   );
-  const out = { updated: 0, held: 0, restored: 0 };
+  // failed: automations that may still send an old value (the menu photo's old file stays then).
+  const out = { updated: 0, held: 0, restored: 0, failed: 0 };
   if (!changes.length && !back.length) return out;
 
   const { comments, items } = await loadSwitchables(deps.social, ctx.profileId);
@@ -108,6 +109,7 @@ export async function syncFactChanges(
             },
           });
         } catch (error) {
+          out.failed += 1;
           Sentry.captureException(error, {
             extra: { tenantId: ctx.tenantId, automationId: a.id, step: "syncFactChanges" },
           });
@@ -115,45 +117,50 @@ export async function syncFactChanges(
       }
     } else {
       const ids = new Set(using.map((a) => a.id));
-      out.held += (
-        await holdAutomations(deps, {
-          tenantId: ctx.tenantId,
-          items,
-          inScope: (s) => s.kind === "comment" && ids.has(s.id),
-          reason: "fact_removed",
-          fact: { fact: change.fact, value: change.from },
-          actor: ctx.actor,
-        })
-      ).held;
+      const h = await holdAutomations(deps, {
+        tenantId: ctx.tenantId,
+        items,
+        inScope: (s) => s.kind === "comment" && ids.has(s.id),
+        reason: "fact_removed",
+        fact: { fact: change.fact, value: change.from },
+        actor: ctx.actor,
+      });
+      out.held += h.held;
+      out.failed += h.failed;
     }
   }
 
   const byId = new Map(comments.map((a) => [a.id, a]));
   for (const fact of back) {
     const to = factValue(after, fact)!;
-    out.restored += (
-      await liftHolds(deps, {
-        tenantId: ctx.tenantId,
-        reason: "fact_removed",
-        match: (h) => h.fact === fact,
-        actor: ctx.actor,
-        before: async (h) => {
-          const a = byId.get(h.automationId);
-          if (!a || !h.factValue || h.factValue === to) return;
+    const l = await liftHolds(deps, {
+      tenantId: ctx.tenantId,
+      reason: "fact_removed",
+      match: (h) => h.fact === fact,
+      actor: ctx.actor,
+      before: async (h) => {
+        const a = byId.get(h.automationId);
+        if (!a || !h.factValue || h.factValue === to) return;
+        try {
           await deps.social.updateCommentAutomation({
             id: a.id,
             automation: rewritten(a, { fact, from: h.factValue, to }),
             signal: AbortSignal.timeout(15_000),
           });
-          await writeAudit(deps.db, {
-            tenantId: ctx.tenantId,
-            action: "automation_updated",
-            actor: ctx.actor,
-            details: { kind: "comment_dm", automationId: a.id, via: "business_info", fact },
-          });
-        },
-      })
-    ).restored;
+        } catch (error) {
+          out.failed += 1;
+          throw error;
+        }
+        await writeAudit(deps.db, {
+          tenantId: ctx.tenantId,
+          action: "automation_updated",
+          actor: ctx.actor,
+          details: { kind: "comment_dm", automationId: a.id, via: "business_info", fact },
+        });
+      },
+    });
+    out.restored += l.restored;
+    out.failed += l.failed;
   }
   return out;
 }
