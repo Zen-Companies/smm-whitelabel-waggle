@@ -40,6 +40,9 @@ export { NewPlatformView } from "./new-platform-view";
 export { freeGate } from "./missed-visit";
 // The setup header (owner, 7 Dec): its way out and when the organization switcher shows.
 export { headerExit, showsOrgSwitcher } from "./header-exit";
+// The ways out of onboarding (owner, 10 Dec): Finish later and Go to my home.
+export { ExitLink } from "./exit-link";
+export { HeaderExitView } from "./header-exit-view";
 // Combined onboarding, part 4 (approved 5 Dec): a Free owner's Today is Walter's Free home.
 export { FreeTodayOr } from "./free-today";
 

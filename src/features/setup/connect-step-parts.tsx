@@ -6,6 +6,7 @@ import { connectAccount, ConnectTrouble } from "@/features/accounts";
 import { platformLabel } from "@/lib/social/platforms";
 import { appSwitchTip, connectHint } from "@/lib/social/connect-hints";
 import { connectFirstAccount } from "./actions";
+import { ExitLink } from "./exit-link";
 import { ConnectSubmit } from "./connect-pending";
 import { didntConnectTitle, type ConnectProblem } from "./first-connect";
 import { beforeConnectChecks, switchSteps } from "./connect-help";
@@ -146,9 +147,9 @@ export function FreeFullCard({
 /** Setup's way out, in a problem box: /today, or /catch-up on Free (no dashboard, 2 Dec). */
 function FinishLaterLink({ href }: { href: string }) {
   return (
-    <Link href={href} className={QUIET}>
+    <ExitLink how="finish_later" to={href} className={QUIET}>
       Finish later
-    </Link>
+    </ExitLink>
   );
 }
 
