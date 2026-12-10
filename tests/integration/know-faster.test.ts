@@ -14,6 +14,7 @@ import {
   addWebsite,
   declineWebsite,
   failStaleWebsiteReads,
+  WEBSITES_MAX,
   readPendingWebsites,
 } from "@/features/knowledge-base/website-run";
 import type { LlmClient } from "@/lib/llm/client";
@@ -460,5 +461,34 @@ describe("Lanes 2 and 3: no Google", () => {
     const acts = (await actions(b.tenantId)).map((a) => a.action);
     expect(acts).toContain("website_read");
     expect(acts).toContain("listing_skipped");
+  });
+
+  it("an owner gives one business at most 5 addresses to read", async () => {
+    const b = await business("Many Sites", { about: "Hello" });
+    await db
+      .from("business_listings")
+      .insert({ tenant_id: b.tenantId, state: "skipped", skip_reason: "no_query" });
+    for (let i = 0; i < WEBSITES_MAX; i += 1) {
+      expect(
+        (
+          await addWebsite(db, {
+            tenantId: b.tenantId,
+            userId: b.userId,
+            url: `https://s${i}.example.com/`,
+          })
+        ).ok,
+      ).toBe(true);
+      await db
+        .from("business_listings")
+        .update({ website_state: "failed" })
+        .eq("tenant_id", b.tenantId);
+    }
+    expect(
+      await addWebsite(db, {
+        tenantId: b.tenantId,
+        userId: b.userId,
+        url: "https://s9.example.com/",
+      }),
+    ).toEqual({ ok: false, limit: true });
   });
 });

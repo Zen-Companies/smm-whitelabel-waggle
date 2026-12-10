@@ -264,15 +264,28 @@ async function readOne(
   return ids.length;
 }
 
-/** "Have a website or link in bio?" → Read it. False when the address isn't one Waggle reads. */
+/** Addresses an owner may give one business (staging QA, 10 Dec: each one is a read). */
+export const WEBSITES_MAX = 5;
+
+/**
+ * "Have a website or link in bio?" → Read it. False when the address isn't one Waggle reads, or
+ * (`limit`) the business has given WEBSITES_MAX already.
+ */
 export async function addWebsite(
   db: ServiceClient,
   input: { tenantId: string; userId: string; url: string; now?: Date },
-): Promise<{ ok: boolean }> {
+): Promise<{ ok: boolean; limit?: boolean }> {
   const now = input.now ?? new Date();
   const typed = normaliseTypedUrl(input.url);
   const url = typed ? readableWebsite(typed) : null;
   if (!url) return { ok: false };
+  const { count, error: countError } = await db
+    .from("audit_log")
+    .select("id", { count: "exact", head: true })
+    .eq("tenant_id", input.tenantId)
+    .eq("action", "website_added");
+  if (countError) return { ok: false };
+  if ((count ?? 0) >= WEBSITES_MAX) return { ok: false, limit: true };
   const { data: saved } = await db
     .from("business_listings")
     .update({
