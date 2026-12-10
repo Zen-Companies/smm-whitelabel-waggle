@@ -9,7 +9,8 @@ import { queueAccountDeleted, queueQuietly, withdrawLoginDeleted } from "@/lib/c
 import { createServerSupabase, getCurrentUser } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import { countryOf, normalizePhone } from "@/lib/phone";
-import { saveUserPhone } from "./phone-store";
+import { hasBusiness, saveUserPhone } from "./phone-store";
+import { phoneNext } from "./phone-next";
 
 // Settings → Account (design v3 "Sign-in and account", AuthAccount): one login's own details.
 // Everything acts on the signed-in user only; nothing here takes a user id from the form.
@@ -62,8 +63,8 @@ export async function savePhoneAfterSignup(
     // sign-ups (who gave it on the form before) "signup", as HighLevel already knows them.
     source: user.app_metadata?.provider === "google" ? "after_google" : "signup",
   });
-  const next = String(formData.get("next") ?? "");
-  redirect(/^\/(?!\/)[\w\-/?=&.%]*$/.test(next) && !next.startsWith("/phone") ? next : "/connect");
+  // No business yet: Connect, not an app page that would bounce there (onboarding audit, 10 Dec).
+  redirect(phoneNext(formData.get("next"), await hasBusiness(getServiceClient(), user.id)));
 }
 
 /** Profile → Mobile number and texting (approved 2 Dec): each change goes to HighLevel. */

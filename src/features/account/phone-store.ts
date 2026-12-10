@@ -103,6 +103,17 @@ export async function saveUserPhone(
   return { changed: true };
 }
 
+/** Whether this login belongs to a business yet (an organization alone isn't one). */
+export async function hasBusiness(db: ServiceClient, userId: string): Promise<boolean> {
+  const { count, error } = await db
+    .from("tenant_members")
+    .select("tenant_id", { count: "exact", head: true })
+    .eq("user_id", userId);
+  // Unknown: keep the page asked for, as before.
+  if (error) return true;
+  return (count ?? 0) > 0;
+}
+
 /**
  * The app and setup layouts (approved 2 Dec): someone who signed up since the cutover and hasn't
  * given a number goes to /phone first (step 2 for every new sign-up since 5 Dec), then

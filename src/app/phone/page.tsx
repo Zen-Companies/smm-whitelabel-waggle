@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { Brand } from "@/components/app/brand";
-import { loadUserPhone, PhoneScreenForm } from "@/features/account";
+import { hasBusiness, loadUserPhone, phoneNext, PhoneScreenForm } from "@/features/account";
 import { Feedback, HelpButton } from "@/features/feedback";
 import { getCurrentUser } from "@/lib/supabase/server";
 import { recordScreen } from "@/lib/journey";
@@ -18,9 +18,8 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
  */
 async function Body({ searchParams }: { searchParams: SearchParams }) {
   const [user, params] = await Promise.all([getCurrentUser(), searchParams]);
-  const raw = typeof params.next === "string" ? params.next : "/connect";
-  const next =
-    raw.startsWith("/") && !raw.startsWith("//") && !raw.startsWith("/phone") ? raw : "/connect";
+  // No business yet: Connect, not an app page that would bounce there (onboarding audit, 10 Dec).
+  const next = phoneNext(params.next, await hasBusiness(getServiceClient(), user.id));
   if (await loadUserPhone(getServiceClient(), user.id)) redirect(next);
   // Whether the phone screen was seen, and (with the next step) whether it was left (audit, 3 Dec).
   await recordScreen(getServiceClient(), { userId: user.id, screen: "phone" });

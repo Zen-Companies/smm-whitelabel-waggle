@@ -216,13 +216,14 @@ async function PreCardSwitch({ children }: { children: React.ReactNode }) {
   if (brandOrg && quietPathEnabled()) await onboardingFirst(me.id, h);
   const orgId = brandOrg ?? openOrg?.id ?? null;
   const role = orgs.find((o) => o.id === orgId)?.role;
-  if (!orgId || !role) return children;
+  if (!orgId || !role) return noBusinessFirst(brandOrg, children);
   const pre = await preCardFor({
     orgId,
     isOwner: can(role, "billing.view"),
     path: h.get(PATH_HEADER) ?? "/",
   });
   if (!pre || pre === "open") {
+    if (!brandOrg) return noBusinessFirst(brandOrg, children);
     await missedFirst({
       orgId,
       isOwner: can(role, "billing.view"),
@@ -232,6 +233,20 @@ async function PreCardSwitch({ children }: { children: React.ReactNode }) {
   }
   if (pre.route.kind === "redirect") redirect(pre.route.to);
   return <PreCardShell pre={pre} />;
+}
+
+/**
+ * An organization with no business yet (made at sign-up; its first business comes with the first
+ * connect), onboarding audit 10 Dec: every app page needs a business, so Connect opens now, before
+ * the shell renders. Before this, each part of the shell (sidebar, header, banners, the page)
+ * found no business on its own, inside its Suspense boundary after the page had started
+ * streaming, and on staging that crashed the whole page ("Something went wrong") instead of
+ * redirecting: a Google sign-up landed on /settings with no business yet.
+ */
+async function noBusinessFirst(brandOrg: string | null, children: React.ReactNode) {
+  // getCurrentTenant redirects (Connect, or "this brand was closed") when there's no business.
+  if (!brandOrg) await getCurrentTenant();
+  return children;
 }
 
 async function onboardingFirst(userId: string, h: Headers) {

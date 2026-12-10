@@ -70,6 +70,17 @@ export function afterSignupPath(start: StartPlan | null): string {
 }
 
 /**
+ * Where "Sign up with Google" comes back to (onboarding audit, 10 Dec): the plan's setup page, the
+ * page that sent them (an invite, an AI's consent page), else setup's first page, as the email
+ * sign-up does. Without this a Google sign-up came back to Settings (sign-in's default), before
+ * there was a business: /phone?next=/settings, then a crash on Settings.
+ */
+export function googleSignupNext(plan: StartPlan | undefined, next: string | undefined): string {
+  if (plan) return signupStartPath(plan);
+  return next ?? SIGNUP_LANDING;
+}
+
+/**
  * The sign-up page with another plan, or with none (`null`: "Start on Free instead"). The
  * page's other parameters (a friend's `ref`, utm) stay as they were.
  */
