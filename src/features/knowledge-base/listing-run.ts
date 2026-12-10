@@ -186,6 +186,38 @@ interface CatchUpRow {
   handle: string | null;
 }
 
+/** A search still "searching" after this was stopped half-way (the job or the kick was killed). */
+export const STALE_SEARCHING_MS = 10 * 60_000;
+
+/**
+ * Searches stopped half-way are skipped as failed (staging QA, 10 Dec), as a search that fails
+ * is, so the reading screen and Business info stop waiting for "Is this you?". Audited.
+ */
+export async function skipStaleSearches(db: ServiceClient, now: Date): Promise<number> {
+  const { data, error } = await db
+    .from("business_listings")
+    .update({
+      state: "skipped",
+      skip_reason: "failed",
+      candidates: [],
+      google_until: null,
+      updated_at: now.toISOString(),
+    })
+    .eq("state", "searching")
+    .lt("updated_at", new Date(now.getTime() - STALE_SEARCHING_MS).toISOString())
+    .select("tenant_id");
+  if (error) throw new Error(`stale searches update failed: ${error.message}`);
+  for (const row of data ?? []) {
+    await writeAudit(db, {
+      tenantId: row.tenant_id,
+      action: "listing_skipped",
+      actor: "system",
+      details: { reason: "failed", stopped: true },
+    });
+  }
+  return data?.length ?? 0;
+}
+
 /**
  * At a first connect (kicked with the read, and swept by the job): one business_listings row per
  * brand, ever, claimed by its insert. Only while onboarding isn't done, so later connects and
@@ -197,6 +229,9 @@ export async function findListingsAfterConnect(
 ): Promise<{ started: number }> {
   const { db } = deps;
   const now = deps.now ?? new Date();
+  await skipStaleSearches(db, now).catch((err: unknown) =>
+    Sentry.captureException(err, { extra: { step: "listing_stale" } }),
+  );
   let query = db
     .from("catch_ups")
     .select(

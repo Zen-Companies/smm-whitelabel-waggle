@@ -81,6 +81,37 @@ const hostOf = (url: string) => {
   }
 };
 
+/** A read still "reading" after this was stopped half-way (the job or the kick was killed). */
+export const STALE_READING_MS = 5 * 60_000;
+
+/**
+ * Reads stopped half-way are marked failed (staging QA, 10 Dec), so the owner can type the address
+ * again ("Read it" accepts a failed one) instead of a read that never ends. Audited per business.
+ */
+export async function failStaleWebsiteReads(db: ServiceClient, now: Date): Promise<number> {
+  const { data, error } = await db
+    .from("business_listings")
+    // updated_at is left as it is: a search on the same row stopped with it still ends.
+    .update({ website_state: "failed", website_read_at: now.toISOString() })
+    .eq("website_state", "reading")
+    .lt("updated_at", new Date(now.getTime() - STALE_READING_MS).toISOString())
+    .select("tenant_id, website_url");
+  if (error) throw new Error(`stale website reads update failed: ${error.message}`);
+  for (const row of data ?? []) {
+    await writeAudit(db, {
+      tenantId: row.tenant_id,
+      action: "website_read",
+      actor: "system",
+      details: {
+        host: row.website_url ? hostOf(row.website_url) : null,
+        state: "failed",
+        failed: "stopped",
+      },
+    });
+  }
+  return data?.length ?? 0;
+}
+
 /** The job (and the kick after connect or "Read it"): websites waiting to be read. */
 export async function readPendingWebsites(
   deps: WebsiteDeps,
@@ -88,6 +119,9 @@ export async function readPendingWebsites(
 ): Promise<{ read: number; saved: number }> {
   const { db } = deps;
   const now = deps.now ?? new Date();
+  await failStaleWebsiteReads(db, now).catch((err: unknown) =>
+    Sentry.captureException(err, { extra: { step: "website_stale" } }),
+  );
   let query = db
     .from("business_listings")
     .select("tenant_id, website_url, website_from")
