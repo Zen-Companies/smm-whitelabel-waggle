@@ -130,7 +130,14 @@ export async function toggleCommentDm(
   if (!tenant) return { error: NOT_ALLOWED };
   const parsed = toggleSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: "Something went wrong. Reload the page." };
-  const list = await listOwned(tenant.zernioProfileId);
+  // Zernio unreachable: the usual line, not a raw error (staging QA, 10 Dec).
+  let list: Awaited<ReturnType<typeof listOwned>>;
+  try {
+    list = await listOwned(tenant.zernioProfileId);
+  } catch (error) {
+    Sentry.captureException(error, { extra: { tenantId: tenant.id, step: "toggleCommentDm" } });
+    return { error: UNAVAILABLE };
+  }
   const self = list.find((a) => a.id === parsed.data.id);
   if (!self) return { error: "Something went wrong. Reload the page." };
   const db = getServiceClient();
