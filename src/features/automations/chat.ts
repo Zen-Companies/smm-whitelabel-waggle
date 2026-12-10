@@ -553,8 +553,11 @@ export function groundedText(
   const links = linksIn(t);
   if (links.some((l) => !known.some((k) => linksIn(k).some((x) => sameLink(x, l))))) return null;
   const withoutLinks = links.reduce((s, l) => s.replace(l, ""), t);
-  const numbers = withoutLinks.match(/\d+(?:[.,]\d+)*/g) ?? [];
-  if (numbers.some((n) => !known.some((k) => k.includes(n)))) return null;
+  // Whole numbers only (staging QA, 10 Dec): "1" isn't vouched for by a "15" the owner wrote.
+  const numbersIn = (s: string) =>
+    (s.match(/\d+(?:[.,]\d+)*/g) ?? []).map((n) => n.replace(/,(?=\d{3}\b)/g, ""));
+  const knownNumbers = new Set(known.flatMap(numbersIn));
+  if (numbersIn(withoutLinks).some((n) => !knownNumbers.has(n))) return null;
   return t;
 }
 
