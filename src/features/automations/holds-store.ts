@@ -1,7 +1,11 @@
 import "server-only";
 import * as Sentry from "@sentry/nextjs";
 import { writeAudit } from "@/lib/audit";
-import type { CommentAutomation, SocialProvider } from "@/lib/social/types";
+import {
+  SocialProviderError,
+  type CommentAutomation,
+  type SocialProvider,
+} from "@/lib/social/types";
 import type { ServiceClient } from "@/lib/supabase/service";
 import {
   holdKey,
@@ -174,9 +178,16 @@ export async function holdAutomations(
   return { held, failed };
 }
 
+/** Zernio no longer has it (deleted there): nothing to switch back on. */
+const isGone = (error: unknown) =>
+  error instanceof SocialProviderError && error.details.status === 404;
+
 /**
  * Lifts the holds that match: those automations with no hold left go back on. Before going back
  * on, `before(hold)` may change it (a fact that's back: the automation takes its new value).
+ * Switched on first, then the hold goes (staging QA, 10 Dec): one Zernio refuses keeps its hold,
+ * so it's tried again the next time instead of staying off for good. One deleted in Zernio loses
+ * its hold.
  */
 export async function liftHolds(
   deps: HoldDeps,
@@ -201,6 +212,27 @@ export async function liftHolds(
         });
       }
     }
+  }
+  let restored = 0;
+  let failed = 0;
+  const stillOff = new Set<string>();
+  for (const item of toRestore(all, lifted)) {
+    try {
+      await switchAutomation(deps.social, item, true);
+      restored += 1;
+    } catch (error) {
+      if (isGone(error)) continue;
+      failed += 1;
+      stillOff.add(holdKey(item.kind, item.id));
+      Sentry.captureException(error, {
+        extra: { tenantId: input.tenantId, automationId: item.id, step: "liftHolds" },
+      });
+    }
+  }
+  let gone = 0;
+  for (const h of lifted) {
+    if (stillOff.has(holdKey(h.kind, h.automationId))) continue;
+    gone += 1;
     let q = deps.db
       .from("automation_holds")
       .delete()
@@ -212,25 +244,11 @@ export async function liftHolds(
     const { error } = await q;
     if (error) throw new Error(`automation_holds delete failed: ${error.message}`);
   }
-  let restored = 0;
-  let failed = 0;
-  for (const item of toRestore(all, lifted)) {
-    try {
-      await switchAutomation(deps.social, item, true);
-      restored += 1;
-    } catch (error) {
-      // Gone (deleted in Zernio) or refused: it stays off; nothing is held any more.
-      failed += 1;
-      Sentry.captureException(error, {
-        extra: { tenantId: input.tenantId, automationId: item.id, step: "liftHolds" },
-      });
-    }
-  }
   await writeAudit(deps.db, {
     tenantId: input.tenantId,
     action: "automations_restored",
     actor: input.actor,
-    details: { reason: input.reason, lifted: lifted.length, restored, failed },
+    details: { reason: input.reason, lifted: gone, restored, failed },
   });
   return { restored, failed };
 }
