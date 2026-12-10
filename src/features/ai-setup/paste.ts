@@ -24,6 +24,11 @@ import {
 // missing sections. Pure, tested.
 
 export const PASTE_MAX = 30_000;
+/**
+ * One line is read up to here (staging QA, 10 Dec): the line patterns backtrack on a very long
+ * line; no field, offer or answer line is longer.
+ */
+export const PASTE_LINE_MAX = 2_000;
 
 /** The prompt the owner copies (the questions are the customers' real ones, anonymised). */
 export function pastePrompt(input: { businessName: string | null; questions: readonly string[] }) {
@@ -294,7 +299,7 @@ export function parsePaste(raw: string): ParsedSetup {
   }
   const lines = text
     .split("\n")
-    .map((l) => l.replace(/ /g, " "))
+    .map((l) => l.replace(/ /g, " ").slice(0, PASTE_LINE_MAX))
     .filter((l) => !/^\s*[-=*_]{3,}\s*$/.test(l) && !TEMPLATE.has(clean(l).toLowerCase()));
 
   const business: ParsedSetup["business"] = {};

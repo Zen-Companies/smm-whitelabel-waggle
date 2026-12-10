@@ -193,3 +193,18 @@ Contact: hello@sunnyyoga.com`);
     expect(r.business).toEqual({ name: "Corner Deli", hours: "8–4" });
   });
 });
+
+describe("a very long pasted line (staging QA, 10 Dec)", () => {
+  it("is read fast: a line is cut at PASTE_LINE_MAX before the patterns run", () => {
+    const lines = [
+      "Offers\n" + "a".repeat(5) + " ".repeat(29_000) + "x",
+      "Offers\n" + "(".repeat(29_000),
+      "Offers\n" + "Flat white " + "- ".repeat(14_000),
+    ];
+    for (const raw of lines) {
+      const start = performance.now();
+      parsePaste(raw);
+      expect(performance.now() - start).toBeLessThan(500);
+    }
+  });
+});
