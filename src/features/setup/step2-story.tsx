@@ -29,6 +29,7 @@ import { OnboardingSteps } from "./onboarding-steps";
 import { SetupLoading } from "@/components/app/setup-loading";
 import { dmsLanding, type StartPath } from "./start-path";
 import { skipSetupAnswers } from "./actions";
+import { ExitLink } from "./exit-link";
 import { MarkMissedSeen } from "./missed-seen";
 import { MissedDms } from "./missed-dms";
 import { ReadAgainCard } from "./read-again";
@@ -232,10 +233,12 @@ export function Step2Story(props: Step2StoryProps) {
 /** "Your page is quiet"'s Skip: Free adds another account, others go on to step 3. */
 function QuietSkip({ props }: { props: Step2StoryProps }) {
   // Part 3: Skip on Q1 opens Q1a "Pick up where you left off" (Free's home, /catch-up).
+  // Free's Skip goes home, so it's a way out (owner, 10 Dec: Go to my home ends onboarding); as a
+  // plain link the onboarding gate would bring them straight back here.
   return props.freeAsk ? (
-    <Link href="/catch-up" className={`${SKIP} no-underline`}>
+    <ExitLink how="go_home" to="/catch-up" className={SKIP}>
       Skip
-    </Link>
+    </ExitLink>
   ) : (
     <ScreenButton to={props.into3} className={SKIP}>
       Skip
@@ -359,6 +362,20 @@ function Results({
   // Read before elsewhere, combined flow on (owner, 7 Dec): read it again (the scan, then the
   // choice with numbers), or skip to Walter's choice without numbers. Never a dead end.
   if (props.readBefore && props.choice) {
+    // "Get on top of my DMs" (owner, 10 Dec): stays in onboarding on 5a, as a DMs pick with little
+    // waiting does, in its read-before form (nothing was read, so no numbers).
+    if ((props.choice.startPath ?? picked) === "dms") {
+      return (
+        <div className="mx-auto flex w-full max-w-[608px] flex-1 flex-col gap-4">
+          <OnboardingSteps current={2} />
+          <NothingToCatchUp
+            progress={null}
+            platform={props.platform}
+            homeHref={props.choice.homeHref}
+          />
+        </div>
+      );
+    }
     const again = props.readAgain;
     const line = again
       ? `${again.line} New messages land in your Inbox from now on.`
@@ -384,7 +401,7 @@ function Results({
       <div className="mx-auto flex w-full max-w-[608px] flex-col gap-4">
         <OnboardingSteps current={2} />
         <NoReadChoice
-          homeHref={props.choice.homeHref}
+          onDms={() => setPicked("dms")}
           top={
             <>
               <p className="text-ink-2 text-[14px]">{line}</p>

@@ -24,6 +24,7 @@ import {
   type StartPath,
 } from "./start-path";
 import { pickStartPathAction } from "./start-path-actions";
+import { ExitLink } from "./exit-link";
 
 // Combined onboarding, part 1 (approved 5 Dec): Walter's Scan. While Waggle reads, the waggle-dance
 // loader "Reading your last 30 days on <Platform>" with his rotating lines and our number tiles
@@ -303,17 +304,21 @@ export function NothingToCatchUp({
   platform,
   homeHref,
 }: {
-  progress: CatchUpProgress;
+  /** Null: the account was read before (owner, 10 Dec): no numbers, nothing new was read. */
+  progress: CatchUpProgress | null;
   platform: string;
   homeHref: string;
 }) {
+  const router = useRouter();
   const [pending, start] = useTransition();
   const [failed, setFailed] = useState(false);
-  const copy = nothingCopy({
-    messages: progress.commentsFound + progress.messagesFound,
-    waiting: progress.waiting,
-    postsFound: progress.postsFound ?? null,
-  });
+  const copy = progress
+    ? nothingCopy({
+        messages: progress.commentsFound + progress.messagesFound,
+        waiting: progress.waiting,
+        postsFound: progress.postsFound ?? null,
+      })
+    : null;
   const toEngagement = () =>
     start(async () => {
       setFailed(false);
@@ -323,6 +328,8 @@ export function NothingToCatchUp({
         suggested: null,
       }).catch(() => ({ ok: false }));
       if (!r.ok) setFailed(true);
+      // Read before: engagement is the first post, as on the read-before choice.
+      else if (!progress) router.push("/setup/first-post");
     });
   return (
     <div className="flex flex-1 flex-col gap-4">
@@ -330,42 +337,53 @@ export function NothingToCatchUp({
         <h1 className="font-display text-[24px] leading-tight font-semibold md:text-[28px]">
           Nothing to catch up on
         </h1>
-        <p className="text-ink-2 inline-flex items-center gap-1.5 text-[13.5px]">
-          <PlatformMark platform={progress.platform} size={18} />
-          Last 30 days on {platform}
-        </p>
-      </div>
-      <div
-        className={cn(
-          "flex flex-col gap-1 rounded-2xl border p-4",
-          copy.tone === "success" ? "border-success/25 bg-success-soft" : "border-line bg-surface",
+        {progress ? (
+          <p className="text-ink-2 inline-flex items-center gap-1.5 text-[13.5px]">
+            <PlatformMark platform={progress.platform} size={18} />
+            Last 30 days on {platform}
+          </p>
+        ) : (
+          // Read before: the read-before choice's own line (no numbers to show).
+          <p className="text-ink-2 text-[13.5px]">Waggle will catch every new DM from here on.</p>
         )}
-      >
-        <p className="flex items-baseline gap-2">
-          <b
-            className={cn(
-              "font-display text-[40px] leading-none font-semibold",
-              copy.tone === "success" ? "text-success" : "text-ink",
-            )}
-          >
-            {copy.big}
-          </b>
-          <b className="text-[15px] font-semibold">{copy.stat}</b>
-        </p>
-        {copy.note && <p className="text-ink-2 text-[13.5px]">{copy.note}</p>}
       </div>
-      <div className="border-line bg-surface flex flex-col gap-1.5 rounded-2xl border p-4">
-        <h2 className="text-[15px] font-semibold">Why it&apos;s this quiet</h2>
-        <p className="text-ink-2 text-[13.5px]">{copy.why}</p>
-        <button
-          type="button"
-          onClick={toEngagement}
-          disabled={pending}
-          className="action-link self-start text-[13.5px]"
+      {copy && (
+        <div
+          className={cn(
+            "flex flex-col gap-1 rounded-2xl border p-4",
+            copy.tone === "success"
+              ? "border-success/25 bg-success-soft"
+              : "border-line bg-surface",
+          )}
         >
-          See what Waggle found →
-        </button>
-      </div>
+          <p className="flex items-baseline gap-2">
+            <b
+              className={cn(
+                "font-display text-[40px] leading-none font-semibold",
+                copy.tone === "success" ? "text-success" : "text-ink",
+              )}
+            >
+              {copy.big}
+            </b>
+            <b className="text-[15px] font-semibold">{copy.stat}</b>
+          </p>
+          {copy.note && <p className="text-ink-2 text-[13.5px]">{copy.note}</p>}
+        </div>
+      )}
+      {copy && (
+        <div className="border-line bg-surface flex flex-col gap-1.5 rounded-2xl border p-4">
+          <h2 className="text-[15px] font-semibold">Why it&apos;s this quiet</h2>
+          <p className="text-ink-2 text-[13.5px]">{copy.why}</p>
+          <button
+            type="button"
+            onClick={toEngagement}
+            disabled={pending}
+            className="action-link self-start text-[13.5px]"
+          >
+            See what Waggle found →
+          </button>
+        </div>
+      )}
       <div className="border-line bg-surface flex flex-col gap-2 rounded-2xl border p-4">
         <h2 className="text-[15px] font-semibold">Waggle is watching from now on</h2>
         <p className="text-ink-2 text-[13.5px]">
@@ -395,9 +413,9 @@ export function NothingToCatchUp({
         <button type="button" onClick={toEngagement} disabled={pending} className={PRIMARY}>
           {pending ? "Opening…" : "Get more messages"}
         </button>
-        <Link href={homeHref} className={cn(QUIET, "justify-center no-underline")}>
+        <ExitLink how="go_home" to={homeHref} className={cn(QUIET, "justify-center")}>
           Go to my home
-        </Link>
+        </ExitLink>
       </div>
     </div>
   );
@@ -405,10 +423,10 @@ export function NothingToCatchUp({
 
 /**
  * Walter's choice when the account was read before elsewhere (owner, 7 Dec): nothing new was
- * read, so no numbers and nothing SUGGESTED. DMs goes home (new messages land there with a reply
- * ready), engagement to the first post; the pick is saved like the scan's.
+ * read, so no numbers and nothing SUGGESTED. DMs opens 5a in its read-before form and stays in
+ * onboarding (owner, 10 Dec), engagement the first post; the pick is saved like the scan's.
  */
-export function NoReadChoice({ homeHref, top }: { homeHref: string; top?: ReactNode }) {
+export function NoReadChoice({ onDms, top }: { onDms: () => void; top?: ReactNode }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [failed, setFailed] = useState(false);
@@ -422,7 +440,9 @@ export function NoReadChoice({ homeHref, top }: { homeHref: string; top?: ReactN
         setFailed(true);
         return;
       }
-      router.push(path === "dms" ? homeHref : "/setup/first-post");
+      // DMs stays in onboarding on 5a (owner, 10 Dec); engagement is the first post.
+      if (path === "dms") onDms();
+      else router.push("/setup/first-post");
     });
   const lines: Record<StartPath, { stat: null; tone: "plain"; body: string }> = {
     dms: { stat: null, tone: "plain", body: "Waggle will catch every new DM from here on." },
