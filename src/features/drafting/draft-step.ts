@@ -1,4 +1,5 @@
 import { defaultReplyVia, loadPolicyInput, setCommentHidden, triage } from "@/features/approvals";
+import { loadVoiceProfile } from "@/lib/voice";
 import {
   answeredByLaterMessage,
   loadSameSender,
@@ -161,6 +162,8 @@ export function createDraftStep(deps: {
       category === "lead" && deps.social
         ? await loadBusyTimes({ db, social: deps.social() }, item.tenantId, now, ctx.callSignal())
         : null;
+    // Set up with your AI (30 Nov): the owner's confirmed voice, for style only.
+    const voice = await loadVoiceProfile(db, item.tenantId);
     const { result, facts, model, issues, needsHuman, needsHumanReason } = await generateDraft(
       { db, llm: deps.llm },
       {
@@ -173,6 +176,7 @@ export function createDraftStep(deps: {
         history,
         platform: social_accounts.platform,
         calendar,
+        voice,
         // Replies read the post (9 Dec): a comment is answered about the post it was left on.
         postCaption: kind === "comment" ? post_caption : null,
         signal: ctx.callSignal,

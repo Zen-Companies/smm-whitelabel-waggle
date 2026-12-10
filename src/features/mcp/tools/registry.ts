@@ -3,6 +3,7 @@ import type { McpTool } from "./define";
 import { INBOX_TOOLS } from "./inbox";
 import { POST_CHANGE_TOOLS } from "./post-changes";
 import { POSTING_TOOLS } from "./posting";
+import { SETUP_TOOLS } from "./setup";
 import { TEACH_LEAD_TOOLS } from "./teach-leads";
 import { WEEK_TOOLS } from "./week";
 
@@ -16,6 +17,7 @@ export const TOOLS: readonly McpTool[] = [
   ...CONTENT_TOOLS,
   ...TEACH_LEAD_TOOLS,
   ...WEEK_TOOLS,
+  ...SETUP_TOOLS,
 ];
 
 export const toolByName = (name: string) => TOOLS.find((t) => t.name === name);

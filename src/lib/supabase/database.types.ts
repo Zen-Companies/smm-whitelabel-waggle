@@ -3147,6 +3147,81 @@ export type Database = {
         }
         Relationships: []
       }
+      setup_items: {
+        Row: {
+          client_name: string | null
+          confirmed_at: string | null
+          confirmed_by: string | null
+          content: string
+          created_at: string
+          created_by: string | null
+          examples: Json | null
+          field: string | null
+          id: string
+          kb_entry_id: string | null
+          kind: string
+          price: string | null
+          source: string
+          status: string
+          tenant_id: string
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          client_name?: string | null
+          confirmed_at?: string | null
+          confirmed_by?: string | null
+          content?: string
+          created_at?: string
+          created_by?: string | null
+          examples?: Json | null
+          field?: string | null
+          id?: string
+          kb_entry_id?: string | null
+          kind: string
+          price?: string | null
+          source: string
+          status?: string
+          tenant_id: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          client_name?: string | null
+          confirmed_at?: string | null
+          confirmed_by?: string | null
+          content?: string
+          created_at?: string
+          created_by?: string | null
+          examples?: Json | null
+          field?: string | null
+          id?: string
+          kb_entry_id?: string | null
+          kind?: string
+          price?: string | null
+          source?: string
+          status?: string
+          tenant_id?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "setup_items_kb_entry_id_fkey"
+            columns: ["kb_entry_id"]
+            isOneToOne: false
+            referencedRelation: "kb_entries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "setup_items_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       setup_post_ideas: {
         Row: {
           best_hours: boolean
@@ -3496,6 +3571,9 @@ export type Database = {
           stripe_customer_id: string | null
           subscription_status: string
           zernio_profile_id: string | null
+          ai_setup_reviewed_at: string | null
+          ai_setup_started_at: string | null
+          teach_way: string | null
         }
         ComputedFields: never
         Insert: {
@@ -3551,6 +3629,9 @@ export type Database = {
           stripe_customer_id?: string | null
           subscription_status?: string
           zernio_profile_id?: string | null
+          ai_setup_reviewed_at?: string | null
+          ai_setup_started_at?: string | null
+          teach_way?: string | null
         }
         Update: {
           accounts_reconciled_at?: string | null
@@ -3605,6 +3686,9 @@ export type Database = {
           stripe_customer_id?: string | null
           subscription_status?: string
           zernio_profile_id?: string | null
+          ai_setup_reviewed_at?: string | null
+          ai_setup_started_at?: string | null
+          teach_way?: string | null
         }
         Relationships: [
           {
@@ -3796,6 +3880,38 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      voice_profiles: {
+        Row: {
+          examples: Json
+          tenant_id: string
+          tone: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          examples?: Json
+          tenant_id: string
+          tone: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          examples?: Json
+          tenant_id?: string
+          tone?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "voice_profiles_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: true
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       webhook_events: {
         Row: {

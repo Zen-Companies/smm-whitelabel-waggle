@@ -53,3 +53,7 @@ export { areInLine } from "./dms-path";
 
 // Combined onboarding, part 3 (approved 5 Dec): lane 3, Get more engagement, and the Free home.
 export { EngagementPlanView, engagementCheckoutHref } from "./engagement-plan-view";
+// Set up with your AI (approved 30 Nov): the choice, connect your AI, live, review, paste.
+export { setUpWithAiAnyway } from "./actions";
+export { saveVoice } from "./ai-actions";
+export { VoiceCardTeach } from "./voice-teach";

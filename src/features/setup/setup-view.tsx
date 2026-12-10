@@ -31,6 +31,9 @@ import { ConnectingScreen } from "./connecting-screen";
 import { ConnectProblemBox, TryAgain } from "./connect-step-parts";
 import { HelpButton } from "@/features/feedback";
 import type { ConnectProblem } from "./first-connect";
+import { aiScreenToOpen, isAiScreen } from "./ai-flow";
+import { TeachChoice } from "./ai-choice";
+import { AiConnectScreen, AiPasteScreen, AiReviewScreen, loadTeachWay } from "./ai-screens";
 import * as Sentry from "@sentry/nextjs";
 import { quietPathEnabled } from "@/lib/flags/quiet-path";
 import type { ServiceClient } from "@/lib/supabase/service";
@@ -52,8 +55,11 @@ export async function SetupView({
   requested,
   connecting,
   problem = null,
+  ai,
 }: {
   requested: string | null;
+  /** Connect your AI's open tab (?ai=claude). */
+  ai?: string;
   connecting?: string;
   /** What a failed first connect came back with (23 Nov): said on the connecting screen. */
   problem?: ConnectProblem | null;
@@ -86,7 +92,10 @@ export async function SetupView({
   ]);
   // Nothing connected (every account removed later): setup still starts at Connect.
   const inApp = quietPathEnabled() && !!ob?.onboarding_done_at && (accounts ?? 0) > 0;
-  if (inApp && requested !== "chat" && requested !== "done") {
+  // Set up with your AI (9 Dec): Teach Waggle, Business info opens Connect your AI and its review
+  // in the app too (not the choice, which is onboarding's).
+  const aiInApp = isAiScreen(requested) && requested !== "teach";
+  if (inApp && requested !== "chat" && requested !== "done" && !aiInApp) {
     redirect(ob?.setup_done_at ? "/today" : "/setup?screen=chat");
   }
   const [user, firstLoad, onFree] = await Promise.all([
@@ -98,7 +107,10 @@ export async function SetupView({
   // real reply and the time-saved line are theirs; Free mode keeps setup as it was.
   const cardFirst = !onFree;
   let d = firstLoad;
-  if (setupEntry({ connected: d.connected, connecting: !!connecting }) === "welcome") {
+  // Set up with your AI (approved 30 Nov): its screens open without a connected account too
+  // (skipped or failed connecting: "Set up with your AI anyway").
+  const aiAsked = isAiScreen(requested);
+  if (!aiAsked && setupEntry({ connected: d.connected, connecting: !!connecting }) === "welcome") {
     redirect("/connect");
   }
   // Right after connect the brand is named from the best source (the exact page name, else the AI
@@ -116,6 +128,64 @@ export async function SetupView({
   const firstName = firstNameOf(user.user_metadata?.full_name, user.email);
   const facts = flowFactsOf(d);
   const done = stepsDone({ connected: d.connected, saved: d.savedScreen, finished: d.finished });
+
+  // Right after connecting: "Now teach Waggle your answers. How?", then the AI way's screens.
+  // With QUIET_PATH_ENABLED (Walter's combined onboarding, live) setup never opens these by itself:
+  // the way in is Teach Waggle, Business info's "Set up with your AI".
+  if (d.connected || aiAsked) {
+    const quiet = quietPathEnabled();
+    const way = await loadTeachWay(db, tenant.id);
+    const aiScreen = aiScreenToOpen({
+      requested,
+      teachWay: way.teachWay,
+      reviewed: way.reviewed,
+      finished: d.finished,
+      savedScreen: d.savedScreen,
+      auto: !quiet,
+    });
+    if (aiScreen) {
+      const p = d.progress;
+      // In the app (onboarding done): Business info is where it came from and where it goes back.
+      const fromApp = d.finished || inApp;
+      return (
+        <SetupFrame
+          step={3}
+          done={done}
+          wayOut={!fromApp && !quiet}
+          back={
+            quiet ? (
+              <Link
+                href="/teach/business-info"
+                className="text-ink-2 hover:text-ink inline-flex min-h-11 items-center text-sm font-medium no-underline"
+              >
+                ← Business info
+              </Link>
+            ) : null
+          }
+        >
+          {aiScreen === "teach" && (
+            <TeachChoice
+              connected={d.connected}
+              platform={d.platform}
+              found={p ? p.commentsFound + p.messagesFound : null}
+              reading={!!p && p.phase !== "ready"}
+            />
+          )}
+          {aiScreen === "ai" && <AiConnectScreen ai={ai} />}
+          {aiScreen === "ai-review" && (
+            <AiReviewScreen db={db} tenantId={tenant.id} finished={fromApp} />
+          )}
+          {aiScreen === "ai-paste" && (
+            <AiPasteScreen
+              db={db}
+              tenantId={tenant.id}
+              businessName={d.namePending ? null : d.brandName}
+            />
+          )}
+        </SetupFrame>
+      );
+    }
+  }
 
   // Signed in, the account is on its way (board "Setup, start to finish", approved 23 Nov): the
   // connecting screen checks by itself and opens step 2; a failed sign-in says why in place.

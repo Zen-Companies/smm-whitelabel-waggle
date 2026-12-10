@@ -16,7 +16,7 @@ describe("draft prompt 2026-12-09.1 (replies read the post)", () => {
   const caption = "New: ube cheesecake, ₱180 a slice, only this weekend!";
 
   it("is the current version and keeps every earlier rule", () => {
-    expect(DRAFT_PROMPT_VERSION).toBe("2026-12-09.1");
+    expect(DRAFT_PROMPT_VERSION).toBe("2026-12-09.2");
     const system = p.system("Harbour Bean");
     expect(system).toContain("Use ONLY the facts under BUSINESS INFO");
     expect(system).toMatch(/10\. Some categories have their own rule/);

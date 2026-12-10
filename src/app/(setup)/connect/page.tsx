@@ -14,6 +14,7 @@ import { can, initialsOf, isOrgRole, respondToInvite, ROLE_LABEL } from "@/featu
 import { headers } from "next/headers";
 import { leaveSteps, parseHandoffPlatform, switchedLine } from "@/features/auth";
 import { platformLabel } from "@/lib/social/platforms";
+import { quietPathEnabled } from "@/lib/flags/quiet-path";
 import {
   connectBanner,
   isFinishPlatform,
@@ -35,6 +36,7 @@ import {
   deviceOf,
   FreeMonthStarted,
   isInAppBrowser,
+  setUpWithAiAnyway,
   WelcomeConnect,
 } from "@/features/setup";
 import { AddBrandForm, getCurrentTenant, getOpenOrg } from "@/features/tenants";
@@ -278,6 +280,18 @@ async function Content({
             switched={switchedText}
             finishing={finishing}
           />
+        )}
+        {/* Set up with your AI (approved 30 Nov): skipped or failed connecting, the choice still
+            shows; the AI does the basics and gets the real questions once an account connects.
+            Not on Walter's combined onboarding (QUIET_PATH_ENABLED), whose order stays as it is:
+            there the way in is Teach Waggle, Business info. */}
+        {!started && !quietPathEnabled() && (
+          <form action={setUpWithAiAnyway} className="text-ink-2 text-[13.5px]">
+            Can&apos;t connect right now?{" "}
+            <button type="submit" className="link-inline cursor-pointer">
+              Set up with your AI anyway
+            </button>
+          </form>
         )}
       </>
     );
