@@ -91,7 +91,9 @@ async function claimCall(
     if (used >= max) return false;
     const { data: claimed } = await db
       .from("business_listings")
-      .update(column === "text_searches" ? { text_searches: used + 1 } : { details_calls: used + 1 })
+      .update(
+        column === "text_searches" ? { text_searches: used + 1 } : { details_calls: used + 1 },
+      )
       .eq("tenant_id", tenantId)
       .eq(column, used)
       .select("tenant_id");

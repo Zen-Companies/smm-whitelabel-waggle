@@ -173,32 +173,77 @@ export async function KbList({
                 {toCheckCount > 0 &&
                   ` · ${toCheckCount} to check${firstFound ? ` · Waggle found these on ${foundDay(firstFound)}` : ""}`}
               </p>
-              {google.length > 0 && (
-                <ul aria-label="From Google, to check" className="-mx-1 flex flex-col px-1">
-                  {google.map((g) => {
-                    const id = `${GOOGLE_TOPIC}${g.key}`;
-                    return (
-                      <li key={g.key}>
+              {/* Google facts to check, then the topics: one scrolling list. */}
+              <div className="-mx-1 flex min-h-0 flex-1 flex-col overflow-y-auto px-1">
+                {google.length > 0 && (
+                  <ul aria-label="From Google, to check" className="flex flex-col">
+                    {google.map((g) => {
+                      const id = `${GOOGLE_TOPIC}${g.key}`;
+                      return (
+                        <li key={g.key}>
+                          <Link
+                            href={href({ topic: id, q })}
+                            aria-current={topicParam === id ? "true" : undefined}
+                            className={cn(
+                              "flex min-h-11 items-center gap-2 rounded-md px-3 py-2.5 transition-colors duration-150",
+                              topicParam === id ? "md:bg-subtle" : "hover:bg-subtle",
+                            )}
+                          >
+                            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                              <span
+                                className={topicParam === id ? "md:font-semibold" : "font-medium"}
+                              >
+                                {g.title}
+                              </span>
+                              <span className="flex flex-wrap items-center gap-1.5">
+                                <StateLabel state="waiting" className="meta">
+                                  Not checked
+                                </StateLabel>
+                                <SourceChip label="From Google" />
+                              </span>
+                            </span>
+                            <ChevronRight
+                              className="text-ink-3 size-4 shrink-0 md:hidden"
+                              aria-hidden
+                            />
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+                <TopicRows
+                  label="Topics"
+                  className="flex flex-col"
+                  items={shown.map((e) => ({
+                    id: e.id,
+                    createdAt: e.created_at,
+                    row: (
+                      <li>
                         <Link
-                          href={href({ topic: id, q })}
-                          aria-current={topicParam === id ? "true" : undefined}
+                          href={href({ topic: e.id, q })}
+                          aria-current={e.id === selected?.id ? "true" : undefined}
                           className={cn(
                             "flex min-h-11 items-center gap-2 rounded-md px-3 py-2.5 transition-colors duration-150",
-                            topicParam === id ? "md:bg-subtle" : "hover:bg-subtle",
+                            e.id === selected?.id ? "md:bg-subtle" : "hover:bg-subtle",
                           )}
                         >
-                          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                          <span className="flex min-w-0 flex-1 flex-col">
                             <span
-                              className={topicParam === id ? "md:font-semibold" : "font-medium"}
+                              className={e.id === selected?.id ? "md:font-semibold" : "font-medium"}
                             >
-                              {g.title}
+                              {e.title}
                             </span>
-                            <span className="flex flex-wrap items-center gap-1.5">
-                              <StateLabel state="waiting" className="meta">
-                                Not checked
-                              </StateLabel>
-                              <SourceChip label="From Google" />
-                            </span>
+                            {e.needs_check ? (
+                              <span className="flex flex-wrap items-center gap-1.5">
+                                <StateLabel state="waiting" className="meta">
+                                  Not checked
+                                </StateLabel>
+                                <SourceChip label={sourceLabel(e.found_source, e.found_url)} />
+                              </span>
+                            ) : (
+                              <span className="meta">{usageText(usage.get(e.id) ?? 0)}</span>
+                            )}
                           </span>
                           <ChevronRight
                             className="text-ink-3 size-4 shrink-0 md:hidden"
@@ -206,55 +251,15 @@ export async function KbList({
                           />
                         </Link>
                       </li>
-                    );
-                  })}
-                </ul>
-              )}
-              <TopicRows
-                label="Topics"
-                className="-mx-1 flex min-h-0 flex-1 flex-col overflow-y-auto px-1"
-                items={shown.map((e) => ({
-                  id: e.id,
-                  createdAt: e.created_at,
-                  row: (
-                    <li>
-                      <Link
-                        href={href({ topic: e.id, q })}
-                        aria-current={e.id === selected?.id ? "true" : undefined}
-                        className={cn(
-                          "flex min-h-11 items-center gap-2 rounded-md px-3 py-2.5 transition-colors duration-150",
-                          e.id === selected?.id ? "md:bg-subtle" : "hover:bg-subtle",
-                        )}
-                      >
-                        <span className="flex min-w-0 flex-1 flex-col">
-                          <span
-                            className={e.id === selected?.id ? "md:font-semibold" : "font-medium"}
-                          >
-                            {e.title}
-                          </span>
-                          {e.needs_check ? (
-                            <span className="flex flex-wrap items-center gap-1.5">
-                              <StateLabel state="waiting" className="meta">
-                                Not checked
-                              </StateLabel>
-                              <SourceChip label={sourceLabel(e.found_source, e.found_url)} />
-                            </span>
-                          ) : (
-                            <span className="meta">{usageText(usage.get(e.id) ?? 0)}</span>
-                          )}
-                        </span>
-                        <ChevronRight
-                          className="text-ink-3 size-4 shrink-0 md:hidden"
-                          aria-hidden
-                        />
-                      </Link>
-                    </li>
-                  ),
-                }))}
-                after={
-                  shown.length === 0 ? <li className="meta px-3 py-2">No topic matches.</li> : null
-                }
-              />
+                    ),
+                  }))}
+                  after={
+                    shown.length === 0 ? (
+                      <li className="meta px-3 py-2">No topic matches.</li>
+                    ) : null
+                  }
+                />
+              </div>
             </>
           ) : (
             <>

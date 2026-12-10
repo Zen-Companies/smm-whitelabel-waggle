@@ -23,7 +23,11 @@ import { PRIMARY, QUIET, SECONDARY } from "./setup-frame";
 // nothing, and "What Waggle knows so far", which fills as each source is read. Answers happen in
 // place (no toasts); the read keeps going whatever the owner does.
 
-const noSubscribe = () => () => undefined;
+/** Looks at the clock once after mount (the server can't know the owner's day). */
+const afterMount = (onChange: () => void) => {
+  const id = setTimeout(onChange, 0);
+  return () => clearTimeout(id);
+};
 
 function ListingCard({
   card,
@@ -37,7 +41,7 @@ function ListingCard({
 }) {
   // Today's hours in the owner's own time zone (the browser's); none on the server.
   const weekday = useSyncExternalStore(
-    noSubscribe,
+    afterMount,
     () => new Date().getDay(),
     () => null,
   );
@@ -76,7 +80,16 @@ function ListingCard({
   );
 }
 
-function IsThisYou({ view, onClose }: { view: KnowFasterView; onClose: () => void }) {
+function IsThisYou({
+  view,
+  onClose,
+  onHold,
+}: {
+  view: KnowFasterView;
+  onClose: () => void;
+  /** Keep this box open (Search again) while the page reloads without the question. */
+  onHold: (hold: boolean) => void;
+}) {
   const router = useRouter();
   const titleId = useId();
   const cards = view.ask?.cards ?? [];
@@ -105,8 +118,10 @@ function IsThisYou({ view, onClose }: { view: KnowFasterView; onClose: () => voi
         () => null,
       );
       if (!r?.ok) return setError(r && !r.ok ? r.error : "Couldn't save. Try again.");
-      if (view.searchAgain) setStep("again");
-      else {
+      if (view.searchAgain) {
+        onHold(true);
+        setStep("again");
+      } else {
         onClose();
         router.refresh();
       }
@@ -123,8 +138,8 @@ function IsThisYou({ view, onClose }: { view: KnowFasterView; onClose: () => voi
       const r = await searchAgainAction({ name, city }).catch(() => null);
       if (!r?.ok) return setError(r && !r.ok ? r.error : "Couldn't search. Try again.");
       if (r.found) {
-        // The new card comes with the page.
-        setStep("ask");
+        // The new card comes with the page and opens its own box.
+        onHold(false);
         router.refresh();
       } else setStep("missed");
     });
@@ -411,14 +426,25 @@ function KnowsSoFar({ view }: { view: KnowFasterView }) {
 /** The reading screen's part under the number tiles. Nothing while there's nothing to show. */
 export function KnowFasterPart({ view }: { view: KnowFasterView | null | undefined }) {
   const [closed, setClosed] = useState<string | null>(null);
+  // After Not me the page no longer asks, but the box stays for Search again.
+  const [held, setHeld] = useState<{ key: string; view: KnowFasterView } | null>(null);
   if (!view) return null;
   // A new card (after Search again) opens the box again.
   const askKey = view.ask?.cards.map((c) => c.placeId).join(",") ?? null;
+  const box = held ?? (view.ask && askKey && askKey !== closed ? { key: askKey, view } : null);
   const showKnows = view.rows.length > 0 || !!view.readingWebsite || view.noListingLine;
   return (
     <>
-      {view.ask && askKey !== closed && (
-        <IsThisYou key={askKey} view={view} onClose={() => setClosed(askKey)} />
+      {box && (
+        <IsThisYou
+          key={box.key}
+          view={box.view}
+          onHold={(hold) => setHeld(hold ? box : null)}
+          onClose={() => {
+            setHeld(null);
+            setClosed(box.key);
+          }}
+        />
       )}
       {view.askWebsite && <WebsiteQuestion pageWord={view.pageWord} />}
       {showKnows && <KnowsSoFar view={view} />}

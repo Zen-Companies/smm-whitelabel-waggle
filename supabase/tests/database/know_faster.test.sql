@@ -80,8 +80,9 @@ select is_empty($$ select tablename from pg_publication_tables
 -- A purged brand's row goes with it; the other brand's stays.
 update public.tenants set offboarded_at = now(), purge_after = now(), purged_at = now()
   where id = 'a9100000-0000-4000-8000-000000000001';
-select results_eq($$ select count(*)::int from public.business_listings $$, array[1],
-  'purged: only the other brand''s row is left');
+select results_eq($$ select count(*)::int from public.business_listings
+  where tenant_id in ('a9100000-0000-4000-8000-000000000001', 'b9100000-0000-4000-8000-000000000001') $$,
+  array[1], 'purged: only the other brand''s row is left');
 
 select * from finish();
 rollback;
