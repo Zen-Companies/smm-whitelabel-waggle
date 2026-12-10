@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { onboardingGate } from "./onboarding";
+import { onboardingGate, reopensOnboarding } from "./onboarding";
 
 const base = { enabled: true, done: false, referer: null as string | null };
 
@@ -38,5 +38,15 @@ describe("onboardingGate", () => {
     expect(
       onboardingGate({ ...base, path: "/today", referer: "http://localhost:3000/setupx" }),
     ).toEqual({ kind: "resume", to: "/setup" });
+  });
+});
+
+describe("reopensOnboarding (onboarding audit, 10 Dec)", () => {
+  it("reopens only a business whose owner left setup through one of its links", () => {
+    expect(reopensOnboarding("left")).toBe(true);
+    expect(reopensOnboarding("first_win")).toBe(false);
+    expect(reopensOnboarding("setup_done")).toBe(false);
+    expect(reopensOnboarding("existing")).toBe(false);
+    expect(reopensOnboarding(null)).toBe(false);
   });
 });

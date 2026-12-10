@@ -50,6 +50,16 @@ export function onboardingGate(input: {
   return { kind: "resume", to: "/setup" };
 }
 
+/**
+ * Onboarding audit (10 Dec): an owner who left setup for the app (onboarding "left") and then picks
+ * where to start on setup's choice (browser Back to it, or a saved tab) is back in onboarding:
+ * reopened, so setup's next screens and their Back lead through setup again instead of the app's
+ * assistant with "← Today". A first win, setup finished or an older business stays done.
+ */
+export function reopensOnboarding(how: string | null | undefined): boolean {
+  return how === "left";
+}
+
 /** Marks the business through onboarding, once (true when this call did it). Audited. */
 export async function markOnboardingDone(
   db: ServiceClient,
