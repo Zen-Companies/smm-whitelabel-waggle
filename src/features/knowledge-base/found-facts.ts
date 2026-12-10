@@ -166,6 +166,23 @@ function priceInQuote(price: string, quote: string): boolean {
   return wanted.length > 0 && wanted.every((n) => have.has(n));
 }
 
+const sameToken = (a: { kind: string; norm: string }, b: { kind: string; norm: string }) => {
+  if (a.kind !== b.kind) return false;
+  if (a.kind !== "phone") return a.norm === b.norm;
+  // A phone number written with or without its country code.
+  const n = Math.min(10, a.norm.length, b.norm.length);
+  return a.norm.slice(-n) === b.norm.slice(-n);
+};
+
+/**
+ * Every number, phone, email and link the fact states is in its quote (staging QA, 10 Dec, rule
+ * 8): a quote that's really on the page no longer vouches for a time or a number it doesn't say.
+ */
+export function detailsInQuote(text: string, quote: string): boolean {
+  const have = factTokens(quote);
+  return factTokens(text).every((t) => have.some((h) => sameToken(t, h)));
+}
+
 /** A website page's address on the entry; nothing for account sources. */
 const urlOf = (sources: FoundSourceText[], i: number) =>
   sources[i]?.url ? { url: sources[i].url } : {};
@@ -173,8 +190,8 @@ const urlOf = (sources: FoundSourceText[], i: number) =>
 const clip = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
 
 /**
- * The model's answer as business info, keeping only facts whose quote is in the cited source
- * (rule 8: nothing invented). `has`: the platform already stated hours or contact (directFacts),
+ * The model's answer as business info, keeping only facts whose quote is in the cited source and
+ * states the fact's numbers and contact details (rule 8: nothing invented). `has`: the platform already stated hours or contact (directFacts),
  * which win over the model's reading.
  */
 export function toFoundEntries(
@@ -204,6 +221,7 @@ export function toFoundEntries(
   for (const [key, title, skip] of single) {
     const fact = output[key];
     if (skip || !fact || !grounded(sources, fact.from, fact.quote)) continue;
+    if (!detailsInQuote(fact.text, fact.quote)) continue;
     out.push({
       title,
       content: clip(fact.text, KB_CONTENT_MAX),
@@ -213,7 +231,7 @@ export function toFoundEntries(
     });
   }
   for (const a of output.answers) {
-    if (!grounded(sources, a.from, a.quote)) continue;
+    if (!grounded(sources, a.from, a.quote) || !detailsInQuote(a.answer, a.quote)) continue;
     out.push({
       title: clip(a.question, KB_TITLE_MAX),
       content: clip(a.answer, KB_CONTENT_MAX),
