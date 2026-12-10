@@ -81,4 +81,9 @@ describe("reopensOnboarding (onboarding audit, 10 Dec)", () => {
     expect(reopensOnboarding("existing")).toBe(false);
     expect(reopensOnboarding(null)).toBe(false);
   });
+  it("never reopens a business whose setup is finished (Skip for now, or finished then left)", () => {
+    expect(reopensOnboarding("finish_later", true)).toBe(false);
+    expect(reopensOnboarding("go_home", true)).toBe(false);
+    expect(reopensOnboarding("left", true)).toBe(false);
+  });
 });

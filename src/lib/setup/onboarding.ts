@@ -68,10 +68,12 @@ export function onboardingGate(input: {
  * my home, or "left" before 10 Dec) and then picks where to start on setup's choice (browser Back
  * to it, or a saved tab) is onboarding again: reopened, so setup's next screens and their Back
  * lead through setup instead of the app's assistant with "← Today". A first win, setup finished
- * or an older business stays done.
+ * or an older business stays done. So does one whose setup is finished, however it left
+ * (staging QA, 10 Dec): setup has nothing left to lead them through, and reopening it locked
+ * them in (after Skip for now, setup sends them to the Inbox, which the gate sent back).
  */
-export function reopensOnboarding(how: string | null | undefined): boolean {
-  return how === "left" || isOnboardingExit(how);
+export function reopensOnboarding(how: string | null | undefined, setupDone = false): boolean {
+  return !setupDone && (how === "left" || isOnboardingExit(how));
 }
 
 /** Marks the business through onboarding, once (true when this call did it). Audited. */

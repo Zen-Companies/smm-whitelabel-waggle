@@ -338,8 +338,16 @@ export async function SetupView({
 
   // Step 3 is a conversation with Waggle (board approved 23 Nov): one thread, and its end.
   if (screen === "chat" || (requested === "done" && d.finished)) {
-    // Step 2's "Skip for now" finished setup without step 3: the chat is never shown.
-    if (d.finished && d.chat.saved.skippedAnswers) redirect("/inbox");
+    // Step 2's "Skip for now" finished setup without step 3: the chat is never shown. Only once
+    // onboarding is done (staging QA, 10 Dec): before, the onboarding gate sent the Inbox straight
+    // back here, endlessly; the chat's end card then offers the way out instead.
+    if (
+      d.finished &&
+      d.chat.saved.skippedAnswers &&
+      (ob?.onboarding_done_at || !quietPathEnabled())
+    ) {
+      redirect("/inbox");
+    }
     const saved =
       d.finished && !d.chat.saved.mode ? { ...d.chat.saved, mode: d.replyMode } : d.chat.saved;
     return (
