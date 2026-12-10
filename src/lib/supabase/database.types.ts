@@ -451,6 +451,103 @@ export type Database = {
         }
         Relationships: []
       }
+      business_listings: {
+        Row: {
+          answered_at: string | null
+          answered_by: string | null
+          candidates: Json
+          catch_up_id: string | null
+          created_at: string
+          details_calls: number
+          google_until: string | null
+          pending_facts: string[]
+          place_id: string | null
+          search_city: string | null
+          search_name: string | null
+          search_phone: string | null
+          skip_reason: string | null
+          state: string
+          tenant_id: string
+          text_searches: number
+          updated_at: string
+          website_facts: number
+          website_from: string | null
+          website_link_in_bio: boolean
+          website_pages: number
+          website_read_at: string | null
+          website_state: string
+          website_url: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          answered_at?: string | null
+          answered_by?: string | null
+          candidates?: Json
+          catch_up_id?: string | null
+          created_at?: string
+          details_calls?: number
+          google_until?: string | null
+          pending_facts?: string[]
+          place_id?: string | null
+          search_city?: string | null
+          search_name?: string | null
+          search_phone?: string | null
+          skip_reason?: string | null
+          state?: string
+          tenant_id: string
+          text_searches?: number
+          updated_at?: string
+          website_facts?: number
+          website_from?: string | null
+          website_link_in_bio?: boolean
+          website_pages?: number
+          website_read_at?: string | null
+          website_state?: string
+          website_url?: string | null
+        }
+        Update: {
+          answered_at?: string | null
+          answered_by?: string | null
+          candidates?: Json
+          catch_up_id?: string | null
+          created_at?: string
+          details_calls?: number
+          google_until?: string | null
+          pending_facts?: string[]
+          place_id?: string | null
+          search_city?: string | null
+          search_name?: string | null
+          search_phone?: string | null
+          skip_reason?: string | null
+          state?: string
+          tenant_id?: string
+          text_searches?: number
+          updated_at?: string
+          website_facts?: number
+          website_from?: string | null
+          website_link_in_bio?: boolean
+          website_pages?: number
+          website_read_at?: string | null
+          website_state?: string
+          website_url?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "business_listings_catch_up_id_fkey"
+            columns: ["catch_up_id"]
+            isOneToOne: false
+            referencedRelation: "catch_ups"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "business_listings_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: true
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       business_requests: {
         Row: {
           business_name: string
@@ -1636,6 +1733,7 @@ export type Database = {
           found_catch_up_id: string | null
           found_kind: string | null
           found_source: string | null
+          found_url: string | null
           id: string
           needs_check: boolean
           tenant_id: string
@@ -1652,6 +1750,7 @@ export type Database = {
           found_catch_up_id?: string | null
           found_kind?: string | null
           found_source?: string | null
+          found_url?: string | null
           id?: string
           needs_check?: boolean
           tenant_id: string
@@ -1667,6 +1766,7 @@ export type Database = {
           found_catch_up_id?: string | null
           found_kind?: string | null
           found_source?: string | null
+          found_url?: string | null
           id?: string
           needs_check?: boolean
           tenant_id?: string

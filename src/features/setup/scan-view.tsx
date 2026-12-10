@@ -10,6 +10,8 @@ import { PlatformMark } from "@/components/app/platform-mark";
 // Straight to the pure modules, not the catch-up barrel (it re-exports server-only code).
 import { phaseProgress } from "@/features/catch-up/first-connect-copy";
 import type { CatchUpProgress } from "@/features/catch-up/reveal-data";
+import type { KnowFasterView } from "@/features/knowledge-base/know-faster-data";
+import { KnowFasterPart } from "./know-faster";
 import { OnboardingSteps } from "./onboarding-steps";
 import { ReadingTiles, useReading } from "./reading-part";
 import { PRIMARY, QUIET } from "./setup-frame";
@@ -55,10 +57,13 @@ export function ScanLoader({
   initial,
   platform,
   handle,
+  know,
 }: {
   initial: CatchUpProgress;
   platform: string;
   handle: string;
+  /** Know the business faster (10 Dec): Google, the website and what's found so far. */
+  know?: KnowFasterView | null;
 }) {
   const reading = useReading();
   const p = reading?.progress ?? initial;
@@ -120,6 +125,7 @@ export function ScanLoader({
         )}
       </div>
       <ReadingTiles initial={p} />
+      <KnowFasterPart view={know} />
       <p className="text-ink-3 text-center text-[12.5px]">
         {handle} is connected. Not the right account?{" "}
         <Link href="/settings/accounts" className="link-inline">

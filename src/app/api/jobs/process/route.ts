@@ -36,7 +36,13 @@ import { escalateClosingDmWindows } from "@/features/approvals";
 import { runWeeklyChecks, scheduleMondayChecks, sendWeeklyEmails } from "@/features/weekly";
 import { getProductionSteps, pollFacebookReviews, processDueItems } from "@/features/inbox";
 import { publishQueuedPosts, scheduleRepeats, settleMockPosts } from "@/features/publishing";
-import { embedPendingEntries, findFactsAfterConnect } from "@/features/knowledge-base";
+import {
+  dropOldGoogleDetails,
+  embedPendingEntries,
+  findFactsAfterConnect,
+  findListingsAfterConnect,
+  readPendingWebsites,
+} from "@/features/knowledge-base";
 import {
   buildBusinessProfiles,
   buildProfileAfterConnect,
@@ -46,8 +52,10 @@ import {
 import { getClassifier } from "@/lib/classifier";
 import { createDeadline } from "@/lib/jobs";
 import { getLlmClientOrNull } from "@/lib/llm";
+import { getPlacesClient } from "@/lib/places";
 import { getSocialProvider, resolveSocialProviderMode } from "@/lib/social";
 import { getServiceClient } from "@/lib/supabase/service";
+import { getFetchDeps } from "@/lib/web-read";
 
 // Called every minute by pg_cron + pg_net with `Authorization: Bearer CRON_SECRET` (§7.2).
 // 60 s max so runs don't overlap; the deadline stops claiming at 45 s.
@@ -184,6 +192,30 @@ export async function POST(request: Request): Promise<Response> {
       social: getSocialProvider,
       shouldContinue: () => deadline.remainingMs() > 20_000,
     }).catch((e: unknown) => {
+      Sentry.captureException(e);
+      return { error: true };
+    });
+    // Know the business faster (10 Dec): first connects the kick missed get their Google search,
+    // websites waiting are read, and Google's details 30 days after a search are dropped.
+    const listings = await findListingsAfterConnect({
+      db,
+      places: getPlacesClient(),
+      social: getSocialProvider,
+      shouldContinue: () => deadline.remainingMs() > 20_000,
+    }).catch((e: unknown) => {
+      Sentry.captureException(e);
+      return { error: true };
+    });
+    const websites = await readPendingWebsites({
+      db,
+      llm,
+      fetch: getFetchDeps(),
+      shouldContinue: () => deadline.remainingMs() > 25_000,
+    }).catch((e: unknown) => {
+      Sentry.captureException(e);
+      return { error: true };
+    });
+    const googleDropped = await dropOldGoogleDetails(db).catch((e: unknown) => {
       Sentry.captureException(e);
       return { error: true };
     });
@@ -455,6 +487,9 @@ export async function POST(request: Request): Promise<Response> {
       connectProfiles,
       businessProfiles,
       foundFacts,
+      listings,
+      websites,
+      googleDropped,
       reviews,
       analytics,
       mcpCallsPruned,

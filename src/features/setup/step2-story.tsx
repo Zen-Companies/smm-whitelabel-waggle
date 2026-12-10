@@ -42,6 +42,7 @@ import { messagesOffShown } from "./quiet-path";
 import { MessagesOffView, MessagesReadingView } from "./messages-off";
 import { QuietView, type QuietScreen } from "./quiet-view";
 import type { OnItsOwnData } from "./on-its-own-data";
+import type { KnowFasterView } from "@/features/knowledge-base/know-faster-data";
 import { OnItsOwnView, SwitchedOnLine } from "./on-its-own-view";
 import {
   answerableLine,
@@ -133,6 +134,11 @@ export interface Step2StoryProps {
    * both paths, until the owner answers it. Null: skipped (answered, or nothing fits).
    */
   onItsOwn?: OnItsOwnData | null;
+  /**
+   * Know the business faster (board RKnowFaster, 10 Dec): while reading, "Is this you?", the
+   * website question and "What Waggle knows so far". Null: nothing to show.
+   */
+  know?: KnowFasterView | null;
 }
 
 const REDUCE = "(prefers-reduced-motion: reduce)";
@@ -207,7 +213,12 @@ export function Step2Story(props: Step2StoryProps) {
         // its rotating lines, and our number tiles counting up. One narrow column.
         <div className="mx-auto flex w-full max-w-[608px] flex-col gap-4">
           <ScanTop platformId={p.platform} platform={props.platform} />
-          <ScanLoader initial={p} platform={props.platform} handle={props.handle} />
+          <ScanLoader
+            initial={p}
+            platform={props.platform}
+            handle={props.handle}
+            know={props.know}
+          />
         </div>
       ) : (
         <div className="part-in flex flex-col gap-3.5">

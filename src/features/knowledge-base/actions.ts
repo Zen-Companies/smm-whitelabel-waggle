@@ -362,7 +362,7 @@ export async function deleteKbEntry(
     .eq("id", parsed.data.id)
     .eq("tenant_id", tenant.id)
     .select(
-      "id, title, content, created_at, needs_check, found_kind, found_source, found_catch_up_id, checked_at, checked_by",
+      "id, title, content, created_at, needs_check, found_kind, found_source, found_catch_up_id, found_url, checked_at, checked_by",
     );
   if (error) return { error: "Couldn't save. Please try again." };
   const row = data?.[0];
@@ -422,6 +422,7 @@ export async function restoreKbEntry(id: string): Promise<{ restored: true } | {
     found_kind: t.foundKind,
     found_source: t.foundSource,
     found_catch_up_id: t.foundCatchUpId,
+    found_url: t.foundUrl ?? null,
     checked_at: t.checkedAt,
     checked_by: t.checkedBy,
   });
