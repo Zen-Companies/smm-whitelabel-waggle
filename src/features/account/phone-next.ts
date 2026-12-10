@@ -26,5 +26,12 @@ export function phoneNext(raw: unknown, hasBusiness: boolean): string {
   const safe =
     /^\/(?!\/)[\w\-/?=&.%]*$/.test(next) && !under(next, "/phone") ? next : PHONE_DEFAULT_NEXT;
   if (hasBusiness) return safe;
-  return NO_BUSINESS_PAGES.some((p) => under(safe, p)) ? safe : PHONE_DEFAULT_NEXT;
+  if (NO_BUSINESS_PAGES.some((p) => under(safe, p))) return safe;
+  // The site's plan card (/plan?start=solo) keeps its plan: Connect takes ?start too (staging QA,
+  // 10 Dec: it was dropped here).
+  if (under(safe, "/plan")) {
+    const start = new URLSearchParams(safe.split("?")[1] ?? "").get("start");
+    if (start && /^[a-z]{1,20}$/.test(start)) return `${PHONE_DEFAULT_NEXT}?start=${start}`;
+  }
+  return PHONE_DEFAULT_NEXT;
 }

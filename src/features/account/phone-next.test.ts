@@ -15,7 +15,9 @@ describe("phoneNext (onboarding audit, 10 Dec)", () => {
     expect(phoneNext("/today", false)).toBe("/connect");
     expect(phoneNext("/inbox?x=1", false)).toBe("/connect");
     expect(phoneNext("/setup", false)).toBe("/connect");
-    expect(phoneNext("/plan?start=team", false)).toBe("/connect");
+    expect(phoneNext("/plan?start=team", false)).toBe("/connect?start=team");
+    expect(phoneNext("/plan", false)).toBe("/connect");
+    expect(phoneNext("/plan?start=Team%20X", false)).toBe("/connect");
   });
 
   it("without a business, pages that open without one are kept", () => {
