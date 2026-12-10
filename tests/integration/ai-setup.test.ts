@@ -505,4 +505,29 @@ describe("drafting ignores what isn't confirmed, then uses it", () => {
       .eq("title", "Do you sell gift cards?");
     expect(gift).toHaveLength(1);
   });
+
+  it("at most 200 items wait: the AI is told to have the owner review first", async () => {
+    const shop = await brand(owner.id, "Full Shop");
+    const ai = { ...claude, brandIds: [shop.tenantId] };
+    expect(await call(ai, "save_business_info", { name: "Full Shop" })).toMatchObject({
+      status: "to_check",
+    });
+    const rows = Array.from({ length: 199 }, (_, n) => ({
+      tenant_id: shop.tenantId,
+      kind: "answer",
+      title: `Question ${n}?`,
+      content: "Yes.",
+      source: "assistant",
+      created_by: owner.id,
+    }));
+    const { error } = await db.from("setup_items").insert(rows);
+    expect(error).toBeNull();
+    expect(await call(ai, "add_answer", { question: "One more?", answer: "No room." })).toEqual({
+      error: "invalid_input",
+    });
+    // Writing one that's already waiting again still works.
+    expect(
+      await call(ai, "add_answer", { question: "Question 3?", answer: "Changed." }),
+    ).toMatchObject({ status: "to_check" });
+  });
 });

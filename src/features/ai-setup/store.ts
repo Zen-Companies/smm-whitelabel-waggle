@@ -128,6 +128,19 @@ async function markAiWay(db: ServiceClient, tenantId: string, now = new Date()) 
 
 // ---------- writing "to check" items ----------
 
+/** Items waiting for the owner at most (staging QA, 10 Dec): the review shows 200. */
+export const SETUP_ITEMS_MAX = 200;
+
+/** Thrown when SETUP_ITEMS_MAX items already wait: the owner reviews before more are added. */
+export class SetupItemsFullError extends Error {
+  constructor() {
+    super(
+      `${SETUP_ITEMS_MAX} items are already waiting for the owner's check. Ask them to review them at review_url before adding more.`,
+    );
+    this.name = "SetupItemsFullError";
+  }
+}
+
 async function upsertItem(
   db: ServiceClient,
   w: Writer,
@@ -155,6 +168,14 @@ async function upsertItem(
       .eq("id", existing.id)
       .eq("status", "to_check");
     if (error) throw new Error(`setup item update failed: ${error.message}`);
+  } else {
+    const { count, error: countError } = await db
+      .from("setup_items")
+      .select("id", { count: "exact", head: true })
+      .eq("tenant_id", w.tenantId)
+      .eq("status", "to_check");
+    if (countError) throw new Error(`setup items count failed: ${countError.message}`);
+    if ((count ?? 0) >= SETUP_ITEMS_MAX) throw new SetupItemsFullError();
   }
   const { data, error } = await db
     .from("setup_items")
@@ -254,17 +275,22 @@ export async function stagePaste(
   p: ParsedSetup,
 ): Promise<{ saved: number }> {
   let saved = 0;
-  if (Object.keys(p.business).length || p.offers.length) {
-    const r = await stageBusinessInfo(db, w, { ...p.business, offers: p.offers });
-    saved += r.ids.length;
-  }
-  if (p.voice) {
-    await stageVoice(db, w, p.voice);
-    saved++;
-  }
-  for (const a of p.answers) {
-    await stageAnswer(db, w, a);
-    saved++;
+  try {
+    if (Object.keys(p.business).length || p.offers.length) {
+      const r = await stageBusinessInfo(db, w, { ...p.business, offers: p.offers });
+      saved += r.ids.length;
+    }
+    if (p.voice) {
+      await stageVoice(db, w, p.voice);
+      saved++;
+    }
+    for (const a of p.answers) {
+      await stageAnswer(db, w, a);
+      saved++;
+    }
+  } catch (error) {
+    // Full: what fit is kept for the review (the rest isn't added).
+    if (!(error instanceof SetupItemsFullError)) throw error;
   }
   return { saved };
 }

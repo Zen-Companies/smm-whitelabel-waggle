@@ -1,5 +1,6 @@
 import * as Sentry from "@sentry/nextjs";
 import type { AuthInfo, McpServer } from "@modelcontextprotocol/server";
+import { SetupItemsFullError } from "@/features/ai-setup";
 import { ToolError, type McpDeps, type McpPrincipal } from "./context";
 import { countCalls, finishCall, startCall } from "./activity";
 import { brandDailyCap, mcpOnGlobally } from "./flags";
@@ -50,6 +51,7 @@ export async function runTool(
     return { content: [{ type: "text", text: JSON.stringify(out) }], structuredContent: out };
   } catch (e) {
     if (e instanceof ToolError) return fail(e.code, e.message);
+    if (e instanceof SetupItemsFullError) return fail("invalid_input", e.message);
     Sentry.captureException(e, {
       tags: { mcpTool: tool.name },
       extra: { userId: principal.userId, clientId: principal.clientId },
