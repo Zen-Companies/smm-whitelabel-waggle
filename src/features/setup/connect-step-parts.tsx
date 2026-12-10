@@ -89,8 +89,10 @@ export function BeforeConnect({
           Pick another · Continue on the right, the same height, corners and weight. */}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
         <ConnectTrouble className="order-3 self-start whitespace-nowrap sm:order-1 sm:mr-auto sm:self-center" />
+        {/* Replace (onboarding audit, 10 Dec): Back after Pick another doesn't reopen this. */}
         <Link
           href="/connect"
+          replace
           scroll={false}
           className={`${SECONDARY} order-2 w-full whitespace-nowrap sm:w-auto`}
         >
