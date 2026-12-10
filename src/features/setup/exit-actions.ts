@@ -17,7 +17,8 @@ export async function leaveOnboarding(formData: FormData): Promise<void> {
   const to = exitHome(formData.get("to"));
   if (isOnboardingExit(how) && (await openBrandOrgId())) {
     const tenant = await getTenantFor("brand.settings");
-    if (tenant) {
+    // The owner's onboarding: an admin's way out never ends it (staging QA, 10 Dec).
+    if (tenant?.role === "owner") {
       await markOnboardingDone(getServiceClient(), {
         tenantId: tenant.id,
         how,

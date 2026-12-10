@@ -250,8 +250,9 @@ async function noBusinessFirst(brandOrg: string | null, children: React.ReactNod
 
 async function onboardingFirst(h: Headers) {
   const tenant = await getCurrentTenant();
-  // Only those who set the business up are held (a teammate's "Go to Today" never loops).
-  if (!can(tenant.role, "brand.settings")) return;
+  // Only the owner is held (a teammate's "Go to Today" never loops; staging QA, 10 Dec: admins
+  // too, whose Finish later would end the owner's onboarding).
+  if (tenant.role !== "owner") return;
   const { data: t } = await getServiceClient()
     .from("tenants")
     .select("onboarding_done_at")
