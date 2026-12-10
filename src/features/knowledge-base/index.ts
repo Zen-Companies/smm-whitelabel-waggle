@@ -32,3 +32,9 @@ export { findFactsAfterConnect } from "./found-facts-run";
 export { FOUND_FACTS_PROMPT_VERSION } from "./found-facts";
 export type { FoundEntry } from "./found-facts";
 export type { SaveAnswerResult } from "./answers";
+// Know the business faster (board RKnowFaster, 10 Dec): Google listing + website at first connect.
+export { dropOldGoogleDetails, findListingsAfterConnect, pendingGoogleFacts } from "./listing-run";
+export type { PendingGoogleFact } from "./listing-run";
+export { readPendingWebsites } from "./website-run";
+export { foundOnWords, loadKnowFaster, sourceLabel } from "./know-faster-data";
+export type { KnowFasterView, KnowRow, PlaceCard } from "./know-faster-data";
