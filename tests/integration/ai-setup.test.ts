@@ -485,4 +485,24 @@ describe("drafting ignores what isn't confirmed, then uses it", () => {
     expect(now.find((i) => i.field === "area")?.content).toBe("Anywhere in the city");
     expect(now).toHaveLength(shown.length);
   });
+
+  it("two Looks right at once save it once: the second says it changed", async () => {
+    const items = await loadToCheck(db, cafe.tenantId);
+    const args = {
+      tenantId: cafe.tenantId,
+      actor: owner.id,
+      itemIds: items.map((i) => i.id),
+      pricesTicked: items.filter((i) => i.price).map((i) => i.id),
+    };
+    const results = await Promise.all([confirmItems(db, args), confirmItems(db, args)]);
+    expect(results.filter((r) => r.ok)).toHaveLength(1);
+    expect(results.filter((r) => !r.ok)).toEqual([{ ok: false, error: "changed" }]);
+    expect(await loadToCheck(db, cafe.tenantId)).toEqual([]);
+    const { data: gift } = await db
+      .from("kb_entries")
+      .select("id")
+      .eq("tenant_id", cafe.tenantId)
+      .eq("title", "Do you sell gift cards?");
+    expect(gift).toHaveLength(1);
+  });
 });

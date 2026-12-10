@@ -417,6 +417,43 @@ export async function confirmItems(
   const check = canConfirm(items, input.pricesTicked);
   if (!check.ok) return { ok: false, error: check.reason, unticked: check.unticked };
 
+  // Claimed first (staging QA, 10 Dec): a second Looks right at the same time finds them taken
+  // and says it changed, instead of saving everything twice. Put back if anything fails.
+  const ids = items.map((i) => i.id);
+  const { data: claimed, error: claimError } = await db
+    .from("setup_items")
+    .update({ status: "confirmed", confirmed_at: now, confirmed_by: input.actor, updated_at: now })
+    .eq("tenant_id", input.tenantId)
+    .eq("status", "to_check")
+    .in("id", ids)
+    .select("id");
+  if (claimError) throw new Error(`setup items claim failed: ${claimError.message}`);
+  const release = async (which: string[]) => {
+    if (!which.length) return;
+    await db
+      .from("setup_items")
+      .update({ status: "to_check", confirmed_at: null, confirmed_by: null })
+      .eq("tenant_id", input.tenantId)
+      .in("id", which);
+  };
+  if ((claimed ?? []).length !== ids.length) {
+    await release((claimed ?? []).map((c) => c.id));
+    return { ok: false, error: "changed" };
+  }
+  try {
+    return await confirmClaimed(db, { ...input, now, items });
+  } catch (error) {
+    await release(ids);
+    throw error;
+  }
+}
+
+async function confirmClaimed(
+  db: ServiceClient,
+  input: { tenantId: string; actor: string; now: string; items: SetupItem[] },
+): Promise<ConfirmResult> {
+  const { now, items } = input;
+
   const kbOf = new Map<string, string>();
   const base = { tenantId: input.tenantId, actor: input.actor, now };
   let type: string | null = null;
@@ -481,15 +518,11 @@ export async function confirmItems(
   }
 
   for (const i of items) {
+    const kbEntryId = kbOf.get(i.id);
+    if (!kbEntryId) continue;
     const { error } = await db
       .from("setup_items")
-      .update({
-        status: "confirmed",
-        confirmed_at: now,
-        confirmed_by: input.actor,
-        kb_entry_id: kbOf.get(i.id) ?? null,
-        updated_at: now,
-      })
+      .update({ kb_entry_id: kbEntryId })
       .eq("id", i.id)
       .eq("tenant_id", input.tenantId);
     if (error) throw new Error(`setup item confirm failed: ${error.message}`);
