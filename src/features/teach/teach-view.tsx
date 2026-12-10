@@ -40,7 +40,11 @@ export async function TeachView({
   const supabase = await createServerSupabase();
   const [{ data: settings }, { data: entries }, { data: drafts }, gapRows, { data: modes }] =
     await Promise.all([
-      supabase.from("tenants").select("replies_paused").eq("id", tenant.id).single(),
+      supabase
+        .from("tenants")
+        .select("replies_paused, automations_paused")
+        .eq("id", tenant.id)
+        .single(),
       supabase
         .from("kb_entries")
         .select("id, title, content")
@@ -73,7 +77,9 @@ export async function TeachView({
       <TeachHeader>
         <ReadyLine />
       </TeachHeader>
-      {canEdit && <PauseForm paused={paused} />}
+      {canEdit && (
+        <PauseForm paused={paused} automationsPaused={settings?.automations_paused ?? false} />
+      )}
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_minmax(0,1fr)]">
         <QuestionAnswers questions={questions} answer={answerQuestionAction} canEdit={canEdit} />

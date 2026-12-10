@@ -348,6 +348,7 @@ const commentAutomationSchema = z.object({
     .nullish()
     .catch(null),
   commentReply: z.string().nullish().catch(null),
+  dmMedia: z.object({ type: z.string(), url: z.string() }).nullish().catch(null),
   repeatPolicy: z.object({ mode: z.string() }).nullish().catch(null),
   postTitle: z.string().nullish().catch(null),
   isActive: z.boolean().catch(false),
@@ -3648,6 +3649,11 @@ export class ZernioSocialProvider implements SocialProvider {
                     return b?.url ? { title: b.title, url: b.url } : null;
                   })(),
                   commentReply: a.commentReply ?? null,
+                  // Waggle only sends pictures (the menu photo); other kinds aren't shown.
+                  dmMedia:
+                    a.dmMedia?.type === "image" && a.dmMedia.url
+                      ? { type: "image", url: a.dmMedia.url }
+                      : null,
                   once: a.repeatPolicy?.mode !== "every_comment",
                   postTitle: a.postTitle ?? null,
                   isActive: a.isActive,
@@ -3685,6 +3691,8 @@ export class ZernioSocialProvider implements SocialProvider {
             ...(input.automation.postTitle ? { postTitle: input.automation.postTitle } : {}),
             isActive: input.isActive,
             ...automationBody(input.automation),
+            // Part 3 (decision 6b): the menu photo, sent as a second message.
+            ...(input.automation.dmMedia ? { dmMedia: input.automation.dmMedia } : {}),
           },
         }),
       );
@@ -3710,6 +3718,10 @@ export class ZernioSocialProvider implements SocialProvider {
           path: { automationId: input.id },
           body: {
             ...(input.automation ? automationBody(input.automation) : {}),
+            // Left out: kept. null takes the photo off (the SDK's update type allows null).
+            ...(input.automation?.dmMedia !== undefined
+              ? { dmMedia: input.automation.dmMedia }
+              : {}),
             ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
           },
         }),

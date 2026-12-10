@@ -1,5 +1,6 @@
 import type { ChatFlow, CommentAutomation, Sequence } from "@/lib/social/types";
 import { canDm } from "./comment-dm";
+import { holdKey, holdNote, type Hold, type HoldKind, type HoldNote } from "./holds";
 import {
   asksFor,
   suggestAutomations,
@@ -34,6 +35,11 @@ export interface AutomationCard {
   platforms: string[];
   /** A link or QR code's chat link. */
   link?: string;
+  /**
+   * Part 3 (decisions 11–13): Waggle switched it off for a while ("Paused: Instagram
+   * disconnected · Reconnect"); null when it didn't.
+   */
+  hold: HoldNote | null;
 }
 
 /** "BOOK", "BOOK or MENU", "BOOK, MENU or PRICE". */
@@ -74,8 +80,14 @@ export function toCards(input: {
   sequences: Sequence[];
   /** Comment automations made in the chat and never turned on (part 2). */
   drafts?: ReadonlySet<string>;
+  /** Part 3: Waggle's holds by card key ("comment:<id>"). */
+  holds?: ReadonlyMap<string, readonly Pick<Hold, "reason" | "fact">[]>;
 }): AutomationCard[] {
   const cards: AutomationCard[] = [];
+  const held = (kind: HoldKind, id: string, on: boolean, platform: string) => {
+    const note = on ? null : holdNote(input.holds?.get(holdKey(kind, id)) ?? [], platform);
+    return { hold: note, ...(note ? { state: "paused" as const } : {}) };
+  };
   for (const a of input.comments) {
     const results = [{ n: a.stats.dmsSent || a.stats.triggered, label: "sent" }];
     if (a.stats.linkClicks) results.push({ n: a.stats.linkClicks, label: "tapped the link" });
@@ -91,6 +103,7 @@ export function toCards(input: {
       results,
       week: input.weekLines?.[a.id] ?? null,
       platforms: [a.platform],
+      ...held("comment", a.id, a.isActive, a.platform),
     });
   }
   for (const f of input.flows) {
@@ -108,6 +121,7 @@ export function toCards(input: {
       ],
       week: null,
       platforms: [f.platform],
+      ...held("flow", f.id, f.status === "active", f.platform),
     });
   }
   for (const l of input.links) {
@@ -126,6 +140,7 @@ export function toCards(input: {
       week: null,
       platforms: [l.platform],
       link: l.description,
+      ...held("flow", l.id, l.status === "active", l.platform),
     });
   }
   for (const s of input.sequences) {
@@ -144,6 +159,7 @@ export function toCards(input: {
       ],
       week: null,
       platforms: [s.platform],
+      ...held("sequence", s.id, s.status === "active", s.platform),
     });
   }
   return cards;

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useOptimistic } from "react";
 import { Chip } from "@/components/app/chip";
 import { Switch } from "@/components/app/switch";
@@ -173,6 +174,7 @@ export function FullCard({
       </p>
       {card.week && <p className="meta">{card.week}</p>}
       <p className="meta">{whereLine(card.platforms, card.state)}</p>
+      {card.hold && <HoldLine note={card.hold} />}
       {error && (
         <p role="alert" className="text-danger text-sm">
           {error}
@@ -256,5 +258,17 @@ export function UndoLine({ name, onUndo }: { name: string; onUndo: () => void })
         Undo
       </button>
     </li>
+  );
+}
+
+/** "Paused: Instagram disconnected · Reconnect" (part 3, decisions 11–13). */
+export function HoldLine({ note }: { note: NonNullable<AutomationCard["hold"]> }) {
+  return (
+    <p className="flex flex-wrap items-center gap-x-1 text-sm">
+      <span className="text-ink-2">{note.line} ·</span>
+      <Link href={note.href} className="action-link flex min-h-11 items-center">
+        {note.action}
+      </Link>
+    </p>
   );
 }

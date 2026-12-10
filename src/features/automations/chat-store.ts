@@ -1,6 +1,7 @@
 import "server-only";
 import * as Sentry from "@sentry/nextjs";
 import { loadTenantAiSpend } from "@/lib/llm";
+import { pictureUrl } from "@/lib/pictures";
 import { getSocialProvider } from "@/lib/social";
 import type { CommentAutomation } from "@/lib/social/types";
 import type { ServiceClient } from "@/lib/supabase/service";
@@ -60,6 +61,16 @@ export async function loadLinkFacts(db: ServiceClient, tenantId: string): Promis
     .order("created_at", { ascending: true })
     .limit(500);
   return linkFactsFrom(data ?? []);
+}
+
+/** Part 3 (decision 6b): the menu photo's public URL in Business info, or null. */
+export async function loadMenuPhoto(db: ServiceClient, tenantId: string): Promise<string | null> {
+  const { data } = await db
+    .from("tenants")
+    .select("menu_photo_path")
+    .eq("id", tenantId)
+    .maybeSingle();
+  return pictureUrl(data?.menu_photo_path);
 }
 
 /** The brand's connected accounts a comment automation can use. */

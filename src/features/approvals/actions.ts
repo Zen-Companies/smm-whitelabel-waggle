@@ -4,6 +4,7 @@ import * as Sentry from "@sentry/nextjs";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { z } from "zod";
+import { setAutomationsPaused } from "@/features/automations/server";
 import { planAllowsAutoReply, replyLimitReached, upgradeLine } from "@/features/billing";
 import { getTenantFor, NOT_ALLOWED } from "@/features/tenants";
 import { writeAudit } from "@/lib/audit";
@@ -461,35 +462,79 @@ export async function setAutoHideSpam(
   return { saved: true };
 }
 
-export type PauseFormState = { error?: string };
+export type PauseFormState = { error?: string; savedAt?: number };
+
+const pauseSchema = z.object({
+  replies: z.enum(["true", "false"]),
+  automations: z.enum(["true", "false"]),
+});
 
 /**
- * "Pause all replies" (T27): nothing goes out until the owner turns replies back on. Doesn't
- * change any item's status: policy() and the send step read the switch.
+ * "Pause all replies" (T27; three choices since the Teach redesign part 3, decision 11): Waggle's
+ * own replies (replies_paused: nothing Waggle writes goes out; policy() and the send step read
+ * the switch, no item's status changes) and the brand's Zernio automations (switched off; turning
+ * them back on switches on only the ones that were on). Owners and admins; both audited.
  */
 export async function setRepliesPaused(
   _prev: PauseFormState,
   formData: FormData,
 ): Promise<PauseFormState> {
-  const paused = formData.get("paused") === "true";
+  const parsed = pauseSchema.safeParse({
+    replies: formData.get("replies"),
+    automations: formData.get("automations"),
+  });
+  if (!parsed.success) return { error: "Something went wrong. Reload the page." };
   const tenant = await getTenantFor("brand.settings");
   if (!tenant) return { error: NOT_ALLOWED };
-  const supabase = await createServerSupabase();
-  const { data, error } = await supabase
+  const replies = parsed.data.replies === "true";
+  const automations = parsed.data.automations === "true";
+  const db = getServiceClient();
+  const { data: now, error } = await db
     .from("tenants")
-    .update({ replies_paused: paused })
+    .select("replies_paused, automations_paused")
     .eq("id", tenant.id)
-    .select("id");
-  if (error || !data?.length) return { error: "Couldn't change that. Please try again." };
-  await writeAudit(getServiceClient(), {
-    tenantId: tenant.id,
-    action: paused ? "replies_paused" : "replies_resumed",
-    actor: tenant.userId,
-  });
+    .single();
+  if (error || !now) return { error: "Couldn't change that. Please try again." };
+  if (now.replies_paused !== replies) {
+    const { error: e } = await db
+      .from("tenants")
+      .update({ replies_paused: replies })
+      .eq("id", tenant.id);
+    if (e) return { error: "Couldn't change that. Please try again." };
+    await writeAudit(db, {
+      tenantId: tenant.id,
+      action: replies ? "replies_paused" : "replies_resumed",
+      actor: tenant.userId,
+    });
+  }
+  let failed = false;
+  if (now.automations_paused !== automations) {
+    try {
+      await setAutomationsPaused(
+        { db, social: getSocialProvider() },
+        {
+          tenantId: tenant.id,
+          profileId: tenant.zernioProfileId,
+          paused: automations,
+          actor: tenant.userId,
+        },
+      );
+    } catch (e) {
+      Sentry.captureException(e, { extra: { tenantId: tenant.id, step: "setAutomationsPaused" } });
+      failed = true;
+    }
+  }
   revalidatePath("/settings", "layout");
-  revalidatePath("/teach");
+  revalidatePath("/teach", "layout");
   revalidatePath("/inbox");
-  return {};
+  if (failed) {
+    return {
+      error: automations
+        ? "Automations couldn't be paused right now. Try again in a moment."
+        : "Automations couldn't be turned back on right now. Try again in a moment.",
+    };
+  }
+  return { savedAt: Date.now() };
 }
 
 const TEMPLATE_ERRORS: Record<string, string> = {

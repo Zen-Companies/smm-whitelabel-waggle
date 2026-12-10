@@ -43,8 +43,12 @@ import {
   loadChatAccounts,
   loadDraftIds,
   loadLinkFacts,
+  loadMenuPhoto,
   ownedCommentAutomations,
 } from "./chat-store";
+import { afterFactsChanged, factsBefore } from "./fact-sync-store";
+import { heldIds } from "./holds-store";
+import { wordTakenBy, wordTakenLine } from "./word-clash";
 
 // The automations chat (Teach redesign part 2). Owner and admin only (decision 18): every action
 // checks the role first, then writes with the service role and audits (rule 11). Ids, counts and
@@ -93,9 +97,10 @@ export async function sendToWaggle(input: {
     await audit(kind);
     return { kind };
   }
-  const [facts, accounts] = await Promise.all([
+  const [facts, accounts, menuPhoto] = await Promise.all([
     loadLinkFacts(db, tenant.id),
     loadChatAccounts(db, tenant.id),
+    loadMenuPhoto(db, tenant.id),
   ]);
   let turn: ChatTurn;
   try {
@@ -107,7 +112,7 @@ export async function sendToWaggle(input: {
       prompt: chatUserPrompt({ text, facts, accounts, current, escape: asMessageData }),
       mock: () => mockChatOutput(text, !!current),
     });
-    turn = chatTurn(result.object, { text, facts, accounts, current });
+    turn = chatTurn(result.object, { text, facts, accounts, current, menuPhoto });
   } catch (err) {
     // Ids only: the model's text (which can echo the owner's) never reaches Sentry (rule 10).
     const unreadable = NoObjectGeneratedError.isInstance(err);
@@ -140,15 +145,17 @@ export async function startGoalDraft(input: {
   const tenant = await getTenantFor("brand.settings");
   if (!tenant) return { kind: "error" };
   const db = getServiceClient();
-  const [facts, accounts] = await Promise.all([
+  const [facts, accounts, menuPhoto] = await Promise.all([
     loadLinkFacts(db, tenant.id),
     loadChatAccounts(db, tenant.id),
+    loadMenuPhoto(db, tenant.id),
   ]);
   return buildTurn(goalOutput({ sends: parsed.data.sends, words: parsed.data.words }), {
     text: "",
     facts,
     accounts,
     current: null,
+    menuPhoto,
   });
 }
 
@@ -197,8 +204,11 @@ export async function saveChatDraft(input: {
   if (!tenant.zernioProfileId) return { error: "Connect an account first." };
   const db = getServiceClient();
   if (!(await linkKnown(tenant.id, draft.data.link))) return { error: RELOAD };
-  const accounts = await loadChatAccounts(db, tenant.id);
-  const inputs = automationInputs(draft.data, accounts);
+  const [accounts, menuPhoto] = await Promise.all([
+    loadChatAccounts(db, tenant.id),
+    loadMenuPhoto(db, tenant.id),
+  ]);
+  const inputs = automationInputs(draft.data, accounts, menuPhoto);
   if (!inputs.length) return { error: "Pick one of this brand's connected accounts." };
   const social = getSocialProvider();
   const next: Record<string, string> = {};
@@ -212,7 +222,11 @@ export async function saveChatDraft(input: {
       if (id && owned.has(id)) {
         await social.updateCommentAutomation({
           id,
-          automation,
+          // Part 3: a photo it no longer sends is taken off.
+          automation:
+            owned.get(id)!.dmMedia && !automation.dmMedia
+              ? { ...automation, dmMedia: null }
+              : automation,
           signal: AbortSignal.timeout(15_000),
         });
         next[accountId] = id;
@@ -268,6 +282,23 @@ export async function turnOnChatDraft(input: { ids: string[] }): Promise<{ error
   try {
     const owned = await ownedCommentAutomations(tenant.zernioProfileId);
     if (ids.data.some((id) => !owned.has(id))) return { error: RELOAD };
+    // Decision 7: two all-posts automations can't share a word.
+    const held = await heldIds(db, tenant.id);
+    for (const id of ids.data) {
+      const a = owned.get(id)!;
+      const taken = wordTakenBy(
+        {
+          words: a.keywords,
+          accountId: a.accountId,
+          trigger: a.trigger,
+          platformPostId: a.platformPostId,
+          selfIds: ids.data,
+        },
+        [...owned.values()],
+        held,
+      );
+      if (taken) return { error: wordTakenLine(taken) };
+    }
     for (const id of ids.data) {
       await social.updateCommentAutomation({
         id,
@@ -308,12 +339,33 @@ export async function saveChatChanges(input: {
     const owned = await ownedCommentAutomations(tenant.zernioProfileId);
     const a = owned.get(id.data);
     if (!a) return { error: RELOAD };
-    const accounts = await loadChatAccounts(db, tenant.id);
-    const [one] = automationInputs({ ...draft.data, accountIds: [a.accountId] }, accounts);
+    const [accounts, menuPhoto] = await Promise.all([
+      loadChatAccounts(db, tenant.id),
+      loadMenuPhoto(db, tenant.id),
+    ]);
+    const [one] = automationInputs(
+      { ...draft.data, accountIds: [a.accountId] },
+      accounts,
+      menuPhoto,
+    );
     if (!one) return { error: RELOAD };
+    if (a.isActive) {
+      const taken = wordTakenBy(
+        {
+          words: one.input.keywords,
+          accountId: a.accountId,
+          trigger: a.trigger,
+          platformPostId: a.platformPostId,
+          selfIds: [a.id],
+        },
+        [...owned.values()],
+        await heldIds(db, tenant.id),
+      );
+      if (taken) return { error: wordTakenLine(taken) };
+    }
     await getSocialProvider().updateCommentAutomation({
       id: a.id,
-      automation: one.input,
+      automation: a.dmMedia && !one.input.dmMedia ? { ...one.input, dmMedia: null } : one.input,
       signal: AbortSignal.timeout(15_000),
     });
     await writeAudit(db, {
@@ -403,6 +455,8 @@ export async function saveChatLink(input: {
   if (!tenant) return { error: NOT_ALLOWED };
   const db = getServiceClient();
   const { fact, entryId } = parsed.data;
+  // Part 3 (decision 13): automations sending the old link take the new one.
+  const before = await factsBefore(db, tenant.id);
   let id: string;
   if (entryId) {
     const { data: entry } = await db
@@ -449,6 +503,7 @@ export async function saveChatLink(input: {
     // The job sweep embeds it later.
     Sentry.captureException(err, { extra: { kbEntryId: id } });
   }
+  await afterFactsChanged(db, tenant, before);
   if (entryId) {
     try {
       await redraftAfterAnswerChange(db, {

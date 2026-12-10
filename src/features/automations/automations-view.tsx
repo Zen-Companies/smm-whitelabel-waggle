@@ -11,6 +11,9 @@ import { getServiceClient } from "@/lib/supabase/service";
 import { AutomationsScreen } from "./automations-screen";
 import { followupsLine, inboxSuggestions, toCards, type InboxSuggestion } from "./cards";
 import { aiCapReached, loadDraftIds } from "./chat-store";
+import { holdsByKey, loadHolds } from "./holds-store";
+import type { Hold } from "./holds";
+import { pictureUrl } from "@/lib/pictures";
 import { canDm, supportsCommentAutomation } from "./comment-dm";
 import { FLOW_PLATFORMS } from "./chat-flow";
 import { isChatLink, LINK_PLATFORMS } from "./links";
@@ -118,7 +121,7 @@ export async function AutomationsView({
   }
 
   const db = getServiceClient();
-  const [followups, followupsIncluded, suggestions, drafts, aiCapped, { data: profile }] =
+  const [followups, followupsIncluded, suggestions, drafts, aiCapped, { data: profile }, holds] =
     await Promise.all([
       loadFollowupSettings(db, tenant.id),
       planAllowsFollowUps(db, tenant.id),
@@ -134,7 +137,13 @@ export async function AutomationsView({
       // and the business type for "Comment a word, get a DM".
       loadDraftIds(db, tenant.id).catch(() => new Set<string>()),
       canEdit ? aiCapReached(db, tenant.id) : Promise.resolve(false),
-      db.from("tenants").select("business_profile").eq("id", tenant.id).maybeSingle(),
+      db
+        .from("tenants")
+        .select("business_profile, menu_photo_path")
+        .eq("id", tenant.id)
+        .maybeSingle(),
+      // Part 3: why Waggle switched some off (their cards say so).
+      loadHolds(db, tenant.id).catch(() => [] as Hold[]),
     ]);
 
   // Link flows (T77d) keep their ig.me / m.me link as the description; the rest are chat flows.
@@ -154,6 +163,7 @@ export async function AutomationsView({
     links,
     sequences,
     drafts,
+    holds: holdsByKey(holds),
   });
   const followupSettings = followups && {
     enabled: followups.enabled,
@@ -193,6 +203,7 @@ export async function AutomationsView({
       startFollowups={followupsOn}
       aiCapped={aiCapped}
       oneAnswer={oneAnswerKind(businessType?.(profile?.business_profile ?? "") ?? null)}
+      menuPhoto={pictureUrl(profile?.menu_photo_path)}
     />
   );
 }

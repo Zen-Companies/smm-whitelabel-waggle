@@ -165,6 +165,11 @@ export interface ChatDraft {
   sends: LinkFact | null;
   /** That link, once known; null: none (skipped). */
   link: string | null;
+  /**
+   * Part 3 (decision 6b): the menu photo from Business info goes too, as a second message
+   * (Zernio `dmMedia`). Only when it sends the menu.
+   */
+  photo?: boolean;
   /** The DM as the owner writes it ("{first name}", and "{link}" where the link goes). */
   message: string;
   /** The public reply under their comment, or null. */
@@ -182,10 +187,19 @@ export const chatDraftSchema = z.object({
   words: z.array(textField(40).min(1)).max(5),
   sends: z.enum(LINK_FACTS).nullable(),
   link: textField(300).nullable(),
+  photo: z.boolean().optional(),
   message: textField(900).min(1),
   publicReply: textField(300).nullable(),
   accountIds: z.array(z.string().min(1).max(100)).min(1).max(6),
 });
+
+/**
+ * The menu DM when the menu is a photo and there's no link (decision 6b). Instagram may hold the
+ * photo back from someone who doesn't follow the account until they reply (Zernio docs), so the
+ * text works alone.
+ */
+export const MENU_PHOTO_MESSAGE =
+  "Here's our menu, {first name}! Reply here if the photo doesn't show.";
 
 /** Walter's public reply ("Sent you a DM!"). */
 export const PUBLIC_REPLY = "Sent you a DM!";
@@ -289,6 +303,8 @@ export function replyOnlyText(d: Pick<ChatDraft, "publicReply" | "link">): strin
 export function automationInputs(
   d: ChatDraft,
   accounts: readonly ChatAccount[],
+  /** The menu photo's public URL (Business info), for a draft that sends it. */
+  menuPhoto: string | null = null,
 ): { accountId: string; platform: string; input: CommentAutomationInput }[] {
   return accounts
     .filter((a) => d.accountIds.includes(a.zernioId))
@@ -315,6 +331,9 @@ export function automationInputs(
                 }
               : {}),
             ...(d.publicReply ? { commentReply: placeholders(d.publicReply) } : {}),
+            ...(d.photo && d.sends === "menu" && menuPhoto
+              ? { dmMedia: { type: "image" as const, url: menuPhoto } }
+              : {}),
           },
         };
       }
@@ -337,15 +356,21 @@ export function draftFromAutomation(a: CommentAutomation, facts: LinkFacts): Cha
   const dm = shown(a.dmMessage) || shown(a.commentReply) || "Thanks for your comment!";
   const inDm = linksIn(dm)[0] ?? null;
   const link = inDm ?? a.button?.url ?? null;
+  // Part 3: a picture it sends is the menu photo (the only picture Waggle sends).
+  const photo = !!a.dmMedia;
   const sends = link
-    ? (LINK_FACTS.find((f) => facts[f] && sameLink(facts[f]!.value, link)) ?? "website")
-    : null;
+    ? (LINK_FACTS.find((f) => facts[f] && sameLink(facts[f]!.value, link)) ??
+      (photo ? "menu" : "website"))
+    : photo
+      ? "menu"
+      : null;
   return {
     trigger: a.trigger === "story_mention" ? "story_mention" : "comment",
     name: a.name,
     words: a.keywords,
     sends,
     link,
+    ...(photo ? { photo } : {}),
     message: inDm ? dm.replace(inDm, "{link}") : dm,
     publicReply: canDm(a.platform) ? shown(a.commentReply) || null : null,
     accountIds: [a.accountId],
@@ -364,7 +389,7 @@ export function draftSentence(d: ChatDraft, accounts: readonly ChatAccount[]) {
     words: d.words.join(", "),
     where: "any post",
     on,
-    sends: d.sends && d.link ? FACT_INFO[d.sends].sends : "your message",
+    sends: d.sends && (d.link || d.photo) ? FACT_INFO[d.sends].sends : "your message",
   };
 }
 
@@ -548,6 +573,8 @@ export interface ChatContext {
   accounts: ChatAccount[];
   /** The draft on screen, if any (a new one or Change in chat). */
   current: ChatDraft | null;
+  /** Part 3 (decision 6b): the menu photo's public URL in Business info, or null. */
+  menuPhoto?: string | null;
 }
 
 /** The DM when there's no link and the owner wrote none (nothing invented). */
@@ -576,21 +603,38 @@ function messageFor(output: ChatOutput, ctx: ChatContext, sends: LinkFact | null
   return PLAIN_MESSAGE;
 }
 
-/** Pure: what to ask about the link a draft sends (decision 4: never overwrite quietly). */
+/**
+ * Pure: what to ask about the link a draft sends (decision 4: never overwrite quietly). The menu
+ * can be a photo (decision 6b): with one in Business info, a menu with no link sends the photo
+ * and nothing is asked; with both, both go.
+ */
 function linkAsks(
   sends: LinkFact | null,
   ctx: ChatContext,
-): { link: string | null; ask: ChatAsk[] } {
-  if (!sends) return { link: null, ask: [] };
+): { link: string | null; ask: ChatAsk[]; photo: boolean } {
+  if (!sends) return { link: null, ask: [], photo: false };
+  const photo = sends === "menu" && !!ctx.menuPhoto;
   const saved = ctx.facts[sends];
   const typed = linksIn(ctx.text)[0] ?? null;
   if (typed && saved && !sameLink(saved.value, typed)) {
-    return { link: null, ask: [{ kind: "conflict", fact: sends, saved, typed }] };
+    return { link: null, ask: [{ kind: "conflict", fact: sends, saved, typed }], photo };
   }
-  if (typed && !saved) return { link: typed, ask: [{ kind: "save", fact: sends, value: typed }] };
-  if (saved) return { link: saved.value, ask: [] };
-  return { link: null, ask: [{ kind: "fact", fact: sends }] };
+  if (typed && !saved) {
+    return { link: typed, ask: [{ kind: "save", fact: sends, value: typed }], photo };
+  }
+  if (saved) return { link: saved.value, ask: [], photo };
+  if (photo) return { link: null, ask: [], photo };
+  return { link: null, ask: [{ kind: "fact", fact: sends }], photo };
 }
+
+/** Pure: our menu template becomes the photo one when the photo goes alone. */
+const photoMessage = (
+  message: string,
+  sends: LinkFact | null,
+  link: string | null,
+  photo: boolean,
+) =>
+  photo && !link && sends && message === FACT_INFO[sends].message ? MENU_PHOTO_MESSAGE : message;
 
 const EDITOR: Record<"chat_flow" | "sequence" | "link_qr", "flow" | "sequence" | "link"> = {
   chat_flow: "flow",
@@ -630,18 +674,19 @@ export function buildTurn(output: ChatOutput, ctx: ChatContext): ChatTurn {
       say,
     };
   }
-  const { link, ask } = linkAsks(sends, ctx);
+  const { link, ask, photo } = linkAsks(sends, ctx);
   const message =
     trigger === "story_mention"
       ? (groundedText(output.message, { text: ctx.text, facts: ctx.facts, max: 600 }) ??
         "Thank you for the shout-out, {first name}! 💛")
-      : messageFor(output, ctx, sends);
+      : photoMessage(messageFor(output, ctx, sends), sends, link, photo);
   const draft: ChatDraft = {
     trigger,
     name: draftName({ trigger, words, sends }),
     words,
     sends,
     link,
+    ...(photo && trigger === "comment" ? { photo } : {}),
     message,
     publicReply: groundedText(output.publicReply, { text: ctx.text, facts: ctx.facts, max: 200 }),
     accountIds: defaultAccountIds(trigger, ctx.accounts),
@@ -676,7 +721,8 @@ export function changeTurn(
       ...next,
       sends: output.sends,
       link: found.link,
-      message: FACT_INFO[output.sends].message,
+      photo: found.photo,
+      message: photoMessage(FACT_INFO[output.sends].message, output.sends, found.link, found.photo),
     };
     ask = found.ask;
     rows.push({ tag: "Changed", text: `It sends ${FACT_INFO[output.sends].sends}` });

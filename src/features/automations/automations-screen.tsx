@@ -12,6 +12,7 @@ import {
   FollowupsFullCard,
   FollowupsSwitch,
   FullCard,
+  HoldLine,
   UndoLine,
   type FollowupsInfo,
 } from "./automation-card";
@@ -87,6 +88,8 @@ export interface AutomationsScreenProps {
   aiCapped: boolean;
   /** The business type's one-answer kind ("book", "menu"…), for Comment a word, get a DM. */
   oneAnswer: string;
+  /** Part 3 (decision 6b): the menu photo in Business info (its public URL), or null. */
+  menuPhoto: string | null;
 }
 
 export function AutomationsScreen(p: AutomationsScreenProps) {
@@ -316,6 +319,7 @@ export function AutomationsScreen(p: AutomationsScreenProps) {
             capped={p.aiCapped}
             accounts={p.accounts.comment}
             oneAnswer={p.oneAnswer}
+            menuPhoto={p.menuPhoto}
             changeFrom={changeFrom}
             onOpen={openEditor}
             onBuild={() => go("new")}
@@ -346,6 +350,7 @@ export function AutomationsScreen(p: AutomationsScreenProps) {
                       <span className="min-w-0 flex-1 truncate text-sm">{c.name}</span>
                       <CardSwitch card={c} canEdit={p.canEdit} onError={setError(c.key)} />
                     </span>
+                    {c.hold && <HoldLine note={c.hold} />}
                     {errors[c.key] && (
                       <span role="alert" className="text-danger pb-2 text-sm">
                         {errors[c.key]}

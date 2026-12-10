@@ -828,6 +828,12 @@ export interface CommentAutomation {
   dmMessage: string | null;
   button: { title: string; url: string } | null;
   commentReply: string | null;
+  /**
+   * A picture sent right after the DM text as a second message (Zernio `dmMedia`; Teach redesign
+   * part 3, decision 6b: the menu photo). Meta may refuse it until the commenter replies; the DM
+   * still counts as sent (docs.zernio.com /comment-automations/create-comment-automation).
+   */
+  dmMedia: CommentDmMedia | null;
   /** Only once per person (else every comment). */
   once: boolean;
   /** A specific post's title, or null for any post. */
@@ -850,7 +856,15 @@ export interface CommentAutomationInput {
   dmMessage?: string;
   button?: { title: string; url: string };
   commentReply?: string;
+  /** Left out: kept as it is (an update); null: taken off (an update only). */
+  dmMedia?: CommentDmMedia | null;
   once: boolean;
+}
+
+/** Zernio's `CommentAutomationDmMedia`: a public URL Meta downloads the file from. */
+export interface CommentDmMedia {
+  type: "image";
+  url: string;
 }
 
 /**

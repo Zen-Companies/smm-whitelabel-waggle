@@ -13,6 +13,7 @@ import {
   isPriceEveryPost,
   linkFactsFrom,
   linkValue,
+  MENU_PHOTO_MESSAGE,
   mockChatOutput,
   pickedLine,
   replyOnlyNote,
@@ -231,6 +232,7 @@ describe("Try a comment and Change in chat", () => {
       dmMessage: "Here's where to book, {{first_name}}: samsstudio.com/book",
       button: null,
       commentReply: "Sent you a DM!",
+      dmMedia: null,
       once: true,
       postTitle: null,
       isActive: true,
@@ -252,5 +254,75 @@ describe("Try a comment and Change in chat", () => {
   });
   it("cleans words", () => {
     expect(cleanWords(["#book", "Book", "how much?"])).toEqual(["BOOK", "HOW MUCH"]);
+  });
+});
+
+describe("the menu photo (part 3, decision 6b)", () => {
+  const photo = "https://x.supabase.co/storage/v1/object/public/pictures/menus/t/a.jpg";
+  const menuGoal = goalOutput({ sends: "menu" });
+  it("no menu link but a photo: nothing asked, the photo goes with a text that works alone", () => {
+    const turn = chatTurn(menuGoal, ctx("", { accounts: [IG], menuPhoto: photo }));
+    expect(turn.kind).toBe("draft");
+    if (turn.kind !== "draft") return;
+    expect(turn.ask).toEqual([]);
+    expect(turn.draft).toMatchObject({ sends: "menu", link: null, photo: true });
+    expect(turn.draft.message).toBe(MENU_PHOTO_MESSAGE);
+    const [one] = automationInputs(turn.draft, [IG], photo);
+    expect(one!.input.dmMedia).toEqual({ type: "image", url: photo });
+    expect(one!.input.button).toBeUndefined();
+    expect(one!.input.dmMessage).toBe(
+      "Here's our menu, {{first_name}}! Reply here if the photo doesn't show.",
+    );
+  });
+  it("no menu link and no photo: asks for one (the question offers Add a menu photo)", () => {
+    const turn = chatTurn(menuGoal, ctx("", { accounts: [IG], menuPhoto: null }));
+    expect(turn.kind === "draft" && turn.ask).toEqual([{ kind: "fact", fact: "menu" }]);
+  });
+  it("a link and a photo: both go", () => {
+    const withMenu = {
+      ...facts,
+      menu: { value: "samsstudio.com/menu", entryId: "e3" },
+    };
+    const turn = chatTurn(menuGoal, ctx("", { accounts: [IG], facts: withMenu, menuPhoto: photo }));
+    if (turn.kind !== "draft") throw new Error(turn.kind);
+    expect(turn.draft).toMatchObject({ link: "samsstudio.com/menu", photo: true });
+    const [one] = automationInputs(turn.draft, [IG], photo);
+    expect(one!.input.button?.url).toBe("https://samsstudio.com/menu");
+    expect(one!.input.dmMedia?.url).toBe(photo);
+  });
+  it("TikTok never gets the photo (a public reply only)", () => {
+    const d: ChatDraft = {
+      trigger: "comment",
+      name: "Menu on MENU",
+      words: ["MENU"],
+      sends: "menu",
+      link: null,
+      photo: true,
+      message: MENU_PHOTO_MESSAGE,
+      publicReply: null,
+      accountIds: ["acc_tt"],
+    };
+    expect(automationInputs(d, [TT], photo)[0]!.input.dmMedia).toBeUndefined();
+  });
+  it("Change in chat: an automation sending a picture sends the menu photo", () => {
+    const a: CommentAutomation = {
+      id: "ca2",
+      name: "Menu on MENU",
+      platform: "instagram",
+      trigger: "comment",
+      platformPostId: null,
+      accountId: "acc_ig",
+      keywords: ["MENU"],
+      matchMode: "word",
+      dmMessage: "Here's our menu, {{first_name}}! Reply here if the photo doesn't show.",
+      button: null,
+      commentReply: null,
+      dmMedia: { type: "image", url: photo },
+      once: true,
+      postTitle: null,
+      isActive: true,
+      stats: { triggered: 0, dmsSent: 0, dmsFailed: 0, linkClicks: 0 },
+    };
+    expect(draftFromAutomation(a, facts)).toMatchObject({ sends: "menu", link: null, photo: true });
   });
 });

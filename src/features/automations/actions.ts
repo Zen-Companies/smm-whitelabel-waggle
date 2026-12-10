@@ -14,6 +14,8 @@ import { parseSequenceForm, toSequenceSteps } from "./sequence";
 import { parseFollowupForm } from "./quiet-leads";
 import { saveFollowups } from "./quiet-leads-store";
 import { planAllowsFollowUps, upgradeLine } from "@/features/billing";
+import { clearHolds, heldIds } from "./holds-store";
+import { wordTakenBy, wordTakenLine } from "./word-clash";
 
 export type AutomationFormState = { error?: string; field?: string; savedAt?: number };
 
@@ -48,6 +50,26 @@ export async function saveCommentDm(
   const id = String(formData.get("id") ?? "") || null;
   const turnOn = formData.get("intent") !== "draft";
   try {
+    // Decision 7: two all-posts automations on one account can't share a word.
+    if (turnOn) {
+      const list = await getSocialProvider().listCommentAutomations({
+        profileId: tenant.zernioProfileId,
+        signal: AbortSignal.timeout(10_000),
+      });
+      const self = id ? list.find((a) => a.id === id) : undefined;
+      const taken = wordTakenBy(
+        {
+          words: parsed.value.keywords,
+          accountId: parsed.value.accountId,
+          trigger: self?.trigger ?? parsed.value.trigger,
+          platformPostId: self?.platformPostId ?? parsed.value.platformPostId ?? null,
+          selfIds: id ? [id] : [],
+        },
+        list,
+        await heldIds(db, tenant.id),
+      );
+      if (taken) return { error: wordTakenLine(taken), field: "keywords" };
+    }
     if (id) {
       await getSocialProvider().updateCommentAutomation({
         id,
@@ -67,6 +89,8 @@ export async function saveCommentDm(
     Sentry.captureException(error, { extra: { tenantId: tenant.id, step: "saveCommentDm" } });
     return { error: UNAVAILABLE };
   }
+  // The owner's choice wins over a pause Waggle made (part 3).
+  if (id) await clearHolds(db, tenant.id, { kind: "comment", id });
   await writeAudit(db, {
     tenantId: tenant.id,
     action: id ? "automation_updated" : "automation_created",
@@ -87,8 +111,24 @@ export async function toggleCommentDm(
   const tenant = await getTenantFor("brand.settings");
   if (!tenant) return { error: NOT_ALLOWED };
   const parsed = toggleSchema.safeParse(Object.fromEntries(formData));
-  if (!parsed.success || !(await ownsAutomation(tenant.zernioProfileId, parsed.data.id))) {
-    return { error: "Something went wrong. Reload the page." };
+  if (!parsed.success) return { error: "Something went wrong. Reload the page." };
+  const list = await listOwned(tenant.zernioProfileId);
+  const self = list.find((a) => a.id === parsed.data.id);
+  if (!self) return { error: "Something went wrong. Reload the page." };
+  const db = getServiceClient();
+  if (parsed.data.on === "yes") {
+    const taken = wordTakenBy(
+      {
+        words: self.keywords,
+        accountId: self.accountId,
+        trigger: self.trigger,
+        platformPostId: self.platformPostId,
+        selfIds: [self.id],
+      },
+      list,
+      await heldIds(db, tenant.id),
+    );
+    if (taken) return { error: wordTakenLine(taken) };
   }
   try {
     await getSocialProvider().updateCommentAutomation({
@@ -100,7 +140,8 @@ export async function toggleCommentDm(
     Sentry.captureException(error, { extra: { tenantId: tenant.id, step: "toggleCommentDm" } });
     return { error: UNAVAILABLE };
   }
-  await writeAudit(getServiceClient(), {
+  await clearHolds(db, tenant.id, { kind: "comment", id: parsed.data.id });
+  await writeAudit(db, {
     tenantId: tenant.id,
     action: parsed.data.on === "yes" ? "automation_turned_on" : "automation_turned_off",
     actor: tenant.userId,
@@ -127,6 +168,7 @@ export async function deleteCommentDm(
     Sentry.captureException(error, { extra: { tenantId: tenant.id, step: "deleteCommentDm" } });
     return { error: UNAVAILABLE };
   }
+  await clearHolds(getServiceClient(), tenant.id, { kind: "comment", id });
   await writeAudit(getServiceClient(), {
     tenantId: tenant.id,
     action: "automation_deleted",
@@ -139,12 +181,16 @@ export async function deleteCommentDm(
 
 /** Zernio ids aren't scoped to a brand: only act on one listed under this brand's profile. */
 async function ownsAutomation(profileId: string | null, id: string): Promise<boolean> {
-  if (!profileId) return false;
-  const list = await getSocialProvider().listCommentAutomations({
+  return (await listOwned(profileId)).some((a) => a.id === id);
+}
+
+/** The brand's comment automations (none without a profile). */
+async function listOwned(profileId: string | null) {
+  if (!profileId) return [];
+  return getSocialProvider().listCommentAutomations({
     profileId,
     signal: AbortSignal.timeout(10_000),
   });
-  return list.some((a) => a.id === id);
 }
 
 /**
@@ -254,6 +300,7 @@ export async function changeFlow(
     Sentry.captureException(error, { extra: { tenantId: tenant.id, step: "changeFlow" } });
     return { error: UNAVAILABLE };
   }
+  await clearHolds(getServiceClient(), tenant.id, { kind: "flow", id });
   await writeAudit(getServiceClient(), {
     tenantId: tenant.id,
     action:
@@ -373,6 +420,7 @@ export async function changeSequence(_prev: EnrollState, formData: FormData): Pr
     });
     return { error: UNAVAILABLE };
   }
+  if (op !== "enroll") await clearHolds(getServiceClient(), tenant.id, { kind: "sequence", id });
   await writeAudit(getServiceClient(), {
     tenantId: tenant.id,
     action:

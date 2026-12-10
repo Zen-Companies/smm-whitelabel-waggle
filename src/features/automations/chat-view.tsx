@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { BeeBody } from "@/components/app/bee";
 import { Chip } from "@/components/app/chip";
 import { Button } from "@/components/ui/button";
+import { AddMenuPhotoButton } from "@/features/knowledge-base/client";
 import { canDm, REPLY_ONLY } from "./comment-dm";
 import { BUILD_KINDS, GOALS, type EditorKind, type InboxSuggestion } from "./cards";
 import {
@@ -21,6 +22,7 @@ import {
   FACT_INFO,
   factQuestion,
   KIND_FACT,
+  MENU_PHOTO_MESSAGE,
   pickedLine,
   PUBLIC_REPLY,
   replyOnlyNote,
@@ -100,6 +102,8 @@ export interface ChatProps {
   oneAnswer: string;
   /** Change in chat: the automation to start from (a new nonce opens a fresh chat). */
   changeFrom: { id: string; on: boolean; nonce: number } | null;
+  /** Part 3 (decision 6b): the menu photo in Business info (public URL), or null. */
+  menuPhoto: string | null;
   onOpen: (t: { editor: EditorKind }) => void;
   onBuild: () => void;
   onSeeMine: () => void;
@@ -161,6 +165,9 @@ export function AutomationsChat(p: ChatProps) {
   const [text, setText] = useState("");
   const [turns, setTurns] = useState(0);
   const [capped, setCapped] = useState(p.capped);
+  // A menu photo added in this chat shows before the page reloads its data.
+  const [addedPhoto, setAddedPhoto] = useState<string | null>(null);
+  const menuPhoto = addedPhoto ?? p.menuPhoto;
   const nextId = useRef(1);
   const box = useRef<HTMLTextAreaElement>(null);
   const end = useRef<HTMLDivElement>(null);
@@ -517,6 +524,8 @@ export function AutomationsChat(p: ChatProps) {
                       busy={busy || syncing}
                       error={error}
                       queueHead={queue[0] ?? null}
+                      menuPhoto={menuPhoto}
+                      onPhotoAdded={setAddedPhoto}
                       onAnswer={answer}
                       onNote={(t) => add({ who: "note", text: t })}
                       onContinue={(d) => void proceed(queue.slice(1), d, null)}
@@ -730,6 +739,8 @@ function BlockView(b: {
   busy: boolean;
   error: string | null;
   queueHead: ChatAsk | null;
+  menuPhoto: string | null;
+  onPhotoAdded: (url: string) => void;
   onAnswer: (id: number, done: string | null) => void;
   onNote: (text: string) => void;
   onContinue: (d: ChatDraft) => void;
@@ -768,6 +779,19 @@ function BlockView(b: {
             b.onNote("Saved to Business info too");
             b.onContinue({ ...draft, link: value });
           }}
+          onPhoto={(url) => {
+            // Decision 6b: the menu as a photo, saved to Business info and sent as a 2nd message.
+            b.onPhotoAdded(url);
+            b.onAnswer(entry.id, null);
+            b.onNote("Saved to Business info too");
+            b.onContinue({
+              ...draft,
+              link: null,
+              photo: true,
+              message:
+                draft.message === FACT_INFO.menu.message ? MENU_PHOTO_MESSAGE : draft.message,
+            });
+          }}
           onSkip={() => {
             b.onAnswer(entry.id, null);
             b.onNote(`No ${FACT_INFO[block.fact].label} in the message`);
@@ -797,6 +821,7 @@ function BlockView(b: {
           dirty={b.dirty}
           busy={b.busy || b.queueHead !== null}
           error={b.error}
+          menuPhoto={b.menuPhoto}
           onTurnOn={b.onTurnOn}
           onChangeSomething={b.onChangeSomething}
           onChange={b.onChange}
@@ -979,10 +1004,13 @@ function platformTitle(a: ChatAccount, all: ChatAccount[]) {
 function FactAsk({
   fact,
   onSaved,
+  onPhoto,
   onSkip,
 }: {
   fact: LinkFact;
   onSaved: (value: string) => void;
+  /** The menu only (decision 6b): "Add a menu photo" next to the link field. */
+  onPhoto: (url: string) => void;
   onSkip: () => void;
 }) {
   const [value, setValue] = useState("");
@@ -1020,6 +1048,7 @@ function FactAsk({
         <Button type="submit" variant="ink" disabled={pending || !value.trim()}>
           {pending ? "Adding…" : "Add"}
         </Button>
+        {fact === "menu" && <AddMenuPhotoButton onSaved={onPhoto} disabled={pending} />}
         <Button type="button" variant="secondary" onClick={onSkip} disabled={pending}>
           Skip
         </Button>
@@ -1097,6 +1126,7 @@ function DraftCard({
   dirty,
   busy,
   error,
+  menuPhoto,
   onTurnOn,
   onChangeSomething,
   onChange,
@@ -1109,6 +1139,7 @@ function DraftCard({
   dirty: boolean;
   busy: boolean;
   error: string | null;
+  menuPhoto: string | null;
   onTurnOn: () => void;
   onChangeSomething: () => void;
   onChange: (next: ChatDraft, rows: ChangeRow[], said?: string) => Promise<void>;
@@ -1189,6 +1220,14 @@ function DraftCard({
               <span className="border-line flex min-h-11 max-w-sm items-center justify-center rounded-md border text-sm font-semibold">
                 {FACT_INFO[draft.sends].button}
               </span>
+            )}
+            {draft.photo && draft.sends === "menu" && menuPhoto && (
+              // eslint-disable-next-line @next/next/no-img-element -- a public storage URL
+              <img
+                src={menuPhoto}
+                alt="Your menu photo, sent next"
+                className="border-line max-h-40 max-w-[12rem] rounded-xl border object-cover"
+              />
             )}
             {draft.publicReply && (
               <p className="text-sm">

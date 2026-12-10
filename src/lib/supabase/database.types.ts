@@ -277,6 +277,58 @@ export type Database = {
           },
         ]
       }
+      automation_holds: {
+        Row: {
+          automation_id: string
+          created_at: string
+          fact: string | null
+          fact_value: string | null
+          id: string
+          kind: string
+          reason: string
+          social_account_id: string | null
+          tenant_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          automation_id: string
+          created_at?: string
+          fact?: string | null
+          fact_value?: string | null
+          id?: string
+          kind: string
+          reason: string
+          social_account_id?: string | null
+          tenant_id: string
+        }
+        Update: {
+          automation_id?: string
+          created_at?: string
+          fact?: string | null
+          fact_value?: string | null
+          id?: string
+          kind?: string
+          reason?: string
+          social_account_id?: string | null
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "automation_holds_social_account_id_fkey"
+            columns: ["social_account_id"]
+            isOneToOne: false
+            referencedRelation: "social_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "automation_holds_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       autonomy_settings: {
         Row: {
           category: string
@@ -3385,6 +3437,7 @@ export type Database = {
       }
       social_accounts: {
         Row: {
+          automations_held: boolean
           backfill_from: string | null
           created_at: string
           id: string
@@ -3403,6 +3456,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          automations_held?: boolean
           backfill_from?: string | null
           created_at?: string
           id?: string
@@ -3420,6 +3474,7 @@ export type Database = {
           zernio_account_id: string
         }
         Update: {
+          automations_held?: boolean
           backfill_from?: string | null
           created_at?: string
           id?: string
@@ -3525,6 +3580,7 @@ export type Database = {
           analytics_full_at: string | null
           analytics_synced_at: string | null
           auto_hide_spam: boolean
+          automations_paused: boolean
           business_profile: string
           business_profile_updated_at: string | null
           confidence_threshold: number
@@ -3535,6 +3591,7 @@ export type Database = {
           id: string
           is_test: boolean
           mcp_daily_send_cap: number | null
+          menu_photo_path: string | null
           name: string
           offboard_issue: string | null
           offboarded_at: string | null
@@ -3583,6 +3640,7 @@ export type Database = {
           analytics_full_at?: string | null
           analytics_synced_at?: string | null
           auto_hide_spam?: boolean
+          automations_paused?: boolean
           business_profile?: string
           business_profile_updated_at?: string | null
           confidence_threshold?: number
@@ -3593,6 +3651,7 @@ export type Database = {
           id?: string
           is_test?: boolean
           mcp_daily_send_cap?: number | null
+          menu_photo_path?: string | null
           name: string
           offboard_issue?: string | null
           offboarded_at?: string | null
@@ -3640,6 +3699,7 @@ export type Database = {
           analytics_full_at?: string | null
           analytics_synced_at?: string | null
           auto_hide_spam?: boolean
+          automations_paused?: boolean
           business_profile?: string
           business_profile_updated_at?: string | null
           confidence_threshold?: number
@@ -3650,6 +3710,7 @@ export type Database = {
           id?: string
           is_test?: boolean
           mcp_daily_send_cap?: number | null
+          menu_photo_path?: string | null
           name?: string
           offboard_issue?: string | null
           offboarded_at?: string | null

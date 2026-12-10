@@ -1681,6 +1681,7 @@ export class MockSocialProvider implements SocialProvider {
       dmMessage: input.automation.dmMessage ?? null,
       button: input.automation.button ?? null,
       commentReply: input.automation.commentReply ?? null,
+      dmMedia: input.automation.dmMedia ?? null,
       name: input.automation.name,
       accountId: input.automation.accountId,
       keywords: input.automation.keywords,
@@ -1705,7 +1706,7 @@ export class MockSocialProvider implements SocialProvider {
       });
     if (input.automation) {
       // Like Zernio's update: what fires it and its post stay as created.
-      const { trigger, platformPostId, postTitle, ...rest } = input.automation;
+      const { trigger, platformPostId, postTitle, dmMedia, ...rest } = input.automation;
       void trigger;
       void platformPostId;
       void postTitle;
@@ -1714,6 +1715,8 @@ export class MockSocialProvider implements SocialProvider {
         dmMessage: input.automation.dmMessage ?? null,
         button: input.automation.button ?? null,
         commentReply: input.automation.commentReply ?? null,
+        // Like Zernio's update: left out, the photo stays; null takes it off.
+        ...(dmMedia !== undefined ? { dmMedia } : {}),
       });
     }
     if (input.isActive !== undefined) a.isActive = input.isActive;

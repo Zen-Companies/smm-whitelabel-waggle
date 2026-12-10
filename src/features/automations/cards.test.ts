@@ -26,6 +26,7 @@ const comment = (over: Partial<CommentAutomation> = {}): CommentAutomation => ({
   dmMessage: "Here's where to book",
   button: null,
   commentReply: null,
+  dmMedia: null,
   once: true,
   postTitle: null,
   isActive: true,
@@ -160,7 +161,13 @@ describe("filter counts", () => {
     });
     expect(filterCounts([], null)).toEqual({ all: 0, on: 0, off: 0, drafts: 0 });
     expect(
-      filterCounts([{ on: false, state: "draft" }, { on: false, state: "off" }], null),
+      filterCounts(
+        [
+          { on: false, state: "draft" },
+          { on: false, state: "off" },
+        ],
+        null,
+      ),
     ).toEqual({ all: 2, on: 0, off: 1, drafts: 1 });
   });
   it("filters", () => {

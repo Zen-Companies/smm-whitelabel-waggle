@@ -30,7 +30,11 @@ export async function AutonomyCard({
   const supabase = await createServerSupabase();
   const [{ data }, { data: settings }, autoOk] = await Promise.all([
     supabase.from("autonomy_settings").select("category, mode").eq("tenant_id", tenant.id),
-    supabase.from("tenants").select("replies_paused, auto_hide_spam").eq("id", tenant.id).single(),
+    supabase
+      .from("tenants")
+      .select("replies_paused, automations_paused, auto_hide_spam")
+      .eq("id", tenant.id)
+      .single(),
     planAllowsAutoReply(getServiceClient(), tenant.id),
   ]);
   const modes = new Map((data ?? []).map((row) => [row.category, row.mode as AutonomyMode]));
@@ -52,7 +56,12 @@ export async function AutonomyCard({
         role={tenant.role}
         what="the reply rules"
       >
-        {!teach && <PauseForm paused={settings?.replies_paused ?? false} />}
+        {!teach && (
+          <PauseForm
+            paused={settings?.replies_paused ?? false}
+            automationsPaused={settings?.automations_paused ?? false}
+          />
+        )}
         {!autoOk && (
           <p className="border-honey-border bg-honey-tint rounded-xl border px-4 py-3 text-sm">
             <b>On Free, you approve every reply.</b> {upgradeLine("auto_reply")}{" "}

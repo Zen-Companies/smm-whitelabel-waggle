@@ -13,6 +13,8 @@ import { GAP_HELPER_MIN_QUESTIONS } from "./gap-helper";
 import { loadGaps, loadPendingSuggestions } from "./gaps";
 import { KbEntryForm } from "./kb-entry-form";
 import { KB_TITLE_MAX } from "./limits";
+import { MenuPhotoCard } from "./menu-photo";
+import { pictureUrl } from "@/lib/pictures";
 import { SuggestButton } from "./suggest-button";
 import { TopicRows } from "./topic-undo";
 import { matchTopics, usageByEntry, usageText } from "./usage";
@@ -64,21 +66,24 @@ export async function KbList({
   const tenant = await getCurrentTenant();
   const supabase = await createServerSupabase();
   const since = weekAgo();
-  const [{ data: entryRows }, { data: drafts }, gaps, suggestions] = await Promise.all([
-    supabase
-      .from("kb_entries")
-      .select("id, title, content, embedding, created_at, updated_at, needs_check, found_source")
-      .eq("tenant_id", tenant.id)
-      .order("created_at"),
-    supabase
-      .from("drafts")
-      .select("kb_entry_ids")
-      .eq("tenant_id", tenant.id)
-      .gte("created_at", since),
-    // Questions the info couldn't answer that are still waiting for the owner.
-    loadGaps(supabase, tenant.id, 5),
-    loadPendingSuggestions(supabase, tenant.id),
-  ]);
+  const [{ data: entryRows }, { data: drafts }, gaps, suggestions, { data: menu }] =
+    await Promise.all([
+      supabase
+        .from("kb_entries")
+        .select("id, title, content, embedding, created_at, updated_at, needs_check, found_source")
+        .eq("tenant_id", tenant.id)
+        .order("created_at"),
+      supabase
+        .from("drafts")
+        .select("kb_entry_ids")
+        .eq("tenant_id", tenant.id)
+        .gte("created_at", since),
+      // Questions the info couldn't answer that are still waiting for the owner.
+      loadGaps(supabase, tenant.id, 5),
+      loadPendingSuggestions(supabase, tenant.id),
+      // The menu photo (Teach redesign part 3, decision 6b).
+      supabase.from("tenants").select("menu_photo_path").eq("id", tenant.id).maybeSingle(),
+    ]);
   const entries = entryRows ?? [];
   const usage = usageByEntry(drafts ?? []);
   const shown = matchTopics(entries, q);
@@ -325,6 +330,8 @@ export async function KbList({
               </ul>
             </section>
           )}
+          {/* The menu photo (Teach redesign part 3, decision 6b): automations can send it. */}
+          <MenuPhotoCard url={pictureUrl(menu?.menu_photo_path)} canEdit={mayEdit} />
         </aside>
       </div>
     </>
