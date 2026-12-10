@@ -10,6 +10,7 @@ import {
   PICTURE_ERRORS,
   pictureUrl,
   removePicture,
+  sniffPictureType,
   storePicture,
 } from "@/lib/pictures";
 import { getServiceClient } from "@/lib/supabase/service";
@@ -51,11 +52,12 @@ async function change(
   ]);
   let path: string | null = null;
   if (file) {
+    const bytes = await file.arrayBuffer();
+    // Public, and sent in DMs: only a real picture, stored as what its bytes are.
+    const type = sniffPictureType(bytes);
+    if (!type) return { error: PICTURE_ERRORS.type };
     try {
-      path = await storePicture(db, `menus/${tenant.id}`, {
-        type: file.type,
-        bytes: await file.arrayBuffer(),
-      });
+      path = await storePicture(db, `menus/${tenant.id}`, { type, bytes });
     } catch (e) {
       Sentry.captureException(e, { extra: { tenantId: tenant.id, step: "saveMenuPhoto" } });
       return { error: PICTURE_ERRORS.failed };
@@ -72,9 +74,10 @@ async function change(
       : "menu_photo_removed",
     actor: tenant.userId,
   });
-  // The old file goes once the automations hold the new one (they're updated first).
-  await afterFactsChanged(db, tenant, facts);
-  await removePicture(db, before?.menu_photo_path);
+  // The old file goes once the automations hold the new one (they're updated first). Only then
+  // (staging QA, 10 Dec): one Zernio didn't update still sends the old file's address.
+  const synced = await afterFactsChanged(db, tenant, facts);
+  if (!synced.failed) await removePicture(db, before?.menu_photo_path);
   revalidatePath("/teach/business-info");
   revalidatePath("/teach/automations", "layout");
   return { url: pictureUrl(path) };

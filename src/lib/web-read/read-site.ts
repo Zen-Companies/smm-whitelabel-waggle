@@ -141,7 +141,16 @@ export interface SiteRead {
   failed: string | null;
 }
 
-export async function readSite(deps: FetchDeps, start: string): Promise<SiteRead> {
+/**
+ * `signal`: the whole read's budget (staging QA, 10 Dec). Once it runs out no page is started
+ * and the one being read stops; the pages read so far are kept.
+ */
+export async function readSite(
+  deps: FetchDeps,
+  start: string,
+  opts: { signal?: AbortSignal } = {},
+): Promise<SiteRead> {
+  const { signal } = opts;
   const out: SiteRead = {
     start,
     linkInBio: isLinkInBio(start),
@@ -160,6 +169,7 @@ export async function readSite(deps: FetchDeps, start: string): Promise<SiteRead
       const r = await fetchPage(deps, `${url.origin}/robots.txt`, {
         accept: ["text/plain"],
         maxBytes: 200_000,
+        signal,
       });
       // No robots.txt (or none we can read): everything is allowed.
       robots.set(url.origin, r.ok ? r.body : null);
@@ -170,7 +180,7 @@ export async function readSite(deps: FetchDeps, start: string): Promise<SiteRead
   type Got = { page: ReadPage; links: PageLink[] } | { page: null; reason: string };
   const read = async (href: string): Promise<Got> => {
     if (!(await allowed(href))) return { page: null, reason: "robots" };
-    const r = await fetchPage(deps, href);
+    const r = await fetchPage(deps, href, { signal });
     if (!r.ok) return { page: null, reason: r.reason };
     const parsed = htmlToText(r.body, r.url);
     return {
@@ -191,7 +201,7 @@ export async function readSite(deps: FetchDeps, start: string): Promise<SiteRead
     ...new Set(first.links.filter((l) => isSocialSite(l.href)).map((l) => hostOf(l.href))),
   ];
   for (const link of pickLinks(first.page.url, first.links, MAX_PAGES - 1)) {
-    if (out.pages.length >= MAX_PAGES) break;
+    if (out.pages.length >= MAX_PAGES || signal?.aborted) break;
     const next = await read(link.href);
     if (next.page && !out.pages.some((p) => p.url === next.page?.url)) out.pages.push(next.page);
   }

@@ -8,10 +8,13 @@ import {
   findListingsAfterConnect,
   pendingGoogleFacts,
   searchListingAgain,
+  skipStaleSearches,
 } from "@/features/knowledge-base/listing-run";
 import {
   addWebsite,
   declineWebsite,
+  failStaleWebsiteReads,
+  WEBSITES_MAX,
   readPendingWebsites,
 } from "@/features/knowledge-base/website-run";
 import type { LlmClient } from "@/lib/llm/client";
@@ -243,11 +246,17 @@ describe("Lane 1: Google listing found", () => {
 
   it("Google's details go 30 days after the search; the place id stays", async () => {
     const later = new Date(Date.now() + 31 * 24 * 60 * 60 * 1000);
+    // As if the website had come from Google's listing: its address goes too.
+    await db
+      .from("business_listings")
+      .update({ website_from: "google" })
+      .eq("tenant_id", sunny.tenantId);
     await dropOldGoogleDetails(db, later);
     const row = await listing(sunny.tenantId);
     expect(row.candidates).toEqual([]);
     expect(row.pending_facts).toEqual([]);
     expect(row.place_id).not.toBeNull();
+    expect(row).toMatchObject({ website_url: null, website_from: null, website_state: "done" });
   });
 });
 
@@ -406,5 +415,80 @@ describe("Lanes 2 and 3: no Google", () => {
       .select("tenant_id")
       .eq("tenant_id", b.tenantId);
     expect(data).toEqual([]);
+  });
+
+  it("a read or a search stopped half-way ends, so the owner can try again", async () => {
+    const b = await business("Stopped Shop", { about: "Hello" });
+    const old = new Date(Date.now() - 20 * 60_000).toISOString();
+    await db.from("business_listings").insert({
+      tenant_id: b.tenantId,
+      state: "searching",
+      website_url: "https://stopped.example.com/",
+      website_from: "owner",
+      website_state: "reading",
+      updated_at: old,
+    });
+    const fresh = await business("Busy Shop", { about: "Hello" });
+    await db.from("business_listings").insert({
+      tenant_id: fresh.tenantId,
+      state: "searching",
+      website_state: "reading",
+      website_url: "https://busy.example.com/",
+    });
+    const now = new Date();
+    expect(await failStaleWebsiteReads(db, now)).toBeGreaterThanOrEqual(1);
+    expect(await skipStaleSearches(db, now)).toBeGreaterThanOrEqual(1);
+    expect(await listing(b.tenantId)).toMatchObject({
+      state: "skipped",
+      skip_reason: "failed",
+      website_state: "failed",
+    });
+    // Still within its time: left alone.
+    expect(await listing(fresh.tenantId)).toMatchObject({
+      state: "searching",
+      website_state: "reading",
+    });
+    // "Read it" again works on a failed read.
+    expect(
+      (
+        await addWebsite(db, {
+          tenantId: b.tenantId,
+          userId: b.userId,
+          url: "https://stopped.example.com/",
+        })
+      ).ok,
+    ).toBe(true);
+    const acts = (await actions(b.tenantId)).map((a) => a.action);
+    expect(acts).toContain("website_read");
+    expect(acts).toContain("listing_skipped");
+  });
+
+  it("an owner gives one business at most 5 addresses to read", async () => {
+    const b = await business("Many Sites", { about: "Hello" });
+    await db
+      .from("business_listings")
+      .insert({ tenant_id: b.tenantId, state: "skipped", skip_reason: "no_query" });
+    for (let i = 0; i < WEBSITES_MAX; i += 1) {
+      expect(
+        (
+          await addWebsite(db, {
+            tenantId: b.tenantId,
+            userId: b.userId,
+            url: `https://s${i}.example.com/`,
+          })
+        ).ok,
+      ).toBe(true);
+      await db
+        .from("business_listings")
+        .update({ website_state: "failed" })
+        .eq("tenant_id", b.tenantId);
+    }
+    expect(
+      await addWebsite(db, {
+        tenantId: b.tenantId,
+        userId: b.userId,
+        url: "https://s9.example.com/",
+      }),
+    ).toEqual({ ok: false, limit: true });
   });
 });

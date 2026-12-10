@@ -30,12 +30,13 @@ export async function pickStartPathAction(input: unknown): Promise<{ ok: boolean
   try {
     const { data: before, error: readError } = await db
       .from("tenants")
-      .select("onboarding_done_how")
+      .select("onboarding_done_how, setup_done_at")
       .eq("id", tenant.id)
       .single();
     if (readError) throw new Error(`tenants onboarding lookup failed: ${readError.message}`);
     // Back on the choice after leaving for the app (onboarding audit, 10 Dec): onboarding again.
-    const reopen = reopensOnboarding(before.onboarding_done_how);
+    // Never once setup is finished (staging QA, 10 Dec): there's nothing left to lead them through.
+    const reopen = reopensOnboarding(before.onboarding_done_how, !!before.setup_done_at);
     const { error } = await db
       .from("tenants")
       .update({

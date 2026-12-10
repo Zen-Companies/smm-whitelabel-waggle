@@ -186,6 +186,38 @@ interface CatchUpRow {
   handle: string | null;
 }
 
+/** A search still "searching" after this was stopped half-way (the job or the kick was killed). */
+export const STALE_SEARCHING_MS = 10 * 60_000;
+
+/**
+ * Searches stopped half-way are skipped as failed (staging QA, 10 Dec), as a search that fails
+ * is, so the reading screen and Business info stop waiting for "Is this you?". Audited.
+ */
+export async function skipStaleSearches(db: ServiceClient, now: Date): Promise<number> {
+  const { data, error } = await db
+    .from("business_listings")
+    .update({
+      state: "skipped",
+      skip_reason: "failed",
+      candidates: [],
+      google_until: null,
+      updated_at: now.toISOString(),
+    })
+    .eq("state", "searching")
+    .lt("updated_at", new Date(now.getTime() - STALE_SEARCHING_MS).toISOString())
+    .select("tenant_id");
+  if (error) throw new Error(`stale searches update failed: ${error.message}`);
+  for (const row of data ?? []) {
+    await writeAudit(db, {
+      tenantId: row.tenant_id,
+      action: "listing_skipped",
+      actor: "system",
+      details: { reason: "failed", stopped: true },
+    });
+  }
+  return data?.length ?? 0;
+}
+
 /**
  * At a first connect (kicked with the read, and swept by the job): one business_listings row per
  * brand, ever, claimed by its insert. Only while onboarding isn't done, so later connects and
@@ -197,6 +229,9 @@ export async function findListingsAfterConnect(
 ): Promise<{ started: number }> {
   const { db } = deps;
   const now = deps.now ?? new Date();
+  await skipStaleSearches(db, now).catch((err: unknown) =>
+    Sentry.captureException(err, { extra: { step: "listing_stale" } }),
+  );
   let query = db
     .from("catch_ups")
     .select(
@@ -205,13 +240,22 @@ export async function findListingsAfterConnect(
     .is("tenants.onboarding_done_at", null)
     .gte("created_at", new Date(now.getTime() - RECENT_MS).toISOString())
     .order("created_at", { ascending: true })
-    .limit((opts.limit ?? 3) * 3);
+    .limit(50);
   if (opts.tenantId) query = query.eq("tenant_id", opts.tenantId);
-  const { data: rows, error } = await query;
+  const { data: found, error } = await query;
   if (error) throw new Error(`catch_ups lookup failed: ${error.message}`);
+  // Brands already searched are left out first (staging QA, 10 Dec): before, the oldest few
+  // catch-ups, all searched already, filled the batch and newer first connects were missed.
+  const tenantIds = [...new Set((found ?? []).map((r) => r.tenant_id))];
+  const { data: done, error: doneError } = tenantIds.length
+    ? await db.from("business_listings").select("tenant_id").in("tenant_id", tenantIds)
+    : { data: [], error: null };
+  if (doneError) throw new Error(`business_listings lookup failed: ${doneError.message}`);
+  const searched = new Set((done ?? []).map((r) => r.tenant_id));
+  const rows = (found ?? []).filter((r) => !searched.has(r.tenant_id));
   let started = 0;
   const seen = new Set<string>();
-  for (const row of rows ?? []) {
+  for (const row of rows) {
     if (seen.has(row.tenant_id)) continue;
     seen.add(row.tenant_id);
     if (started >= (opts.limit ?? 3)) break;
@@ -545,6 +589,18 @@ export async function dropOldGoogleDetails(
     .lt("google_until", now.toISOString())
     .select("tenant_id, state");
   if (error) throw new Error(`dropping Google details failed: ${error.message}`);
+  // The website address Google gave goes too (decision 3, staging QA 10 Dec: only the place id
+  // may be kept); what was read from the site is the business's own and stays.
+  const ids = (data ?? []).map((r) => r.tenant_id);
+  if (ids.length) {
+    const { error: siteError } = await db
+      .from("business_listings")
+      .update({ website_url: null, website_from: null })
+      .in("tenant_id", ids)
+      .eq("website_from", "google")
+      .in("website_state", ["done", "failed", "declined", "none"]);
+    if (siteError) throw new Error(`dropping Google's website failed: ${siteError.message}`);
+  }
   for (const r of data ?? []) {
     await writeAudit(db, {
       tenantId: r.tenant_id,

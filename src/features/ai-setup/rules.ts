@@ -15,12 +15,28 @@ export function aiSetupIsOpen(t: SetupRow | null): boolean {
   return !!t && t.teach_way === "ai" && !t.ai_setup_reviewed_at;
 }
 
-/** Pure: new offer lines added under an existing list, without repeating an item. */
-export function mergeLines(existing: string, lines: readonly string[], max = 2000): string {
-  const have = existing
-    .split("\n")
-    .map((l) => l.split(":")[0].trim().toLowerCase())
-    .filter(Boolean);
-  const add = lines.filter((l) => !have.includes(l.split(":")[0].trim().toLowerCase()));
-  return [existing.trim(), ...add].filter(Boolean).join("\n").slice(0, max);
+const keyOf = (line: string) => line.split(":")[0].trim().toLowerCase();
+
+/**
+ * Pure: offer lines the owner confirmed, merged into the list in business info (staging QA, 10
+ * Dec). An item already listed takes the confirmed line when it has a price (a corrected price
+ * replaces the old one); a new item is added at the end. Whole lines only: the owner's lines are
+ * never cut, and a new line that doesn't fit under `max` (business info's limit) is left out.
+ */
+export function mergeLines(existing: string, lines: readonly string[], max = 4000): string {
+  const out = existing.split("\n").filter((l) => l.trim());
+  const fits = (next: string[]) => next.join("\n").length <= max;
+  for (const line of lines) {
+    const key = keyOf(line);
+    if (!key) continue;
+    const at = out.findIndex((l) => keyOf(l) === key);
+    if (at >= 0) {
+      if (!line.includes(":") || out[at].trim() === line.trim()) continue;
+      const next = out.map((l, n) => (n === at ? line : l));
+      if (fits(next)) out.splice(0, out.length, ...next);
+      continue;
+    }
+    if (fits([...out, line])) out.push(line);
+  }
+  return out.join("\n");
 }

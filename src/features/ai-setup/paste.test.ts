@@ -138,10 +138,8 @@ Let me know if you want changes!`);
       { item: "Hot water repair", price: null },
       { item: "Drain clearing", price: "from $120" },
     ]);
-    expect(r.voice).toEqual({
-      tone: "Straight to the point",
-      examples: [{ question: "Weekends?", reply: "Yes, Saturdays." }],
-    });
+    // One example isn't a voice (3 to 5 are needed): left out.
+    expect(r.voice).toBeNull();
     expect(r.answers).toHaveLength(1);
   });
 
@@ -193,5 +191,20 @@ Contact: hello@sunnyyoga.com`);
   it("handles Windows line breaks and non-breaking spaces", () => {
     const r = parsePaste("BUSINESS\r\nName: Corner Deli\r\nHours: 8–4\r\n");
     expect(r.business).toEqual({ name: "Corner Deli", hours: "8–4" });
+  });
+});
+
+describe("a very long pasted line (staging QA, 10 Dec)", () => {
+  it("is read fast: a line is cut at PASTE_LINE_MAX before the patterns run", () => {
+    const lines = [
+      "Offers\n" + "a".repeat(5) + " ".repeat(29_000) + "x",
+      "Offers\n" + "(".repeat(29_000),
+      "Offers\n" + "Flat white " + "- ".repeat(14_000),
+    ];
+    for (const raw of lines) {
+      const start = performance.now();
+      parsePaste(raw);
+      expect(performance.now() - start).toBeLessThan(500);
+    }
   });
 });

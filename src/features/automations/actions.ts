@@ -14,7 +14,8 @@ import { parseSequenceForm, toSequenceSteps } from "./sequence";
 import { parseFollowupForm } from "./quiet-leads";
 import { saveFollowups } from "./quiet-leads-store";
 import { planAllowsFollowUps, upgradeLine } from "@/features/billing";
-import { clearHolds, heldIds } from "./holds-store";
+import { automationsPaused, clearHolds, heldIds, holdWhilePaused } from "./holds-store";
+import { dropsPublicReply, PUBLIC_REPLY_STAYS } from "./public-reply";
 import { wordTakenBy, wordTakenLine } from "./word-clash";
 
 export type AutomationFormState = { error?: string; field?: string; savedAt?: number };
@@ -49,7 +50,17 @@ export async function saveCommentDm(
 
   const id = String(formData.get("id") ?? "") || null;
   const turnOn = formData.get("intent") !== "draft";
+  // Automations paused: it's saved off and held, and comes on with the rest (staging QA, 10 Dec).
+  const held = turnOn && (await automationsPaused(db, tenant.id).catch(() => false));
+  let savedId = id;
   try {
+    // Zernio can't take a public reply off a saved automation (staging QA, 10 Dec).
+    if (id) {
+      const saved = (await listOwned(tenant.zernioProfileId)).find((a) => a.id === id);
+      if (dropsPublicReply(saved, parsed.value)) {
+        return { error: PUBLIC_REPLY_STAYS, field: "commentReply" };
+      }
+    }
     // Decision 7: two all-posts automations on one account can't share a word.
     if (turnOn) {
       const list = await getSocialProvider().listCommentAutomations({
@@ -74,16 +85,16 @@ export async function saveCommentDm(
       await getSocialProvider().updateCommentAutomation({
         id,
         automation: parsed.value,
-        isActive: turnOn,
+        isActive: turnOn && !held,
         signal: AbortSignal.timeout(15_000),
       });
     } else {
-      await getSocialProvider().createCommentAutomation({
+      ({ id: savedId } = await getSocialProvider().createCommentAutomation({
         profileId: tenant.zernioProfileId,
         automation: parsed.value,
-        isActive: turnOn,
+        isActive: turnOn && !held,
         signal: AbortSignal.timeout(15_000),
-      });
+      }));
     }
   } catch (error) {
     Sentry.captureException(error, { extra: { tenantId: tenant.id, step: "saveCommentDm" } });
@@ -91,6 +102,13 @@ export async function saveCommentDm(
   }
   // The owner's choice wins over a pause Waggle made (part 3).
   if (id) await clearHolds(db, tenant.id, { kind: "comment", id });
+  if (held && savedId) {
+    await holdWhilePaused(db, {
+      tenantId: tenant.id,
+      item: { kind: "comment", id: savedId },
+      actor: tenant.userId,
+    });
+  }
   await writeAudit(db, {
     tenantId: tenant.id,
     action: id ? "automation_updated" : "automation_created",
@@ -112,7 +130,14 @@ export async function toggleCommentDm(
   if (!tenant) return { error: NOT_ALLOWED };
   const parsed = toggleSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: "Something went wrong. Reload the page." };
-  const list = await listOwned(tenant.zernioProfileId);
+  // Zernio unreachable: the usual line, not a raw error (staging QA, 10 Dec).
+  let list: Awaited<ReturnType<typeof listOwned>>;
+  try {
+    list = await listOwned(tenant.zernioProfileId);
+  } catch (error) {
+    Sentry.captureException(error, { extra: { tenantId: tenant.id, step: "toggleCommentDm" } });
+    return { error: UNAVAILABLE };
+  }
   const self = list.find((a) => a.id === parsed.data.id);
   if (!self) return { error: "Something went wrong. Reload the page." };
   const db = getServiceClient();
@@ -130,17 +155,28 @@ export async function toggleCommentDm(
     );
     if (taken) return { error: wordTakenLine(taken) };
   }
+  const held =
+    parsed.data.on === "yes" && (await automationsPaused(db, tenant.id).catch(() => false));
   try {
-    await getSocialProvider().updateCommentAutomation({
-      id: parsed.data.id,
-      isActive: parsed.data.on === "yes",
-      signal: AbortSignal.timeout(15_000),
-    });
+    if (!held) {
+      await getSocialProvider().updateCommentAutomation({
+        id: parsed.data.id,
+        isActive: parsed.data.on === "yes",
+        signal: AbortSignal.timeout(15_000),
+      });
+    }
   } catch (error) {
     Sentry.captureException(error, { extra: { tenantId: tenant.id, step: "toggleCommentDm" } });
     return { error: UNAVAILABLE };
   }
   await clearHolds(db, tenant.id, { kind: "comment", id: parsed.data.id });
+  if (held) {
+    await holdWhilePaused(db, {
+      tenantId: tenant.id,
+      item: { kind: "comment", id: parsed.data.id },
+      actor: tenant.userId,
+    });
+  }
   await writeAudit(db, {
     tenantId: tenant.id,
     action: parsed.data.on === "yes" ? "automation_turned_on" : "automation_turned_off",
@@ -239,6 +275,7 @@ export async function saveFlow(
     link = { code, url: chatLink(parsed.value.platform, handle, code) };
   }
   const turnOn = formData.get("intent") !== "draft";
+  const held = turnOn && (await automationsPaused(db, tenant.id).catch(() => false));
   try {
     const social = getSocialProvider();
     const { id } = await social.createWorkflow({
@@ -250,8 +287,15 @@ export async function saveFlow(
       graph: buildFlow({ ...parsed.value, ...(link ? { referral: link.code } : {}) }),
       signal: AbortSignal.timeout(15_000),
     });
-    if (turnOn)
+    if (held) {
+      await holdWhilePaused(db, {
+        tenantId: tenant.id,
+        item: { kind: "flow", id },
+        actor: tenant.userId,
+      });
+    } else if (turnOn) {
       await social.setWorkflowActive({ id, active: true, signal: AbortSignal.timeout(15_000) });
+    }
   } catch (error) {
     Sentry.captureException(error, { extra: { tenantId: tenant.id, step: "saveFlow" } });
     return { error: UNAVAILABLE };
@@ -283,14 +327,16 @@ export async function changeFlow(
     return { error: "Something went wrong. Reload the page." };
   }
   const social = getSocialProvider();
+  let held = false;
   try {
     const flows = await social.listWorkflows({
       profileId: tenant.zernioProfileId,
       signal: AbortSignal.timeout(10_000),
     });
     if (!flows.some((f) => f.id === id)) return { error: "Something went wrong. Reload the page." };
+    held = op === "on" && (await automationsPaused(getServiceClient(), tenant.id));
     if (op === "delete") await social.deleteWorkflow({ id, signal: AbortSignal.timeout(15_000) });
-    else
+    else if (!held)
       await social.setWorkflowActive({
         id,
         active: op === "on",
@@ -301,6 +347,13 @@ export async function changeFlow(
     return { error: UNAVAILABLE };
   }
   await clearHolds(getServiceClient(), tenant.id, { kind: "flow", id });
+  if (held) {
+    await holdWhilePaused(getServiceClient(), {
+      tenantId: tenant.id,
+      item: { kind: "flow", id },
+      actor: tenant.userId,
+    });
+  }
   await writeAudit(getServiceClient(), {
     tenantId: tenant.id,
     action:
@@ -338,6 +391,7 @@ export async function saveSequence(
   if (!account)
     return { error: "Pick one of this brand's connected accounts.", field: "accountId" };
   const turnOn = formData.get("intent") !== "draft";
+  const held = turnOn && (await automationsPaused(db, tenant.id).catch(() => false));
   try {
     const social = getSocialProvider();
     const { id } = await social.createSequence({
@@ -350,8 +404,15 @@ export async function saveSequence(
       exitOnUnsubscribe: parsed.value.exitOnUnsubscribe,
       signal: AbortSignal.timeout(15_000),
     });
-    if (turnOn)
+    if (held) {
+      await holdWhilePaused(db, {
+        tenantId: tenant.id,
+        item: { kind: "sequence", id },
+        actor: tenant.userId,
+      });
+    } else if (turnOn) {
       await social.setSequenceActive({ id, active: true, signal: AbortSignal.timeout(15_000) });
+    }
   } catch (error) {
     Sentry.captureException(error, { extra: { tenantId: tenant.id, step: "saveSequence" } });
     return { error: UNAVAILABLE };
@@ -382,6 +443,7 @@ export async function changeSequence(_prev: EnrollState, formData: FormData): Pr
   }
   const social = getSocialProvider();
   let result: { enrolled: number; failed: number } | null = null;
+  let held = false;
   try {
     const list = await social.listSequences({
       profileId: tenant.zernioProfileId,
@@ -391,11 +453,13 @@ export async function changeSequence(_prev: EnrollState, formData: FormData): Pr
     if (!seq) return { error: "Something went wrong. Reload the page." };
     if (op === "delete") await social.deleteSequence({ id, signal: AbortSignal.timeout(15_000) });
     else if (op === "on" || op === "off") {
-      await social.setSequenceActive({
-        id,
-        active: op === "on",
-        signal: AbortSignal.timeout(15_000),
-      });
+      held = op === "on" && (await automationsPaused(getServiceClient(), tenant.id));
+      if (!held)
+        await social.setSequenceActive({
+          id,
+          active: op === "on",
+          signal: AbortSignal.timeout(15_000),
+        });
     } else {
       const tag = String(formData.get("tag") ?? "").trim();
       if (!tag) return { error: "Type the tag of the people to add.", field: "tag" };
@@ -421,6 +485,13 @@ export async function changeSequence(_prev: EnrollState, formData: FormData): Pr
     return { error: UNAVAILABLE };
   }
   if (op !== "enroll") await clearHolds(getServiceClient(), tenant.id, { kind: "sequence", id });
+  if (held) {
+    await holdWhilePaused(getServiceClient(), {
+      tenantId: tenant.id,
+      item: { kind: "sequence", id },
+      actor: tenant.userId,
+    });
+  }
   await writeAudit(getServiceClient(), {
     tenantId: tenant.id,
     action:

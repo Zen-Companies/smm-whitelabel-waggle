@@ -38,7 +38,7 @@ const ANSWER_RULE =
 export const addAnswer = defineTool({
   name: "add_answer",
   title: "Add a business info answer",
-  description: `Adds a question and answer to the brand's business info (Teach Waggle), which Waggle uses when it writes replies. Use it when a message got no good reply because Waggle didn't know something. ${ANSWER_RULE} If search_knowledge already has an answer to the question, use update_answer instead. Waggle can use the new answer within a few minutes. During setup (get_setup_status), answers wait in Waggle as "to check" (status to_check, no entry_id) until the owner confirms them, and aren't used before; use the customers' question exactly as get_setup_status lists it.`,
+  description: `Adds a question and answer to the brand's business info (Teach Waggle), which Waggle uses when it writes replies. Use it when a message got no good reply because Waggle didn't know something. ${ANSWER_RULE} If search_knowledge already has an answer to the question, use update_answer instead. Waggle can use the new answer within a few minutes. While the brand's AI setup is open (from your first save_business_info or save_voice until the owner confirms everything at review_url), answers wait in Waggle as "to check" (status to_check, no entry_id) and aren't used before; for setup, use the customers' question exactly as get_setup_status lists it.`,
   access: "act",
   ability: "brand.settings",
   annotations: CHANGES_REPLIES,
@@ -100,7 +100,7 @@ export const addAnswer = defineTool({
 export const updateAnswer = defineTool({
   name: "update_answer",
   title: "Change a business info answer",
-  description: `Changes an existing business info answer (entry_id from search_knowledge): its question, its answer or both. ${ANSWER_RULE}`,
+  description: `Changes an existing business info answer (entry_id from search_knowledge): its question, its answer or both. ${ANSWER_RULE} While the brand's AI setup is open (after save_business_info or save_voice, until the owner confirms at review_url), the change waits in Waggle as "to check" (status to_check) and the live answer stays as it was until the owner confirms it.`,
   access: "act",
   ability: "brand.settings",
   annotations: CHANGES_REPLIES,
@@ -116,9 +116,35 @@ export const updateAnswer = defineTool({
       .describe("The question, changed or as it was."),
     answer: z.string().trim().min(1).max(KB_CONTENT_MAX).describe("The full new answer."),
   }),
-  output: z.object({ entry_id: z.uuid(), title: z.string() }),
+  output: z.object({
+    entry_id: z.uuid(),
+    title: z.string(),
+    status: z.enum(["live", "to_check"]),
+  }),
   async run(ctx, input) {
     const tenantId = await resolveBrand(ctx, input.brand_id);
+    // Staging QA, 10 Dec: while the AI setup is open, a change waits for the owner's check too.
+    if (await aiSetupOpen(ctx.db, tenantId)) {
+      const { data: entry } = await ctx.db
+        .from("kb_entries")
+        .select("id")
+        .eq("id", input.entry_id)
+        .eq("tenant_id", tenantId)
+        .maybeSingle();
+      if (!entry) throw new ToolError("not_found", "No business info entry with that entry_id.");
+      await stageAnswer(
+        ctx.db,
+        {
+          tenantId,
+          actor: ctx.principal.userId,
+          source: "assistant",
+          clientName: ctx.principal.clientName,
+          via: viaOf(ctx.principal),
+        },
+        { question: input.question, answer: input.answer },
+      );
+      return { entry_id: input.entry_id, title: input.question, status: "to_check" as const };
+    }
     const r = await saveAnswer(ctx.db, {
       tenantId,
       actor: ctx.principal.userId,
@@ -137,7 +163,7 @@ export const updateAnswer = defineTool({
         r.message,
       );
     }
-    return { entry_id: r.id, title: r.title };
+    return { entry_id: r.id, title: r.title, status: "live" as const };
   },
 });
 

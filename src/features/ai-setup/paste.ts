@@ -2,6 +2,7 @@ import {
   examplesOf,
   VOICE_EXAMPLES_MAX,
   VOICE_TONE_MAX,
+  voiceProfileSchema,
   type VoiceExample,
 } from "@/lib/voice/profile";
 import {
@@ -23,6 +24,11 @@ import {
 // missing sections. Pure, tested.
 
 export const PASTE_MAX = 30_000;
+/**
+ * One line is read up to here (staging QA, 10 Dec): the line patterns backtrack on a very long
+ * line; no field, offer or answer line is longer.
+ */
+export const PASTE_LINE_MAX = 2_000;
 
 /** The prompt the owner copies (the questions are the customers' real ones, anonymised). */
 export function pastePrompt(input: { businessName: string | null; questions: readonly string[] }) {
@@ -272,9 +278,14 @@ function finish(p: Omit<ParsedSetup, "empty">): ParsedSetup {
       return true;
     })
     .slice(0, ANSWERS_MAX);
-  const voice = p.voice
-    ? { tone: p.voice.tone, examples: p.voice.examples.slice(0, VOICE_EXAMPLES_MAX) }
-    : null;
+  // A voice needs its tone and 3 to 5 example replies, as Teach Waggle's Your voice and save_voice
+  // ask (staging QA, 10 Dec): a pasted one with fewer is left out, not staged.
+  const pastedVoice = voiceProfileSchema.safeParse(
+    p.voice
+      ? { tone: p.voice.tone, examples: p.voice.examples.slice(0, VOICE_EXAMPLES_MAX) }
+      : null,
+  );
+  const voice = pastedVoice.success ? pastedVoice.data : null;
   const empty = Object.keys(p.business).length === 0 && !offers.length && !voice && !answers.length;
   return { business: p.business, offers, voice, answers, empty };
 }
@@ -288,7 +299,7 @@ export function parsePaste(raw: string): ParsedSetup {
   }
   const lines = text
     .split("\n")
-    .map((l) => l.replace(/ /g, " "))
+    .map((l) => l.replace(/ /g, " ").slice(0, PASTE_LINE_MAX))
     .filter((l) => !/^\s*[-=*_]{3,}\s*$/.test(l) && !TEMPLATE.has(clean(l).toLowerCase()));
 
   const business: ParsedSetup["business"] = {};

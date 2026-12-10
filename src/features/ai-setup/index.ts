@@ -54,6 +54,8 @@ export {
   loadSetupStatus,
   loadToCheck,
   saveVoiceProfile,
+  SETUP_ITEMS_MAX,
+  SetupItemsFullError,
   stageAnswer,
   stageBusinessInfo,
   stagePaste,

@@ -389,7 +389,7 @@ describe("Teach Waggle answers and leads (17 Nov)", () => {
         question: "Do you deliver?",
         answer: "Yes, within 8 km, free over $25.",
       }),
-    ).toEqual({ entry_id: added.entry_id, title: "Do you deliver?" });
+    ).toEqual({ entry_id: added.entry_id, title: "Do you deliver?", status: "live" });
     const { data } = await db
       .from("kb_entries")
       .select("content, embedding")

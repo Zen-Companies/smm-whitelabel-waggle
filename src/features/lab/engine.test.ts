@@ -29,11 +29,19 @@ const facts = [
 
 /**
  * Retrieval may call match_kb_entries. The only table access allowed is reading which facts are
- * not checked yet (auto mode, decision 7); anything else fails the test (no writes allowed).
+ * not checked yet (auto mode, decision 7) and the owner's voice; anything else fails the test (no
+ * writes allowed).
  */
 function fakeDb(unchecked: string[] = []) {
   const rpc = vi.fn(async () => ({ data: facts, error: null }));
   const from = vi.fn((table: string) => {
+    if (table === "voice_profiles") {
+      return {
+        select: () => ({
+          eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }),
+        }),
+      };
+    }
     if (table !== "kb_entries") throw new Error("the dry run must not touch tables");
     return {
       select: () => ({
@@ -84,7 +92,8 @@ describe("previewMessage", () => {
     expect(result.policy).toEqual({ decision: "approve", reason: "approval_required" });
     expect(result.reachedStep).toBe("policy");
     expect(rpc).toHaveBeenCalledWith("match_kb_entries", expect.anything());
-    expect(from).not.toHaveBeenCalled();
+    // Only the owner's voice is read (as real replies use it).
+    expect(from.mock.calls.map(([t]) => t)).toEqual(["voice_profiles"]);
     expect(usage.records.map((r) => r.purpose)).toEqual(["embed", "draft"]);
   });
 

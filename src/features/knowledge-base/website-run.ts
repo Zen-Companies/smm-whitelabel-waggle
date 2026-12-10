@@ -29,12 +29,21 @@ import { readableWebsite } from "./listing-run";
 
 export const WEBSITE_PROMPT_VERSION = "2026-12-10.1";
 
+/**
+ * One website's whole read (pages, the AI call, saving) stops here (staging QA, 10 Dec): it runs
+ * inside the minute job and the connect kick, which have 60 s for everything. Facts not embedded
+ * by then are embedded by the job's pending step.
+ */
+export const WEBSITE_BUDGET_MS = 20_000;
+
 export interface WebsiteDeps {
   db: ServiceClient;
   llm: LlmClient | null;
   fetch: FetchDeps;
   now?: Date;
   shouldContinue?: () => boolean;
+  /** Tests: a shorter budget. */
+  budgetMs?: number;
 }
 
 /** The pages as numbered sources for the found-facts prompt. Pure. */
@@ -72,6 +81,37 @@ const hostOf = (url: string) => {
   }
 };
 
+/** A read still "reading" after this was stopped half-way (the job or the kick was killed). */
+export const STALE_READING_MS = 5 * 60_000;
+
+/**
+ * Reads stopped half-way are marked failed (staging QA, 10 Dec), so the owner can type the address
+ * again ("Read it" accepts a failed one) instead of a read that never ends. Audited per business.
+ */
+export async function failStaleWebsiteReads(db: ServiceClient, now: Date): Promise<number> {
+  const { data, error } = await db
+    .from("business_listings")
+    // updated_at is left as it is: a search on the same row stopped with it still ends.
+    .update({ website_state: "failed", website_read_at: now.toISOString() })
+    .eq("website_state", "reading")
+    .lt("updated_at", new Date(now.getTime() - STALE_READING_MS).toISOString())
+    .select("tenant_id, website_url");
+  if (error) throw new Error(`stale website reads update failed: ${error.message}`);
+  for (const row of data ?? []) {
+    await writeAudit(db, {
+      tenantId: row.tenant_id,
+      action: "website_read",
+      actor: "system",
+      details: {
+        host: row.website_url ? hostOf(row.website_url) : null,
+        state: "failed",
+        failed: "stopped",
+      },
+    });
+  }
+  return data?.length ?? 0;
+}
+
 /** The job (and the kick after connect or "Read it"): websites waiting to be read. */
 export async function readPendingWebsites(
   deps: WebsiteDeps,
@@ -79,6 +119,9 @@ export async function readPendingWebsites(
 ): Promise<{ read: number; saved: number }> {
   const { db } = deps;
   const now = deps.now ?? new Date();
+  await failStaleWebsiteReads(db, now).catch((err: unknown) =>
+    Sentry.captureException(err, { extra: { step: "website_stale" } }),
+  );
   let query = db
     .from("business_listings")
     .select("tenant_id, website_url, website_from")
@@ -120,7 +163,8 @@ async function readOne(
   now: Date,
 ): Promise<number> {
   const { db } = deps;
-  const site = await readSite(deps.fetch, url);
+  const budget = AbortSignal.timeout(deps.budgetMs ?? WEBSITE_BUDGET_MS);
+  const site = await readSite(deps.fetch, url, { signal: budget });
   const finish = async (state: "done" | "failed", facts: number, model: string | null) => {
     await db
       .from("business_listings")
@@ -171,6 +215,7 @@ async function readOne(
       system: foundFactsSystemPrompt(tenant?.name ?? "the business", "website"),
       prompt: foundFactsUserPrompt(sources),
       mock: () => mockWebsiteFacts(sources),
+      signal: budget,
     });
     model = result.model;
     entries = keepNew(
@@ -203,6 +248,8 @@ async function readOne(
   await finish("done", ids.length, model);
   if (!ids.length) return 0;
   for (const id of ids) {
+    // Out of time: the rest wait for the job's pending step (kb entries without an embedding).
+    if (budget.aborted) break;
     try {
       await embedEntry({ db, llm: deps.llm }, id);
     } catch (err) {
@@ -217,15 +264,28 @@ async function readOne(
   return ids.length;
 }
 
-/** "Have a website or link in bio?" → Read it. False when the address isn't one Waggle reads. */
+/** Addresses an owner may give one business (staging QA, 10 Dec: each one is a read). */
+export const WEBSITES_MAX = 5;
+
+/**
+ * "Have a website or link in bio?" → Read it. False when the address isn't one Waggle reads, or
+ * (`limit`) the business has given WEBSITES_MAX already.
+ */
 export async function addWebsite(
   db: ServiceClient,
   input: { tenantId: string; userId: string; url: string; now?: Date },
-): Promise<{ ok: boolean }> {
+): Promise<{ ok: boolean; limit?: boolean }> {
   const now = input.now ?? new Date();
   const typed = normaliseTypedUrl(input.url);
   const url = typed ? readableWebsite(typed) : null;
   if (!url) return { ok: false };
+  const { count, error: countError } = await db
+    .from("audit_log")
+    .select("id", { count: "exact", head: true })
+    .eq("tenant_id", input.tenantId)
+    .eq("action", "website_added");
+  if (countError) return { ok: false };
+  if ((count ?? 0) >= WEBSITES_MAX) return { ok: false, limit: true };
   const { data: saved } = await db
     .from("business_listings")
     .update({

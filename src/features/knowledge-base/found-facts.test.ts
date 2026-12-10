@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  detailsInQuote,
   directFacts,
   foundFactsOutputSchema,
   foundFactsUserPrompt,
@@ -167,6 +168,33 @@ describe("toFoundEntries (AI output → business info)", () => {
         sources,
       ),
     ).toEqual([]);
+  });
+
+  it("drops an answer or hours whose numbers aren't in the quote (rule 8)", () => {
+    expect(
+      toFoundEntries(
+        output({
+          hours: { text: "Open daily 7am–10pm", from: 0, quote: "Open daily" },
+          answers: [
+            {
+              question: "How early should I order a cake?",
+              answer: "Order whole cakes 5 days ahead for ₱500 off.",
+              from: 1,
+              quote: "order 2 days ahead",
+            },
+          ],
+        }),
+        sources,
+      ),
+    ).toEqual([]);
+  });
+
+  it("checks numbers, phones, emails and links of the fact against the quote", () => {
+    expect(detailsInQuote("Call 0917 555 0142", "Call us: +63 917 555 0142")).toBe(true);
+    expect(detailsInQuote("Call 0917 555 0199", "Call us: +63 917 555 0142")).toBe(false);
+    expect(detailsInQuote("Yes, we deliver.", "We deliver within Makati")).toBe(true);
+    expect(detailsInQuote("Email hi@x.ph", "write to hello@x.ph")).toBe(false);
+    expect(detailsInQuote("Open 9am to 6pm", "Hours: 9am-6pm")).toBe(true);
   });
 
   it("drops facts citing a source that doesn't exist", () => {

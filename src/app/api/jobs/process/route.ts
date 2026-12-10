@@ -197,12 +197,16 @@ export async function POST(request: Request): Promise<Response> {
     });
     // Know the business faster (10 Dec): first connects the kick missed get their Google search,
     // websites waiting are read, and Google's details 30 days after a search are dropped.
-    const listings = await findListingsAfterConnect({
-      db,
-      places: getPlacesClient(),
-      social: getSocialProvider,
-      shouldContinue: () => deadline.remainingMs() > 20_000,
-    }).catch((e: unknown) => {
+    // One per run (staging QA, 10 Dec): a search can take ~20 s; the kick at connect does the rest.
+    const listings = await findListingsAfterConnect(
+      {
+        db,
+        places: getPlacesClient(),
+        social: getSocialProvider,
+        shouldContinue: () => deadline.remainingMs() > 20_000,
+      },
+      { limit: 1 },
+    ).catch((e: unknown) => {
       Sentry.captureException(e);
       return { error: true };
     });

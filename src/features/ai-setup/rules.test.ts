@@ -17,9 +17,21 @@ describe("aiSetupIsOpen: add_answer waits to be checked", () => {
 
 describe("mergeLines", () => {
   it("adds new items under an existing list without repeating one", () => {
-    expect(mergeLines("Flat white: $4.50\nLatte: $5", ["latte: $6", "Mocha: $5.50"])).toBe(
+    expect(mergeLines("Flat white: $4.50\nLatte: $5", ["Mocha: $5.50", "latte"])).toBe(
       "Flat white: $4.50\nLatte: $5\nMocha: $5.50",
     );
     expect(mergeLines("", ["Scones"])).toBe("Scones");
+  });
+  it("a corrected price replaces the old line", () => {
+    expect(mergeLines("Flat white: $4.50\nLatte: $5", ["latte: $6"])).toBe(
+      "Flat white: $4.50\nlatte: $6",
+    );
+  });
+  it("never cuts the owner's lines, and adds whole lines only", () => {
+    const long = Array.from({ length: 300 }, (_, i) => "Item " + i + ": $" + i + ".00").join("\n");
+    expect(mergeLines(long, ["Big cake: $1,250.00"], long.length + 5)).toBe(long);
+    expect(mergeLines(long, ["Big cake: $1,250.00"], 10_000)).toBe(long + "\nBig cake: $1,250.00");
+    const over = "x".repeat(4500);
+    expect(mergeLines(over, ["Tea: $3"])).toBe(over);
   });
 });

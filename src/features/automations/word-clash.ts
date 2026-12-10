@@ -1,3 +1,4 @@
+import { matchedKeyword } from "@/lib/social/keyword-match";
 import type { CommentAutomation } from "@/lib/social/types";
 
 // Teach redesign part 3, decision 7 (10 Dec): the same word in two automations. A one-post
@@ -9,6 +10,19 @@ import type { CommentAutomation } from "@/lib/social/types";
 
 /** "#Book " and "book" are the same word. */
 export const normalWord = (w: string) => w.trim().replace(/^#+/, "").toLowerCase();
+
+/**
+ * Pure: two words a comment can both match (staging QA, 10 Dec): the same word, or one inside the
+ * other as whole words ("BOOK" and "BOOK NOW": a comment "book now" starts both).
+ */
+export function wordsOverlap(a: string, b: string): boolean {
+  const x = normalWord(a);
+  const y = normalWord(b);
+  if (!x || !y) return false;
+  return (
+    x === y || matchedKeyword(x, [y], "word") !== null || matchedKeyword(y, [x], "word") !== null
+  );
+}
 
 type Listed = Pick<
   CommentAutomation,
@@ -42,8 +56,9 @@ export function wordTakenBy(
     }
     if (!a.isActive && !held.has(a.id)) continue;
     for (const k of a.keywords) {
-      const shown = words.get(normalWord(k));
-      if (shown) return { word: shown.toUpperCase(), name: a.name };
+      for (const [w, shown] of words) {
+        if (wordsOverlap(w, k)) return { word: shown.toUpperCase(), name: a.name };
+      }
     }
   }
   return null;

@@ -194,8 +194,14 @@ async function DashboardFeedback() {
  * open brand's, else the open organization (as setup's pages pick it).
  */
 async function PreCardSwitch({ children }: { children: React.ReactNode }) {
-  // Waggle's admins skip the phone step, the card page and "What's waiting" (hotfix 4 Dec).
-  if (await isStaffAdmin()) return children;
+  // Waggle's admins skip the phone step, the card page and "What's waiting" (hotfix 4 Dec). Not
+  // the no-business redirect (staging QA, 10 Dec): without it an app page crashes for them too;
+  // Staff pages stay open.
+  if (await isStaffAdmin()) {
+    const path = (await headers()).get(PATH_HEADER) ?? "/";
+    if (path === "/admin" || path.startsWith("/admin/")) return children;
+    return noBusinessFirst(await openBrandOrgId(), children);
+  }
   const [brandOrg, openOrg, orgs, h] = await Promise.all([
     openBrandOrgId(),
     getOpenOrg(),
@@ -250,8 +256,9 @@ async function noBusinessFirst(brandOrg: string | null, children: React.ReactNod
 
 async function onboardingFirst(h: Headers) {
   const tenant = await getCurrentTenant();
-  // Only those who set the business up are held (a teammate's "Go to Today" never loops).
-  if (!can(tenant.role, "brand.settings")) return;
+  // Only the owner is held (a teammate's "Go to Today" never loops; staging QA, 10 Dec: admins
+  // too, whose Finish later would end the owner's onboarding).
+  if (tenant.role !== "owner") return;
   const { data: t } = await getServiceClient()
     .from("tenants")
     .select("onboarding_done_at")

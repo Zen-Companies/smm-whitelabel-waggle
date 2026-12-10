@@ -4,7 +4,7 @@ import { htmlToText } from "./html";
 import { isBlockedAddress } from "./ip-guard";
 import { mockFetchDeps } from "./mock";
 import { isLinkInBio, isSocialSite, pickLinks, readSite } from "./read-site";
-import { robotsAllows } from "./robots";
+import { robotsAllows, robotsPatternMatches } from "./robots";
 import { checkUrl, normaliseTypedUrl } from "./url-guard";
 
 describe("isBlockedAddress", () => {
@@ -226,6 +226,32 @@ describe("robotsAllows", () => {
     expect(robotsAllows(`User-agent: *\nDisallow: /*.pdf$\n`, "/menu.pdf")).toBe(false);
     expect(robotsAllows(`User-agent: *\nDisallow: /*.pdf$\n`, "/menu.pdf?x")).toBe(true);
   });
+  it("matches * and $ like the rules say", () => {
+    expect(robotsPatternMatches("/", "/anything")).toBe(true);
+    expect(robotsPatternMatches("*", "/x")).toBe(true);
+    expect(robotsPatternMatches("/a$", "/a")).toBe(true);
+    expect(robotsPatternMatches("/a$", "/ab")).toBe(false);
+    expect(robotsPatternMatches("/a*b*b$", "/abb")).toBe(true);
+    expect(robotsPatternMatches("/a*b*b$", "/ab")).toBe(false);
+    expect(robotsPatternMatches("/*/menu", "/en/menu/today")).toBe(true);
+    expect(robotsPatternMatches("/*/menu", "/menu")).toBe(false);
+    expect(robotsPatternMatches("/fish*.php", "/fishheads/catfish.php?x")).toBe(true);
+    expect(robotsPatternMatches("/fish*.php", "/Fish.PHP")).toBe(false);
+    expect(robotsPatternMatches("/*.php$", "/filename.php/")).toBe(false);
+  });
+  it("a rule with many * against a long path finishes fast (no regex backtracking)", () => {
+    const rule = `/${"a*".repeat(400)}b`;
+    const txt = `User-agent: *\nDisallow: ${rule}\nDisallow: ${rule}$\n`;
+    const path = `/${"a".repeat(5_000)}`;
+    const start = performance.now();
+    expect(robotsAllows(txt, path)).toBe(true);
+    expect(performance.now() - start).toBeLessThan(200);
+  });
+  it("ignores rules past the caps", () => {
+    expect(
+      robotsAllows(`User-agent: *\nDisallow: /${"x".repeat(2_000)}\n`, `/${"x".repeat(2_000)}`),
+    ).toBe(true);
+  });
 });
 
 describe("htmlToText", () => {
@@ -238,6 +264,35 @@ describe("htmlToText", () => {
     expect(p.text).toContain("Latte ₱180");
     expect(p.text).not.toContain("alert");
     expect(p.links).toEqual([{ href: "https://sunny.example.com/faq", label: "FAQ" }]);
+  });
+  it("drops comments, keeps an unclosed script's text, and labels links from aria-label", () => {
+    const p = htmlToText(
+      `<!-- hidden --><p>Open <b>daily</b></p><a href="/a" aria-label="Book"><img></a><div>after</div><script>never closed`,
+      "https://sunny.example.com/",
+    );
+    expect(p.title).toBeNull();
+    expect(p.text).toBe("Open daily\nafter\nnever closed");
+    expect(p.links).toEqual([{ href: "https://sunny.example.com/a", label: "Book" }]);
+  });
+  it("a big page of unclosed tags finishes fast (one pass, no regex backtracking)", () => {
+    const pages = [
+      "<script>".repeat(40_000),
+      "<a href=/x>".repeat(30_000),
+      "<!--".repeat(80_000),
+      "<".repeat(300_000),
+      `<a ${'aria-label="'.repeat(30_000)}>`,
+      "<title>".repeat(40_000),
+      "x".repeat(1_000_000) + "<a href=/y>",
+    ];
+    for (const html of pages) {
+      const start = performance.now();
+      htmlToText(html, "https://sunny.example.com/");
+      expect(performance.now() - start).toBeLessThan(500);
+    }
+  });
+  it("reads only the first part of a huge page", () => {
+    const p = htmlToText(`${"a ".repeat(200_000)}<p>tail`, "https://sunny.example.com/");
+    expect(p.text).not.toContain("tail");
   });
 });
 
@@ -290,6 +345,13 @@ describe("readSite", () => {
       "https://sunnyside.example.com/faq",
     ]);
     expect(r.skippedSocial).toEqual(["instagram.com"]);
+  });
+  it("stops when the read's budget runs out", async () => {
+    const r = await readSite(mockFetchDeps(), "https://sunnyside.example.com/", {
+      signal: AbortSignal.abort(),
+    });
+    expect(r.pages).toEqual([]);
+    expect(r.failed).toBe("timeout");
   });
   it("a Linktree: the shop and FAQ, socials skipped", async () => {
     const r = await readSite(mockFetchDeps(), "https://linktr.ee/pixelandpine");

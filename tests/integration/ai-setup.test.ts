@@ -159,17 +159,17 @@ afterAll(async () => {
 describe("get_setup_status: the customers' real questions, anonymised", () => {
   it("lists the questions without any name, handle, number, email or address", async () => {
     const s = (await call(claude, "get_setup_status", {})) as {
-      questions: { question: string; asked: number; answered: boolean }[];
+      questions: { customer_question: string; asked: number; answered: boolean }[];
       next_step: string;
       review_url: string;
     };
     expect(s.review_url).toBe("https://app.test/setup?screen=ai-review");
     expect(s.next_step).toMatch(/^Call save_business_info/);
-    const qs = s.questions.map((q) => q.question);
+    const qs = s.questions.map((q) => q.customer_question);
     expect(qs[0]).toBe("Do you have parking?");
     expect(qs).toContain("Are you open on Sundays?");
     expect(qs.length).toBeGreaterThanOrEqual(4);
-    const all = JSON.stringify(s.questions);
+    const all = JSON.stringify(qs);
     for (const bad of [
       "Maria",
       "Jessica",
@@ -252,9 +252,11 @@ describe("the AI writes: everything waits as to check", () => {
 
     // The status counts the to-check answer.
     const s = (await call(claude, "get_setup_status", {})) as {
-      questions: { question: string; answered: boolean }[];
+      questions: { customer_question: string; answered: boolean }[];
     };
-    expect(s.questions.find((q) => q.question === "Do you have parking?")?.answered).toBe(true);
+    expect(s.questions.find((q) => q.customer_question === "Do you have parking?")?.answered).toBe(
+      true,
+    );
 
     // Audited by ids and counts (rule 11), never the text (rule 10).
     const { data: audit } = await db
@@ -431,5 +433,101 @@ describe("drafting ignores what isn't confirmed, then uses it", () => {
         answer: "Yes, ask at the counter.",
       }),
     ).toMatchObject({ status: "live", title: "Do you have Wi-Fi?" });
+  });
+
+  it("the AI staging again reopens the setup: add_answer and update_answer wait to be checked", async () => {
+    expect(
+      await call(claude, "save_business_info", { area: "Within 5 km of the harbour" }),
+    ).toMatchObject({ status: "to_check" });
+    expect(
+      await call(claude, "add_answer", {
+        question: "Do you sell gift cards?",
+        answer: "Yes, any amount.",
+      }),
+    ).toEqual({ entry_id: null, title: "Do you sell gift cards?", status: "to_check" });
+    const { data: wifi } = await db
+      .from("kb_entries")
+      .select("id, content")
+      .eq("tenant_id", cafe.tenantId)
+      .eq("title", "Do you have Wi-Fi?")
+      .single();
+    expect(
+      await call(claude, "update_answer", {
+        entry_id: wifi!.id,
+        question: "Do you have Wi-Fi?",
+        answer: "Yes, free, no password.",
+      }),
+    ).toEqual({ entry_id: wifi!.id, title: "Do you have Wi-Fi?", status: "to_check" });
+    // The live answer stays as it was until the owner confirms.
+    const { data: still } = await db
+      .from("kb_entries")
+      .select("content")
+      .eq("id", wifi!.id)
+      .single();
+    expect(still!.content).toBe("Yes, ask at the counter.");
+    const titles = (await loadToCheck(db, cafe.tenantId)).map((i) => i.title).sort();
+    expect(titles).toEqual(
+      ["Area you cover", "Do you have Wi-Fi?", "Do you sell gift cards?"].sort(),
+    );
+  });
+
+  it("an item the AI writes again is a new one: Looks right on the screen shown before says it changed", async () => {
+    const shown = await loadToCheck(db, cafe.tenantId);
+    await call(claude, "save_business_info", { area: "Anywhere in the city" });
+    const r = await confirmItems(db, {
+      tenantId: cafe.tenantId,
+      actor: owner.id,
+      itemIds: shown.map((i) => i.id),
+      pricesTicked: [],
+    });
+    expect(r).toEqual({ ok: false, error: "changed" });
+    const now = await loadToCheck(db, cafe.tenantId);
+    expect(now.find((i) => i.field === "area")?.content).toBe("Anywhere in the city");
+    expect(now).toHaveLength(shown.length);
+  });
+
+  it("two Looks right at once save it once: the second says it changed", async () => {
+    const items = await loadToCheck(db, cafe.tenantId);
+    const args = {
+      tenantId: cafe.tenantId,
+      actor: owner.id,
+      itemIds: items.map((i) => i.id),
+      pricesTicked: items.filter((i) => i.price).map((i) => i.id),
+    };
+    const results = await Promise.all([confirmItems(db, args), confirmItems(db, args)]);
+    expect(results.filter((r) => r.ok)).toHaveLength(1);
+    expect(results.filter((r) => !r.ok)).toEqual([{ ok: false, error: "changed" }]);
+    expect(await loadToCheck(db, cafe.tenantId)).toEqual([]);
+    const { data: gift } = await db
+      .from("kb_entries")
+      .select("id")
+      .eq("tenant_id", cafe.tenantId)
+      .eq("title", "Do you sell gift cards?");
+    expect(gift).toHaveLength(1);
+  });
+
+  it("at most 200 items wait: the AI is told to have the owner review first", async () => {
+    const shop = await brand(owner.id, "Full Shop");
+    const ai = { ...claude, brandIds: [shop.tenantId] };
+    expect(await call(ai, "save_business_info", { name: "Full Shop" })).toMatchObject({
+      status: "to_check",
+    });
+    const rows = Array.from({ length: 199 }, (_, n) => ({
+      tenant_id: shop.tenantId,
+      kind: "answer",
+      title: `Question ${n}?`,
+      content: "Yes.",
+      source: "assistant",
+      created_by: owner.id,
+    }));
+    const { error } = await db.from("setup_items").insert(rows);
+    expect(error).toBeNull();
+    expect(await call(ai, "add_answer", { question: "One more?", answer: "No room." })).toEqual({
+      error: "invalid_input",
+    });
+    // Writing one that's already waiting again still works.
+    expect(
+      await call(ai, "add_answer", { question: "Question 3?", answer: "Changed." }),
+    ).toMatchObject({ status: "to_check" });
   });
 });

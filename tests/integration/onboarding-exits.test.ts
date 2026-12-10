@@ -68,6 +68,17 @@ describe("the ways out of onboarding", () => {
     expect(reopensOnboarding((await doneOf(tenantId))?.onboarding_done_how)).toBe(false);
   });
 
+  it("finishing setup ends onboarding as setup_done, and a later pick keeps it done", async () => {
+    const tenantId = await newBusiness();
+    expect(await markOnboardingDone(db, { tenantId, how: "setup_done", userId: null })).toBe(true);
+    const row = await doneOf(tenantId);
+    expect(row?.onboarding_done_how).toBe("setup_done");
+    expect(
+      onboardingGate({ enabled: true, done: !!row?.onboarding_done_at, path: "/today" }),
+    ).toEqual({ kind: "open" });
+    expect(reopensOnboarding(row?.onboarding_done_how)).toBe(false);
+  });
+
   it("the database refuses any other way of ending it", async () => {
     const tenantId = await newBusiness();
     const { error } = await db

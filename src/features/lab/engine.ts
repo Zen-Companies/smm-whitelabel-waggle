@@ -5,6 +5,7 @@ import type { LlmClient } from "@/lib/llm/client";
 import { uncheckedFactIds } from "@/lib/facts";
 import type { AiUsageRecord, UsageRecorder } from "@/lib/llm/usage";
 import type { ServiceClient } from "@/lib/supabase/service";
+import { loadVoiceProfile } from "@/lib/voice";
 
 // Dry run of one message through the pipeline (docs/tdd.md §19, T23): classify → triage →
 // retrieve → draft → grounding → policy(), every step's output returned. It writes nothing but
@@ -130,6 +131,8 @@ export async function previewMessage(
 
   const draftStarted = Date.now();
   try {
+    // The owner's voice, as real replies get it (staging QA, 10 Dec): a try shows what they'd send.
+    const voice = await loadVoiceProfile(deps.db, tenant.id).catch(() => null);
     const generated = await generateDraft(
       { db: deps.db, llm: deps.llm },
       {
@@ -141,6 +144,7 @@ export async function previewMessage(
         text: input.text,
         promptVersion: input.draftPromptVersion,
         history: input.history,
+        voice,
       },
     );
     result.facts = generated.facts.map((f) => ({

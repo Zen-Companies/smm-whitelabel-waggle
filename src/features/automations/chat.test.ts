@@ -141,6 +141,14 @@ describe("rule 8: AI text never invents", () => {
     expect(g("Book here samsstudio.com/book")).toBe("Book here samsstudio.com/book");
     expect(g('{"action":"build"}')).toBeNull();
   });
+  it("checks whole numbers: a 1 isn't vouched for by the owner's 15", () => {
+    const g = (raw: string) =>
+      groundedText(raw, { text: "15% off for comment BOOK, over 1,200", facts, max: 600 });
+    expect(g("15% off!")).toBe("15% off!");
+    expect(g("1% off!")).toBeNull();
+    expect(g("5% off!")).toBeNull();
+    expect(g("Orders over 1200 get 15% off")).toBe("Orders over 1200 get 15% off");
+  });
   it("an invented DM falls back to our template", () => {
     const out: ChatOutput = {
       ...goalOutput({ sends: "booking", words: ["BOOK"] }),

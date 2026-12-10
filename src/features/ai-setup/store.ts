@@ -106,17 +106,40 @@ export async function aiSetupOpen(db: ServiceClient, tenantId: string): Promise<
   return aiSetupIsOpen(await setupRow(db, tenantId));
 }
 
-/** The AI started setting up a brand that hadn't chosen a way yet: it's the AI way now. */
+/**
+ * The AI staged something: the brand's AI setup is open (again) until the owner's next review, so
+ * add_answer and update_answer wait to be checked too (staging QA, 10 Dec: before, only a brand
+ * with no way chosen and setup not done opened it, so a finished or reviewed brand's answers went
+ * live unchecked in the middle of "Set up my Waggle").
+ */
 async function markAiWay(db: ServiceClient, tenantId: string, now = new Date()) {
-  await db
+  const row = await setupRow(db, tenantId);
+  if (aiSetupIsOpen(row)) return;
+  const { error } = await db
     .from("tenants")
-    .update({ teach_way: "ai", ai_setup_started_at: now.toISOString() })
-    .eq("id", tenantId)
-    .is("teach_way", null)
-    .is("setup_done_at", null);
+    .update({
+      teach_way: "ai",
+      ai_setup_started_at: now.toISOString(),
+      ai_setup_reviewed_at: null,
+    })
+    .eq("id", tenantId);
+  if (error) throw new Error(`opening the AI setup failed: ${error.message}`);
 }
 
 // ---------- writing "to check" items ----------
+
+/** Items waiting for the owner at most (staging QA, 10 Dec): the review shows 200. */
+export const SETUP_ITEMS_MAX = 200;
+
+/** Thrown when SETUP_ITEMS_MAX items already wait: the owner reviews before more are added. */
+export class SetupItemsFullError extends Error {
+  constructor() {
+    super(
+      `${SETUP_ITEMS_MAX} items are already waiting for the owner's check. Ask them to review them at review_url before adding more.`,
+    );
+    this.name = "SetupItemsFullError";
+  }
+}
 
 async function upsertItem(
   db: ServiceClient,
@@ -136,18 +159,23 @@ async function upsertItem(
   if (e1) throw new Error(`setup item lookup failed: ${e1.message}`);
   const now = new Date().toISOString();
   if (existing) {
+    // Written again: a new item replaces the one waiting (staging QA, 10 Dec). Never the same id
+    // with new words, or a review screen opened before could confirm (and tick prices of) what
+    // the owner never saw; with a new id, Looks right on the old screen says it changed.
     const { error } = await db
       .from("setup_items")
-      .update({
-        ...values,
-        source: w.source,
-        client_name: w.clientName,
-        created_by: w.actor,
-        updated_at: now,
-      })
-      .eq("id", existing.id);
+      .update({ status: "discarded", updated_at: now })
+      .eq("id", existing.id)
+      .eq("status", "to_check");
     if (error) throw new Error(`setup item update failed: ${error.message}`);
-    return existing.id;
+  } else {
+    const { count, error: countError } = await db
+      .from("setup_items")
+      .select("id", { count: "exact", head: true })
+      .eq("tenant_id", w.tenantId)
+      .eq("status", "to_check");
+    if (countError) throw new Error(`setup items count failed: ${countError.message}`);
+    if ((count ?? 0) >= SETUP_ITEMS_MAX) throw new SetupItemsFullError();
   }
   const { data, error } = await db
     .from("setup_items")
@@ -247,17 +275,22 @@ export async function stagePaste(
   p: ParsedSetup,
 ): Promise<{ saved: number }> {
   let saved = 0;
-  if (Object.keys(p.business).length || p.offers.length) {
-    const r = await stageBusinessInfo(db, w, { ...p.business, offers: p.offers });
-    saved += r.ids.length;
-  }
-  if (p.voice) {
-    await stageVoice(db, w, p.voice);
-    saved++;
-  }
-  for (const a of p.answers) {
-    await stageAnswer(db, w, a);
-    saved++;
+  try {
+    if (Object.keys(p.business).length || p.offers.length) {
+      const r = await stageBusinessInfo(db, w, { ...p.business, offers: p.offers });
+      saved += r.ids.length;
+    }
+    if (p.voice) {
+      await stageVoice(db, w, p.voice);
+      saved++;
+    }
+    for (const a of p.answers) {
+      await stageAnswer(db, w, a);
+      saved++;
+    }
+  } catch (error) {
+    // Full: what fit is kept for the review (the rest isn't added).
+    if (!(error instanceof SetupItemsFullError)) throw error;
   }
   return { saved };
 }
@@ -410,6 +443,43 @@ export async function confirmItems(
   const check = canConfirm(items, input.pricesTicked);
   if (!check.ok) return { ok: false, error: check.reason, unticked: check.unticked };
 
+  // Claimed first (staging QA, 10 Dec): a second Looks right at the same time finds them taken
+  // and says it changed, instead of saving everything twice. Put back if anything fails.
+  const ids = items.map((i) => i.id);
+  const { data: claimed, error: claimError } = await db
+    .from("setup_items")
+    .update({ status: "confirmed", confirmed_at: now, confirmed_by: input.actor, updated_at: now })
+    .eq("tenant_id", input.tenantId)
+    .eq("status", "to_check")
+    .in("id", ids)
+    .select("id");
+  if (claimError) throw new Error(`setup items claim failed: ${claimError.message}`);
+  const release = async (which: string[]) => {
+    if (!which.length) return;
+    await db
+      .from("setup_items")
+      .update({ status: "to_check", confirmed_at: null, confirmed_by: null })
+      .eq("tenant_id", input.tenantId)
+      .in("id", which);
+  };
+  if ((claimed ?? []).length !== ids.length) {
+    await release((claimed ?? []).map((c) => c.id));
+    return { ok: false, error: "changed" };
+  }
+  try {
+    return await confirmClaimed(db, { ...input, now, items });
+  } catch (error) {
+    await release(ids);
+    throw error;
+  }
+}
+
+async function confirmClaimed(
+  db: ServiceClient,
+  input: { tenantId: string; actor: string; now: string; items: SetupItem[] },
+): Promise<ConfirmResult> {
+  const { now, items } = input;
+
   const kbOf = new Map<string, string>();
   const base = { tenantId: input.tenantId, actor: input.actor, now };
   let type: string | null = null;
@@ -474,15 +544,11 @@ export async function confirmItems(
   }
 
   for (const i of items) {
+    const kbEntryId = kbOf.get(i.id);
+    if (!kbEntryId) continue;
     const { error } = await db
       .from("setup_items")
-      .update({
-        status: "confirmed",
-        confirmed_at: now,
-        confirmed_by: input.actor,
-        kb_entry_id: kbOf.get(i.id) ?? null,
-        updated_at: now,
-      })
+      .update({ kb_entry_id: kbEntryId })
       .eq("id", i.id)
       .eq("tenant_id", input.tenantId);
     if (error) throw new Error(`setup item confirm failed: ${error.message}`);

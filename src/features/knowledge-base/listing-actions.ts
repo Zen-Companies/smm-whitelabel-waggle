@@ -103,6 +103,12 @@ export async function addWebsiteAction(input: unknown): Promise<ListingActionRes
     url: parsed.data.url,
   });
   if (!r.ok) {
+    if (r.limit) {
+      return {
+        ok: false,
+        error: "Waggle reads up to 5 addresses per business. Add the rest in Business info.",
+      };
+    }
     return { ok: false, error: "Waggle can't open that address. Check it and try again." };
   }
   readWebsiteLater(tenant.id);

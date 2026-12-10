@@ -1,13 +1,15 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { syncFactChanges } from "@/features/automations/fact-sync-store";
 import {
+  automationsPaused,
+  holdWhilePaused,
   loadHolds,
   setAutomationsPaused,
   syncAccountAutomations,
 } from "@/features/automations/holds-store";
 import { MockSocialProvider } from "@/lib/social/mock";
-import type { CommentAutomationInput } from "@/lib/social/types";
+import { SocialProviderError, type CommentAutomationInput } from "@/lib/social/types";
 import { anonClient, serviceClient, uniqueEmail } from "./helpers";
 
 // Teach Waggle → Automations, part 3 (decisions 11, 12, 13 of 10 Dec), against local Supabase
@@ -114,6 +116,96 @@ describe("Pause automations (decision 11)", () => {
   });
 });
 
+describe("When Zernio refuses a switch (staging QA, 10 Dec)", () => {
+  const refuseOnce = () =>
+    vi.spyOn(social, "updateCommentAutomation").mockRejectedValueOnce(
+      new SocialProviderError("Zernio updateCommentAutomation failed (503)", {
+        status: 503,
+        ambiguous: true,
+      }),
+    );
+  const pausedFlag = async () =>
+    (await db.from("tenants").select("automations_paused").eq("id", tenantId).single()).data!
+      .automations_paused;
+
+  it("a pause Zernio refused isn't saved, and trying again finishes it", async () => {
+    const a = await make({ on: true });
+    const b = await make({ on: true, keywords: ["MENU"], name: "Menu on MENU" });
+    refuseOnce();
+    await expect(
+      setAutomationsPaused({ db, social }, { tenantId, profileId, paused: true, actor: userId }),
+    ).rejects.toThrow();
+    expect(await pausedFlag()).toBe(false);
+    vi.restoreAllMocks();
+    await setAutomationsPaused(
+      { db, social },
+      { tenantId, profileId, paused: true, actor: userId },
+    );
+    expect(await pausedFlag()).toBe(true);
+    expect((await get(a)).isActive).toBe(false);
+    expect((await get(b)).isActive).toBe(false);
+
+    // Turning back on: one refused keeps its hold (not off for good), and the next try brings it.
+    refuseOnce();
+    await expect(
+      setAutomationsPaused({ db, social }, { tenantId, profileId, paused: false, actor: userId }),
+    ).rejects.toThrow();
+    vi.restoreAllMocks();
+    expect(await pausedFlag()).toBe(true);
+    expect((await loadHolds(db, tenantId)).length).toBe(1);
+    await setAutomationsPaused(
+      { db, social },
+      { tenantId, profileId, paused: false, actor: userId },
+    );
+    expect(await pausedFlag()).toBe(false);
+    expect((await get(a)).isActive).toBe(true);
+    expect((await get(b)).isActive).toBe(true);
+    expect(await loadHolds(db, tenantId)).toEqual([]);
+    await social.deleteCommentAutomation({ id: a });
+    await social.deleteCommentAutomation({ id: b });
+  });
+
+  it("one deleted in Zernio loses its hold, and the rest come back on", async () => {
+    const a = await make({ on: true });
+    await setAutomationsPaused(
+      { db, social },
+      { tenantId, profileId, paused: true, actor: userId },
+    );
+    await social.deleteCommentAutomation({ id: a });
+    await setAutomationsPaused(
+      { db, social },
+      { tenantId, profileId, paused: false, actor: userId },
+    );
+    expect(await pausedFlag()).toBe(false);
+    expect(await loadHolds(db, tenantId)).toEqual([]);
+  });
+});
+
+describe("Made or turned on while automations are paused (staging QA, 10 Dec)", () => {
+  it("waits off with a paused hold, and comes on with the rest", async () => {
+    await setAutomationsPaused(
+      { db, social },
+      { tenantId, profileId, paused: true, actor: userId },
+    );
+    expect(await automationsPaused(db, tenantId)).toBe(true);
+    const later = await make({ on: false });
+    await holdWhilePaused(db, { tenantId, item: { kind: "comment", id: later }, actor: userId });
+    // Twice (a double tap) keeps one hold.
+    await holdWhilePaused(db, { tenantId, item: { kind: "comment", id: later }, actor: userId });
+    expect((await loadHolds(db, tenantId)).filter((h) => h.automationId === later)).toEqual([
+      expect.objectContaining({ reason: "paused" }),
+    ]);
+    expect((await get(later)).isActive).toBe(false);
+    await setAutomationsPaused(
+      { db, social },
+      { tenantId, profileId, paused: false, actor: userId },
+    );
+    expect((await get(later)).isActive).toBe(true);
+    expect(await loadHolds(db, tenantId)).toEqual([]);
+    await social.deleteCommentAutomation({ id: later });
+  });
+});
+
 describe("A disconnected account (decision 12)", () => {
   const runUntil = async (done: () => Promise<boolean>) => {
     for (let i = 0; i < 10 && !(await done()); i += 1) {
@@ -163,6 +255,64 @@ describe("A disconnected account (decision 12)", () => {
     expect((await get(fb)).isActive).toBe(true);
     expect((await get(igOff)).isActive).toBe(false);
     for (const id of [ig, fb, igOff]) await social.deleteCommentAutomation({ id });
+  });
+});
+
+describe("The account step's limits (staging QA, 10 Dec)", () => {
+  it("an account Zernio refuses waits 15 minutes; out of time, it stops between switches", async () => {
+    const a = await make({ on: true });
+    await db.from("social_accounts").update({ status: "disconnected" }).eq("id", igAccountId);
+    const refuse = vi.spyOn(social, "updateCommentAutomation").mockRejectedValue(
+      new SocialProviderError("Zernio updateCommentAutomation failed (503)", {
+        status: 503,
+        ambiguous: true,
+      }),
+    );
+    const now = new Date();
+    await syncAccountAutomations({ db, social: () => social, now });
+    const row = async () =>
+      (
+        await db
+          .from("social_accounts")
+          .select("automations_held, automations_sync_failed_at")
+          .eq("id", igAccountId)
+          .single()
+      ).data!;
+    expect((await row()).automations_held).toBe(false);
+    expect((await row()).automations_sync_failed_at).not.toBeNull();
+    // Within 15 minutes: not tried again.
+    refuse.mockClear();
+    await syncAccountAutomations({
+      db,
+      social: () => social,
+      now: new Date(now.getTime() + 60_000),
+    });
+    expect(refuse).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+    // Out of time: nothing switched, nothing marked done.
+    await syncAccountAutomations({
+      db,
+      social: () => social,
+      now: new Date(now.getTime() + 16 * 60_000),
+      shouldContinue: (() => {
+        let calls = 0;
+        return () => (calls += 1) <= 1;
+      })(),
+    });
+    expect((await row()).automations_held).toBe(false);
+    expect((await get(a)).isActive).toBe(true);
+    // Later, with time: done, and the failure forgotten.
+    await syncAccountAutomations({
+      db,
+      social: () => social,
+      now: new Date(now.getTime() + 16 * 60_000),
+    });
+    expect(await row()).toEqual({ automations_held: true, automations_sync_failed_at: null });
+    expect((await get(a)).isActive).toBe(false);
+    await db.from("social_accounts").update({ status: "active" }).eq("id", igAccountId);
+    await syncAccountAutomations({ db, social: () => social });
+    expect((await get(a)).isActive).toBe(true);
+    await social.deleteCommentAutomation({ id: a });
   });
 });
 
@@ -221,6 +371,30 @@ describe("Business info changes (decision 13)", () => {
     expect(back.isActive).toBe(true);
     expect(back.dmMedia).toEqual({ type: "image", url: "https://s/m2.jpg" });
     expect(await loadHolds(db, tenantId)).toEqual([]);
+    await social.deleteCommentAutomation({ id: photo });
+  });
+
+  it("a change Zernio refused is counted, so the old menu photo file isn't deleted", async () => {
+    const photo = await make({
+      on: true,
+      keywords: ["MENU"],
+      name: "Menu on MENU",
+      dmMessage: "Here's our menu!",
+      button: undefined,
+      dmMedia: { type: "image", url: "https://s/m1.jpg" },
+    });
+    vi.spyOn(social, "updateCommentAutomation").mockRejectedValueOnce(
+      new SocialProviderError("Zernio updateCommentAutomation failed (503)", {
+        status: 503,
+        ambiguous: true,
+      }),
+    );
+    const r = await syncFactChanges({ db, social }, ctx(), before, {
+      ...before,
+      menuPhoto: "https://s/m2.jpg",
+    });
+    vi.restoreAllMocks();
+    expect(r).toMatchObject({ updated: 0, failed: 1 });
     await social.deleteCommentAutomation({ id: photo });
   });
 });

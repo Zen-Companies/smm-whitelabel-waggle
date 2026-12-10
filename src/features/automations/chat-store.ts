@@ -27,6 +27,7 @@ export async function chatAllowed(
   tenantId: string,
 ): Promise<"ok" | "limited" | "capped"> {
   const since = new Date(Date.now() - 3_600_000).toISOString();
+  // Never a raw error on the chat (staging QA, 10 Dec): unknown counts as the limit.
   const [{ count, error }, spend] = await Promise.all([
     db
       .from("audit_log")
@@ -35,8 +36,9 @@ export async function chatAllowed(
       .eq("action", CHAT_TYPED_ACTION)
       .not("details->>outcome", "in", `(${NOT_AI.join(",")})`)
       .gte("created_at", since),
-    loadTenantAiSpend(db, tenantId, new Date()),
+    loadTenantAiSpend(db, tenantId, new Date()).catch(() => null),
   ]);
+  if (!spend) return "limited";
   if (spend.level === "reached") return "capped";
   if (error) return "limited";
   return (count ?? 0) < CHAT_PER_HOUR ? "ok" : "limited";
@@ -100,10 +102,11 @@ export async function loadDraftIds(db: ServiceClient, tenantId: string): Promise
     .select("action, details")
     .eq("tenant_id", tenantId)
     .in("action", ["automation_drafted", "automation_turned_on"])
-    .order("created_at", { ascending: true })
+    // The newest 2000, read oldest first (staging QA, 10 Dec: the oldest 2000 missed new drafts).
+    .order("created_at", { ascending: false })
     .limit(2000);
   const drafts = new Set<string>();
-  for (const row of data ?? []) {
+  for (const row of [...(data ?? [])].reverse()) {
     const d = row.details as { automationId?: unknown } | null;
     const id = typeof d?.automationId === "string" ? d.automationId : null;
     if (!id) continue;

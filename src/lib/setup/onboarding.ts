@@ -18,8 +18,11 @@ export type OnboardingExit = (typeof ONBOARDING_EXITS)[number];
 export const isOnboardingExit = (v: unknown): v is OnboardingExit =>
   typeof v === "string" && (ONBOARDING_EXITS as readonly string[]).includes(v);
 
-/** Where a way out lands: the owner's home (Today; Free's home redirects there too). */
-const EXIT_HOMES = ["/today", "/catch-up"];
+/**
+ * Where a way out lands: the owner's home (Today; Free's home redirects there too), or the Inbox
+ * with its welcome pop-up (setup's end card in Free mode, "Go to my inbox").
+ */
+const EXIT_HOMES = ["/today", "/catch-up", "/inbox?welcome=1"];
 
 /** Pure: the page a way out opens: one of the homes, else Today. */
 export function exitHome(to: unknown): string {
@@ -65,10 +68,12 @@ export function onboardingGate(input: {
  * my home, or "left" before 10 Dec) and then picks where to start on setup's choice (browser Back
  * to it, or a saved tab) is onboarding again: reopened, so setup's next screens and their Back
  * lead through setup instead of the app's assistant with "← Today". A first win, setup finished
- * or an older business stays done.
+ * or an older business stays done. So does one whose setup is finished, however it left
+ * (staging QA, 10 Dec): setup has nothing left to lead them through, and reopening it locked
+ * them in (after Skip for now, setup sends them to the Inbox, which the gate sent back).
  */
-export function reopensOnboarding(how: string | null | undefined): boolean {
-  return how === "left" || isOnboardingExit(how);
+export function reopensOnboarding(how: string | null | undefined, setupDone = false): boolean {
+  return !setupDone && (how === "left" || isOnboardingExit(how));
 }
 
 /** Marks the business through onboarding, once (true when this call did it). Audited. */
