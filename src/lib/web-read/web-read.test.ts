@@ -4,7 +4,7 @@ import { htmlToText } from "./html";
 import { isBlockedAddress } from "./ip-guard";
 import { mockFetchDeps } from "./mock";
 import { isLinkInBio, isSocialSite, pickLinks, readSite } from "./read-site";
-import { robotsAllows } from "./robots";
+import { robotsAllows, robotsPatternMatches } from "./robots";
 import { checkUrl, normaliseTypedUrl } from "./url-guard";
 
 describe("isBlockedAddress", () => {
@@ -225,6 +225,32 @@ describe("robotsAllows", () => {
     expect(robotsAllows(`User-agent: *\nDisallow:\n`, "/prices")).toBe(true);
     expect(robotsAllows(`User-agent: *\nDisallow: /*.pdf$\n`, "/menu.pdf")).toBe(false);
     expect(robotsAllows(`User-agent: *\nDisallow: /*.pdf$\n`, "/menu.pdf?x")).toBe(true);
+  });
+  it("matches * and $ like the rules say", () => {
+    expect(robotsPatternMatches("/", "/anything")).toBe(true);
+    expect(robotsPatternMatches("*", "/x")).toBe(true);
+    expect(robotsPatternMatches("/a$", "/a")).toBe(true);
+    expect(robotsPatternMatches("/a$", "/ab")).toBe(false);
+    expect(robotsPatternMatches("/a*b*b$", "/abb")).toBe(true);
+    expect(robotsPatternMatches("/a*b*b$", "/ab")).toBe(false);
+    expect(robotsPatternMatches("/*/menu", "/en/menu/today")).toBe(true);
+    expect(robotsPatternMatches("/*/menu", "/menu")).toBe(false);
+    expect(robotsPatternMatches("/fish*.php", "/fishheads/catfish.php?x")).toBe(true);
+    expect(robotsPatternMatches("/fish*.php", "/Fish.PHP")).toBe(false);
+    expect(robotsPatternMatches("/*.php$", "/filename.php/")).toBe(false);
+  });
+  it("a rule with many * against a long path finishes fast (no regex backtracking)", () => {
+    const rule = `/${"a*".repeat(400)}b`;
+    const txt = `User-agent: *\nDisallow: ${rule}\nDisallow: ${rule}$\n`;
+    const path = `/${"a".repeat(5_000)}`;
+    const start = performance.now();
+    expect(robotsAllows(txt, path)).toBe(true);
+    expect(performance.now() - start).toBeLessThan(200);
+  });
+  it("ignores rules past the caps", () => {
+    expect(
+      robotsAllows(`User-agent: *\nDisallow: /${"x".repeat(2_000)}\n`, `/${"x".repeat(2_000)}`),
+    ).toBe(true);
   });
 });
 
