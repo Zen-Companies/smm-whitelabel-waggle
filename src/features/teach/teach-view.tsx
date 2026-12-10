@@ -152,7 +152,7 @@ export async function TeachView({
         <span className="text-ink-2 min-w-[200px] flex-1 text-sm">
           Type what a customer might say and see Waggle&apos;s reply. Nothing gets posted.
         </span>
-        <span className="action-link with-arrow">Open the Lab</span>
+        <span className="action-link with-arrow">Open Testing</span>
       </Link>
 
       {replies && (

@@ -108,7 +108,7 @@ export async function CostView() {
           Monthly AI cap
         </h2>
         <p className="meta">
-          AI spend this calendar month, not counting the Lab. At the cap, messages are still sorted
+          AI spend this calendar month, not counting Testing. At the cap, messages are still sorted
           but no reply is drafted; they go to For you.
         </p>
         <p className="meta">Default cap: ${defaultCap} a month</p>

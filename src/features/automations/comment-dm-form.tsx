@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { platformLabel } from "@/lib/social/platforms";
 import type { CommentAutomation } from "@/lib/social/types";
 import { saveCommentDm, type AutomationFormState } from "./actions";
+import type { CommentDraft } from "./cards";
 import { canDm } from "./comment-dm";
 
 export type AutomationAccount = { zernioId: string; platform: string; username: string | null };
@@ -21,10 +22,13 @@ const shown = (s: string | null) => (s ?? "").replace(/\{\{\s*first_name\s*\}\}/
 export function CommentDmForm({
   accounts,
   editing,
+  draft = null,
   onDone,
 }: {
   accounts: AutomationAccount[];
   editing: CommentAutomation | null;
+  /** A new one's starting values (an Inbox suggestion on Automations). */
+  draft?: CommentDraft | null;
   onDone?: () => void;
 }) {
   const [state, action, pending] = useActionState<AutomationFormState, FormData>(
@@ -53,7 +57,7 @@ export function CommentDmForm({
         <label htmlFor="ca-name" className="text-sm font-medium">
           Name
         </label>
-        <input id="ca-name" name="name" defaultValue={editing?.name ?? ""} placeholder="Comment “MENU” → DM the menu" className="field" required />
+        <input id="ca-name" name="name" defaultValue={editing?.name ?? draft?.name ?? ""} placeholder="Comment “MENU” → DM the menu" className="field" required />
         {err("name")}
       </div>
       <div className="flex flex-col gap-1.5">
@@ -87,8 +91,8 @@ export function CommentDmForm({
         <label htmlFor="ca-words" className="text-sm font-medium">
           Words that start it
         </label>
-        <input id="ca-words" name="keywords" defaultValue={editing?.keywords.join(", ") ?? ""} placeholder="MENU, price" className="field" />
-        <select name="matchMode" defaultValue={editing?.matchMode ?? "contains"} className="field" aria-label="How words match">
+        <input id="ca-words" name="keywords" defaultValue={(editing?.keywords ?? draft?.keywords)?.join(", ") ?? ""} placeholder="MENU, price" className="field" />
+        <select name="matchMode" defaultValue={editing?.matchMode ?? draft?.matchMode ?? "contains"} className="field" aria-label="How words match">
           <option value="contains">Anywhere in the comment</option>
           <option value="word">As a whole word</option>
           <option value="exact">The whole comment, exactly</option>
@@ -101,7 +105,7 @@ export function CommentDmForm({
             <label htmlFor="ca-dm" className="text-sm font-medium">
               Message they get
             </label>
-            <textarea id="ca-dm" name="dmMessage" rows={3} defaultValue={shown(editing?.dmMessage ?? null)} placeholder="Hi {first name}! Here's our menu 👉 harbourbean.ph/menu" className="field min-h-20 py-2.5" />
+            <textarea id="ca-dm" name="dmMessage" rows={3} defaultValue={shown(editing?.dmMessage ?? draft?.dmMessage ?? null)} placeholder="Hi {first name}! Here's our menu 👉 harbourbean.ph/menu" className="field min-h-20 py-2.5" />
             <span className="meta">{"{first name}"} is filled in for each person.</span>
             {err("dmMessage")}
           </div>

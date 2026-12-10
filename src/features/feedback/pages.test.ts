@@ -9,7 +9,7 @@ describe("pageInfo", () => {
       name: "Insights",
     });
     expect(pageInfo("/contacts/leads")).toMatchObject({ page: "leads", name: "Leads" });
-    expect(pageInfo("/teach/lab")).toMatchObject({ page: "lab", name: "Lab" });
+    expect(pageInfo("/teach/lab")).toMatchObject({ page: "lab", name: "Testing" });
     expect(pageInfo("/inbox/items/123")).toMatchObject({ page: "inbox", name: "Inbox" });
     expect(pageInfo("/teach/business-info")).toMatchObject({
       page: "knowledge-base",

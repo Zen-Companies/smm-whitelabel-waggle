@@ -99,7 +99,7 @@ export async function AutonomyCard({
         >
           <FlaskConical strokeWidth={1.75} className="size-5 shrink-0" aria-hidden />
           <span className="flex flex-col">
-            <span className="font-semibold">Not sure yet? Try it in Lab</span>
+            <span className="font-semibold">Not sure yet? Try it in Testing</span>
             <span className="text-ink-2 text-sm">
               Try a message and see whether Waggle is ready to reply on its own.
             </span>

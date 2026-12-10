@@ -7,7 +7,7 @@ const TABS = [
   { key: "/teach", href: "/teach", label: "Overview" },
   { key: "/teach/business-info", href: "/teach/business-info", label: "Business info" },
   { key: "/teach/automations", href: "/teach/automations", label: "Automations" },
-  { key: "/teach/lab", href: "/teach/lab", label: "Lab" },
+  { key: "/teach/lab", href: "/teach/lab", label: "Testing" },
 ] as const;
 
 /** Pure: the tab for a path. Overview only on /teach itself; the parts own their sub-paths. */
