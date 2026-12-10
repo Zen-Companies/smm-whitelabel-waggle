@@ -3,11 +3,16 @@ import { Suspense } from "react";
 import { Brand } from "@/components/app/brand";
 import { hasBusiness, loadUserPhone, phoneNext, PhoneScreenForm } from "@/features/account";
 import { Feedback, HelpButton } from "@/features/feedback";
+import { signOut } from "@/features/tenants";
 import { getCurrentUser } from "@/lib/supabase/server";
 import { recordScreen } from "@/lib/journey";
 import { getServiceClient } from "@/lib/supabase/service";
 
 export const metadata = { title: "Your mobile number" };
+
+/** The same header links as setup's (Need help?, Sign out): 44px targets. */
+const HEADER_LINK =
+  "text-ink-2 hover:text-ink inline-flex min-h-11 shrink-0 cursor-pointer items-center px-2 text-sm font-medium no-underline";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -44,9 +49,15 @@ export default function PhonePage(props: { searchParams: SearchParams }) {
       <header className="border-line bg-surface border-b">
         <div className="mx-auto flex min-h-14 max-w-[1240px] items-center justify-between px-4 md:px-8">
           <Brand />
-          <HelpButton className="text-ink-2 hover:text-ink min-h-11 text-sm font-medium">
-            Need help?
-          </HelpButton>
+          <div className="-mr-2 flex shrink-0 items-center gap-1 sm:gap-2">
+            <HelpButton className={HEADER_LINK}>Need help?</HelpButton>
+            {/* A quiet way out, like Connect's (owner, 10 Dec). The number stays required: no Skip. */}
+            <form action={signOut}>
+              <button type="submit" className={HEADER_LINK}>
+                Sign out
+              </button>
+            </form>
+          </div>
         </div>
       </header>
       <main className="mx-auto flex w-full max-w-[460px] flex-1 flex-col px-4 pt-8 md:flex-none md:pt-12">
