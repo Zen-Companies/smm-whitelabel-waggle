@@ -258,6 +258,64 @@ describe("A disconnected account (decision 12)", () => {
   });
 });
 
+describe("The account step's limits (staging QA, 10 Dec)", () => {
+  it("an account Zernio refuses waits 15 minutes; out of time, it stops between switches", async () => {
+    const a = await make({ on: true });
+    await db.from("social_accounts").update({ status: "disconnected" }).eq("id", igAccountId);
+    const refuse = vi.spyOn(social, "updateCommentAutomation").mockRejectedValue(
+      new SocialProviderError("Zernio updateCommentAutomation failed (503)", {
+        status: 503,
+        ambiguous: true,
+      }),
+    );
+    const now = new Date();
+    await syncAccountAutomations({ db, social: () => social, now });
+    const row = async () =>
+      (
+        await db
+          .from("social_accounts")
+          .select("automations_held, automations_sync_failed_at")
+          .eq("id", igAccountId)
+          .single()
+      ).data!;
+    expect((await row()).automations_held).toBe(false);
+    expect((await row()).automations_sync_failed_at).not.toBeNull();
+    // Within 15 minutes: not tried again.
+    refuse.mockClear();
+    await syncAccountAutomations({
+      db,
+      social: () => social,
+      now: new Date(now.getTime() + 60_000),
+    });
+    expect(refuse).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+    // Out of time: nothing switched, nothing marked done.
+    await syncAccountAutomations({
+      db,
+      social: () => social,
+      now: new Date(now.getTime() + 16 * 60_000),
+      shouldContinue: (() => {
+        let calls = 0;
+        return () => (calls += 1) <= 1;
+      })(),
+    });
+    expect((await row()).automations_held).toBe(false);
+    expect((await get(a)).isActive).toBe(true);
+    // Later, with time: done, and the failure forgotten.
+    await syncAccountAutomations({
+      db,
+      social: () => social,
+      now: new Date(now.getTime() + 16 * 60_000),
+    });
+    expect(await row()).toEqual({ automations_held: true, automations_sync_failed_at: null });
+    expect((await get(a)).isActive).toBe(false);
+    await db.from("social_accounts").update({ status: "active" }).eq("id", igAccountId);
+    await syncAccountAutomations({ db, social: () => social });
+    expect((await get(a)).isActive).toBe(true);
+    await social.deleteCommentAutomation({ id: a });
+  });
+});
+
 describe("Business info changes (decision 13)", () => {
   const before = { links: { booking: "samsstudio.com/book" }, menuPhoto: "https://s/m1.jpg" };
   const ctx = () => ({ tenantId, profileId, actor: userId });

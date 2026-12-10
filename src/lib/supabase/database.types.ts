@@ -3538,6 +3538,7 @@ export type Database = {
       social_accounts: {
         Row: {
           automations_held: boolean
+          automations_sync_failed_at: string | null
           backfill_from: string | null
           created_at: string
           id: string
@@ -3557,6 +3558,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           automations_held?: boolean
+          automations_sync_failed_at?: string | null
           backfill_from?: string | null
           created_at?: string
           id?: string
@@ -3575,6 +3577,7 @@ export type Database = {
         }
         Update: {
           automations_held?: boolean
+          automations_sync_failed_at?: string | null
           backfill_from?: string | null
           created_at?: string
           id?: string

@@ -89,6 +89,10 @@ export async function loadSwitchables(
   };
 }
 
+/** Zernio no longer has it (deleted there): nothing to switch. */
+const isGone = (error: unknown) =>
+  error instanceof SocialProviderError && error.details.status === 404;
+
 /** Switches one automation on or off in Zernio. */
 export async function switchAutomation(
   social: SocialProvider,
@@ -119,17 +123,26 @@ export async function holdAutomations(
     socialAccountId?: string | null;
     fact?: { fact: HeldFact; value: string } | null;
     actor: string;
+    /** Out of time: stops before the next switch (`stopped`); the next run goes on. */
+    shouldContinue?: () => boolean;
   },
-): Promise<{ held: number; failed: number }> {
+): Promise<{ held: number; failed: number; stopped?: boolean }> {
   const existing = await loadHolds(deps.db, input.tenantId);
   const { hold } = toHold(input.items, existing, input.inScope);
   let held = 0;
   let failed = 0;
+  let stopped = false;
   for (const item of hold) {
+    if (input.shouldContinue && !input.shouldContinue()) {
+      stopped = true;
+      break;
+    }
     if (item.on) {
       try {
         await switchAutomation(deps.social, item, false);
       } catch (error) {
+        // Deleted in Zernio: nothing to switch off or hold.
+        if (isGone(error)) continue;
         failed += 1;
         Sentry.captureException(error, {
           extra: { tenantId: input.tenantId, automationId: item.id, step: "holdAutomations" },
@@ -175,12 +188,8 @@ export async function holdAutomations(
       },
     });
   }
-  return { held, failed };
+  return { held, failed, ...(stopped ? { stopped } : {}) };
 }
-
-/** Zernio no longer has it (deleted there): nothing to switch back on. */
-const isGone = (error: unknown) =>
-  error instanceof SocialProviderError && error.details.status === 404;
 
 /**
  * Lifts the holds that match: those automations with no hold left go back on. Before going back
@@ -197,8 +206,10 @@ export async function liftHolds(
     reason: HoldReason;
     actor: string;
     before?: (hold: Hold) => Promise<void>;
+    /** Out of time: the rest keep their holds (`stopped`); the next run goes on. */
+    shouldContinue?: () => boolean;
   },
-): Promise<{ restored: number; failed: number }> {
+): Promise<{ restored: number; failed: number; stopped?: boolean }> {
   const all = await loadHolds(deps.db, input.tenantId);
   const lifted = all.filter((h) => h.reason === input.reason && input.match(h));
   if (!lifted.length) return { restored: 0, failed: 0 };
@@ -216,7 +227,13 @@ export async function liftHolds(
   let restored = 0;
   let failed = 0;
   const stillOff = new Set<string>();
+  let stopped = false;
   for (const item of toRestore(all, lifted)) {
+    if (stopped || (input.shouldContinue && !input.shouldContinue())) {
+      stopped = true;
+      stillOff.add(holdKey(item.kind, item.id));
+      continue;
+    }
     try {
       await switchAutomation(deps.social, item, true);
       restored += 1;
@@ -250,7 +267,7 @@ export async function liftHolds(
     actor: input.actor,
     details: { reason: input.reason, lifted: gone, restored, failed },
   });
-  return { restored, failed };
+  return { restored, failed, ...(stopped ? { stopped } : {}) };
 }
 
 /**
@@ -367,8 +384,10 @@ export async function setAutomationsPaused(
   });
 }
 
-/** Accounts handled per job run. */
-const ACCOUNTS_PER_RUN = 20;
+/** Accounts handled per job run (each can mean many switches, 15 s each at worst). */
+const ACCOUNTS_PER_RUN = 5;
+/** An account Zernio refused waits this long before the next try (staging QA, 10 Dec). */
+export const SYNC_RETRY_MS = 15 * 60_000;
 
 /**
  * Decision 12, a job step (the webhook only stores, rule 3): an account that disconnected has its
@@ -379,8 +398,11 @@ export async function syncAccountAutomations(deps: {
   db: ServiceClient;
   social: () => SocialProvider;
   shouldContinue?: () => boolean;
+  now?: Date;
 }): Promise<{ held: number; restored: number }> {
   const { db } = deps;
+  const now = deps.now ?? new Date();
+  const retryAfter = new Date(now.getTime() - SYNC_RETRY_MS).toISOString();
   const { data: rows, error } = await db
     .from("social_accounts")
     .select(
@@ -389,6 +411,11 @@ export async function syncAccountAutomations(deps: {
     .or(
       "and(status.eq.disconnected,automations_held.eq.false),and(status.neq.disconnected,automations_held.eq.true)",
     )
+    // Offboarded or purged brands: their automations aren't Waggle's to switch any more.
+    .is("tenants.offboarded_at", null)
+    .is("tenants.purged_at", null)
+    .or(`automations_sync_failed_at.is.null,automations_sync_failed_at.lt.${retryAfter}`)
+    .order("automations_sync_failed_at", { ascending: true, nullsFirst: true })
     .limit(ACCOUNTS_PER_RUN);
   if (error) throw new Error(`social_accounts read failed: ${error.message}`);
   let held = 0;
@@ -400,40 +427,53 @@ export async function syncAccountAutomations(deps: {
       ?.zernio_profile_id;
     try {
       const social = deps.social();
+      let r: { failed: number; stopped?: boolean } = { failed: 0 };
       if (profileId && gone) {
         const { items } = await loadSwitchables(social, profileId);
-        held += (
-          await holdAutomations(
-            { db, social },
-            {
-              tenantId: row.tenant_id,
-              items,
-              inScope: (s) => s.accountId === row.zernio_account_id,
-              reason: "disconnected",
-              socialAccountId: row.id,
-              actor: "system",
-            },
-          )
-        ).held;
+        const h = await holdAutomations(
+          { db, social },
+          {
+            tenantId: row.tenant_id,
+            items,
+            inScope: (s) => s.accountId === row.zernio_account_id,
+            reason: "disconnected",
+            socialAccountId: row.id,
+            actor: "system",
+            shouldContinue: deps.shouldContinue,
+          },
+        );
+        held += h.held;
+        r = h;
       } else if (profileId) {
-        restored += (
-          await liftHolds(
-            { db, social },
-            {
-              tenantId: row.tenant_id,
-              match: (h) => h.socialAccountId === row.id,
-              reason: "disconnected",
-              actor: "system",
-            },
-          )
-        ).restored;
+        const l = await liftHolds(
+          { db, social },
+          {
+            tenantId: row.tenant_id,
+            match: (h) => h.socialAccountId === row.id,
+            reason: "disconnected",
+            actor: "system",
+            shouldContinue: deps.shouldContinue,
+          },
+        );
+        restored += l.restored;
+        r = l;
       }
-      await db.from("social_accounts").update({ automations_held: gone }).eq("id", row.id);
+      // Out of time half-way: the next run goes on from where this one stopped.
+      if (r.stopped) break;
+      if (r.failed) throw new Error(`${r.failed} automation(s) not switched`);
+      await db
+        .from("social_accounts")
+        .update({ automations_held: gone, automations_sync_failed_at: null })
+        .eq("id", row.id);
     } catch (err) {
-      // Zernio unreachable: tried again next run.
+      // Zernio unreachable or refusing: tried again in 15 minutes, not every run.
       Sentry.captureException(err, {
         extra: { tenantId: row.tenant_id, accountId: row.id, step: "syncAccountAutomations" },
       });
+      await db
+        .from("social_accounts")
+        .update({ automations_sync_failed_at: now.toISOString() })
+        .eq("id", row.id);
     }
   }
   return { held, restored };
