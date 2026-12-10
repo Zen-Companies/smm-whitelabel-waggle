@@ -4,6 +4,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type {
+  AutomationTestDecision,
   AccountPost,
   FacebookPage,
   FacebookUserProfile,
@@ -61,6 +62,7 @@ import type {
   WorkflowGraph,
   CommentAutomationLogEntry,
 } from "./types";
+import { matchedKeyword } from "./keyword-match";
 import { platformLabel, platformOf } from "./platforms";
 import {
   DM_ACCESS_MISSING,
@@ -1668,7 +1670,11 @@ export class MockSocialProvider implements SocialProvider {
     this.automations.set(id, {
       id,
       profileId: input.profileId,
-      platform: "instagram",
+      // Mock account ids carry their platform ("mock_facebook_…"); anything else is Instagram.
+      platform:
+        ["facebook", "tiktok", "threads", "linkedin", "youtube"].find((p) =>
+          input.automation.accountId.includes(p),
+        ) ?? "instagram",
       trigger: input.automation.trigger ?? "comment",
       platformPostId: input.automation.platformPostId ?? null,
       postTitle: input.automation.postTitle ?? null,
@@ -1715,6 +1721,37 @@ export class MockSocialProvider implements SocialProvider {
 
   async deleteCommentAutomation(input: { id: string }) {
     this.automations.delete(input.id);
+  }
+
+  /**
+   * The dry run (Zernio `POST /v1/automations/{id}/test`), in memory: the words as Waggle explains
+   * them, a story-mention automation never fires on a comment, and a paused one answers
+   * `wouldRun: false` with reason "paused" (as Zernio's docs say). Nothing is sent.
+   */
+  async testCommentAutomation(input: {
+    id: string;
+    text: string;
+    platformPostId?: string;
+  }): Promise<AutomationTestDecision> {
+    const a = this.automations.get(input.id);
+    if (!a)
+      throw new SocialProviderError("Zernio testCommentAutomation failed (404)", {
+        status: 404,
+        ambiguous: false,
+      });
+    if (a.trigger !== "comment") {
+      return { wouldRun: false, reason: "trigger_miss", matched: [], steps: 0 };
+    }
+    if (a.platformPostId && input.platformPostId !== a.platformPostId) {
+      return { wouldRun: false, reason: "other_post", matched: [], steps: 0 };
+    }
+    const word = matchedKeyword(input.text, a.keywords, a.matchMode);
+    if (word === null) return { wouldRun: false, reason: "keyword_miss", matched: [], steps: 0 };
+    const matched = word ? [word] : [];
+    const steps = (a.dmMessage ? 1 : 0) + (a.commentReply ? 1 : 0);
+    return a.isActive
+      ? { wouldRun: true, reason: null, matched, steps }
+      : { wouldRun: false, reason: "paused", matched, steps };
   }
 
   /** No comments reach the mock, so nothing has been answered yet. */

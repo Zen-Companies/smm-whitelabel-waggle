@@ -10,6 +10,7 @@ import { planAllowsFollowUps } from "@/features/billing";
 import { getServiceClient } from "@/lib/supabase/service";
 import { AutomationsScreen } from "./automations-screen";
 import { followupsLine, inboxSuggestions, toCards, type InboxSuggestion } from "./cards";
+import { aiCapReached, loadDraftIds } from "./chat-store";
 import { canDm, supportsCommentAutomation } from "./comment-dm";
 import { FLOW_PLATFORMS } from "./chat-flow";
 import { isChatLink, LINK_PLATFORMS } from "./links";
@@ -117,18 +118,24 @@ export async function AutomationsView({
   }
 
   const db = getServiceClient();
-  const [followups, followupsIncluded, suggestions] = await Promise.all([
-    loadFollowupSettings(db, tenant.id),
-    planAllowsFollowUps(db, tenant.id),
-    canEdit && !unavailable
-      ? loadInboxSuggestions(tenant.id, all, comments, businessType).catch((error) => {
-          Sentry.captureException(error, {
-            extra: { tenantId: tenant.id, step: "automations:suggestions" },
-          });
-          return [] as InboxSuggestion[];
-        })
-      : Promise.resolve([] as InboxSuggestion[]),
-  ]);
+  const [followups, followupsIncluded, suggestions, drafts, aiCapped, { data: profile }] =
+    await Promise.all([
+      loadFollowupSettings(db, tenant.id),
+      planAllowsFollowUps(db, tenant.id),
+      canEdit && !unavailable
+        ? loadInboxSuggestions(tenant.id, all, comments, businessType).catch((error) => {
+            Sentry.captureException(error, {
+              extra: { tenantId: tenant.id, step: "automations:suggestions" },
+            });
+            return [] as InboxSuggestion[];
+          })
+        : Promise.resolve([] as InboxSuggestion[]),
+      // Part 2: chat drafts (made in the chat, never turned on), the AI cap for the chat's box,
+      // and the business type for "Comment a word, get a DM".
+      loadDraftIds(db, tenant.id).catch(() => new Set<string>()),
+      canEdit ? aiCapReached(db, tenant.id) : Promise.resolve(false),
+      db.from("tenants").select("business_profile").eq("id", tenant.id).maybeSingle(),
+    ]);
 
   // Link flows (T77d) keep their ig.me / m.me link as the description; the rest are chat flows.
   const links = flows.filter((f) => isChatLink(f.description));
@@ -146,6 +153,7 @@ export async function AutomationsView({
     flows: flows.filter((f) => !isChatLink(f.description)),
     links,
     sequences,
+    drafts,
   });
   const followupSettings = followups && {
     enabled: followups.enabled,
@@ -183,6 +191,8 @@ export async function AutomationsView({
       canEdit={canEdit}
       unavailable={unavailable}
       startFollowups={followupsOn}
+      aiCapped={aiCapped}
+      oneAnswer={oneAnswerKind(businessType?.(profile?.business_profile ?? "") ?? null)}
     />
   );
 }

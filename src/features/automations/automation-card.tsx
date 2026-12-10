@@ -145,12 +145,15 @@ export function FullCard({
   error,
   onError,
   onEdit,
+  onChangeInChat,
 }: {
   card: AutomationCard;
   canEdit: boolean;
   error?: string;
   onError: (error: string | undefined) => void;
   onEdit: () => void;
+  /** Comment to DM (part 2, decision 2): a fresh chat that starts from this card. */
+  onChangeInChat?: () => void;
 }) {
   return (
     <li className="card flex flex-col gap-1.5 px-4 py-3.5">
@@ -176,11 +179,18 @@ export function FullCard({
         </p>
       )}
       {/* Read-only for members; a link's QR code stays reachable for everyone, as before. */}
-      {(canEdit || card.kind === "link") && (
-        <button type="button" onClick={onEdit} className="action-link text-ink-2 mt-1 self-start">
-          Edit details
-        </button>
-      )}
+      <div className="mt-1 flex flex-wrap gap-x-5">
+        {onChangeInChat && (
+          <button type="button" onClick={onChangeInChat} className="action-link min-h-11">
+            Change in chat
+          </button>
+        )}
+        {(canEdit || card.kind === "link") && (
+          <button type="button" onClick={onEdit} className="action-link text-ink-2 min-h-11">
+            Edit details
+          </button>
+        )}
+      </div>
     </li>
   );
 }

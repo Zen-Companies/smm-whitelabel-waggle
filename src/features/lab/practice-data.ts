@@ -16,6 +16,8 @@ export interface RecentTry {
   kind: "comment" | "dm";
   at: string;
   card: PracticeCard;
+  /** A comment: the automations it would start (decision 16b; this try only, not kept). */
+  triggers?: { name: string; dm: string | null; publicReply: string | null }[];
 }
 
 export interface PracticePage {

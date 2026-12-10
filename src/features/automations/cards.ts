@@ -72,6 +72,8 @@ export function toCards(input: {
   flows: ChatFlow[];
   links: ChatFlow[];
   sequences: Sequence[];
+  /** Comment automations made in the chat and never turned on (part 2). */
+  drafts?: ReadonlySet<string>;
 }): AutomationCard[] {
   const cards: AutomationCard[] = [];
   for (const a of input.comments) {
@@ -84,7 +86,7 @@ export function toCards(input: {
       id: a.id,
       name: a.name,
       on: a.isActive,
-      state: a.isActive ? "on" : "off",
+      state: a.isActive ? "on" : input.drafts?.has(a.id) ? "draft" : "off",
       line: commentLine(a),
       results,
       week: input.weekLines?.[a.id] ?? null,
@@ -151,21 +153,26 @@ export function toCards(input: {
 export const followupsLine = (waitHours: number) =>
   `When a lead stops answering for ${waitHours} ${waitHours === 1 ? "hour" : "hours"}, Waggle sends your follow-up once.`;
 
-export type Filter = "all" | "on" | "off";
+/** "drafts": made in the chat and never turned on (Walter's Drafts, part 2). */
+export type Filter = "all" | "on" | "off" | "drafts";
 
-/** Pure: All N / On N / Off N, the follow-ups card included when it's shown. */
+/** Pure: All N / On N / Off N / Drafts N, the follow-ups card included when it's shown. */
 export function filterCounts(
-  cards: Pick<AutomationCard, "on">[],
+  cards: { on: boolean; state?: AutomationCard["state"] }[],
   followups: { on: boolean } | null,
 ): Record<Filter, number> {
-  const all = [...cards, ...(followups ? [followups] : [])];
+  const all: { on: boolean; state?: AutomationCard["state"] }[] = [
+    ...cards,
+    ...(followups ? [followups] : []),
+  ];
   const on = all.filter((c) => c.on).length;
-  return { all: all.length, on, off: all.length - on };
+  const drafts = all.filter((c) => !c.on && c.state === "draft").length;
+  return { all: all.length, on, off: all.length - on - drafts, drafts };
 }
 
 /** Pure: whether a card shows under a filter. */
-export const passes = (filter: Filter, on: boolean) =>
-  filter === "all" || (filter === "on" ? on : !on);
+export const passes = (filter: Filter, on: boolean, draft = false) =>
+  filter === "all" || (filter === "on" ? on : filter === "drafts" ? !on && draft : !on && !draft);
 
 /** Where a goal card or a step-by-step kind goes: an editor here, or a page elsewhere. */
 export type Opens = { editor: EditorKind } | { href: string };

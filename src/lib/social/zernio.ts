@@ -69,6 +69,7 @@ import {
   type Contact,
   type Sequence,
   type SequenceStep,
+  type AutomationTestDecision,
   type CommentAutomation,
   type WorkflowGraph,
   type CommentAutomationInput,
@@ -360,6 +361,27 @@ const commentAutomationSchema = z.object({
     .nullish()
     .catch(null),
 });
+/** The dry run's answer (docs "Test an automation on a sample event", AutomationTestDecision). */
+const automationTestSchema = z.object({
+  decision: z.object({
+    wouldRun: z.boolean(),
+    reason: z.string().nullish(),
+    matched: z.array(z.unknown()).catch([]),
+    plannedSteps: z.array(z.unknown()).catch([]),
+  }),
+});
+
+/** One "matched" item as text: Zernio's docs don't fix its shape (a keyword, a post, a trigger). */
+function testItemText(item: unknown): string | null {
+  if (typeof item === "string") return item;
+  if (item && typeof item === "object") {
+    const o = item as Record<string, unknown>;
+    const value = o.value ?? o.keyword ?? o.label ?? o.type;
+    return typeof value === "string" ? value : null;
+  }
+  return null;
+}
+
 const commentAutomationsSchema = z.object({
   automations: z.array(commentAutomationSchema.nullable().catch(null)).catch([]),
 });
@@ -3693,6 +3715,40 @@ export class ZernioSocialProvider implements SocialProvider {
         }),
       );
     });
+  }
+
+  /**
+   * Teach redesign part 2 (decision 16): `POST /v1/automations/{automationId}/test`, a dry run
+   * ("Nothing is claimed, sent or written"). Comment to DM reads `event.text` and
+   * `event.platformPostId`. Not in the installed SDK yet, so a raw call.
+   */
+  async testCommentAutomation(input: {
+    id: string;
+    text: string;
+    platformPostId?: string;
+    signal?: AbortSignal;
+  }): Promise<AutomationTestDecision> {
+    const r = await this.raw(
+      "testCommentAutomation",
+      `/v1/automations/${encodeURIComponent(input.id)}/test`,
+      automationTestSchema,
+      {
+        method: "POST",
+        body: {
+          event: {
+            text: input.text,
+            ...(input.platformPostId ? { platformPostId: input.platformPostId } : {}),
+          },
+        },
+        signal: input.signal,
+      },
+    );
+    return {
+      wouldRun: r.decision.wouldRun,
+      reason: r.decision.reason ?? null,
+      matched: r.decision.matched.map(testItemText).filter((x): x is string => !!x),
+      steps: r.decision.plannedSteps.length,
+    };
   }
 
   async deleteCommentAutomation(input: { id: string; signal?: AbortSignal }): Promise<void> {

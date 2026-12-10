@@ -6,6 +6,8 @@ import { revalidatePath } from "next/cache";
 
 import { z } from "zod";
 
+import { automationsTriggeredBy } from "@/features/automations";
+
 import { addAnswerNow } from "@/features/knowledge-base";
 
 import { getTenantFor, NOT_ALLOWED } from "@/features/tenants";
@@ -61,7 +63,7 @@ const trySchema = z.object({
 /** One practice try for the business: checks the daily limit, runs it, keeps it in recent tries. */
 
 async function runTry(
-  tenant: { id: string; userId: string },
+  tenant: { id: string; userId: string; zernioProfileId?: string | null },
 
   input: { kind: "comment" | "dm"; text: string },
 
@@ -73,7 +75,14 @@ async function runTry(
 
   if (left <= 0) return { error: "No tries left today. More tomorrow.", triesLeft: 0 };
 
-  const snapshot = await loadTenantSnapshot(db, tenant.id);
+  // Testing (decision 16b, 10 Dec): a comment also shows the automations it would start (Zernio's
+  // dry run: nothing is sent), next to Waggle's reply.
+  const [snapshot, triggers] = await Promise.all([
+    loadTenantSnapshot(db, tenant.id),
+    input.kind === "comment"
+      ? automationsTriggeredBy(tenant.zernioProfileId ?? null, input.text, tenant.id)
+      : Promise.resolve([]),
+  ]);
 
   const run = await runVariant(db, {
     tenant: snapshot,
@@ -126,6 +135,8 @@ async function runTry(
       ...input,
 
       card: practiceCard(run.result),
+
+      ...(triggers.length ? { triggers } : {}),
     },
 
     triesLeft: left - 1,

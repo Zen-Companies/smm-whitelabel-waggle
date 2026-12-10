@@ -128,6 +128,16 @@ describe("toCards", () => {
       line: "Timed follow-up messages to the people you add: 2 messages.",
     });
   });
+  it("a chat draft never turned on is a draft (part 2)", () => {
+    const [c] = toCards({
+      comments: [comment({ isActive: false })],
+      flows: [],
+      links: [],
+      sequences: [],
+      drafts: new Set([comment({}).id]),
+    });
+    expect(c).toMatchObject({ on: false, state: "draft" });
+  });
   it("leaves out link clicks and failures at 0, and never says booked", () => {
     const [c] = toCards({
       comments: [comment({ stats: { triggered: 0, dmsSent: 0, dmsFailed: 0, linkClicks: 0 } })],
@@ -146,14 +156,21 @@ describe("filter counts", () => {
       all: 4,
       on: 2,
       off: 2,
+      drafts: 0,
     });
-    expect(filterCounts([], null)).toEqual({ all: 0, on: 0, off: 0 });
+    expect(filterCounts([], null)).toEqual({ all: 0, on: 0, off: 0, drafts: 0 });
+    expect(
+      filterCounts([{ on: false, state: "draft" }, { on: false, state: "off" }], null),
+    ).toEqual({ all: 2, on: 0, off: 1, drafts: 1 });
   });
   it("filters", () => {
     expect(passes("all", false)).toBe(true);
     expect(passes("on", true)).toBe(true);
     expect(passes("on", false)).toBe(false);
     expect(passes("off", false)).toBe(true);
+    expect(passes("off", false, true)).toBe(false);
+    expect(passes("drafts", false, true)).toBe(true);
+    expect(passes("drafts", false)).toBe(false);
   });
   it("follow-ups line", () => {
     expect(followupsLine(20)).toBe(

@@ -1,11 +1,8 @@
 "use client";
 
 import { ChevronRight } from "lucide-react";
-import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { BeeBody } from "@/components/app/bee";
-import { Chip } from "@/components/app/chip";
 import { SidePanel } from "@/components/app/side-panel";
 import { Button } from "@/components/ui/button";
 import type { CommentAutomation } from "@/lib/social/types";
@@ -21,7 +18,6 @@ import {
 import {
   BUILD_KINDS,
   filterCounts,
-  GOALS,
   passes,
   type AutomationCard,
   type CommentDraft,
@@ -29,6 +25,7 @@ import {
   type Filter,
   type InboxSuggestion,
 } from "./cards";
+import { AutomationsChat } from "./chat-view";
 import { CommentDmForm, type AutomationAccount } from "./comment-dm-form";
 import { FlowForm } from "./flows-section";
 import { FollowupsCard } from "./followups-card";
@@ -37,7 +34,7 @@ import { SequenceForm, type SequenceTemplate } from "./sequences-section";
 
 // Teach Waggle → Automations without tabs (board "RAutomationsNoTabs", approved 10 Dec, part 1;
 // Walter's B1, B3, B5/B6). The chat area is the way in (opening message, Inbox suggestions, goal
-// cards; the free-text box comes with part 2), My automations sits beside it on a computer and
+// cards and, since part 2, the chat with Waggle: chat-view.tsx), My automations sits beside it on a computer and
 // behind a segmented control on a phone, and every card opens today's editor ("Edit details"): a
 // side panel on a computer, its own screen with "← My automations" on a phone.
 
@@ -86,6 +83,10 @@ export interface AutomationsScreenProps {
   unavailable: boolean;
   /** After paying for follow-ups: its editor opens switched on. */
   startFollowups: boolean;
+  /** Decision 3: the monthly AI cap is reached (the chat's typing rests). */
+  aiCapped: boolean;
+  /** The business type's one-answer kind ("book", "menu"…), for Comment a word, get a DM. */
+  oneAnswer: string;
 }
 
 export function AutomationsScreen(p: AutomationsScreenProps) {
@@ -101,6 +102,10 @@ export function AutomationsScreen(p: AutomationsScreenProps) {
     p.startFollowups ? { editor: "followups", from: "mine" } : null,
   );
   const [filter, setFilter] = useState<Filter>("all");
+  // Change in chat (decision 2): the chat starts fresh from this automation's card.
+  const [changeFrom, setChangeFrom] = useState<{ id: string; on: boolean; nonce: number } | null>(
+    null,
+  );
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
 
   // Delete with Undo (HIG, no confirm box). A Zernio delete can't be undone, so the real delete
@@ -207,7 +212,7 @@ export function AutomationsScreen(p: AutomationsScreenProps) {
   const fullList = (
     <ul className="flex flex-col gap-3" aria-label="My automations">
       {cards
-        .filter((c) => (gone[c.key] ? filter === "all" : passes(filter, c.on)))
+        .filter((c) => (gone[c.key] ? filter === "all" : passes(filter, c.on, c.state === "draft")))
         .map((c) =>
           gone[c.key] ? (
             <UndoLine key={c.key} name={gone[c.key].name} onUndo={() => undo(c.key)} />
@@ -219,6 +224,15 @@ export function AutomationsScreen(p: AutomationsScreenProps) {
               error={errors[c.key]}
               onError={setError(c.key)}
               onEdit={() => openEditor({ editor: c.kind, id: c.id })}
+              onChangeInChat={
+                c.kind === "comment" && p.canEdit
+                  ? () => {
+                      setChangeFrom({ id: c.id, on: c.on, nonce: Date.now() });
+                      go("chat");
+                      window.scrollTo(0, 0);
+                    }
+                  : undefined
+              }
             />
           ),
         )}
@@ -273,7 +287,10 @@ export function AutomationsScreen(p: AutomationsScreenProps) {
             </Button>
           </div>
           <div className="segmented self-start" role="tablist" aria-label="Show">
-            {(["all", "on", "off"] as const).map((f) => (
+            {(counts.drafts > 0
+              ? (["all", "on", "off", "drafts"] as const)
+              : (["all", "on", "off"] as const)
+            ).map((f) => (
               <button
                 key={f}
                 type="button"
@@ -282,7 +299,8 @@ export function AutomationsScreen(p: AutomationsScreenProps) {
                 data-active={filter === f || undefined}
                 onClick={() => setFilter(f)}
               >
-                {f === "all" ? "All" : f === "on" ? "On" : "Off"} {counts[f]}
+                {f === "all" ? "All" : f === "on" ? "On" : f === "off" ? "Off" : "Drafts"}{" "}
+                {counts[f]}
               </button>
             ))}
           </div>
@@ -291,12 +309,17 @@ export function AutomationsScreen(p: AutomationsScreenProps) {
         </section>
       ) : (
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-          <ChatArea
+          <AutomationsChat
             firstName={p.firstName}
             suggestions={p.suggestions}
             canEdit={p.canEdit}
+            capped={p.aiCapped}
+            accounts={p.accounts.comment}
+            oneAnswer={p.oneAnswer}
+            changeFrom={changeFrom}
             onOpen={openEditor}
             onBuild={() => go("new")}
+            onSeeMine={() => go("mine")}
           />
           <section className="card hidden flex-col gap-1 p-5 lg:flex" aria-labelledby="side-title">
             <div className="flex items-center gap-3">
@@ -309,6 +332,8 @@ export function AutomationsScreen(p: AutomationsScreenProps) {
             </div>
             <p className="meta mb-1">
               {counts.on} on · {counts.off} off
+              {counts.drafts > 0 &&
+                ` · ${counts.drafts} ${counts.drafts === 1 ? "draft" : "drafts"}`}
             </p>
             {p.unavailable && <Unavailable />}
             <ul className="divide-line flex flex-col divide-y">
@@ -362,118 +387,6 @@ function Unavailable() {
     <p className="danger-box">
       Your automations couldn&apos;t be loaded right now. Try again in a moment.
     </p>
-  );
-}
-
-/** The bee in a honey circle: Waggle. */
-function WaggleAvatar() {
-  return (
-    <span
-      aria-hidden
-      className="bg-honey-tint border-honey-border inline-grid size-9 shrink-0 place-items-center rounded-full border"
-    >
-      <svg width={23} height={15} viewBox="0 0 24 16">
-        <BeeBody flutter={false} />
-      </svg>
-    </span>
-  );
-}
-
-function ChatArea({
-  firstName,
-  suggestions,
-  canEdit,
-  onOpen,
-  onBuild,
-}: {
-  firstName: string | null;
-  suggestions: InboxSuggestion[];
-  canEdit: boolean;
-  onOpen: (t: Omit<Target, "from">) => void;
-  onBuild: () => void;
-}) {
-  const row =
-    "border-line bg-surface hover:bg-subtle flex min-h-11 w-full items-center gap-2 rounded-xl border px-3 py-2 text-left text-sm disabled:opacity-60";
-  return (
-    <section className="card flex flex-col gap-4 p-5" aria-label="Chat">
-      <h2 className="sr-only">Automations</h2>
-      <div className="flex items-start gap-3">
-        <WaggleAvatar />
-        <div className="flex min-w-0 flex-1 flex-col gap-3">
-          <p>
-            Hi{firstName ? ` ${firstName}` : ""}. Tell me what should happen on its own and
-            I&apos;ll set it up. You&apos;ll see exactly what customers get before anything goes
-            live.
-          </p>
-          {suggestions.length > 0 && (
-            <div className="flex flex-col gap-2">
-              <p className="meta">From your Inbox this week</p>
-              <ul className="flex flex-col gap-2">
-                {suggestions.map((s) => (
-                  <li key={s.key}>
-                    <button
-                      type="button"
-                      disabled={!canEdit}
-                      onClick={() => onOpen({ editor: "comment", draft: s.draft })}
-                      className={row}
-                    >
-                      {s.chip && <Chip tone="honey">{s.chip}</Chip>}
-                      <span className="min-w-0 flex-1">{s.title}</span>
-                      <ChevronRight className="text-ink-3 size-4 shrink-0" aria-hidden />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          <div className="flex flex-col gap-2">
-            <p className="meta">Or pick a goal</p>
-            <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {GOALS.map((g) => {
-                const inner = (
-                  <>
-                    <b className="font-semibold">{g.title}</b>
-                    {g.team && <Chip className="bg-ink text-surface self-start">Team</Chip>}
-                  </>
-                );
-                const cls =
-                  "border-line bg-surface hover:bg-subtle flex h-full min-h-16 w-full flex-col items-start gap-1 rounded-xl border p-3 text-left text-sm aria-disabled:pointer-events-none aria-disabled:opacity-60 disabled:opacity-60";
-                return (
-                  <li key={g.key}>
-                    {"href" in g.opens ? (
-                      <Link
-                        href={g.opens.href}
-                        aria-disabled={!canEdit || undefined}
-                        className={cls}
-                      >
-                        {inner}
-                      </Link>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={!canEdit}
-                        onClick={() => "editor" in g.opens && onOpen({ editor: g.opens.editor })}
-                        className={cls}
-                      >
-                        {inner}
-                      </button>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        </div>
-      </div>
-      {/* Part 2: the free-text chat box ("What else can you set up?") goes here. */}
-      <div className="flex flex-col gap-1">
-        <p className="meta">Nothing goes live until you tap Turn on.</p>
-        {!canEdit && <p className="meta">Only an owner or admin can set up automations.</p>}
-        <button type="button" onClick={onBuild} className="action-link text-ink-2 self-start">
-          Build one step by step
-        </button>
-      </div>
-    </section>
   );
 }
 
