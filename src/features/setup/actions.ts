@@ -290,6 +290,15 @@ export async function finishSetup(formData: FormData): Promise<void> {
     topicsFor: (kind) => withAskFirstFloor(chosen, kind),
     skipped: false,
   });
+  // Finishing setup ends onboarding (staging QA, 10 Dec): without it the onboarding gate sent the
+  // end card's "Go to Today" straight back to setup, and a paid owner could never leave.
+  await markOnboardingDone(getServiceClient(), {
+    tenantId: tenant.id,
+    how: "setup_done",
+    userId: tenant.userId,
+  }).catch((e: unknown) =>
+    Sentry.captureException(e, { extra: { tenantId: tenant.id, step: "onboarding_setup_done" } }),
+  );
   redirect("/setup?screen=done");
 }
 

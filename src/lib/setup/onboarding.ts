@@ -18,8 +18,11 @@ export type OnboardingExit = (typeof ONBOARDING_EXITS)[number];
 export const isOnboardingExit = (v: unknown): v is OnboardingExit =>
   typeof v === "string" && (ONBOARDING_EXITS as readonly string[]).includes(v);
 
-/** Where a way out lands: the owner's home (Today; Free's home redirects there too). */
-const EXIT_HOMES = ["/today", "/catch-up"];
+/**
+ * Where a way out lands: the owner's home (Today; Free's home redirects there too), or the Inbox
+ * with its welcome pop-up (setup's end card in Free mode, "Go to my inbox").
+ */
+const EXIT_HOMES = ["/today", "/catch-up", "/inbox?welcome=1"];
 
 /** Pure: the page a way out opens: one of the homes, else Today. */
 export function exitHome(to: unknown): string {

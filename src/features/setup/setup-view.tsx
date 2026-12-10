@@ -389,6 +389,7 @@ export async function SetupView({
           wanted={d.wanted.topics.map((t) => ({ label: t.label, count: t.count, muted: t.muted }))}
           buyers={d.wanted.count}
           finished={d.finished}
+          onboardingOpen={quietPathEnabled() && d.finished && !ob?.onboarding_done_at}
           canSend={can(tenant.role, "replies.approve")}
         />
       </SetupFrame>

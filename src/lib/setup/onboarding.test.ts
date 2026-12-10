@@ -61,6 +61,8 @@ describe("the ways out (owner, 10 Dec)", () => {
   it("land on a home only", () => {
     expect(exitHome("/today")).toBe("/today");
     expect(exitHome("/catch-up")).toBe("/catch-up");
+    expect(exitHome("/inbox?welcome=1")).toBe("/inbox?welcome=1");
+    expect(exitHome("/inbox?welcome=1&x=//evil.example")).toBe("/today");
     expect(exitHome("/settings")).toBe("/today");
     expect(exitHome("//evil.example")).toBe("/today");
     expect(exitHome(null)).toBe("/today");
