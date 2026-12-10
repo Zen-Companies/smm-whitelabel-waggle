@@ -1,4 +1,4 @@
-import { factTokens } from "@/lib/facts";
+import { factTokens } from "@/lib/facts/spans";
 import type { PlaceDetails } from "@/lib/places/types";
 
 // Know the business faster (board RKnowFaster, approved 10 Dec). Pure rules:

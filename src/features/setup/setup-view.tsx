@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { can } from "@/features/orgs";
+import { loadKnowFaster } from "@/features/knowledge-base";
 import { pullsPastDms } from "@/features/catch-up";
 import { getCurrentTenant } from "@/features/tenants";
 import { getSocialProvider } from "@/lib/social";
@@ -263,13 +264,22 @@ export async function SetupView({
     }
     // Quiet accounts (board approved 4 Dec): Worker Bee's questions while Waggle reads, the path
     // saved once the read is done, and, behind QUIET_PATH_ENABLED, "Your page is quiet".
-    const read = await quietRead(db, {
-      tenantId: tenant.id,
-      organizationId: tenant.organizationId,
-      d,
-      now,
-      onFree,
-    });
+    const [read, know] = await Promise.all([
+      quietRead(db, {
+        tenantId: tenant.id,
+        organizationId: tenant.organizationId,
+        d,
+        now,
+        onFree,
+      }),
+      // Know the business faster (10 Dec): only while reading; it never blocks the page.
+      p && p.phase !== "ready"
+        ? loadKnowFaster(db, tenant.id, p.platform).catch((e: unknown) => {
+            Sentry.captureException(e, { extra: { tenantId: tenant.id, step: "know_faster" } });
+            return null;
+          })
+        : null,
+    ]);
     return (
       <SetupFrame
         step={2}
@@ -325,6 +335,7 @@ export async function SetupView({
             choice={read.choice}
             quiet={read.quiet}
             onItsOwn={read.onItsOwn ?? null}
+            know={know}
           />
         </ReadingProvider>
       </SetupFrame>

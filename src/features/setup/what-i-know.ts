@@ -39,6 +39,8 @@ export interface WhatIKnow {
 }
 
 function sourceWord(source: string | null): string {
+  if (source === "google_listing") return "from Google";
+  if (source === "website") return "from your website";
   return source === "facebook_page" ? "from Facebook" : "from Instagram";
 }
 

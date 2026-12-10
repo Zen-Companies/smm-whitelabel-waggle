@@ -19,6 +19,11 @@ import { SuggestButton } from "./suggest-button";
 import { TopicRows } from "./topic-undo";
 import { matchTopics, usageByEntry, usageText } from "./usage";
 import { TeachHeader } from "@/components/app/teach-header";
+import { GoogleMapsCredit } from "@/components/app/google-maps-credit";
+import { getServiceClient } from "@/lib/supabase/service";
+import { foundOnWords, sourceLabel } from "./know-faster-data";
+import { checkGoogleFactAction } from "./listing-actions";
+import { pendingGoogleFacts, type PendingGoogleFact } from "./listing-run";
 
 // Business info (design v2): topics with search and how often each was used | the one topic being
 // edited | questions customers asked that the info didn't answer, with "Add an answer" and the gap
@@ -26,12 +31,22 @@ import { TeachHeader } from "@/components/app/teach-header";
 // with ›) and a topic opens as its own view with "← Business info" top-left; a computer keeps
 // list | topic side by side. Delete topic is undone in the row's place (topic-undo.tsx).
 
-/** Where Waggle found a not-checked topic (decision 7), in the owner's words. */
-const FOUND_ON: Record<string, string> = {
-  facebook_page: "your Facebook Page",
-  instagram_profile: "your Instagram profile",
-  post_caption: "your posts",
-};
+/** A Google fact to check (Know the business faster, 10 Dec): ?topic=google-hours. */
+const GOOGLE_TOPIC = "google-";
+
+/** "10 Dec": the day Waggle found the topics to check. */
+const foundDay = (iso: string) =>
+  new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+
+/** The small source chip on a not-checked row ("From Google"). */
+function SourceChip({ label }: { label: string | null }) {
+  if (!label) return null;
+  return (
+    <span className="bg-subtle text-ink-2 rounded-full px-2 py-0.5 text-[12px] font-medium">
+      {label}
+    </span>
+  );
+}
 
 const weekAgo = () => new Date(Date.now() - 7 * 24 * 3_600_000).toISOString();
 
@@ -70,7 +85,9 @@ export async function KbList({
     await Promise.all([
       supabase
         .from("kb_entries")
-        .select("id, title, content, embedding, created_at, updated_at, needs_check, found_source")
+        .select(
+          "id, title, content, embedding, created_at, updated_at, needs_check, found_source, found_url",
+        )
         .eq("tenant_id", tenant.id)
         .order("created_at"),
       supabase
@@ -85,10 +102,28 @@ export async function KbList({
       supabase.from("tenants").select("menu_photo_path").eq("id", tenant.id).maybeSingle(),
     ]);
   const entries = entryRows ?? [];
+  // Google facts to check (decision 3): shown from the held details, saved only when checked.
+  // Read with the service role after getCurrentTenant (members may read their own row anyway).
+  const { data: listing } = await getServiceClient()
+    .from("business_listings")
+    .select("state, candidates, pending_facts, answered_at")
+    .eq("tenant_id", tenant.id)
+    .maybeSingle();
+  const google: PendingGoogleFact[] = listing ? pendingGoogleFacts(listing) : [];
+  const googleSelected = topicParam?.startsWith(GOOGLE_TOPIC)
+    ? google.find((g) => `${GOOGLE_TOPIC}${g.key}` === topicParam)
+    : undefined;
+  const toCheck = entries.filter((e) => e.needs_check);
+  const toCheckCount = toCheck.length + google.length;
+  const firstFound = [
+    ...toCheck.map((e) => e.created_at),
+    ...(google.length && listing?.answered_at ? [listing.answered_at] : []),
+  ].sort()[0];
   const usage = usageByEntry(drafts ?? []);
   const shown = matchTopics(entries, q);
-  const isNew = topicParam === "new" || entries.length === 0;
-  const selected = isNew ? undefined : (entries.find((e) => e.id === topicParam) ?? shown[0]);
+  const isNew = topicParam === "new" || (entries.length === 0 && !googleSelected);
+  const selected =
+    isNew || googleSelected ? undefined : (entries.find((e) => e.id === topicParam) ?? shown[0]);
   const gap = from ? gaps.find((g) => g.itemId === from) : undefined;
   const suggestion = suggestionParam
     ? suggestions.find((s) => s.id === suggestionParam)
@@ -118,7 +153,7 @@ export async function KbList({
       {/* Each area scrolls on its own; on a wide screen the page fits it (approved 16 Nov). */}
       <div className="grid gap-5 lg:grid-cols-[minmax(220px,280px)_minmax(0,1fr)] xl:min-h-0 xl:flex-1 xl:grid-cols-[minmax(220px,280px)_minmax(0,1fr)_minmax(260px,320px)] xl:grid-rows-[minmax(0,1fr)]">
         <div className={cn("card flex min-h-0 flex-col gap-2 p-3", topicView && "max-md:hidden")}>
-          {entries.length > 0 ? (
+          {entries.length > 0 || google.length > 0 ? (
             <>
               <form action="/teach/business-info" className="flex flex-col gap-2" role="search">
                 <label htmlFor="find" className="meta">
@@ -135,7 +170,46 @@ export async function KbList({
               </form>
               <p className="meta px-1">
                 {entries.length === 1 ? "1 topic" : `${entries.length} topics`}
+                {toCheckCount > 0 &&
+                  ` · ${toCheckCount} to check${firstFound ? ` · Waggle found these on ${foundDay(firstFound)}` : ""}`}
               </p>
+              {google.length > 0 && (
+                <ul aria-label="From Google, to check" className="-mx-1 flex flex-col px-1">
+                  {google.map((g) => {
+                    const id = `${GOOGLE_TOPIC}${g.key}`;
+                    return (
+                      <li key={g.key}>
+                        <Link
+                          href={href({ topic: id, q })}
+                          aria-current={topicParam === id ? "true" : undefined}
+                          className={cn(
+                            "flex min-h-11 items-center gap-2 rounded-md px-3 py-2.5 transition-colors duration-150",
+                            topicParam === id ? "md:bg-subtle" : "hover:bg-subtle",
+                          )}
+                        >
+                          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                            <span
+                              className={topicParam === id ? "md:font-semibold" : "font-medium"}
+                            >
+                              {g.title}
+                            </span>
+                            <span className="flex flex-wrap items-center gap-1.5">
+                              <StateLabel state="waiting" className="meta">
+                                Not checked
+                              </StateLabel>
+                              <SourceChip label="From Google" />
+                            </span>
+                          </span>
+                          <ChevronRight
+                            className="text-ink-3 size-4 shrink-0 md:hidden"
+                            aria-hidden
+                          />
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
               <TopicRows
                 label="Topics"
                 className="-mx-1 flex min-h-0 flex-1 flex-col overflow-y-auto px-1"
@@ -159,9 +233,12 @@ export async function KbList({
                             {e.title}
                           </span>
                           {e.needs_check ? (
-                            <StateLabel state="waiting" className="meta">
-                              Not checked
-                            </StateLabel>
+                            <span className="flex flex-wrap items-center gap-1.5">
+                              <StateLabel state="waiting" className="meta">
+                                Not checked
+                              </StateLabel>
+                              <SourceChip label={sourceLabel(e.found_source, e.found_url)} />
+                            </span>
                           ) : (
                             <span className="meta">{usageText(usage.get(e.id) ?? 0)}</span>
                           )}
@@ -209,6 +286,7 @@ export async function KbList({
             ← Business info
           </Link>
           <RoleGate allowed={mayEdit} role={tenant.role} what="the business info">
+            {googleSelected && <GoogleFactPanel fact={googleSelected} />}
             {selected?.needs_check && (
               <section
                 aria-label="Not checked"
@@ -217,7 +295,7 @@ export async function KbList({
                 <div className="flex min-w-0 flex-1 basis-60 flex-col gap-1">
                   <StateLabel state="waiting">Not checked</StateLabel>
                   <p className="text-ink-2 text-sm">
-                    Waggle found this on {FOUND_ON[selected.found_source ?? ""] ?? "your account"}.
+                    Waggle found this on {foundOnWords(selected.found_source, selected.found_url)}.
                     It won&apos;t use it in a reply on its own until you check it&apos;s right. Fix
                     anything below and save, or:
                   </p>
@@ -230,7 +308,7 @@ export async function KbList({
                 </form>
               </section>
             )}
-            {selected ? (
+            {googleSelected ? null : selected ? (
               <KbEntryForm
                 key={selected.id}
                 entry={{
@@ -334,6 +412,72 @@ export async function KbList({
           <MenuPhotoCard url={pictureUrl(menu?.menu_photo_path)} canEdit={mayEdit} />
         </aside>
       </div>
+    </>
+  );
+}
+
+/**
+ * A Google fact to check (board RKnowFaster, "Later · Business info"): Not checked, where it came
+ * from with Google's credit, Mark as checked, and the text to fix before Save. Either one makes it
+ * the owner's own topic (checkGoogleFactAction); until then nothing of it is saved or used.
+ */
+function GoogleFactPanel({ fact }: { fact: PendingGoogleFact }) {
+  return (
+    <>
+      <section
+        aria-label="Not checked"
+        className="card mb-4 flex flex-wrap items-center gap-x-4 gap-y-3 p-4"
+      >
+        <div className="flex min-w-0 flex-1 basis-60 flex-col gap-1">
+          <StateLabel state="waiting">Not checked</StateLabel>
+          <p className="text-ink-2 text-sm">
+            Waggle found this on your Google listing (<GoogleMapsCredit />
+            ). It won&apos;t use it in a reply on its own until you check it&apos;s right. Fix
+            anything below and save, or:
+          </p>
+        </div>
+        <form action={checkGoogleFactAction}>
+          <input type="hidden" name="key" value={fact.key} />
+          <Button type="submit" variant="secondary">
+            Mark as checked
+          </Button>
+        </form>
+      </section>
+      <form
+        action={checkGoogleFactAction}
+        aria-labelledby={`google-${fact.key}`}
+        className="card-lifted flex flex-col gap-4 p-5"
+      >
+        <span className="flex items-start justify-between gap-3">
+          <h2 id={`google-${fact.key}`} className="section-title">
+            {fact.title}
+          </h2>
+          <GoogleMapsCredit />
+        </span>
+        <input type="hidden" name="key" value={fact.key} />
+        <div className="flex flex-col gap-1.5">
+          <span className="text-sm font-medium">Topic</span>
+          <span>{fact.title}</span>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={`google-content-${fact.key}`} className="text-sm font-medium">
+            What customers should be told
+          </label>
+          <textarea
+            id={`google-content-${fact.key}`}
+            name="content"
+            defaultValue={fact.content}
+            rows={6}
+            required
+            className="field"
+          />
+        </div>
+        <div>
+          <Button type="submit" variant="primary">
+            Save
+          </Button>
+        </div>
+      </form>
     </>
   );
 }

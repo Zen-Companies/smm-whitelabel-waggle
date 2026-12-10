@@ -179,7 +179,7 @@ export async function loadKnowFaster(
     db
       .from("business_listings")
       .select(
-        "state, candidates, pending_facts, search_name, search_city, text_searches, details_calls, website_url, website_state, website_link_in_bio",
+        "state, skip_reason, candidates, pending_facts, search_name, search_city, text_searches, details_calls, website_url, website_state, website_link_in_bio",
       )
       .eq("tenant_id", tenantId)
       .maybeSingle(),
@@ -256,7 +256,8 @@ export async function loadKnowFaster(
       (row.website_state === "pending" || row.website_state === "reading") && row.website_url
         ? shortUrl(row.website_url)
         : null,
-    noListingLine: googleDone && row.state !== "not_me" && !!row.website_url,
+    noListingLine:
+      (row.state === "not_found" || row.skip_reason === "online_only") && !!row.website_url,
     rows,
     skippedSocial,
   };
