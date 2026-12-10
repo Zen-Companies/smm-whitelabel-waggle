@@ -265,6 +265,35 @@ describe("htmlToText", () => {
     expect(p.text).not.toContain("alert");
     expect(p.links).toEqual([{ href: "https://sunny.example.com/faq", label: "FAQ" }]);
   });
+  it("drops comments, keeps an unclosed script's text, and labels links from aria-label", () => {
+    const p = htmlToText(
+      `<!-- hidden --><p>Open <b>daily</b></p><a href="/a" aria-label="Book"><img></a><div>after</div><script>never closed`,
+      "https://sunny.example.com/",
+    );
+    expect(p.title).toBeNull();
+    expect(p.text).toBe("Open daily\nafter\nnever closed");
+    expect(p.links).toEqual([{ href: "https://sunny.example.com/a", label: "Book" }]);
+  });
+  it("a big page of unclosed tags finishes fast (one pass, no regex backtracking)", () => {
+    const pages = [
+      "<script>".repeat(40_000),
+      "<a href=/x>".repeat(30_000),
+      "<!--".repeat(80_000),
+      "<".repeat(300_000),
+      `<a ${'aria-label="'.repeat(30_000)}>`,
+      "<title>".repeat(40_000),
+      "x".repeat(1_000_000) + "<a href=/y>",
+    ];
+    for (const html of pages) {
+      const start = performance.now();
+      htmlToText(html, "https://sunny.example.com/");
+      expect(performance.now() - start).toBeLessThan(500);
+    }
+  });
+  it("reads only the first part of a huge page", () => {
+    const p = htmlToText(`${"a ".repeat(200_000)}<p>tail`, "https://sunny.example.com/");
+    expect(p.text).not.toContain("tail");
+  });
 });
 
 describe("which pages", () => {
