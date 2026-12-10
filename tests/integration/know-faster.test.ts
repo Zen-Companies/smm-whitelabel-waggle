@@ -245,11 +245,17 @@ describe("Lane 1: Google listing found", () => {
 
   it("Google's details go 30 days after the search; the place id stays", async () => {
     const later = new Date(Date.now() + 31 * 24 * 60 * 60 * 1000);
+    // As if the website had come from Google's listing: its address goes too.
+    await db
+      .from("business_listings")
+      .update({ website_from: "google" })
+      .eq("tenant_id", sunny.tenantId);
     await dropOldGoogleDetails(db, later);
     const row = await listing(sunny.tenantId);
     expect(row.candidates).toEqual([]);
     expect(row.pending_facts).toEqual([]);
     expect(row.place_id).not.toBeNull();
+    expect(row).toMatchObject({ website_url: null, website_from: null, website_state: "done" });
   });
 });
 

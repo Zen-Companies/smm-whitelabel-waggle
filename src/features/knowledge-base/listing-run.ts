@@ -589,6 +589,18 @@ export async function dropOldGoogleDetails(
     .lt("google_until", now.toISOString())
     .select("tenant_id, state");
   if (error) throw new Error(`dropping Google details failed: ${error.message}`);
+  // The website address Google gave goes too (decision 3, staging QA 10 Dec: only the place id
+  // may be kept); what was read from the site is the business's own and stays.
+  const ids = (data ?? []).map((r) => r.tenant_id);
+  if (ids.length) {
+    const { error: siteError } = await db
+      .from("business_listings")
+      .update({ website_url: null, website_from: null })
+      .in("tenant_id", ids)
+      .eq("website_from", "google")
+      .in("website_state", ["done", "failed", "declined", "none"]);
+    if (siteError) throw new Error(`dropping Google's website failed: ${siteError.message}`);
+  }
   for (const r of data ?? []) {
     await writeAudit(db, {
       tenantId: r.tenant_id,
