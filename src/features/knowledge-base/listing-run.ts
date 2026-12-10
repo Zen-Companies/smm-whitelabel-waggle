@@ -240,13 +240,22 @@ export async function findListingsAfterConnect(
     .is("tenants.onboarding_done_at", null)
     .gte("created_at", new Date(now.getTime() - RECENT_MS).toISOString())
     .order("created_at", { ascending: true })
-    .limit((opts.limit ?? 3) * 3);
+    .limit(50);
   if (opts.tenantId) query = query.eq("tenant_id", opts.tenantId);
-  const { data: rows, error } = await query;
+  const { data: found, error } = await query;
   if (error) throw new Error(`catch_ups lookup failed: ${error.message}`);
+  // Brands already searched are left out first (staging QA, 10 Dec): before, the oldest few
+  // catch-ups, all searched already, filled the batch and newer first connects were missed.
+  const tenantIds = [...new Set((found ?? []).map((r) => r.tenant_id))];
+  const { data: done, error: doneError } = tenantIds.length
+    ? await db.from("business_listings").select("tenant_id").in("tenant_id", tenantIds)
+    : { data: [], error: null };
+  if (doneError) throw new Error(`business_listings lookup failed: ${doneError.message}`);
+  const searched = new Set((done ?? []).map((r) => r.tenant_id));
+  const rows = (found ?? []).filter((r) => !searched.has(r.tenant_id));
   let started = 0;
   const seen = new Set<string>();
-  for (const row of rows ?? []) {
+  for (const row of rows) {
     if (seen.has(row.tenant_id)) continue;
     seen.add(row.tenant_id);
     if (started >= (opts.limit ?? 3)) break;
