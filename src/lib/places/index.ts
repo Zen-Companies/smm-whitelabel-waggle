@@ -4,7 +4,12 @@ import { MockPlacesClient } from "./mock";
 import { resolvePlacesMode } from "./mode";
 import type { PlacesClient } from "./types";
 
-export { createGooglePlacesClient, DETAILS_FIELD_MASK, placeIdSchema, toPlaceDetails } from "./google";
+export {
+  createGooglePlacesClient,
+  DETAILS_FIELD_MASK,
+  placeIdSchema,
+  toPlaceDetails,
+} from "./google";
 export { MockPlacesClient } from "./mock";
 export { resolvePlacesMode, type PlacesMode } from "./mode";
 export { PlacesError, type PlaceDetails, type PlacesClient } from "./types";
