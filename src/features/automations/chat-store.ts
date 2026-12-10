@@ -100,10 +100,11 @@ export async function loadDraftIds(db: ServiceClient, tenantId: string): Promise
     .select("action, details")
     .eq("tenant_id", tenantId)
     .in("action", ["automation_drafted", "automation_turned_on"])
-    .order("created_at", { ascending: true })
+    // The newest 2000, read oldest first (staging QA, 10 Dec: the oldest 2000 missed new drafts).
+    .order("created_at", { ascending: false })
     .limit(2000);
   const drafts = new Set<string>();
-  for (const row of data ?? []) {
+  for (const row of [...(data ?? [])].reverse()) {
     const d = row.details as { automationId?: unknown } | null;
     const id = typeof d?.automationId === "string" ? d.automationId : null;
     if (!id) continue;
