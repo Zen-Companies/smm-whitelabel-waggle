@@ -194,8 +194,14 @@ async function DashboardFeedback() {
  * open brand's, else the open organization (as setup's pages pick it).
  */
 async function PreCardSwitch({ children }: { children: React.ReactNode }) {
-  // Waggle's admins skip the phone step, the card page and "What's waiting" (hotfix 4 Dec).
-  if (await isStaffAdmin()) return children;
+  // Waggle's admins skip the phone step, the card page and "What's waiting" (hotfix 4 Dec). Not
+  // the no-business redirect (staging QA, 10 Dec): without it an app page crashes for them too;
+  // Staff pages stay open.
+  if (await isStaffAdmin()) {
+    const path = (await headers()).get(PATH_HEADER) ?? "/";
+    if (path === "/admin" || path.startsWith("/admin/")) return children;
+    return noBusinessFirst(await openBrandOrgId(), children);
+  }
   const [brandOrg, openOrg, orgs, h] = await Promise.all([
     openBrandOrgId(),
     getOpenOrg(),
