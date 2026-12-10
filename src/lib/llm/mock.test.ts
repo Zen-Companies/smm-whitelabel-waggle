@@ -30,6 +30,34 @@ describe("mock LLM (LLM_MODE=mock, local only)", () => {
     expect(record).toHaveBeenCalledWith(expect.objectContaining({ purpose: "draft", costUsd: 0 }));
   });
 
+  it("uses a feature's own deterministic answer when given, checked by the schema", async () => {
+    const record = vi.fn(async () => {});
+    const llm = createMockLlmClient({ usage: { record } });
+    const schema = z.object({ word: z.string().max(10) });
+    const { object } = await llm.generateObject({
+      purpose: "setup",
+      tenantId: "t1",
+      schema,
+      system: "",
+      prompt: "",
+      mock: () => ({ word: "BOOK" }),
+    });
+    expect(object).toEqual({ word: "BOOK" });
+    expect(record).toHaveBeenCalledWith(
+      expect.objectContaining({ purpose: "setup", model: "mock" }),
+    );
+    await expect(
+      llm.generateObject({
+        purpose: "setup",
+        tenantId: "t1",
+        schema,
+        system: "",
+        prompt: "",
+        mock: () => ({ word: "much too long a word" }),
+      }),
+    ).rejects.toThrow();
+  });
+
   it("embeds to a steady unit vector of the right size", () => {
     const a = mockEmbedding("hours");
     expect(a).toHaveLength(EMBEDDING_DIMENSIONS);

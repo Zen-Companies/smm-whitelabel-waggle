@@ -123,3 +123,38 @@ describe("demo contacts", () => {
     expect((await p.listContacts({ profileId: "mock_profile_x" })).total).toBe(0);
   });
 });
+
+describe("comment automation dry run (Teach redesign part 2, decision 16)", () => {
+  it("says whether a sample comment would fire; paused answers 'paused'; nothing is sent", async () => {
+    const social = new MockSocialProvider();
+    const { id } = await social.createCommentAutomation({
+      profileId: "p",
+      isActive: false,
+      automation: {
+        name: "Send the booking link: comment BOOK",
+        accountId: "mock_facebook_1",
+        keywords: ["BOOK"],
+        matchMode: "word",
+        dmMessage: "Here's where to book: x.com/book",
+        once: true,
+      },
+    });
+    const [a] = await social.listCommentAutomations({ profileId: "p" });
+    expect(a!.platform).toBe("facebook");
+    expect(await social.testCommentAutomation({ id, text: "Book pls!" })).toEqual({
+      wouldRun: false,
+      reason: "paused",
+      matched: ["BOOK"],
+      steps: 1,
+    });
+    expect((await social.testCommentAutomation({ id, text: "booking?" })).reason).toBe(
+      "keyword_miss",
+    );
+    await social.updateCommentAutomation({ id, isActive: true });
+    expect((await social.testCommentAutomation({ id, text: "I want to book" })).wouldRun).toBe(
+      true,
+    );
+    expect(social.sends).toHaveLength(0);
+    await expect(social.testCommentAutomation({ id: "nope", text: "x" })).rejects.toThrow();
+  });
+});

@@ -10,6 +10,8 @@ import { getSocialProvider } from "@/lib/social";
 import { getServiceClient } from "@/lib/supabase/service";
 import { suggestionAutomation, suggestionPickSchema, SUGGESTION_WORD } from "./suggestions";
 import { SUGGESTIONS_DECIDED, suggestionsDecided } from "./suggestions-store";
+import { heldIds } from "./holds-store";
+import { wordTakenBy, wordTakenLine } from "./word-clash";
 
 // Automations round 2 (approved 9 Dec): "Switch on N" makes each switched-on suggestion a Zernio
 // comment automation on the read's account (through SocialProvider, rule 1); "Not now" only
@@ -73,6 +75,25 @@ export async function decideSuggestionsAction(input: unknown): Promise<Suggestio
       profileId: tenant.zernioProfileId,
       signal: AbortSignal.timeout(10_000),
     });
+    // Decision 7 (part 3): a word another all-posts automation has is refused, before any is
+    // made. The same automation made before (a second tap) isn't a clash.
+    const held = await heldIds(db, tenant.id);
+    for (const pick of picks) {
+      const automation = suggestionAutomation(pick, accountId);
+      if (!automation || (automation.trigger ?? "comment") !== "comment") continue;
+      const same = existing.filter(
+        (a) =>
+          a.accountId === accountId &&
+          !a.platformPostId &&
+          a.keywords.join(",").toUpperCase() === automation.keywords.join(",").toUpperCase(),
+      );
+      const taken = wordTakenBy(
+        { words: automation.keywords, accountId, selfIds: same.map((a) => a.id) },
+        existing,
+        held,
+      );
+      if (taken) return { ok: false, error: wordTakenLine(taken) };
+    }
     for (const pick of picks) {
       const automation = suggestionAutomation(pick, accountId);
       if (!automation) continue;

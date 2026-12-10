@@ -828,6 +828,12 @@ export interface CommentAutomation {
   dmMessage: string | null;
   button: { title: string; url: string } | null;
   commentReply: string | null;
+  /**
+   * A picture sent right after the DM text as a second message (Zernio `dmMedia`; Teach redesign
+   * part 3, decision 6b: the menu photo). Meta may refuse it until the commenter replies; the DM
+   * still counts as sent (docs.zernio.com /comment-automations/create-comment-automation).
+   */
+  dmMedia: CommentDmMedia | null;
   /** Only once per person (else every comment). */
   once: boolean;
   /** A specific post's title, or null for any post. */
@@ -850,7 +856,31 @@ export interface CommentAutomationInput {
   dmMessage?: string;
   button?: { title: string; url: string };
   commentReply?: string;
+  /** Left out: kept as it is (an update); null: taken off (an update only). */
+  dmMedia?: CommentDmMedia | null;
   once: boolean;
+}
+
+/** Zernio's `CommentAutomationDmMedia`: a public URL Meta downloads the file from. */
+export interface CommentDmMedia {
+  type: "image";
+  url: string;
+}
+
+/**
+ * A dry run's answer (`POST /v1/automations/{automationId}/test`, docs "Test an automation on a
+ * sample event"): what the automation would do with one sample, decided by the code its live runs
+ * use. Nothing is claimed, sent or written. A paused or draft automation is tested as if it were
+ * live and answers `wouldRun: false` with its status ("paused", "draft") as `reason`.
+ */
+export interface AutomationTestDecision {
+  wouldRun: boolean;
+  /** keyword_miss, keyword_excluded, other_post, trigger_miss, paused, draft… ; null when it runs. */
+  reason: string | null;
+  /** What the sample met (a keyword, the trigger, a post), as Zernio words it. */
+  matched: string[];
+  /** How many steps it would take. */
+  steps: number;
 }
 
 /** One comment an automation answered, skipped or failed on (the owner sees it; never logged). */
@@ -1439,6 +1469,13 @@ export interface SocialProvider {
   listCommentAutomationLogs(
     input: { id: string; limit?: number; skip?: number } & CallOptions,
   ): Promise<{ entries: CommentAutomationLogEntry[]; misses: number; hasMore: boolean }>;
+  /**
+   * A dry run of a comment-to-DM automation on a sample comment (Teach redesign part 2, decision
+   * 16): `text` is the comment, `platformPostId` its post (left out: any post). Nothing is sent.
+   */
+  testCommentAutomation(
+    input: { id: string; text: string; platformPostId?: string } & CallOptions,
+  ): Promise<AutomationTestDecision>;
   /** The brand's default queue, or null when it has none yet (T75). */
   getQueue(input: { profileId: string } & CallOptions): Promise<PostingQueue | null>;
   /** Replaces the brand's default queue (creates it the first time). */

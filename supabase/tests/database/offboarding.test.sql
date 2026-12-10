@@ -49,6 +49,8 @@ select is(
        'business_requests',
        -- deleted by the tenants_forget_purged_ai_setup trigger (Set up with your AI, 30 Nov)
        'setup_items', 'voice_profiles',
+       -- deleted by the tenants_forget_purged_automation_holds trigger (Teach redesign, 10 Dec)
+       'automation_holds',
        -- kept: costs and the audit trail
        'ai_usage', 'audit_log',
        -- kept: feedback stays with the person (its tenant_id is set null if the brand row goes)

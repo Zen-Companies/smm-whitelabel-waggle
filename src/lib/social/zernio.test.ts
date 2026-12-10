@@ -1091,6 +1091,28 @@ describe("ZernioSocialProvider", () => {
     });
   });
 
+  it("testCommentAutomation dry-runs a sample comment (decision 16; nothing is sent)", async () => {
+    respond = () =>
+      json({
+        decision: {
+          wouldRun: false,
+          reason: "paused",
+          matched: [{ type: "keyword", value: "BOOK" }, "trigger"],
+          plannedSteps: [{ type: "dm" }, { type: "reply" }],
+        },
+      });
+    const res = await provider.testCommentAutomation({ id: "ca_1", text: "book pls" });
+    expect(captured[0].method).toBe("POST");
+    expect(captured[0].url.pathname).toBe("/api/v1/automations/ca_1/test");
+    expect(captured[0].body).toEqual({ event: { text: "book pls" } });
+    expect(res).toEqual({
+      wouldRun: false,
+      reason: "paused",
+      matched: ["BOOK", "trigger"],
+      steps: 2,
+    });
+  });
+
   it("listCommentAutomationLogs pages and reads each one's door and time", async () => {
     respond = () =>
       json({

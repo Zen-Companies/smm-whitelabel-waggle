@@ -21,6 +21,8 @@ export { loadSetupConnected, loadSetupStrip } from "./setup-data";
 export { buildBusinessProfiles, buildProfileAfterConnect } from "./profile-run";
 // What customers wanted, in plain words (also the weekly check-up's "What people wanted", 26 Nov).
 export { setupTopic, TOPIC_LABEL } from "./topics";
+// The business type from the profile (Automations' Inbox suggestions, 10 Dec).
+export { kindFromProfile } from "./starter";
 export type { SetupTopic } from "./topics";
 // Card-first onboarding, after the card (approved 30 Nov).
 export { FreeMonthStarted } from "./free-month-started";

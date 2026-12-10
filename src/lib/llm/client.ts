@@ -26,6 +26,11 @@ export interface GenerateObjectInput<T> extends LlmCallContext {
   schema: z.ZodType<T>;
   system: string;
   prompt: string;
+  /**
+   * LLM_MODE=mock only: a deterministic answer for this call (checked against `schema`), so a
+   * flow can be tried locally and in tests. The real client never reads it.
+   */
+  mock?: () => T;
 }
 
 /** The most model calls one agent run may make (T33). The final answer counts as one. */

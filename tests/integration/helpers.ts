@@ -148,6 +148,7 @@ export function fakeZernio() {
     updateCommentAutomation: notImplemented,
     deleteCommentAutomation: notImplemented,
     listCommentAutomationLogs: notImplemented,
+    testCommentAutomation: notImplemented,
     getGoogleBusinessPerformance: notImplemented,
     unpublishPost: notImplemented,
     saveQueue: notImplemented,

@@ -17,7 +17,7 @@ const PAGES: Record<string, Omit<PageInfo, "page">> = {
     name: "Business info",
     prompt: "Anything hard about keeping your info up to date?",
   },
-  lab: { name: "Lab", prompt: "Anything confusing when trying messages?" },
+  lab: { name: "Testing", prompt: "Anything confusing when trying messages?" },
   settings: { name: "Settings", prompt: "Anything hard to find or set up?" },
   welcome: { name: "Getting started", prompt: "Anything unclear about getting started?" },
   orgs: { name: "Your organization", prompt: "Anything unclear about your team or organization?" },

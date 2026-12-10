@@ -20,3 +20,6 @@ export {
   suggestPostWord,
   type PostWord,
 } from "./post-word";
+// Part 2 (10 Dec): Testing shows the automations a customer comment would start (dry run).
+export { automationsTriggeredBy } from "./chat-store";
+export type { TriggeredAutomation } from "./chat-store";

@@ -28,6 +28,7 @@ import {
   sendTrialReminders,
 } from "@/features/billing";
 import { armPostWords, sendQuietLeadFollowUps } from "@/features/automations";
+import { syncAccountAutomations } from "@/features/automations/server";
 import { pruneCalls } from "@/features/mcp";
 import { purgeDueBrands } from "@/features/offboarding";
 import { sweepIdleOrgs } from "@/features/idle";
@@ -139,6 +140,16 @@ export async function POST(request: Request): Promise<Response> {
       db,
       social: getSocialProvider,
       shouldContinue: () => deadline.remainingMs() > 15_000,
+    });
+    // Teach redesign part 3 (decision 12): a disconnected account's automations stop; on
+    // reconnect the ones that were on go back on (the webhook only stored the status).
+    const accountAutomations = await syncAccountAutomations({
+      db,
+      social: getSocialProvider,
+      shouldContinue: () => deadline.remainingMs() > 15_000,
+    }).catch((e: unknown) => {
+      Sentry.captureException(e);
+      return { error: true };
     });
     // First connect (19 Nov): the 30-day catch-up of comments and DMs, a slice per run.
     const catchUp = await runCatchUps({
@@ -438,6 +449,7 @@ export async function POST(request: Request): Promise<Response> {
       repeats,
       health,
       backfill,
+      accountAutomations,
       catchUp,
       catchUpFinish,
       connectProfiles,
