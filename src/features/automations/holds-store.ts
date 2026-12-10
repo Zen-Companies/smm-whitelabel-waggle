@@ -270,6 +270,43 @@ export async function clearHolds(
     .eq("automation_id", item.id);
 }
 
+/** The owner paused the brand's automations (decision 11). */
+export async function automationsPaused(db: ServiceClient, tenantId: string): Promise<boolean> {
+  const { data, error } = await db
+    .from("tenants")
+    .select("automations_paused")
+    .eq("id", tenantId)
+    .single();
+  if (error) throw new Error(`tenants read failed: ${error.message}`);
+  return !!data?.automations_paused;
+}
+
+/**
+ * While automations are paused (staging QA, 10 Dec), one the owner makes or turns on waits, off
+ * with a "paused" hold, so it comes on with the rest when they're turned back on (its card says
+ * "Paused: all automations paused"). Call after clearHolds. Audited.
+ */
+export async function holdWhilePaused(
+  db: ServiceClient,
+  input: { tenantId: string; item: { kind: HoldKind; id: string }; actor: string },
+): Promise<void> {
+  const { error } = await db.from("automation_holds").insert({
+    tenant_id: input.tenantId,
+    kind: input.item.kind,
+    automation_id: input.item.id,
+    reason: "paused",
+  });
+  if (error && !/duplicate key/i.test(error.message)) {
+    throw new Error(`automation_holds insert failed: ${error.message}`);
+  }
+  await writeAudit(db, {
+    tenantId: input.tenantId,
+    action: "automations_held",
+    actor: input.actor,
+    details: { reason: "paused", held: 1, failed: 0, automationId: input.item.id },
+  });
+}
+
 /** Held automation ids (they count as on for a word clash: they come back on). */
 export async function heldIds(db: ServiceClient, tenantId: string): Promise<Set<string>> {
   const holds = await loadHolds(db, tenantId).catch(() => [] as Hold[]);

@@ -5,6 +5,7 @@ import { writeAudit } from "@/lib/audit";
 import { SocialProviderError, type SocialProvider } from "@/lib/social/types";
 import type { Json } from "@/lib/supabase/database.types";
 import type { ServiceClient } from "@/lib/supabase/service";
+import { holdWhilePaused } from "./holds-store";
 import { POST_WORD_PLATFORMS, postWordAutomation } from "./post-word";
 
 // Automations round 2, part C (approved 9 Dec): a post's own word ("Comment SPECIAL to get the
@@ -108,15 +109,18 @@ export async function armPostWords(deps: {
     if (!targets.length) continue;
     const { data: tenant } = await db
       .from("tenants")
-      .select("zernio_profile_id")
+      .select("zernio_profile_id, automations_paused")
       .eq("id", post.tenant_id)
       .single();
     const profileId = tenant?.zernio_profile_id;
+    // Automations paused (staging QA, 10 Dec): armed off and held, on with the rest.
+    const paused = !!tenant?.automations_paused;
     if (!profileId) continue;
     const social = deps.social();
     let options: unknown = post.platform_options;
     for (const t of targets) {
       let value: string | null = null;
+      let madeNow = false;
       try {
         // Two job runs at once, or a run cut short after Zernio made it: reuse the one made.
         const existing = await social.listCommentAutomations({
@@ -126,6 +130,7 @@ export async function armPostWords(deps: {
         const made = existing.find(
           (a) => a.accountId === t.accountId && a.platformPostId === t.platformPostId,
         );
+        madeNow = !made;
         value =
           made?.id ??
           (
@@ -137,10 +142,17 @@ export async function armPostWords(deps: {
                 platformPostId: t.platformPostId,
                 caption: post.content,
               }),
-              isActive: true,
+              isActive: !paused,
               signal: AbortSignal.timeout(15_000),
             })
           ).id;
+        if (paused && madeNow) {
+          await holdWhilePaused(db, {
+            tenantId: post.tenant_id,
+            item: { kind: "comment", id: value },
+            actor: "system",
+          });
+        }
         armed += 1;
       } catch (err) {
         Sentry.captureException(err, {

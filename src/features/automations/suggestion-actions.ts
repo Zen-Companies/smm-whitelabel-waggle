@@ -10,7 +10,7 @@ import { getSocialProvider } from "@/lib/social";
 import { getServiceClient } from "@/lib/supabase/service";
 import { suggestionAutomation, suggestionPickSchema, SUGGESTION_WORD } from "./suggestions";
 import { SUGGESTIONS_DECIDED, suggestionsDecided } from "./suggestions-store";
-import { heldIds } from "./holds-store";
+import { automationsPaused, heldIds, holdWhilePaused } from "./holds-store";
 import { wordTakenBy, wordTakenLine } from "./word-clash";
 
 // Automations round 2 (approved 9 Dec): "Switch on N" makes each switched-on suggestion a Zernio
@@ -94,6 +94,8 @@ export async function decideSuggestionsAction(input: unknown): Promise<Suggestio
       );
       if (taken) return { ok: false, error: wordTakenLine(taken) };
     }
+    // Automations paused (staging QA, 10 Dec): made off and held, they come on with the rest.
+    const paused = await automationsPaused(db, tenant.id);
     for (const pick of picks) {
       const automation = suggestionAutomation(pick, accountId);
       if (!automation) continue;
@@ -113,7 +115,7 @@ export async function decideSuggestionsAction(input: unknown): Promise<Suggestio
         const { id } = await social.createCommentAutomation({
           profileId: tenant.zernioProfileId,
           automation,
-          isActive: true,
+          isActive: !paused,
           signal: AbortSignal.timeout(15_000),
         });
         created += 1;
@@ -121,8 +123,15 @@ export async function decideSuggestionsAction(input: unknown): Promise<Suggestio
           tenantId: tenant.id,
           action: "automation_created",
           actor: tenant.userId,
-          details: { kind: `suggested_${pick.kind}`, automationId: id, active: true },
+          details: { kind: `suggested_${pick.kind}`, automationId: id, active: !paused },
         });
+        if (paused) {
+          await holdWhilePaused(db, {
+            tenantId: tenant.id,
+            item: { kind: "comment", id },
+            actor: tenant.userId,
+          });
+        }
       } catch (error) {
         failed = true;
         Sentry.captureException(error, {

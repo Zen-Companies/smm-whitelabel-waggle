@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { syncFactChanges } from "@/features/automations/fact-sync-store";
 import {
+  automationsPaused,
+  holdWhilePaused,
   loadHolds,
   setAutomationsPaused,
   syncAccountAutomations,
@@ -176,6 +178,31 @@ describe("When Zernio refuses a switch (staging QA, 10 Dec)", () => {
     );
     expect(await pausedFlag()).toBe(false);
     expect(await loadHolds(db, tenantId)).toEqual([]);
+  });
+});
+
+describe("Made or turned on while automations are paused (staging QA, 10 Dec)", () => {
+  it("waits off with a paused hold, and comes on with the rest", async () => {
+    await setAutomationsPaused(
+      { db, social },
+      { tenantId, profileId, paused: true, actor: userId },
+    );
+    expect(await automationsPaused(db, tenantId)).toBe(true);
+    const later = await make({ on: false });
+    await holdWhilePaused(db, { tenantId, item: { kind: "comment", id: later }, actor: userId });
+    // Twice (a double tap) keeps one hold.
+    await holdWhilePaused(db, { tenantId, item: { kind: "comment", id: later }, actor: userId });
+    expect((await loadHolds(db, tenantId)).filter((h) => h.automationId === later)).toEqual([
+      expect.objectContaining({ reason: "paused" }),
+    ]);
+    expect((await get(later)).isActive).toBe(false);
+    await setAutomationsPaused(
+      { db, social },
+      { tenantId, profileId, paused: false, actor: userId },
+    );
+    expect((await get(later)).isActive).toBe(true);
+    expect(await loadHolds(db, tenantId)).toEqual([]);
+    await social.deleteCommentAutomation({ id: later });
   });
 });
 

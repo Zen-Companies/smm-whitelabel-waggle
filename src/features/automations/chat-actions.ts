@@ -47,7 +47,7 @@ import {
   ownedCommentAutomations,
 } from "./chat-store";
 import { afterFactsChanged, factsBefore } from "./fact-sync-store";
-import { heldIds } from "./holds-store";
+import { automationsPaused, heldIds, holdWhilePaused } from "./holds-store";
 import { dropsPublicReply, PUBLIC_REPLY_STAYS } from "./public-reply";
 import { wordTakenBy, wordTakenLine } from "./word-clash";
 
@@ -325,17 +325,32 @@ export async function turnOnChatDraft(input: { ids: string[] }): Promise<{ error
       );
       if (taken) return { error: wordTakenLine(taken) };
     }
+    // Automations paused (staging QA, 10 Dec): it stays off, held, and comes on with the rest.
+    const paused = await automationsPaused(db, tenant.id);
     for (const id of ids.data) {
-      await social.updateCommentAutomation({
-        id,
-        isActive: true,
-        signal: AbortSignal.timeout(15_000),
-      });
+      if (paused) {
+        await holdWhilePaused(db, {
+          tenantId: tenant.id,
+          item: { kind: "comment", id },
+          actor: tenant.userId,
+        });
+      } else {
+        await social.updateCommentAutomation({
+          id,
+          isActive: true,
+          signal: AbortSignal.timeout(15_000),
+        });
+      }
       await writeAudit(db, {
         tenantId: tenant.id,
         action: "automation_turned_on",
         actor: tenant.userId,
-        details: { kind: "comment_dm", automationId: id, via: "chat" },
+        details: {
+          kind: "comment_dm",
+          automationId: id,
+          via: "chat",
+          ...(paused ? { held: true } : {}),
+        },
       });
     }
   } catch (error) {
