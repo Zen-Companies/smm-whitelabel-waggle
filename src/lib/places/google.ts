@@ -6,6 +6,9 @@ import { PlacesError, type PlaceDetails, type PlacesClient } from "./types";
 //   { textQuery, pageSize }, headers X-Goog-Api-Key and X-Goog-FieldMask: places.id
 //   ("Text Search Essentials ID Only SKU", no charge).
 //   developers.google.com/maps/documentation/places/web-service/text-search
+//   Read 11 Dec: `regionCode` ("two-character CLDR code value … can also have a bias effect on
+//   the search results") and `locationBias` ({ rectangle: { low, high } } with latitude and
+//   longitude, or { circle: { center, radius } }, radius 0.0 to 50000.0 meters).
 // - Place Details (New): GET https://places.googleapis.com/v1/places/PLACE_ID with
 //   X-Goog-FieldMask: a comma list, no "places." prefix, no spaces.
 //   developers.google.com/maps/documentation/places/web-service/place-details
@@ -35,6 +38,23 @@ export const SEARCH_PAGE_SIZE = 5;
 
 /** A place id is opaque but URL-safe; anything else never reaches the path. */
 export const placeIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,300}$/);
+
+const latLng = z.object({
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+});
+/** The bias is checked before it's sent: Google errors on an empty or out-of-range box. */
+export const locationBiasSchema = z.union([
+  z
+    .object({ rectangle: z.object({ low: latLng, high: latLng }).strict() })
+    .strict()
+    .refine((b) => b.rectangle.low.latitude < b.rectangle.high.latitude, "empty box"),
+  z
+    .object({
+      circle: z.object({ center: latLng, radius: z.number().min(0).max(50_000) }).strict(),
+    })
+    .strict(),
+]);
 
 const searchSchema = z.object({
   places: z.array(z.object({ id: placeIdSchema })).optional(),
@@ -95,12 +115,16 @@ export function createGooglePlacesClient(opts: { apiKey: string; fetch?: Fetch }
     "X-Goog-FieldMask": mask,
   });
   return {
-    async textSearch({ query, regionCode }) {
+    async textSearch({ query, regionCode, locationBias }) {
       const body: Record<string, unknown> = {
         textQuery: query.slice(0, 200),
         pageSize: SEARCH_PAGE_SIZE,
       };
       if (regionCode && /^[A-Za-z]{2}$/.test(regionCode)) body.regionCode = regionCode;
+      if (locationBias) {
+        const bias = locationBiasSchema.safeParse(locationBias);
+        if (bias.success) body.locationBias = bias.data;
+      }
       const res = await doFetch(`${BASE}/places:searchText`, {
         method: "POST",
         headers: headers("places.id"),

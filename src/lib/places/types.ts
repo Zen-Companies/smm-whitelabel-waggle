@@ -21,9 +21,30 @@ export interface PlaceDetails {
   hours: string[];
 }
 
+/**
+ * Text Search (New)'s `locationBias` (read 11 Dec): a rectangle viewport (low and high corners)
+ * or a circle (center and a radius in meters, 0 to 50000).
+ */
+export type LocationBias =
+  | {
+      rectangle: {
+        low: { latitude: number; longitude: number };
+        high: { latitude: number; longitude: number };
+      };
+    }
+  | { circle: { center: { latitude: number; longitude: number }; radius: number } };
+
+export interface TextSearchInput {
+  query: string;
+  /** Two-letter CLDR region; formats the answer and "can also have a bias effect". */
+  regionCode?: string | null;
+  /** Prefers places in this area (results outside it can still come back). */
+  locationBias?: LocationBias | null;
+}
+
 export interface PlacesClient {
   /** Text Search (New), field mask `places.id` only (the free IDs-only SKU). Best match first. */
-  textSearch(input: { query: string; regionCode?: string | null }): Promise<string[]>;
+  textSearch(input: TextSearchInput): Promise<string[]>;
   /** Place Details (New) with only the fields the board shows. null: no such place any more. */
   placeDetails(placeId: string): Promise<PlaceDetails | null>;
 }

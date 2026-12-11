@@ -8,12 +8,15 @@ import type { ServiceClient } from "@/lib/supabase/service";
 import { checkUrl } from "@/lib/web-read/url-guard";
 import { isSocialSite } from "@/lib/web-read/read-site";
 import { KB_CONTENT_MAX, KB_TITLE_MAX } from "./limits";
+import { pickSearchBias, type SearchBias } from "./listing-bias";
+import { cityFromCaptions, looksGenericName, nameFromTexts } from "./listing-captions";
 import {
   combineClues,
   googleFacts,
   judge,
+  judgeNameOnly,
   listingQuery,
-  looksOnlineOnly,
+  looksCreator,
   type GoogleFactKey,
   type ListingWant,
   type ProfileClues,
@@ -31,7 +34,11 @@ import {
 //   words in Business info) and are dropped 30 days after the search. The place id is kept once
 //   the owner says Yes. Never a Google fact without a Yes.
 // - Decision 5: ask only on name + city or the same phone; decision 6: online-only accounts skip.
-// Ids only in logs and audit rows (rule 10): never names, addresses or phones.
+// - No bio (11 Dec, Instagram with Instagram Login, TikTok, YouTube…): with no city or phone from
+//   the profiles, the search waits for the 30-day read to have the posts, then takes the city from
+//   the captions (listing-captions.ts) or searches the name alone, biased to the owner's area
+//   (listing-bias.ts), and asks only when exactly one listing is a strong name match.
+// Ids only in logs and audit rows (rule 10): never names, addresses, phones or caption text.
 
 export const DETAILS_MAX = 4;
 /** Details calls one search may spend; the first keeps one back for Search again. */
@@ -115,6 +122,12 @@ async function details(
 
 type SearchResult = "asking" | "not_found" | "no_calls_left";
 
+interface SearchOptions {
+  /** Name-only (no city or phone): judged by judgeNameOnly, never a list to pick from. */
+  nameOnly?: boolean;
+  bias?: SearchBias | null;
+}
+
 /**
  * One search (the first, or Search again): claims the search, then details up to 3 results (the
  * first search keeps one details call back for Search again), so close ones can be offered to
@@ -127,10 +140,13 @@ async function runSearch(
   want: ListingWant,
   query: string,
   now: Date,
-): Promise<SearchResult> {
+  opts: SearchOptions = {},
+): Promise<{ result: SearchResult; plausible?: number }> {
   const { db } = deps;
-  if (!deps.places) return "no_calls_left";
-  if (!(await claimCall(db, tenantId, "text_searches", SEARCHES_MAX))) return "no_calls_left";
+  if (!deps.places) return { result: "no_calls_left" };
+  if (!(await claimCall(db, tenantId, "text_searches", SEARCHES_MAX))) {
+    return { result: "no_calls_left" };
+  }
   const { data: used } = await db
     .from("business_listings")
     .select("text_searches, details_calls")
@@ -138,14 +154,28 @@ async function runSearch(
     .maybeSingle();
   const firstSearch = (used?.text_searches ?? 1) <= 1;
   const budget = detailsBudget(used?.details_calls ?? 0, firstSearch);
-  const ids = (await deps.places.textSearch({ query })).slice(0, budget);
+  const ids = (
+    await deps.places.textSearch({
+      query,
+      ...(opts.bias?.regionCode ? { regionCode: opts.bias.regionCode } : {}),
+      ...(opts.bias?.locationBias ? { locationBias: opts.bias.locationBias } : {}),
+    })
+  ).slice(0, budget);
   const seen: PlaceDetails[] = [];
   for (const id of ids) {
     const d = await details(deps, tenantId, id);
     if (d) seen.push(d);
   }
-  const result = judge(want, seen);
-  const show = result.kind === "one" ? [result.place] : result.kind === "pick" ? result.places : [];
+  let show: PlaceDetails[];
+  let plausible: number | undefined;
+  if (opts.nameOnly && want.name) {
+    const r = judgeNameOnly(want.name, seen);
+    show = r.kind === "one" ? [r.place] : [];
+    plausible = r.plausible;
+  } else {
+    const r = judge(want, seen);
+    show = r.kind === "one" ? [r.place] : r.kind === "pick" ? r.places : [];
+  }
   const state = show.length ? "asking" : "not_found";
   const { error } = await db
     .from("business_listings")
@@ -158,7 +188,7 @@ async function runSearch(
     })
     .eq("tenant_id", tenantId);
   if (error) throw new Error(`saving the Google search failed: ${error.message}`);
-  return state;
+  return { result: state, plausible };
 }
 
 /**
@@ -184,14 +214,22 @@ interface CatchUpRow {
   zernio_account_id: string | null;
   platform: string | null;
   handle: string | null;
+  /** The read listed the account's own posts (Quiet accounts) or finished reading. */
+  postsReady: boolean;
 }
 
 /** A search still "searching" after this was stopped half-way (the job or the kick was killed). */
 export const STALE_SEARCHING_MS = 10 * 60_000;
+/**
+ * A search waiting for the read's posts goes on without them after this (11 Dec): the captions
+ * are fetched anyway, so a slow or failed read never leaves "Is this you?" waiting for ever.
+ */
+export const POSTS_WAIT_MAX_MS = 15 * 60_000;
 
 /**
  * Searches stopped half-way are skipped as failed (staging QA, 10 Dec), as a search that fails
- * is, so the reading screen and Business info stop waiting for "Is this you?". Audited.
+ * is, so the reading screen and Business info stop waiting for "Is this you?". Audited. One
+ * waiting for the read's posts isn't stopped: it has its own limit (POSTS_WAIT_MAX_MS).
  */
 export async function skipStaleSearches(db: ServiceClient, now: Date): Promise<number> {
   const { data, error } = await db
@@ -204,6 +242,7 @@ export async function skipStaleSearches(db: ServiceClient, now: Date): Promise<n
       updated_at: now.toISOString(),
     })
     .eq("state", "searching")
+    .is("waiting_posts_since", null)
     .lt("updated_at", new Date(now.getTime() - STALE_SEARCHING_MS).toISOString())
     .select("tenant_id");
   if (error) throw new Error(`stale searches update failed: ${error.message}`);
@@ -218,10 +257,49 @@ export async function skipStaleSearches(db: ServiceClient, now: Date): Promise<n
   return data?.length ?? 0;
 }
 
+const CATCH_UP_COLUMNS =
+  "id, tenant_id, zernio_account_id, platform, handle, own_posts_checked_at, read_at";
+
+interface CatchUpDbRow {
+  id: string;
+  tenant_id: string;
+  zernio_account_id: string | null;
+  platform: string | null;
+  handle: string | null;
+  own_posts_checked_at: string | null;
+  read_at: string | null;
+}
+
+const toCatchUpRow = (r: CatchUpDbRow): CatchUpRow => ({
+  id: r.id,
+  tenant_id: r.tenant_id,
+  zernio_account_id: r.zernio_account_id,
+  platform: r.platform,
+  handle: r.handle,
+  postsReady: !!r.own_posts_checked_at || !!r.read_at,
+});
+
+/** Fails the search once (the read and the page's facts go on without it). */
+async function failSearch(db: ServiceClient, row: CatchUpRow, err: unknown): Promise<void> {
+  Sentry.captureException(err, { extra: { tenantId: row.tenant_id, catchUpId: row.id } });
+  await db
+    .from("business_listings")
+    .update({
+      state: "skipped",
+      skip_reason: "failed",
+      candidates: [],
+      google_until: null,
+      waiting_posts_since: null,
+    })
+    .eq("tenant_id", row.tenant_id)
+    .eq("state", "searching");
+}
+
 /**
  * At a first connect (kicked with the read, and swept by the job): one business_listings row per
  * brand, ever, claimed by its insert. Only while onboarding isn't done, so later connects and
- * businesses from before this never search.
+ * businesses from before this never search. Searches waiting for the read's posts (no bio, 11 Dec)
+ * go first once the posts are in: the owner is on the reading screen.
  */
 export async function findListingsAfterConnect(
   deps: ListingDeps,
@@ -229,14 +307,15 @@ export async function findListingsAfterConnect(
 ): Promise<{ started: number }> {
   const { db } = deps;
   const now = deps.now ?? new Date();
+  const limit = opts.limit ?? 3;
   await skipStaleSearches(db, now).catch((err: unknown) =>
     Sentry.captureException(err, { extra: { step: "listing_stale" } }),
   );
+  let started = await resumeWaitingSearches(deps, now, opts.tenantId, limit);
+
   let query = db
     .from("catch_ups")
-    .select(
-      "id, tenant_id, zernio_account_id, platform, handle, tenants!inner (onboarding_done_at)",
-    )
+    .select(`${CATCH_UP_COLUMNS}, tenants!inner (onboarding_done_at)`)
     .is("tenants.onboarding_done_at", null)
     .gte("created_at", new Date(now.getTime() - RECENT_MS).toISOString())
     .order("created_at", { ascending: true })
@@ -253,13 +332,13 @@ export async function findListingsAfterConnect(
   if (doneError) throw new Error(`business_listings lookup failed: ${doneError.message}`);
   const searched = new Set((done ?? []).map((r) => r.tenant_id));
   const rows = (found ?? []).filter((r) => !searched.has(r.tenant_id));
-  let started = 0;
   const seen = new Set<string>();
-  for (const row of rows) {
-    if (seen.has(row.tenant_id)) continue;
-    seen.add(row.tenant_id);
-    if (started >= (opts.limit ?? 3)) break;
+  for (const found of rows) {
+    if (seen.has(found.tenant_id)) continue;
+    seen.add(found.tenant_id);
+    if (started >= limit) break;
     if (deps.shouldContinue && !deps.shouldContinue()) break;
+    const row = toCatchUpRow(found);
     const { data: claimed } = await db
       .from("business_listings")
       .upsert(
@@ -272,16 +351,73 @@ export async function findListingsAfterConnect(
     try {
       await searchAtConnect(deps, row, now);
     } catch (err) {
-      // Once only: the read and the page's facts go on without it.
-      Sentry.captureException(err, { extra: { tenantId: row.tenant_id, catchUpId: row.id } });
-      await db
-        .from("business_listings")
-        .update({ state: "skipped", skip_reason: "failed", candidates: [], google_until: null })
-        .eq("tenant_id", row.tenant_id)
-        .eq("state", "searching");
+      await failSearch(db, row, err);
     }
   }
   return { started };
+}
+
+/**
+ * Searches waiting for the read's posts (11 Dec): taken once the read has listed the posts, or
+ * after POSTS_WAIT_MAX_MS whatever happened. Claimed by clearing waiting_posts_since, so two runs
+ * never search twice.
+ */
+async function resumeWaitingSearches(
+  deps: ListingDeps,
+  now: Date,
+  tenantId: string | undefined,
+  limit: number,
+): Promise<number> {
+  const { db } = deps;
+  let query = db
+    .from("business_listings")
+    .select("tenant_id, catch_up_id, waiting_posts_since")
+    .eq("state", "searching")
+    .not("waiting_posts_since", "is", null)
+    .order("waiting_posts_since", { ascending: true })
+    .limit(20);
+  if (tenantId) query = query.eq("tenant_id", tenantId);
+  const { data: waiting, error } = await query;
+  if (error) throw new Error(`waiting searches lookup failed: ${error.message}`);
+  if (!waiting?.length) return 0;
+  const ids = waiting.flatMap((w) => (w.catch_up_id ? [w.catch_up_id] : []));
+  const { data: reads, error: readsError } = ids.length
+    ? await db.from("catch_ups").select(CATCH_UP_COLUMNS).in("id", ids)
+    : { data: [], error: null };
+  if (readsError) throw new Error(`catch_ups lookup failed: ${readsError.message}`);
+  let started = 0;
+  for (const w of waiting) {
+    if (started >= limit) break;
+    if (deps.shouldContinue && !deps.shouldContinue()) break;
+    const read = (reads ?? []).find((r) => r.id === w.catch_up_id);
+    const waitedOut = Date.parse(w.waiting_posts_since!) < now.getTime() - POSTS_WAIT_MAX_MS;
+    const row: CatchUpRow = read
+      ? toCatchUpRow(read)
+      : {
+          id: w.catch_up_id ?? "",
+          tenant_id: w.tenant_id,
+          zernio_account_id: null,
+          platform: null,
+          handle: null,
+          postsReady: true,
+        };
+    if (!row.postsReady && !waitedOut) continue;
+    const { data: claimed } = await db
+      .from("business_listings")
+      .update({ waiting_posts_since: null, updated_at: now.toISOString() })
+      .eq("tenant_id", w.tenant_id)
+      .eq("state", "searching")
+      .eq("waiting_posts_since", w.waiting_posts_since!)
+      .select("tenant_id");
+    if (!claimed?.length) continue;
+    started += 1;
+    try {
+      await searchAtConnect(deps, { ...row, postsReady: true }, now);
+    } catch (err) {
+      await failSearch(db, row, err);
+    }
+  }
+  return started;
 }
 
 /** Most connected accounts read for one search (the catch-up's own first). */
@@ -353,6 +489,81 @@ async function readClues(social: SocialProvider, a: AccountToRead): Promise<Prof
   };
 }
 
+/** Captions read for one search at most (newest first), each cut to this length. */
+export const CAPTIONS_MAX = 100;
+const CAPTION_CHARS = 2_000;
+
+/**
+ * The account's post captions, newest first: its own posts as the read lists them (Zernio's
+ * account posts, through SocialProvider) and the captions kept on the comments the read pulled.
+ * Never logged; a failing list leaves the stored ones.
+ */
+async function readCaptions(deps: ListingDeps, row: CatchUpRow): Promise<string[]> {
+  const out: string[] = [];
+  if (row.zernio_account_id) {
+    try {
+      const listed = await deps
+        .social()
+        .listAccountPosts({ accountId: row.zernio_account_id, limit: CAPTIONS_MAX });
+      for (const p of listed.posts) if (p.message) out.push(p.message);
+    } catch (err) {
+      Sentry.captureException(err, {
+        extra: { tenantId: row.tenant_id, catchUpId: row.id, step: "listing_captions" },
+      });
+    }
+  }
+  if (row.id) {
+    const { data } = await deps.db
+      .from("inbound_items")
+      .select("post_caption")
+      .eq("catch_up_id", row.id)
+      .not("post_caption", "is", null)
+      .order("received_at", { ascending: false })
+      .limit(300);
+    for (const i of data ?? []) if (i.post_caption) out.push(i.post_caption);
+  }
+  return [...new Set(out.map((c) => c.slice(0, CAPTION_CHARS)))].slice(0, CAPTIONS_MAX);
+}
+
+const clientTimezone = z.object({ timezone: z.string().max(64).nullish() }).passthrough();
+
+/**
+ * Where the owner is, for a name-only search: their phone country (user_contact) and the time
+ * zone of the device they connected from (connect_attempts.client), newest connect first.
+ */
+async function ownerArea(db: ServiceClient, tenantId: string): Promise<SearchBias> {
+  const { data: attempt } = await db
+    .from("connect_attempts")
+    .select("user_id, client")
+    .eq("tenant_id", tenantId)
+    .order("started_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  let userId = attempt?.user_id ?? null;
+  if (!userId) {
+    const { data: owner } = await db
+      .from("tenant_members")
+      .select("user_id")
+      .eq("tenant_id", tenantId)
+      .eq("role", "owner")
+      .order("created_at", { ascending: true })
+      .limit(1)
+      .maybeSingle();
+    userId = owner?.user_id ?? null;
+  }
+  const { data: contact } = userId
+    ? await db.from("user_contact").select("country, phone").eq("user_id", userId).maybeSingle()
+    : { data: null };
+  const client = clientTimezone.safeParse(attempt?.client ?? {});
+  return pickSearchBias({
+    phoneCountry: contact?.country ?? null,
+    phone: contact?.phone ?? null,
+    timezone: client.success ? (client.data.timezone ?? null) : null,
+  });
+}
+
+type SkipReason = "online_only" | "no_query" | "no_google";
+
 async function searchAtConnect(deps: ListingDeps, row: CatchUpRow, now: Date): Promise<void> {
   const { db } = deps;
   const tenantId = row.tenant_id;
@@ -361,49 +572,125 @@ async function searchAtConnect(deps: ListingDeps, row: CatchUpRow, now: Date): P
     accountsToRead(db, row),
     db.from("tenants").select("name, name_pending").eq("id", tenantId).single(),
   ]);
-  const clues = combineClues(await Promise.all(accounts.map((a) => readClues(social, a))));
-  const want: ListingWant = {
-    name: (tenant && !tenant.name_pending ? tenant.name : null) ?? clues.name,
-    city: clues.city,
-    phone: clues.phone,
-  };
+  const sources = await Promise.all(accounts.map((a) => readClues(social, a)));
+  const clues = combineClues(sources);
+  const profileTexts = sources.map((s) => s.text);
+  const handle = row.handle?.replace(/^@/, "") ?? null;
+  let name = (tenant && !tenant.name_pending ? tenant.name : null) ?? clues.name;
+  let nameFrom: "profile" | "profile_text" | "captions" = "profile";
+  // A generic display name ("Test Page", the handle): the name the bio states instead (11 Dec).
+  if (looksGenericName(name, handle)) {
+    const better = nameFromTexts(profileTexts);
+    if (better) {
+      name = better;
+      nameFrom = "profile_text";
+    }
+  }
+  const want: ListingWant = { name, city: clues.city, phone: clues.phone };
   // One site: the first account's link in bio first.
   const website = clues.websites[0] ?? null;
-  await db
-    .from("business_listings")
-    .update({
-      search_name: want.name?.slice(0, 120) ?? null,
-      search_city: want.city?.slice(0, 80) ?? null,
-      search_phone: want.phone?.slice(0, 40) ?? null,
-      ...(website ? { website_url: website, website_from: "bio", website_state: "pending" } : {}),
-      updated_at: now.toISOString(),
-    })
-    .eq("tenant_id", tenantId);
+  const saveWant = () =>
+    db
+      .from("business_listings")
+      .update({
+        search_name: want.name?.slice(0, 120) ?? null,
+        search_city: want.city?.slice(0, 80) ?? null,
+        search_phone: want.phone?.slice(0, 40) ?? null,
+        ...(website ? { website_url: website, website_from: "bio", website_state: "pending" } : {}),
+        updated_at: now.toISOString(),
+      })
+      .eq("tenant_id", tenantId);
+  await saveWant();
 
-  const skip = async (reason: "online_only" | "no_query" | "no_google") => {
+  const skip = async (reason: SkipReason, extra: Record<string, Json> = {}) => {
     await db
       .from("business_listings")
-      .update({ state: "skipped", skip_reason: reason, updated_at: now.toISOString() })
+      .update({
+        state: "skipped",
+        skip_reason: reason,
+        waiting_posts_since: null,
+        updated_at: now.toISOString(),
+      })
       .eq("tenant_id", tenantId);
     await writeAudit(db, {
       tenantId,
       action: "listing_skipped",
       actor: "system",
-      details: { catchUpId: row.id, reason },
+      details: { catchUpId: row.id, reason, ...extra },
     });
   };
   if (!deps.places) return skip("no_google");
-  if (looksOnlineOnly({ category: clues.category, city: want.city, phone: want.phone })) {
-    return skip("online_only");
+  if (looksCreator(clues.category)) return skip("online_only");
+
+  let by: "name_city" | "name_phone" | "name_only" = want.city ? "name_city" : "name_phone";
+  let cityFrom: "profile" | "caption_text" | "hashtag" = "profile";
+  let bias: SearchBias | null = null;
+  if (!want.city && !want.phone) {
+    // No bio to go on (Instagram Login, TikTok, YouTube…): the captions, once the read has them.
+    if (!row.postsReady) {
+      const { data: waiting } = await db
+        .from("business_listings")
+        .update({ waiting_posts_since: now.toISOString(), updated_at: now.toISOString() })
+        .eq("tenant_id", tenantId)
+        .eq("state", "searching")
+        .select("tenant_id");
+      if (waiting?.length) {
+        await writeAudit(db, {
+          tenantId,
+          action: "listing_waiting_posts",
+          actor: "system",
+          details: { catchUpId: row.id },
+        });
+      }
+      return;
+    }
+    const [captions, area] = await Promise.all([readCaptions(deps, row), ownerArea(db, tenantId)]);
+    bias = area;
+    if (looksGenericName(want.name, handle)) {
+      const better = nameFromTexts(captions);
+      if (better) {
+        want.name = better;
+        nameFrom = "captions";
+      }
+    }
+    const found = cityFromCaptions(captions, { country: area.regionCode });
+    if (found) {
+      want.city = found.city;
+      cityFrom = found.from;
+      by = "name_city";
+    } else {
+      by = "name_only";
+    }
+    await saveWant();
+    const extra = { captions: captions.length, by, nameFrom, cityFrom };
+    // A generic name can't be searched for on its own, or with a city.
+    if (looksGenericName(want.name, handle)) {
+      return skip(found ? "no_query" : "online_only", extra);
+    }
+    // Name only: biased to the owner's country, or not searched at all.
+    if (!found && !area.regionCode) return skip("online_only", { ...extra, bias: null });
   }
-  const query = listingQuery(want);
+  const query = by === "name_only" ? want.name?.trim() || null : listingQuery(want);
   if (!query) return skip("no_query");
-  const result = await runSearch(deps, tenantId, want, query, now);
+  const { result, plausible } = await runSearch(deps, tenantId, want, query, now, {
+    nameOnly: by === "name_only",
+    bias,
+  });
   await writeAudit(db, {
     tenantId,
     action: "listing_searched",
     actor: "system",
-    details: { catchUpId: row.id, result, by: want.city ? "name_city" : "name_phone" },
+    details: {
+      catchUpId: row.id,
+      result,
+      by,
+      ...(nameFrom !== "profile" ? { nameFrom } : {}),
+      ...(cityFrom !== "profile" ? { cityFrom } : {}),
+      ...(bias
+        ? { region: bias.regionCode, regionFrom: bias.from, area: !!bias.locationBias }
+        : {}),
+      ...(plausible !== undefined ? { plausible } : {}),
+    },
   });
 }
 
@@ -509,7 +796,7 @@ export async function searchListingAgain(
   const query = listingQuery(want) ?? input.name;
   let result: SearchResult;
   try {
-    result = await runSearch(deps, input.tenantId, want, query, now);
+    result = (await runSearch(deps, input.tenantId, want, query, now)).result;
   } catch (err) {
     Sentry.captureException(err, { extra: { tenantId: input.tenantId, step: "search_again" } });
     result = "not_found";

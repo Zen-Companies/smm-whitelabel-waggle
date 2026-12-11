@@ -27,6 +27,49 @@ describe("Text Search (New)", () => {
       pageSize: 5,
     });
   });
+  it("sends the region and the area bias as the docs name them; a bad box is left out", async () => {
+    const fetch = vi.fn(async () => json({ places: [] }));
+    const client = createGooglePlacesClient({ apiKey: "k", fetch });
+    const area = {
+      rectangle: {
+        low: { latitude: 24.4, longitude: -87.7 },
+        high: { latitude: 47.5, longitude: -66.9 },
+      },
+    };
+    await client.textSearch({ query: "Zen Marine Charters", regionCode: "US", locationBias: area });
+    const sent = JSON.parse(
+      (fetch.mock.calls[0] as unknown as [string, RequestInit])[1].body as string,
+    );
+    expect(sent).toEqual({
+      textQuery: "Zen Marine Charters",
+      pageSize: 5,
+      regionCode: "US",
+      locationBias: area,
+    });
+    await client.textSearch({
+      query: "x",
+      regionCode: "USA",
+      locationBias: {
+        rectangle: {
+          low: { latitude: 50, longitude: 0 },
+          high: { latitude: 40, longitude: 1 },
+        },
+      },
+    });
+    const second = JSON.parse(
+      (fetch.mock.calls[1] as unknown as [string, RequestInit])[1].body as string,
+    );
+    expect(second).toEqual({ textQuery: "x", pageSize: 5 });
+    await client.textSearch({
+      query: "y",
+      locationBias: { circle: { center: { latitude: 10, longitude: 20 }, radius: 90_000 } },
+    });
+    const third = JSON.parse(
+      (fetch.mock.calls[2] as unknown as [string, RequestInit])[1].body as string,
+    );
+    expect(third.locationBias).toBeUndefined();
+  });
+
   it("no places: an empty list", async () => {
     const client = createGooglePlacesClient({ apiKey: "k", fetch: async () => json({}) });
     expect(await client.textSearch({ query: "x" })).toEqual([]);
@@ -109,5 +152,7 @@ describe("MockPlacesClient", () => {
     expect(d?.name).toBe("Sunny Side Bakery");
     expect(d?.address).toContain("Cebu City");
     expect(await m.textSearch({ query: "Bea's Nails, nowhere" })).toEqual([]);
+    await m.textSearch({ query: "Zen Marine Charters", regionCode: "US" });
+    expect(m.searchInputs.at(-1)).toEqual({ query: "Zen Marine Charters", regionCode: "US" });
   });
 });

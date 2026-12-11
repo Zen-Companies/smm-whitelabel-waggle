@@ -7,12 +7,19 @@ import type { PlacesClient } from "./types";
 export {
   createGooglePlacesClient,
   DETAILS_FIELD_MASK,
+  locationBiasSchema,
   placeIdSchema,
   toPlaceDetails,
 } from "./google";
 export { MockPlacesClient } from "./mock";
 export { resolvePlacesMode, type PlacesMode } from "./mode";
-export { PlacesError, type PlaceDetails, type PlacesClient } from "./types";
+export {
+  PlacesError,
+  type LocationBias,
+  type PlaceDetails,
+  type PlacesClient,
+  type TextSearchInput,
+} from "./types";
 
 // On globalThis so `next dev`'s server bundles share one mock.
 const g = globalThis as { __placesMock?: MockPlacesClient };

@@ -33,7 +33,7 @@ const plain = (s: string) =>
 
 const FILLER = new Set(["the", "and", "co", "inc", "ltd", "llc", "corp", "official", "ph"]);
 
-const nameTokens = (s: string) =>
+export const nameTokens = (s: string) =>
   plain(s)
     .split(" ")
     .filter((t) => t && !FILLER.has(t));
@@ -95,11 +95,50 @@ export function judge(want: ListingWant, places: PlaceDetails[]): Judgement {
   return { kind: "none" };
 }
 
+/**
+ * A strong name match, for a search with only a name (11 Dec): the same name give or take spacing,
+ * "the" and "&", or every word of ours (2 at least) in Google's with at most one word more
+ * ("Zen Marine Charters" and "Zen Marine Charters LLC"). Stricter than nameMatches.
+ */
+export function strongNameMatch(want: string, got: string): boolean {
+  const a = nameTokens(want);
+  const b = nameTokens(got);
+  if (!a.length || !b.length) return false;
+  if (a.join("") === b.join("")) return true;
+  if (a.length < 2) return false;
+  const sb = new Set(b);
+  return a.every((t) => sb.has(t)) && b.length - a.length <= 1;
+}
+
+export type NameOnlyJudgement =
+  { kind: "one"; place: PlaceDetails; plausible: 1 } | { kind: "none"; plausible: number };
+
+/**
+ * Name-only search (11 Dec, no city or phone to check with): "Is this you?" only when exactly one
+ * listing is a strong name match and no other listing's name is close. Several plausible
+ * listings ask nothing (no list to pick from without a city).
+ */
+export function judgeNameOnly(name: string, places: PlaceDetails[]): NameOnlyJudgement {
+  const plausible = places.filter(
+    (p) => nameMatches(name, p.name) || strongNameMatch(name, p.name),
+  );
+  const strong = plausible.filter((p) => strongNameMatch(name, p.name));
+  if (strong.length === 1 && plausible.length === 1) {
+    return { kind: "one", place: strong[0], plausible: 1 };
+  }
+  return { kind: "none", plausible: plausible.length };
+}
+
 // Creator-style categories on every platform (11 Dec): Facebook and Instagram's own, YouTube's
 // and TikTok's creator types (Gaming, People & Blogs, vlogger, streamer) and LinkedIn's online-only
 // industries (Online Audio and Video Media, Internet Publishing, Internet Marketplace Platforms).
 const CREATOR =
   /\b(digital creator|creator|content creator|artist|blogger|personal blog|influencer|public figure|musician|band|writer|author|gamer|gaming|video creator|gaming video creator|podcast|podcaster|vlogg?er|vlog|youtuber|tiktoker|streamer|people (?:&|and) blogs|online audio and video media|internet publishing|internet marketplace platforms?|e-?commerce website|online store|website|education website)\b/i;
+
+/** A creator-style category (online-only, whatever else the account says). */
+export function looksCreator(category: string | null | undefined): boolean {
+  return !!category && CREATOR.test(category);
+}
 
 /** Decision 6: no Google search. */
 export function looksOnlineOnly(input: {
