@@ -22,6 +22,7 @@ export const progressSchema = z.object({
   readFailed: z.boolean().optional(),
   commentsOnly: z.boolean().optional(),
   messagesRereading: z.boolean().optional(),
+  readyAt: z.string().max(40).nullable().optional(),
 }) satisfies z.ZodType<CatchUpProgress>;
 
 /** Pure: a poll's body as progress, or null (no catch-up, an error page, or a bad shape). */

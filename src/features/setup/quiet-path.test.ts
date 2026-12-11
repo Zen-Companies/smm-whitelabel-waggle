@@ -169,6 +169,31 @@ describe("resultsGate (when the results show)", () => {
   });
 });
 
+describe("resultsGate waits for the Google search (11 Dec)", () => {
+  const done = { readDone: true, questionOpen: false };
+  it("search pending: holds the reading screen (no question, no new words)", () => {
+    expect(resultsGate({ ...done, listing: "pending" })).toBe("holding");
+  });
+  it("search asking: Is this you? shows and holds (Your results are ready)", () => {
+    expect(resultsGate({ ...done, listing: "asking" })).toBe("ready");
+    expect(resultsGate({ ...done, questionOpen: true, listing: "asking" })).toBe("ready");
+  });
+  it("search not_found or skipped, or the 20 s ran out (server says go): the results", () => {
+    expect(resultsGate({ ...done, listing: "go" })).toBe("results");
+  });
+  it("answered or Not now on this visit: the results, even while still asking", () => {
+    expect(resultsGate({ ...done, listing: "asking", questionPutOff: true })).toBe("results");
+  });
+  it("after a reload (nothing put off yet): an unanswered Is this you? shows again", () => {
+    expect(resultsGate({ ...done, listing: "asking", questionPutOff: false })).toBe("ready");
+  });
+  it("still reading: the reading screen whatever the search does", () => {
+    expect(resultsGate({ readDone: false, questionOpen: false, listing: "pending" })).toBe(
+      "reading",
+    );
+  });
+});
+
 describe("the quiet screen's words", () => {
   it("engagement, quiet (drawn)", () => {
     expect(quietCopy({ path: "quiet", tag: "engagement", brandName: "Sunnyside" })).toEqual({

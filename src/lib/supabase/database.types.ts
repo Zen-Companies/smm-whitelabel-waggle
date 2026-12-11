@@ -624,6 +624,7 @@ export type Database = {
           own_posts_checked_at: string | null
           own_posts_count: number | null
           read_at: string | null
+          ready_at: string | null
           over_cap: number
           platform: string | null
           post_offset: number
@@ -675,6 +676,7 @@ export type Database = {
           own_posts_checked_at?: string | null
           own_posts_count?: number | null
           read_at?: string | null
+          ready_at?: string | null
           over_cap?: number
           platform?: string | null
           post_offset?: number
@@ -725,6 +727,7 @@ export type Database = {
           own_posts_checked_at?: string | null
           own_posts_count?: number | null
           read_at?: string | null
+          ready_at?: string | null
           over_cap?: number
           platform?: string | null
           post_offset?: number

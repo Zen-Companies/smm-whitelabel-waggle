@@ -12,6 +12,7 @@ import { KB_CONTENT_MAX, KB_TITLE_MAX } from "./limits";
 import { alertPlacesTrouble } from "./listing-alert";
 import { biasAudit, biasForSearch, pickSearchBias, type SearchBias } from "./listing-bias";
 import { cityFromCaptions, looksGenericName, nameFromTexts } from "./listing-captions";
+import { searchIsLate } from "./listing-hold";
 import { retryEligible, retryReasons, type RetryRow } from "./listing-retry";
 import {
   combineClues,
@@ -138,6 +139,28 @@ interface SearchOptions {
    * held as Google facts to check in Business info; anything else is not_found.
    */
   background?: boolean;
+  /**
+   * At a first connect (owner, 11 Dec): whether the reading screen already stopped waiting for
+   * this search (searchIsLate). Then the result is kept as the background retry keeps it: no
+   * "Is this you?" the owner would never see.
+   */
+  late?: () => Promise<boolean>;
+}
+
+/**
+ * The background path's save (#200, and a first search that ends too late to ask): one strong
+ * match is held as Google facts to check in Business info (state confirmed with no answer and no
+ * place id, "From Google"); nothing strong is not_found with Google's details dropped at once.
+ */
+function heldAsFacts(place: PlaceDetails | null, now: Date) {
+  return {
+    state: place ? ("confirmed" as const) : ("not_found" as const),
+    skip_reason: null,
+    candidates: asJson(place ? [place] : []),
+    pending_facts: place ? googleFacts(place).map((f) => f.key) : [],
+    google_until: place ? new Date(now.getTime() + GOOGLE_HOLD_MS).toISOString() : null,
+    updated_at: now.toISOString(),
+  };
 }
 
 /**
@@ -153,7 +176,7 @@ async function runSearch(
   query: string,
   now: Date,
   opts: SearchOptions = {},
-): Promise<{ result: SearchResult; plausible?: number }> {
+): Promise<{ result: SearchResult; plausible?: number; late?: boolean }> {
   const { db } = deps;
   if (!deps.places) return { result: "no_calls_left" };
   if (!(await claimCall(db, tenantId, "text_searches", SEARCHES_MAX))) {
@@ -186,14 +209,7 @@ async function runSearch(
     const place = r.kind === "one" ? r.place : null;
     const { error } = await db
       .from("business_listings")
-      .update({
-        state: place ? "confirmed" : "not_found",
-        skip_reason: null,
-        candidates: asJson(place ? [place] : []),
-        pending_facts: place ? googleFacts(place).map((f) => f.key) : [],
-        google_until: place ? new Date(now.getTime() + GOOGLE_HOLD_MS).toISOString() : null,
-        updated_at: now.toISOString(),
-      })
+      .update(heldAsFacts(place, now))
       .eq("tenant_id", tenantId);
     if (error) throw new Error(`saving the Google retry failed: ${error.message}`);
     return { result: place ? "found" : "not_found" };
@@ -205,6 +221,16 @@ async function runSearch(
   } else {
     const r = judge(want, seen);
     show = r.kind === "one" ? [r.place] : r.kind === "pick" ? r.places : [];
+  }
+  if (opts.late && (await opts.late())) {
+    // Too late to ask (the owner has moved on): a single strong match only, to check.
+    const place = show.length === 1 ? show[0] : null;
+    const { error } = await db
+      .from("business_listings")
+      .update(heldAsFacts(place, now))
+      .eq("tenant_id", tenantId);
+    if (error) throw new Error(`saving the late Google search failed: ${error.message}`);
+    return { result: place ? "found" : "not_found", plausible, late: true };
   }
   const state = show.length ? "asking" : "not_found";
   const { error } = await db
@@ -709,9 +735,10 @@ async function searchAtConnect(deps: ListingDeps, row: CatchUpRow, now: Date): P
   const bias = biasForSearch(by, area);
   const query = by === "name_only" ? want.name?.trim() || null : listingQuery(want);
   if (!query) return skip("no_query");
-  const { result, plausible } = await runSearch(deps, tenantId, want, query, now, {
+  const { result, plausible, late } = await runSearch(deps, tenantId, want, query, now, {
     nameOnly: by === "name_only",
     bias,
+    late: () => readingStoppedWaiting(deps, row.id),
   });
   await writeAudit(db, {
     tenantId,
@@ -725,8 +752,74 @@ async function searchAtConnect(deps: ListingDeps, row: CatchUpRow, now: Date): P
       ...(cityFrom !== "profile" ? { cityFrom } : {}),
       ...biasAudit(bias),
       ...(plausible !== undefined ? { plausible } : {}),
+      ...(late ? { late: true } : {}),
     },
   });
+}
+
+/**
+ * Whether the reading screen stopped waiting for this search (LISTING_WAIT_MS after the read was
+ * first seen done), checked when the result is saved, on the clock of that moment.
+ */
+async function readingStoppedWaiting(deps: ListingDeps, catchUpId: string): Promise<boolean> {
+  if (!catchUpId) return false;
+  const { data } = await deps.db
+    .from("catch_ups")
+    .select("ready_at")
+    .eq("id", catchUpId)
+    .maybeSingle();
+  return searchIsLate(data?.ready_at ?? null, deps.now ?? new Date());
+}
+
+/** An "Is this you?" nobody answered is settled this long after it was asked. */
+export const ASKING_KEEP_MS = 30 * 60_000;
+
+/**
+ * The job (owner, 11 Dec): an "Is this you?" that sits unanswered (the owner left the reading
+ * screen, put it off with Not now, or finished onboarding) is settled the background way after
+ * ASKING_KEEP_MS, or at once when onboarding is done (the reading screen never shows again):
+ * a single strong match goes to Business info "to check" (From Google), a pick of several is
+ * not_found with Google's details dropped. No prompt. Audited.
+ */
+export async function settleUnansweredListings(
+  db: ServiceClient,
+  now: Date = new Date(),
+): Promise<{ settled: number }> {
+  const { data, error } = await db
+    .from("business_listings")
+    .select("tenant_id, candidates, updated_at, tenants!inner (onboarding_done_at)")
+    .eq("state", "asking")
+    .order("updated_at", { ascending: true })
+    .limit(20);
+  if (error) throw new Error(`unanswered listings lookup failed: ${error.message}`);
+  let settled = 0;
+  for (const row of data ?? []) {
+    const done = !!row.tenants?.onboarding_done_at;
+    const old = Date.parse(row.updated_at) <= now.getTime() - ASKING_KEEP_MS;
+    if (!done && !old) continue;
+    const places = storedPlaces(row.candidates);
+    const place = places.length === 1 ? places[0] : null;
+    const { data: saved, error: saveError } = await db
+      .from("business_listings")
+      .update(heldAsFacts(place, now))
+      .eq("tenant_id", row.tenant_id)
+      .eq("state", "asking")
+      .select("tenant_id");
+    if (saveError) throw new Error(`settling a listing failed: ${saveError.message}`);
+    if (!saved?.length) continue;
+    settled += 1;
+    await writeAudit(db, {
+      tenantId: row.tenant_id,
+      action: "listing_settled",
+      actor: "system",
+      details: {
+        result: place ? "found" : "not_found",
+        cards: places.length,
+        why: done ? "onboarding_done" : "unanswered",
+      },
+    });
+  }
+  return { settled };
 }
 
 // ---- one more try, in the background (owner, 11 Dec) --------------------------------------------

@@ -38,8 +38,10 @@ export {
   findListingsAfterConnect,
   pendingGoogleFacts,
   retryListingsWithNewInfo,
+  settleUnansweredListings,
 } from "./listing-run";
 export type { PendingGoogleFact } from "./listing-run";
 export { readPendingWebsites } from "./website-run";
-export { foundOnWords, loadKnowFaster, loadKnowStamp, sourceLabel } from "./know-faster-data";
+export { foundOnWords, loadKnowFaster, loadReadingHold, sourceLabel } from "./know-faster-data";
+export { LISTING_WAIT_MS, listingHold, type ListingHold } from "./listing-hold";
 export type { KnowFasterView, KnowRow, PlaceCard } from "./know-faster-data";
