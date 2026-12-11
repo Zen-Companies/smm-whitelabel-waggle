@@ -3,18 +3,18 @@
 import { usePathname } from "next/navigation";
 import { SectionTabs } from "./section-tabs";
 
-const TABS = [
+export const TEACH_TABS = [
   { key: "/teach", href: "/teach", label: "Overview" },
   { key: "/teach/business-info", href: "/teach/business-info", label: "Business info" },
-  { key: "/teach/automations", href: "/teach/automations", label: "Automations" },
   { key: "/teach/lab", href: "/teach/lab", label: "Testing" },
 ] as const;
 
 /** Pure: the tab for a path. Overview only on /teach itself; the parts own their sub-paths. */
-export function teachTab(pathname: string): (typeof TABS)[number]["key"] {
+export function teachTab(pathname: string): (typeof TEACH_TABS)[number]["key"] {
   return (
-    TABS.find((t) => t.key !== "/teach" && (pathname === t.key || pathname.startsWith(`${t.key}/`)))
-      ?.key ?? "/teach"
+    TEACH_TABS.find(
+      (t) => t.key !== "/teach" && (pathname === t.key || pathname.startsWith(`${t.key}/`)),
+    )?.key ?? "/teach"
   );
 }
 
@@ -34,7 +34,7 @@ export function TeachHeader({ line, children }: { line?: string; children?: Reac
             "Waggle only says what you write here. If a customer asks something else, it comes to you."}
         </p>
       </div>
-      <SectionTabs label="Teach Waggle" items={TABS} active={active} />
+      <SectionTabs label="Teach Waggle" items={TEACH_TABS} active={active} />
       {children}
     </header>
   );

@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Suspense } from "react";
 import { Check, ChevronRight, Lock } from "lucide-react";
 import { cn } from "cn";
 import { PlatformMark } from "@/components/app/platform-mark";
+import { AutomationsWeek } from "@/features/automations";
 import { loadPlans, orgOnFree, PLAN_HREF, soloLocks, type SoloLock } from "@/features/billing";
 import { can } from "@/features/orgs";
 import { getCurrentTenant } from "@/features/tenants";
@@ -44,7 +46,12 @@ export async function FreeTodayOr({ children }: { children: React.ReactNode }) {
 async function FreeToday({
   tenant,
 }: {
-  tenant: { id: string; organizationId: string; name: string | null };
+  tenant: {
+    id: string;
+    organizationId: string;
+    name: string | null;
+    zernioProfileId: string | null;
+  };
 }) {
   const db = getServiceClient();
   const now = new Date();
@@ -57,9 +64,21 @@ async function FreeToday({
   // Nothing connected yet: Connect first (as What's waiting did).
   if (!places.connected) redirect("/connect");
   const locks = <SoloRows locks={soloLocks(plans.free)} />;
+  // Board "RAutomationsPage" (11 Dec): what automations did this week, as on Today, only when
+  // something ran. Streams in; never holds the home up.
+  const automations = (
+    <Suspense fallback={null}>
+      <AutomationsWeek tenantId={tenant.id} profileId={tenant.zernioProfileId} />
+    </Suspense>
+  );
   // The engagement pick: part 3's Free home (Q1a before the first post, Q7b after it).
   if (t?.start_path === "engagement") {
-    return <FreeHomeView home={await loadEngagementHome(db, tenant)}>{locks}</FreeHomeView>;
+    return (
+      <FreeHomeView home={await loadEngagementHome(db, tenant)}>
+        {automations}
+        {locks}
+      </FreeHomeView>
+    );
   }
   const solo = plans.solo;
   const platformName = platformLabel(places.connected);
@@ -168,6 +187,7 @@ async function FreeToday({
         </section>
       )}
 
+      {automations}
       {locks}
     </main>
   );

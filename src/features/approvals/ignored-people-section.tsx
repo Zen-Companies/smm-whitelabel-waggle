@@ -29,7 +29,7 @@ export async function IgnoredPeopleSection() {
         </h2>
         <p className="meta">
           Waggle doesn&apos;t draft or send replies to these people, and their messages go to
-          Hidden.
+          Hidden. Automations can still message them.
         </p>
       </div>
       {people.length === 0 ? (

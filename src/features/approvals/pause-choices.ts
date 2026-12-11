@@ -29,6 +29,15 @@ export const PAUSE_BUTTON: Record<PauseState, string> = {
   everything: "Everything paused",
 };
 
+/**
+ * Where the pause sits: Teach → Overview (the card), or the Automations page (board
+ * "RAutomationsPage", 11 Dec: a small "Pause…" button, "Only automations" first).
+ */
+export type PausePlace = "teach" | "automations";
+
+/** The Automations page's button while nothing is paused. */
+export const PAUSE_BUTTON_SHORT = "Pause…";
+
 /** The card's title and line. */
 export const PAUSE_TEXT: Record<PauseState, { title: string; line: string }> = {
   none: {
@@ -57,8 +66,16 @@ export const PAUSE_BOX_TITLE: Record<PauseState, string> = {
   everything: "What should go back on?",
 };
 
-/** Pure: the choices for the state now (each says what's paused after it). */
-export function pauseChoices(state: PauseState): PauseChoice[] {
+/**
+ * Pure: the choices for the state now (each says what's paused after it). On the Automations
+ * page the three choices run the other way, "Only automations" first; the same words.
+ */
+export function pauseChoices(state: PauseState, place: PausePlace = "teach"): PauseChoice[] {
+  const choices = choicesFor(state);
+  return place === "automations" && choices.length === 3 ? [...choices].reverse() : choices;
+}
+
+function choicesFor(state: PauseState): PauseChoice[] {
   switch (state) {
     case "none":
       return [

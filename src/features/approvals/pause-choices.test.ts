@@ -21,6 +21,16 @@ describe("Pause all replies: three choices (decision 11)", () => {
       ["Only automations", false, true],
     ]);
   });
+  it("on the Automations page (11 Dec): Only automations first, the same words", () => {
+    expect(pauseChoices("none", "automations").map((c) => [c.label, c.hint])).toEqual([
+      ["Only automations", "Waggle keeps replying."],
+      ["Only Waggle's replies", "Automations keep working."],
+      ["Everything", "Nothing is sent until you turn it back on."],
+    ]);
+    expect(pauseChoices("everything", "automations")[0].label).toBe("Only automations");
+    expect(pauseChoices("automations", "automations")).toEqual(pauseChoices("automations"));
+    expect(pauseChoices("replies", "automations")).toEqual(pauseChoices("replies"));
+  });
   it("everything paused: turning back on works the same way", () => {
     expect(pauseChoices("everything").map((c) => [c.label, c.replies, c.automations])).toEqual([
       ["Everything", false, false],

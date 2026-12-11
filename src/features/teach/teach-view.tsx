@@ -1,10 +1,13 @@
 import Link from "next/link";
+import { ChevronRight, Zap } from "lucide-react";
+import { Suspense } from "react";
 import { ActionLink } from "@/components/app/action-link";
 import { SidePanel } from "@/components/app/side-panel";
 import { StateLabel } from "@/components/app/state-mark";
 import { TeachHeader } from "@/components/app/teach-header";
 import { buttonVariants } from "@/components/ui/button";
 import { AutonomyCard, PauseForm } from "@/features/approvals";
+import { loadAutomationsOn, onCountLabel } from "@/features/automations";
 import {
   answerQuestionAction,
   groupGaps,
@@ -15,6 +18,7 @@ import {
 import { can } from "@/features/orgs";
 import { ReadyLine } from "@/features/setup";
 import { getCurrentTenant } from "@/features/tenants";
+import { automationsHref } from "@/lib/routes";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { QuestionAnswers } from "./question-answers";
 import { repliesSummary, unansweredQuestions } from "./teach";
@@ -161,11 +165,45 @@ export async function TeachView({
         <span className="action-link with-arrow">Open Testing</span>
       </Link>
 
+      {/* Automations has its own page (board "RAutomationsPage", 11 Dec): one row here. */}
+      <Suspense fallback={<AutomationsRow on={null} />}>
+        <AutomationsRowLoaded tenantId={tenant.id} profileId={tenant.zernioProfileId} />
+      </Suspense>
+
       {replies && (
         <SidePanel label="How Waggle replies" closeHref="/teach">
           <AutonomyCard variant="teach" justOn={justOn} />
         </SidePanel>
       )}
     </main>
+  );
+}
+
+async function AutomationsRowLoaded({
+  tenantId,
+  profileId,
+}: {
+  tenantId: string;
+  profileId: string | null;
+}) {
+  return <AutomationsRow on={await loadAutomationsOn(tenantId, profileId)} />;
+}
+
+/** "Automations · 5 on ›": fixed messages, no AI, so they live on their own page. */
+function AutomationsRow({ on }: { on: number | null }) {
+  return (
+    <Link
+      href={automationsHref("mine")}
+      className="card hover:bg-subtle flex min-h-14 items-center gap-3 px-6 py-4 no-underline transition-colors duration-150"
+    >
+      <Zap className="text-ink-2 size-5 shrink-0" strokeWidth={1.75} aria-hidden />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <b className="text-ink font-semibold">
+          Automations{on !== null && on > 0 ? ` · ${onCountLabel(on)}` : ""}
+        </b>
+        <span className="text-ink-2 text-sm">Fixed messages you set up. No AI.</span>
+      </span>
+      <ChevronRight className="text-ink-3 size-5 shrink-0" aria-hidden />
+    </Link>
   );
 }

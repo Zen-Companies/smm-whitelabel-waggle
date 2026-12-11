@@ -16,6 +16,7 @@ import {
 import { requirePhone } from "@/features/account";
 import { isStaffAdmin } from "@/features/staff";
 import { Bell } from "@/features/alerts";
+import { automationsOnAction } from "@/features/automations";
 
 import {
   FirstReplyTag,
@@ -81,6 +82,7 @@ async function Header({ shell = false }: { shell?: boolean }) {
 
       needsYouStatuses={NEEDS_OWNER}
       shell={shell}
+      automationsOn={automationsOnAction}
     />
   );
 }

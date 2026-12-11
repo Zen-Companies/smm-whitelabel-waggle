@@ -18,6 +18,8 @@ const PAGES: Record<string, Omit<PageInfo, "page">> = {
     prompt: "Anything hard about keeping your info up to date?",
   },
   lab: { name: "Testing", prompt: "Anything confusing when trying messages?" },
+  // Its own page since 11 Dec (was Teach Waggle → Automations, which fell to "other").
+  automations: { name: "Automations", prompt: "Anything unclear about setting up automations?" },
   settings: { name: "Settings", prompt: "Anything hard to find or set up?" },
   welcome: { name: "Getting started", prompt: "Anything unclear about getting started?" },
   orgs: { name: "Your organization", prompt: "Anything unclear about your team or organization?" },

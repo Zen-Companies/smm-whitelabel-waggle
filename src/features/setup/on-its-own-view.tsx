@@ -164,7 +164,7 @@ export function OnItsOwnView({ screen, accountId, top, onDone }: OnItsOwnProps) 
           </button>
         </div>
         <p className="text-ink-3 text-right text-[12.5px]">
-          You can set these up anytime in Teach Waggle → Automations.
+          You can change these anytime in Automations.
         </p>
       </div>
     </div>

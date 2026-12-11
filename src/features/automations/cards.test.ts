@@ -1,16 +1,21 @@
 import { describe, expect, it } from "vitest";
 import type { ChatFlow, CommentAutomation, Sequence } from "@/lib/social/types";
 import {
+  automationsOnCount,
   BUILD_KINDS,
   commentLine,
   filterCounts,
+  filterLabel,
+  filtersFor,
   followupsLine,
   GOALS,
   goalOpens,
   inboxSuggestions,
+  onCountLabel,
   passes,
   toCards,
   wordsList,
+  type Filter,
   type WeekMessage,
 } from "./cards";
 
@@ -254,5 +259,40 @@ describe("inboxSuggestions", () => {
   });
   it("no rows (and no invented numbers) on a quiet week", () => {
     expect(inboxSuggestions({ ...base, messages: [] })).toEqual([]);
+  });
+});
+
+describe("Automations · N on (its own page, 11 Dec)", () => {
+  it("counts every kind that's on, and following up quiet leads", () => {
+    expect(
+      automationsOnCount({
+        comments: [{ isActive: true }, { isActive: false }, { isActive: true }],
+        flows: [{ status: "active" }, { status: "draft" }, { status: "paused" }],
+        sequences: [{ status: "active" }],
+        followupsOn: true,
+      }),
+    ).toBe(5);
+    expect(automationsOnCount({ comments: [], flows: [], sequences: [], followupsOn: false })).toBe(
+      0,
+    );
+    expect(onCountLabel(5)).toBe("5 on");
+  });
+});
+
+describe("My automations' one filter control (11 Dec)", () => {
+  it("names each filter and offers Drafts only when there are some", () => {
+    expect(["all", "on", "off", "drafts"].map((f) => filterLabel(f as Filter))).toEqual([
+      "All",
+      "On",
+      "Off",
+      "Drafts",
+    ]);
+    expect(filtersFor({ all: 3, on: 2, off: 1, drafts: 0 })).toEqual(["all", "on", "off"]);
+    expect(filtersFor({ all: 4, on: 2, off: 1, drafts: 1 })).toEqual([
+      "all",
+      "on",
+      "off",
+      "drafts",
+    ]);
   });
 });

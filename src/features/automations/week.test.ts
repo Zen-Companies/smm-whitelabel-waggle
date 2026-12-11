@@ -3,8 +3,10 @@ import type { CommentAutomationLogEntry } from "@/lib/social/types";
 import {
   automationWeek,
   lastAgo,
-  onItsOwnCounts,
-  onItsOwnRows,
+  automationsWeekCounts,
+  automationsWeekLine,
+  automationsWeekRows,
+  AUTOMATIONS_WEEK_TITLE,
   reachesPastWeek,
   weekLine,
 } from "./week";
@@ -76,9 +78,9 @@ describe("weekLine (Teach Waggle › Automations)", () => {
   });
 });
 
-describe("Today's On its own this week", () => {
+describe("Automations this week (Today, the no-card home, My automations)", () => {
   it("adds up per kind and lists only what ran", () => {
-    const counts = onItsOwnCounts(
+    const counts = automationsWeekCounts(
       [
         { automation: { trigger: "comment" }, week: { sent: 18, failed: 0, lastAt: null } },
         { automation: { trigger: "comment" }, week: { sent: 5, failed: 1, lastAt: null } },
@@ -87,15 +89,26 @@ describe("Today's On its own this week", () => {
       2,
     );
     expect(counts).toEqual({ details: 23, storyThanks: 5, quietLeads: 2 });
-    expect(onItsOwnRows(counts)).toEqual([
+    expect(automationsWeekRows(counts)).toEqual([
       { count: 23, line: "got details by DM from your comments" },
       { count: 5, line: "story mentions thanked" },
       { count: 2, line: "quiet leads followed up" },
     ]);
-    expect(onItsOwnRows({ details: 0, storyThanks: 1, quietLeads: 1 })).toEqual([
+    expect(automationsWeekRows({ details: 0, storyThanks: 1, quietLeads: 1 })).toEqual([
       { count: 1, line: "story mention thanked" },
       { count: 1, line: "quiet lead followed up" },
     ]);
-    expect(onItsOwnRows({ details: 0, storyThanks: 0, quietLeads: 0 })).toEqual([]);
+    expect(automationsWeekRows({ details: 0, storyThanks: 0, quietLeads: 0 })).toEqual([]);
+  });
+
+  it("is called Automations this week; My automations gets one line (11 Dec)", () => {
+    expect(AUTOMATIONS_WEEK_TITLE).toBe("Automations this week");
+    expect(automationsWeekLine({ details: 18, storyThanks: 4, quietLeads: 2 })).toBe(
+      "This week · 18 got details by DM · 4 story mentions thanked · 2 quiet leads followed up",
+    );
+    expect(automationsWeekLine({ details: 0, storyThanks: 1, quietLeads: 0 })).toBe(
+      "This week · 1 story mention thanked",
+    );
+    expect(automationsWeekLine({ details: 0, storyThanks: 0, quietLeads: 0 })).toBeNull();
   });
 });

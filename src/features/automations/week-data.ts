@@ -10,11 +10,11 @@ import { getSocialProvider } from "@/lib/social";
 import { getServiceClient, type ServiceClient } from "@/lib/supabase/service";
 import {
   automationWeek,
-  onItsOwnCounts,
+  automationsWeekCounts,
   reachesPastWeek,
   weekStart,
   type AutomationWeek,
-  type OnItsOwnCounts,
+  type AutomationsWeekCounts,
 } from "./week";
 
 // Automations round 2 (approved 9 Dec): each automation's week from Zernio's run logs. Never slows
@@ -64,7 +64,7 @@ export async function loadAutomationWeeks(
 }
 
 /** Quiet leads followed up this week (our own records: the audit of each follow-up sent). */
-async function quietLeadsThisWeek(db: ServiceClient, tenantId: string, now: Date) {
+export async function quietLeadsThisWeek(db: ServiceClient, tenantId: string, now: Date) {
   const { count, error } = await db
     .from("audit_log")
     .select("id", { count: "exact", head: true })
@@ -76,11 +76,11 @@ async function quietLeadsThisWeek(db: ServiceClient, tenantId: string, now: Date
 }
 
 /**
- * Today's "On its own this week" (once per request): the DMs the brand's automations sent this
+ * "Automations this week" on Today and the no-card home (once per request): the DMs the brand's automations sent this
  * week and the quiet leads followed up. Null on any failure (the section hides).
  */
-export const loadOnItsOwnWeek = cache(
-  async (tenantId: string, profileId: string | null): Promise<OnItsOwnCounts | null> => {
+export const loadAutomationsWeek = cache(
+  async (tenantId: string, profileId: string | null): Promise<AutomationsWeekCounts | null> => {
     const now = new Date();
     try {
       const social = getSocialProvider();
@@ -91,7 +91,7 @@ export const loadOnItsOwnWeek = cache(
         quietLeadsThisWeek(getServiceClient(), tenantId, now),
       ]);
       const weeks = await loadAutomationWeeks(social, automations, now, 4_000);
-      return onItsOwnCounts(
+      return automationsWeekCounts(
         automations.flatMap((a) => {
           const week = weeks.get(a.id);
           return week ? [{ automation: a, week }] : [];

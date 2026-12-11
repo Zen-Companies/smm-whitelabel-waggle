@@ -19,6 +19,7 @@ import {
 import {
   BUILD_KINDS,
   filterCounts,
+  filtersFor,
   passes,
   type AutomationCard,
   type CommentDraft,
@@ -32,18 +33,29 @@ import { FlowForm } from "./flows-section";
 import { FollowupsCard } from "./followups-card";
 import { AddPeople, LinkDetails } from "./item-details";
 import { SequenceForm, type SequenceTemplate } from "./sequences-section";
+import { FilterPicker } from "./filter-picker";
+import { automationsHref } from "@/lib/routes";
 
-// Teach Waggle → Automations without tabs (board "RAutomationsNoTabs", approved 10 Dec, part 1;
-// Walter's B1, B3, B5/B6). The chat area is the way in (opening message, Inbox suggestions, goal
-// cards and, since part 2, the chat with Waggle: chat-view.tsx), My automations sits beside it on a computer and
-// behind a segmented control on a phone, and every card opens today's editor ("Edit details"): a
-// side panel on a computer, its own screen with "← My automations" on a phone.
+// Automations without tabs (board "RAutomationsNoTabs", approved 10 Dec, part 1; Walter's B1, B3,
+// B5/B6), on its own page since board "RAutomationsPage" (approved 11 Dec): its own title and
+// line (no Teach Waggle header), Pause…, then Chat / My automations as the page's only tabs. The
+// chat area is the way in (opening message, Inbox suggestions, goal cards and, since part 2, the
+// chat with Waggle: chat-view.tsx); My automations has a "This week" line and one compact filter.
+// Every card opens today's editor ("Edit details"): a side panel on a computer, its own screen
+// with "← My automations" on a phone.
+
+/** The page's line (board "RAutomationsPage"). */
+export const AUTOMATIONS_LINE =
+  "Your words, sent when someone comments a word, taps a link or goes quiet. No AI.";
 
 type View = "chat" | "mine" | "new";
 type Target = { editor: EditorKind; id?: string; draft?: CommentDraft | null; from: View };
 
-const BASE = "/teach/automations";
-const HREF: Record<View, string> = { chat: BASE, mine: `${BASE}?view=mine`, new: `${BASE}/new` };
+const HREF: Record<View, string> = {
+  chat: automationsHref("chat"),
+  mine: automationsHref("mine"),
+  new: automationsHref("new"),
+};
 const BACK: Record<View, string> = {
   chat: "Chat",
   mine: "My automations",
@@ -67,8 +79,10 @@ const useWide = () =>
   );
 
 export interface AutomationsScreenProps {
-  /** Teach Waggle's header and tabs (with the "Get Waggle ready" line). */
-  header: React.ReactNode;
+  /** The pause (same choices as Teach → Overview); none for people who can't change it. */
+  pause?: React.ReactNode;
+  /** "This week · 18 got details by DM · …", or null when nothing ran. */
+  weekLine: string | null;
   firstName: string | null;
   suggestions: InboxSuggestion[];
   cards: AutomationCard[];
@@ -190,6 +204,8 @@ export function AutomationsScreen(p: AutomationsScreenProps) {
   const live = cards.filter((c) => !gone[c.key]);
   const followupsOn = !!(p.followups.included && p.followups.settings?.enabled);
   const counts = filterCounts(live, { on: followupsOn });
+  const filters = filtersFor(counts);
+  const shown: Filter = filters.includes(filter) ? filter : "all";
   const setError = (key: string) => (error: string | undefined) =>
     setErrors((e) => ({ ...e, [key]: error }));
 
@@ -215,7 +231,7 @@ export function AutomationsScreen(p: AutomationsScreenProps) {
   const fullList = (
     <ul className="flex flex-col gap-3" aria-label="My automations">
       {cards
-        .filter((c) => (gone[c.key] ? filter === "all" : passes(filter, c.on, c.state === "draft")))
+        .filter((c) => (gone[c.key] ? shown === "all" : passes(shown, c.on, c.state === "draft")))
         .map((c) =>
           gone[c.key] ? (
             <UndoLine key={c.key} name={gone[c.key].name} onUndo={() => undo(c.key)} />
@@ -239,7 +255,7 @@ export function AutomationsScreen(p: AutomationsScreenProps) {
             />
           ),
         )}
-      {passes(filter, followupsOn) && (
+      {passes(shown, followupsOn) && (
         <FollowupsFullCard
           info={p.followups}
           line={p.followups.line}
@@ -254,22 +270,56 @@ export function AutomationsScreen(p: AutomationsScreenProps) {
 
   return (
     <div className="flex flex-col gap-5">
-      {p.header}
+      <header className="flex min-w-0 flex-wrap items-start gap-x-6 gap-y-3">
+        <div className="flex min-w-0 flex-[1_1_320px] flex-col gap-1">
+          <h1 className="page-title">Automations</h1>
+          <p className="text-ink-2">{AUTOMATIONS_LINE}</p>
+        </div>
+        {/* Paused, the card takes its own row under the title. */}
+        {p.pause && <div className="hidden lg:block lg:has-[.card]:basis-full">{p.pause}</div>}
+      </header>
       {view !== "new" && (
-        <div className="segmented w-full lg:hidden" role="tablist" aria-label="Automations">
-          {(["chat", "mine"] as const).map((v) => (
-            <button
-              key={v}
-              type="button"
-              role="tab"
-              aria-selected={view === v}
-              data-active={view === v || undefined}
-              onClick={() => go(v)}
-              className="flex-1 justify-center"
-            >
-              {v === "chat" ? "Chat" : `My automations · ${counts.all}`}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-3">
+          {/* HIG segmented control: equal segments, one fixed width on a computer. */}
+          <div
+            className="segmented w-full sm:w-[360px] sm:shrink-0"
+            role="tablist"
+            aria-label="Automations"
+          >
+            {(["chat", "mine"] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                role="tab"
+                aria-selected={view === v}
+                data-active={view === v || undefined}
+                onClick={() => go(v)}
+                className="min-w-0 flex-1 basis-0 justify-center"
+              >
+                {v === "chat" ? "Chat" : `My automations · ${counts.all}`}
+              </button>
+            ))}
+          </div>
+          {view === "mine" && (
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+              <FilterPicker
+                filters={filters}
+                counts={counts}
+                value={shown}
+                onChange={setFilter}
+                wide={wide}
+              />
+              {p.pause && <div className="has-[.card]:basis-full lg:hidden">{p.pause}</div>}
+              <Button
+                type="button"
+                variant="primary"
+                className="ml-auto hidden lg:inline-flex"
+                onClick={() => go("chat")}
+              >
+                New automation
+              </Button>
+            </div>
+          )}
         </div>
       )}
 
@@ -281,37 +331,25 @@ export function AutomationsScreen(p: AutomationsScreenProps) {
         />
       ) : view === "mine" ? (
         <section className="flex flex-col gap-4" aria-labelledby="mine-title">
-          <div className="hidden items-center gap-3 lg:flex">
-            <h2 id="mine-title" className="section-title flex-1">
-              My automations
-            </h2>
-            <Button type="button" variant="primary" onClick={() => go("chat")}>
-              New automation
-            </Button>
-          </div>
-          <div className="segmented self-start" role="tablist" aria-label="Show">
-            {(counts.drafts > 0
-              ? (["all", "on", "off", "drafts"] as const)
-              : (["all", "on", "off"] as const)
-            ).map((f) => (
-              <button
-                key={f}
-                type="button"
-                role="tab"
-                aria-selected={filter === f}
-                data-active={filter === f || undefined}
-                onClick={() => setFilter(f)}
-              >
-                {f === "all" ? "All" : f === "on" ? "On" : f === "off" ? "Off" : "Drafts"}{" "}
-                {counts[f]}
-              </button>
-            ))}
-          </div>
+          <h2 id="mine-title" className="sr-only">
+            My automations
+          </h2>
+          {p.weekLine && <p className="text-ink-2 text-sm">{p.weekLine}</p>}
           {p.unavailable && <Unavailable />}
           {fullList}
+          <Button
+            type="button"
+            variant="primary"
+            className="w-full lg:hidden"
+            onClick={() => go("chat")}
+          >
+            New automation
+          </Button>
         </section>
       ) : (
-        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+        // HIG pass (11 Dec): the chat takes what's left, the side panel a fixed 300px from 1280px (340px from 1536px)
+        // (below that the segmented control is the way to My automations), so nothing clips.
+        <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_300px] 2xl:grid-cols-[minmax(0,1fr)_340px]">
           <AutomationsChat
             firstName={p.firstName}
             suggestions={p.suggestions}
@@ -325,12 +363,15 @@ export function AutomationsScreen(p: AutomationsScreenProps) {
             onBuild={() => go("new")}
             onSeeMine={() => go("mine")}
           />
-          <section className="card hidden flex-col gap-1 p-5 lg:flex" aria-labelledby="side-title">
+          <section
+            className="card hidden min-w-0 flex-col gap-1 p-5 xl:flex"
+            aria-labelledby="side-title"
+          >
             <div className="flex items-center gap-3">
               <h2 id="side-title" className="section-title flex-1">
                 My automations
               </h2>
-              <button type="button" onClick={() => go("mine")} className="action-link">
+              <button type="button" onClick={() => go("mine")} className="action-link min-h-11">
                 See all
               </button>
             </div>

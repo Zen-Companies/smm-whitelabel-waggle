@@ -8,9 +8,11 @@ import { setRepliesPaused, type PauseFormState } from "./actions";
 import {
   PAUSE_BOX_TITLE,
   PAUSE_BUTTON,
+  PAUSE_BUTTON_SHORT,
   PAUSE_TEXT,
   pauseChoices,
   pauseState,
+  type PausePlace,
 } from "./pause-choices";
 
 /**
@@ -22,9 +24,15 @@ import {
 export function PauseForm({
   paused,
   automationsPaused = false,
+  place = "teach",
 }: {
   paused: boolean;
   automationsPaused?: boolean;
+  /**
+   * The Automations page (board "RAutomationsPage", 11 Dec): while nothing is paused, only a
+   * small "Pause…" button; "Only automations" comes first in the box. Paused, the same card.
+   */
+  place?: PausePlace;
 }) {
   const [open, setOpen] = useState(false);
   // A saved choice closes the box; an error stays in it.
@@ -37,27 +45,39 @@ export function PauseForm({
   const now = pauseState({ replies: paused, automations: automationsPaused });
   const text = PAUSE_TEXT[now];
 
+  const compact = place === "automations" && now === "none";
+  const button = (
+    <Button
+      type="button"
+      // The Automations page keeps its one honey button for New automation (design.md §9).
+      variant={now !== "none" && place === "teach" ? "primary" : "secondary"}
+      onClick={() => setOpen(true)}
+      aria-haspopup="dialog"
+    >
+      {now !== "none" ? (
+        <CirclePlay strokeWidth={1.75} aria-hidden />
+      ) : (
+        <CirclePause strokeWidth={1.75} aria-hidden />
+      )}{" "}
+      {compact ? PAUSE_BUTTON_SHORT : PAUSE_BUTTON[now]}
+    </Button>
+  );
+
   return (
     <div
-      className={`card flex flex-wrap items-center justify-between gap-3 p-5 ${now !== "none" ? "border-honey-border bg-honey-tint" : ""}`}
+      className={
+        compact
+          ? "flex flex-wrap items-center gap-2"
+          : `card flex flex-wrap items-center justify-between gap-3 p-5 ${now !== "none" ? "border-honey-border bg-honey-tint" : ""}`
+      }
     >
-      <div className="flex flex-col">
-        <span className="font-semibold">{text.title}</span>
-        <span className="text-ink-2 text-sm">{text.line}</span>
-      </div>
-      <Button
-        type="button"
-        variant={now !== "none" ? "primary" : "secondary"}
-        onClick={() => setOpen(true)}
-        aria-haspopup="dialog"
-      >
-        {now !== "none" ? (
-          <CirclePlay strokeWidth={1.75} aria-hidden />
-        ) : (
-          <CirclePause strokeWidth={1.75} aria-hidden />
-        )}{" "}
-        {PAUSE_BUTTON[now]}
-      </Button>
+      {!compact && (
+        <div className="flex flex-col">
+          <span className="font-semibold">{text.title}</span>
+          <span className="text-ink-2 text-sm">{text.line}</span>
+        </div>
+      )}
+      {button}
       {state.error && !open && (
         <p role="alert" className="text-danger w-full text-sm">
           {state.error}
@@ -69,7 +89,7 @@ export function PauseForm({
             {PAUSE_BOX_TITLE[now]}
           </h2>
           <ul className="mt-3 flex flex-col gap-2">
-            {pauseChoices(now).map((c) => (
+            {pauseChoices(now, place).map((c) => (
               <li key={c.key}>
                 <form action={action}>
                   <input type="hidden" name="replies" value={String(c.replies)} />
