@@ -70,8 +70,8 @@ export function BusinessMenu({
   /** Your plan, on top of the menu (approved 18 Nov). */
   planRow?: React.ReactNode;
   /**
-   * Combined onboarding, part 4 (QUIET_PATH_ENABLED): Walter's tabs have no Contacts tab, so it
-   * sits here, above Settings.
+   * Combined onboarding, part 4 (QUIET_PATH_ENABLED): on a phone (the sidebar has it on a computer
+   * since 11 Dec) Contacts sits here, above Settings.
    */
   contactsHref?: string;
   /**
@@ -207,7 +207,7 @@ export function BusinessMenu({
               </Menu.LinkItem>
             )}
             {contactsHref && (
-              <Menu.LinkItem href={contactsHref} className={ITEM}>
+              <Menu.LinkItem href={contactsHref} className={cn(ITEM, "md:hidden")}>
                 <Users className="text-ink-2 size-[18px]" strokeWidth={1.75} aria-hidden />
                 Contacts
               </Menu.LinkItem>
