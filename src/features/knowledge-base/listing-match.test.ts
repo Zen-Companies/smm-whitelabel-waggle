@@ -58,6 +58,22 @@ describe("cityMatches and phoneMatches", () => {
     expect(cityMatches("Makati", "12 Gorordo Ave, Lahug, Cebu City")).toBe(false);
     expect(cityMatches("Cebu", null)).toBe(false);
   });
+
+  it("cityMatches: whole words anywhere in Google's address (11 Dec)", () => {
+    // A city that is any part of the address.
+    expect(cityMatches("Miami", "1200 Brickell Ave, Miami, FL 33131, USA")).toBe(true);
+    expect(cityMatches("Destin", "4 Harbor Blvd, Miramar Beach, Destin, FL 32550")).toBe(true);
+    expect(cityMatches("City of Makati", "Ayala Ave, Legazpi Village, Makati City")).toBe(true);
+    expect(cityMatches("St. Petersburg", "100 2nd Ave N, Saint Petersburg, FL 33701")).toBe(true);
+    expect(cityMatches("Fort Lauderdale", "5 Las Olas Blvd, Ft Lauderdale, FL")).toBe(true);
+    expect(cityMatches("Parañaque", "Aseana Ave, Paranaque, Metro Manila")).toBe(true);
+    // The staging case: the captions say Miami, Google's place is in Miramar Beach.
+    expect(cityMatches("Miami", "123 Harbor Blvd, Miramar Beach, FL 32550, USA")).toBe(false);
+    // A neighbourhood Google doesn't write: no distance check (it would need a geocode call).
+    expect(cityMatches("Lahug", "12 Gorordo Ave, Cebu City, 6000 Cebu")).toBe(false);
+    // Part of a word is not the city.
+    expect(cityMatches("Mia", "1200 Brickell Ave, Miami, FL")).toBe(false);
+  });
   it("phones however they are written", () => {
     expect(phoneMatches("+63 917 555 0142", "0917 555 0142")).toBe(true);
     expect(phoneMatches("0917-555-0142", "(0917) 5550142")).toBe(true);

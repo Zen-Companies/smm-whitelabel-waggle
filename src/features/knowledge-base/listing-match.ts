@@ -54,14 +54,38 @@ export function nameMatches(want: string, got: string): boolean {
   return shared / new Set([...a, ...b]).size >= 0.6;
 }
 
-/** The city is in the listing's address ("Cebu City" in "…, Lahug, Cebu City"). */
+// Short forms place names are written with ("St. Petersburg", "Ft Lauderdale", "Mt Pleasant").
+const PLACE_WORDS: Record<string, string> = {
+  st: "saint",
+  ste: "sainte",
+  ft: "fort",
+  mt: "mount",
+  pt: "port",
+};
+
+const placeWords = (s: string) =>
+  plain(s)
+    .split(" ")
+    .filter(Boolean)
+    .map((w) => PLACE_WORDS[w] ?? w)
+    .join(" ");
+
+/**
+ * The city is in the listing's address, as whole words anywhere in it, any part of the address
+ * (owner, 11 Dec): "Cebu" in "…, Lahug, Cebu City", "St. Petersburg" in "…, Saint Petersburg, FL".
+ * "City" and "City of" are left out of the city. A neighbourhood Google doesn't write in the
+ * address doesn't match: telling it's within ~30 km would need the city's coordinates (a paid
+ * geocode call), so there is no distance check.
+ */
 export function cityMatches(city: string, address: string | null): boolean {
   if (!address) return false;
-  const c = plain(city)
+  const c = placeWords(city)
+    .replace(/^city of /, "")
     .replace(/\bcity\b/g, "")
+    .replace(/\s+/g, " ")
     .trim();
   if (c.length < 3) return false;
-  return ` ${plain(address)} `.includes(` ${c} `) || plain(address).includes(`${c} city`);
+  return ` ${placeWords(address)} `.includes(` ${c} `);
 }
 
 const digits = (s: string) => s.replace(/\D/g, "");
