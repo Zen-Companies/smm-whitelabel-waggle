@@ -55,6 +55,23 @@ export function rereadDecision(reads: readonly PastRead[], now: Date): ReReadDec
   return { kind: "allowed", latestId: latest.id };
 }
 
+/**
+ * How the account's earlier reads count for setup's screen. "counted": a live earlier read (the
+ * decision is allowed or wait), so setup says "Waggle already read this account's last 30 days".
+ * "rereads": the decision is auto (the latest read gave up, or its business was deleted or
+ * offboarded), so it doesn't count as read before: setup treats it like a first read on its way
+ * (11 Dec: a re-signup showed "already read" for the minute before its own read started).
+ * "none": never read.
+ */
+export type PastReadsCount = "counted" | "rereads" | "none";
+
+/** Pure: whether the earlier reads count as "read before" for setup (see PastReadsCount). */
+export function pastReadsCount(reads: readonly PastRead[], now: Date): PastReadsCount {
+  const kind = rereadDecision(reads, now).kind;
+  if (kind === "first") return "none";
+  return kind === "auto" ? "rereads" : "counted";
+}
+
 const MONTHS = [
   "Jan",
   "Feb",

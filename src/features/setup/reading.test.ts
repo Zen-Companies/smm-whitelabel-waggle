@@ -124,7 +124,7 @@ describe("readStateOf", () => {
     expect(
       readStateOf({
         hasCatchUp: false,
-        account: { readElsewhere: true, connectedAt: ago(0) },
+        account: { pastReads: "counted", connectedAt: ago(0) },
         now,
       }),
     ).toBe("before");
@@ -133,17 +133,35 @@ describe("readStateOf", () => {
     expect(
       readStateOf({
         hasCatchUp: false,
-        account: { readElsewhere: false, connectedAt: ago(5_000) },
+        account: { pastReads: "none", connectedAt: ago(5_000) },
         now,
       }),
     ).toBe("starting");
     expect(
       readStateOf({
         hasCatchUp: false,
-        account: { readElsewhere: false, connectedAt: ago(STARTING_READ_MS) },
+        account: { pastReads: "none", connectedAt: ago(STARTING_READ_MS) },
         now,
       }),
     ).toBe("none");
+  });
+  it("a read that reads again on its own (business gone, or gave up) is starting, not before", () => {
+    expect(
+      readStateOf({
+        hasCatchUp: false,
+        account: { pastReads: "rereads", connectedAt: ago(30_000) },
+        now,
+      }),
+    ).toBe("starting");
+  });
+  it("if that read never starts, it falls back to before (its button starts it now)", () => {
+    expect(
+      readStateOf({
+        hasCatchUp: false,
+        account: { pastReads: "rereads", connectedAt: ago(STARTING_READ_MS) },
+        now,
+      }),
+    ).toBe("before");
   });
   it("is none without a readable account", () => {
     expect(readStateOf({ hasCatchUp: false, account: null, now })).toBe("none");

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   gaveUp,
+  pastReadsCount,
   readWhere,
   readWhereLine,
   rereadDecision,
@@ -61,6 +62,35 @@ describe("read the last 30 days again (onboarding fix 6)", () => {
     expect(gaveUp({ stage: "dms", attempts: 5 })).toBe(false);
     expect(gaveUp({ stage: "done", attempts: 4 })).toBe(false);
     expect(gaveUp({ stage: "done", attempts: 5 })).toBe(true);
+  });
+});
+
+describe("pastReadsCount: what counts as read before for setup (11 Dec)", () => {
+  it("never read: none", () => {
+    expect(pastReadsCount([], now)).toBe("none");
+  });
+
+  it("the latest read's business is gone: it reads again on its own, so not read before", () => {
+    // The 11 Dec case: two deleted businesses had read it, then a new signup connected it.
+    const older = read({ id: "r1", businessGone: true });
+    const latest = read({ id: "r2", createdAt: "2026-12-07T09:00:00Z", businessGone: true });
+    expect(pastReadsCount([older, latest], now)).toBe("rereads");
+  });
+
+  it("the latest read gave up: not read before", () => {
+    expect(pastReadsCount([read({ attempts: 5 })], now)).toBe("rereads");
+  });
+
+  it("a live business elsewhere read it: read before (allowed or wait)", () => {
+    expect(pastReadsCount([read()], now)).toBe("counted");
+    const again = read({ id: "r2", createdAt: "2026-12-04T08:00:00Z", reread: true });
+    expect(pastReadsCount([read(), again], now)).toBe("counted");
+  });
+
+  it("only the latest read decides: a live read after a gone one counts", () => {
+    const gone = read({ id: "r1", businessGone: true });
+    const live = read({ id: "r2", createdAt: "2026-12-01T09:00:00Z" });
+    expect(pastReadsCount([gone, live], now)).toBe("counted");
   });
 });
 
