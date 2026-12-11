@@ -5,8 +5,6 @@ import { useEffect, useRef, useState, useTransition, type ReactNode } from "reac
 import { useFormStatus } from "react-dom";
 import { Check, ChevronDown } from "lucide-react";
 import { cn } from "cn";
-import { PlatformMark } from "@/components/app/platform-mark";
-import { platformLabel } from "@/lib/social/platforms";
 import { FlowFooter, ProblemBox } from "./first-post-parts";
 import {
   scheduleNextPostsNow,
@@ -15,7 +13,6 @@ import {
   writeNextPostsAction,
 } from "./next-posts-actions";
 import type { NextPostsScreen, SavedPostView } from "./next-posts-data";
-import { offerHeadline } from "./next-posts-offer";
 import { ExitLink } from "./exit-link";
 import { PRIMARY, QUIET } from "./setup-frame";
 import { Lane3Top } from "./onboarding-steps";
@@ -75,7 +72,6 @@ export function PostRow({
 export function NextPostsFlow({ screen }: { screen: NextPostsScreen }) {
   const [posts, setPosts] = useState(screen.posts);
   const [hours, setHours] = useState(screen.hours);
-  const [whenLine, setWhenLine] = useState(screen.offer.schedule);
   const [error, setError] = useState<string | null>(null);
   const [writing, startWrite] = useTransition();
   const [scheduling, startSchedule] = useTransition();
@@ -91,7 +87,6 @@ export function NextPostsFlow({ screen }: { screen: NextPostsScreen }) {
       }
       setPosts(r.posts);
       setHours(r.hours);
-      setWhenLine(r.schedule);
     });
 
   // Written once, on the first visit (one AI call); saved after that.
@@ -175,14 +170,7 @@ export function NextPostsFlow({ screen }: { screen: NextPostsScreen }) {
   }
   if (!screen.paid) {
     return (
-      <FreeOffer
-        posts={posts}
-        count={open.length || posts.length}
-        hours={hours}
-        schedule={whenLine}
-        offer={screen.offer}
-        error={error}
-      />
+      <FreeOffer posts={posts} hours={hours} error={error} />
     );
   }
   return (
@@ -307,23 +295,18 @@ function NeedsMedia({
 }
 
 /**
- * The no-card owner's step 5 (Option A): the posts, then the offer card with the button inside it
- * and "Not now" as a quiet link under it. On a phone: the posts one line each ("See the posts"
- * opens them), the card compact, and the button in a bar stuck to the bottom.
+ * The no-card owner's step 5. M12 (owner, 11 Dec): one purpose, the posts; no free-month offer here.
+ * A plain Next (the posts kept, wanted on a schedule) opens the plan screen after it (S35), which
+ * sells the plan; Not now goes to What's waiting. On a phone: the posts one line each ("See the
+ * posts" opens them).
  */
 function FreeOffer({
   posts,
-  count,
   hours,
-  schedule,
-  offer,
   error,
 }: {
   posts: SavedPostView[];
-  count: number;
   hours: { long: string; short: string };
-  schedule: string;
-  offer: NextPostsScreen["offer"];
   error: string | null;
 }) {
   const [unfolded, setUnfolded] = useState(false);
@@ -369,129 +352,17 @@ function FreeOffer({
         {unfolded ? "Fold the posts" : "See the posts"}
         <ChevronDown className={cn("size-4", unfolded && "rotate-180")} aria-hidden />
       </button>
-
-      <section
-        aria-labelledby="free-month-offer"
-        className="border-honey bg-surface flex flex-col gap-3 rounded-[18px] border-[1.5px] p-4 shadow-[0_6px_18px_rgba(201,138,0,0.14)] sm:p-5"
-      >
-        <h2
-          id="free-month-offer"
-          className="font-display m-0 text-[18px] leading-tight font-semibold sm:text-[21px]"
-        >
-          {offerHeadline(count)}
-        </h2>
-        {schedule && <p className="m-0 text-[14.5px] font-semibold">{schedule}</p>}
-        <ul className="m-0 flex list-none flex-wrap gap-2 p-0" aria-label="Where they go out">
-          {offer.platforms.map((p) =>
-            p.connected ? (
-              <li
-                key={p.platform}
-                className="border-line bg-surface inline-flex min-h-11 items-center gap-1.5 rounded-full border py-1 pr-3 pl-1 text-[13.5px] font-medium"
-              >
-                <PlatformMark platform={p.platform} size={22} />
-                {platformLabel(p.platform)}
-                <span className="text-success font-bold">
-                  ✓<span className="hidden sm:inline"> connected</span>
-                </span>
-              </li>
-            ) : (
-              <li key={p.platform}>
-                <Link
-                  href={p.href ?? "/connect-more"}
-                  className="border-line-strong text-ink-2 hover:text-ink hover:border-ink inline-flex min-h-11 items-center gap-1.5 rounded-full border border-dashed py-1 pr-3 pl-1 text-[13.5px] font-medium no-underline"
-                >
-                  <PlatformMark platform={p.platform} size={22} />
-                  <span className="hidden sm:inline">{platformLabel(p.platform)} · </span>+ Add
-                  <span className="sr-only sm:hidden"> {platformLabel(p.platform)}</span>
-                </Link>
-              </li>
-            ),
-          )}
-        </ul>
-        {/* Honest (owner, 4 Dec): these 3 are words only, so they go to Facebook; a platform added
-            now gets the posts made next, not these. */}
-        {offer.platforms.some((p) => !p.connected) && (
-          <p className="text-ink-3 m-0 -mt-1 text-[12.5px]">+ Add: for your next posts</p>
-        )}
-        <ul className="m-0 hidden list-none flex-col gap-2 p-0 text-[14px] sm:flex">
-          <OfferCheck>Scheduled at your best hours</OfferCheck>
-          <OfferCheck>One post to every account, from Posts</OfferCheck>
-          <OfferCheck note="nothing is sent without your OK">
-            Worker Bee drafts the answers to what comes back
-          </OfferCheck>
-        </ul>
-        <ul className="m-0 flex list-none flex-wrap gap-x-3 gap-y-1 p-0 text-[13px] font-semibold sm:hidden">
-          {["Best hours", "Every account, from Posts", "Answers drafted"].map((w) => (
-            <li key={w} className="inline-flex items-center gap-1">
-              <Tick small />
-              {w}
-            </li>
-          ))}
-        </ul>
-        <div className="border-line text-ink-2 flex flex-col gap-0.5 border-t pt-3 text-[13.5px]">
-          <span className="hidden sm:inline">
-            <b className="text-ink text-[15px] font-semibold">$0 today</b>
-          </span>
-          <span className="hidden sm:inline">
-            Then ${offer.soloUsd}/month from {offer.chargeOn} · We email you 3 days before · Cancel
-            any time
-          </span>
-          <span className="sm:hidden">
-            <b className="text-ink font-semibold">$0 today</b> · then ${offer.soloUsd}/mo from{" "}
-            {offer.chargeOn}
-          </span>
-        </div>
-        <div className="hidden sm:block">
-          <FreeMonthButton className="w-full" />
-        </div>
-      </section>
-      <Link
-        href={NOT_NOW_HREF}
-        className="text-ink-2 hover:text-ink hidden min-h-11 items-center self-center text-[13.5px] font-medium underline sm:inline-flex"
-      >
-        Not now · post them yourself, one at a time
-      </Link>
       {error && <ProblemBox>{error}</ProblemBox>}
-
-      <div className="border-line bg-surface sticky bottom-0 z-10 -mx-4 mt-auto flex flex-col gap-1 border-t px-4 pt-3 pb-[max(10px,env(safe-area-inset-bottom))] shadow-[0_-6px_14px_rgba(23,20,15,0.07)] sm:hidden">
-        <FreeMonthButton className="w-full" />
-        <Link
-          href={NOT_NOW_HREF}
-          className="text-ink-2 hover:text-ink inline-flex min-h-11 items-center self-center text-[13.5px] font-medium underline"
-        >
-          Not now
-        </Link>
-        <span className="text-ink-3 text-center text-[12px]">
-          We email you 3 days before · Cancel any time
-        </span>
-      </div>
+      <FlowFooter
+        back={
+          <Link href={NOT_NOW_HREF} className={`${QUIET} no-underline`}>
+            Not now
+          </Link>
+        }
+      >
+        <FreeMonthButton label="Next" />
+      </FlowFooter>
     </Shell>
-  );
-}
-
-function Tick({ small = false }: { small?: boolean }) {
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        "bg-success text-surface inline-flex shrink-0 items-center justify-center rounded-full",
-        small ? "size-4" : "mt-0.5 size-[18px]",
-      )}
-    >
-      <Check className={small ? "size-2.5" : "size-3"} strokeWidth={3.5} />
-    </span>
-  );
-}
-
-function OfferCheck({ children, note }: { children: ReactNode; note?: string }) {
-  return (
-    <li className="flex items-start gap-2">
-      <Tick />
-      <span>
-        <b className="font-semibold">{children}</b>
-        {note && <span className="text-ink-3"> · {note}</span>}
-      </span>
-    </li>
   );
 }
 
