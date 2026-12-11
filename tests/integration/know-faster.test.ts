@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { loadKnowFaster } from "@/features/knowledge-base/know-faster-data";
+import { loadCatchUpProgress } from "@/features/catch-up/reveal-data";
+import { loadKnowFaster, loadReadingHold } from "@/features/knowledge-base/know-faster-data";
+import { LISTING_WAIT_MS } from "@/features/knowledge-base/listing-hold";
+import { resultsGate } from "@/features/setup/quiet-path";
 import {
   answerListing,
   checkGoogleFact,
@@ -9,6 +12,7 @@ import {
   pendingGoogleFacts,
   retryListingsWithNewInfo,
   searchListingAgain,
+  settleUnansweredListings,
   skipStaleSearches,
 } from "@/features/knowledge-base/listing-run";
 import {
@@ -983,5 +987,149 @@ describe("One more try in the background (11 Dec)", () => {
       await retryListingsWithNewInfo(deps, { tenantId: t.tenantId });
     }
     expect(places.searches).toEqual([]);
+  });
+});
+
+describe("The reading screen waits for the Google search (11 Dec)", () => {
+  const secondsAgo = (s: number, from = Date.now()) => new Date(from - s * 1000).toISOString();
+  /** The read is over: every message read and sorted, nothing left to draft. */
+  const readDone = (catchUpId: string, sortedSecondsAgo = 30) =>
+    db
+      .from("catch_ups")
+      .update({
+        stage: "done",
+        read_at: secondsAgo(sortedSecondsAgo + 5),
+        sorted_at: secondsAgo(sortedSecondsAgo),
+      })
+      .eq("id", catchUpId);
+  /** What the page's render and the poll both do: the progress, then the hold. */
+  const serverScreen = async (tenantId: string, now: Date) => {
+    const p = (await loadCatchUpProgress(db, tenantId, now))!;
+    const { hold } = await loadReadingHold(db, tenantId, p.readyAt ?? null, now);
+    return { p, hold };
+  };
+
+  it("holds while the search is on its way, on the server's clock; a reload holds the same", async () => {
+    const b = await business("Harbour Rope Works", { about: "Ropes and knots" });
+    await readDone(b.catchUpId);
+    const t0 = new Date();
+    // No listing row yet, right after connect: pending.
+    const first = await serverScreen(b.tenantId, t0);
+    expect(first.p.phase).toBe("ready");
+    expect(first.p.readyAt).toBe(t0.toISOString());
+    expect(first.hold).toBe("pending");
+    expect(resultsGate({ readDone: true, questionOpen: false, listing: first.hold })).toBe(
+      "holding",
+    );
+    // Searching (waiting for the posts): still pending. A reload 10 s later: the same moment
+    // counts (ready_at isn't reset), the same screen as the poll.
+    await db.from("business_listings").insert({
+      tenant_id: b.tenantId,
+      catch_up_id: b.catchUpId,
+      waiting_posts_since: t0.toISOString(),
+    });
+    const at10 = new Date(t0.getTime() + 10_000);
+    const reload = await serverScreen(b.tenantId, at10);
+    const poll = await serverScreen(b.tenantId, at10);
+    expect(reload.p.readyAt).toBe(t0.toISOString());
+    expect(reload.hold).toBe("pending");
+    expect(poll.hold).toBe(reload.hold);
+    // 20 s after the read was done: move on, whatever the search does.
+    const at20 = new Date(t0.getTime() + LISTING_WAIT_MS);
+    expect((await serverScreen(b.tenantId, at20)).hold).toBe("go");
+    expect(resultsGate({ readDone: true, questionOpen: false, listing: "go" })).toBe("results");
+  });
+
+  it("not_found ends the wait at once; asking holds it (and comes back after a reload)", async () => {
+    const b = await business("Pier Nine Canvas", { about: "Sails" });
+    await readDone(b.catchUpId);
+    const now = new Date();
+    await db
+      .from("business_listings")
+      .insert({ tenant_id: b.tenantId, catch_up_id: b.catchUpId, state: "not_found" });
+    expect((await serverScreen(b.tenantId, now)).hold).toBe("go");
+    await db.from("business_listings").update({ state: "asking" }).eq("tenant_id", b.tenantId);
+    // Long after the 20 s: an unanswered Is this you? still holds the screen on a reload.
+    const later = new Date(now.getTime() + 5 * 60_000);
+    const { hold } = await serverScreen(b.tenantId, later);
+    expect(hold).toBe("asking");
+    expect(resultsGate({ readDone: true, questionOpen: false, listing: hold })).toBe("ready");
+  });
+
+  it("a search that ends within the wait asks", async () => {
+    const places = new MockPlacesClient();
+    const b = await business("Quay Street Bakery", { about: "Bread daily\n📍 Cebu City" });
+    await db
+      .from("catch_ups")
+      .update({ ready_at: secondsAgo(5) })
+      .eq("id", b.catchUpId);
+    await findListingsAfterConnect({ db, places, social: () => social }, { tenantId: b.tenantId });
+    expect((await listing(b.tenantId)).state).toBe("asking");
+  });
+
+  it("too late (the owner moved on): one strong match goes to Business info to check, no question", async () => {
+    const places = new MockPlacesClient();
+    const b = await business("Wharf Lane Bakery", { about: "Bread daily\n📍 Cebu City" });
+    await db
+      .from("catch_ups")
+      .update({ ready_at: secondsAgo(30) })
+      .eq("id", b.catchUpId);
+    await findListingsAfterConnect({ db, places, social: () => social }, { tenantId: b.tenantId });
+    const row = await listing(b.tenantId);
+    expect(row).toMatchObject({ state: "confirmed", place_id: null, answered_at: null });
+    expect(pendingGoogleFacts(row).map((f) => f.key)).toEqual(
+      expect.arrayContaining(["hours", "address", "phone"]),
+    );
+    const view = await loadKnowFaster(db, b.tenantId, "instagram");
+    expect(view?.ask ?? null).toBeNull();
+    expect(view?.rows.find((r) => r.source === "google_listing")?.label).toBe("From Google");
+    expect(
+      (await actions(b.tenantId)).find((a) => a.action === "listing_searched")?.details,
+    ).toMatchObject({ result: "found", late: true });
+  });
+
+  it("an Is this you? left unanswered is settled the same way by the job", async () => {
+    const place = (await new MockPlacesClient().placeDetails(
+      (await new MockPlacesClient().textSearch({ query: "Dock Road Deli, Cebu City" }))[0],
+    ))!;
+    const asking = async (name: string, cards: number, updatedSecondsAgo: number) => {
+      const b = await business(name, { about: "Deli" });
+      await db.from("business_listings").insert({
+        tenant_id: b.tenantId,
+        catch_up_id: b.catchUpId,
+        state: "asking",
+        candidates: Array.from({ length: cards }, (_, i) => ({ ...place, placeId: `p${i}` })),
+        google_until: secondsAgo(-3600),
+        updated_at: secondsAgo(updatedSecondsAgo),
+      });
+      return b;
+    };
+    const fresh = await asking("Dock Road Deli", 1, 60);
+    const left = await asking("Dock Road Diner", 1, 31 * 60);
+    const pick = await asking("Dock Road Cafe", 2, 31 * 60);
+    const finished = await asking("Dock Road Bar", 1, 60);
+    await db
+      .from("tenants")
+      .update({ onboarding_done_at: new Date().toISOString() })
+      .eq("id", finished.tenantId);
+
+    await settleUnansweredListings(db);
+    // Still on the reading screen, maybe: kept.
+    expect((await listing(fresh.tenantId)).state).toBe("asking");
+    // Left for 30 minutes, or onboarding done: one strong match, to check (From Google).
+    for (const b of [left, finished]) {
+      const row = await listing(b.tenantId);
+      expect(row).toMatchObject({ state: "confirmed", place_id: null, answered_at: null });
+      expect(pendingGoogleFacts(row).length).toBeGreaterThan(0);
+    }
+    expect(
+      (await actions(finished.tenantId)).find((a) => a.action === "listing_settled")?.details,
+    ).toMatchObject({ result: "found", why: "onboarding_done" });
+    // A pick of several isn't a single strong match: nothing kept.
+    expect(await listing(pick.tenantId)).toMatchObject({
+      state: "not_found",
+      candidates: [],
+      google_until: null,
+    });
   });
 });

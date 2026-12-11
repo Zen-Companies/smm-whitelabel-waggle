@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useFormStatus } from "react-dom";
 import { Clock, Lock, MessageCircle, Plus, Star } from "lucide-react";
 import {
+  useCallback,
   useEffect,
   useMemo,
   useReducer,
@@ -44,6 +45,7 @@ import { MessagesOffView, MessagesReadingView } from "./messages-off";
 import { QuietView, type QuietScreen } from "./quiet-view";
 import type { OnItsOwnData } from "./on-its-own-data";
 import type { KnowFasterView } from "@/features/knowledge-base/know-faster-data";
+import type { ListingHold } from "@/features/knowledge-base/listing-hold";
 import { OnItsOwnView, SwitchedOnLine } from "./on-its-own-view";
 import {
   answerableLine,
@@ -140,6 +142,11 @@ export interface Step2StoryProps {
    * website question and "What Waggle knows so far". Null: nothing to show.
    */
   know?: KnowFasterView | null;
+  /**
+   * The reading screen waits for the Google search (owner, 11 Dec): the server's hold when the
+   * page was rendered (listing-hold.ts). The poll fetches the page again when it moves.
+   */
+  hold?: ListingHold;
 }
 
 const REDUCE = "(prefers-reduced-motion: reduce)";
@@ -175,7 +182,19 @@ export function Step2Story(props: Step2StoryProps) {
   // Onboarding PA (owner, 11 Dec): a question open on the reading screen when the read finishes
   // keeps the screen ("Your results are ready") until it's answered or put off with Not now.
   const [questionOpen, setQuestionOpen] = useState(false);
-  const gate = resultsGate({ readDone: !reading, questionOpen });
+  // Answered or put off (Not now) on this visit: a reload asks again (PA).
+  const [questionPutOff, setQuestionPutOff] = useState(false);
+  const wasOpen = useRef(false);
+  const onQuestion = useCallback((open: boolean) => {
+    if (wasOpen.current && !open) setQuestionPutOff(true);
+    wasOpen.current = open;
+    setQuestionOpen(open);
+  }, []);
+  // The reading screen waits for the Google search (owner, 11 Dec), as the server says: an
+  // "asking" with no card to show (the questions failed to load) never holds the screen.
+  const hold = props.hold ?? "go";
+  const listing: ListingHold = hold === "asking" && !props.know?.ask ? "go" : hold;
+  const gate = resultsGate({ readDone: !reading, questionOpen, listing, questionPutOff });
   const running = shown !== "results" && !state.paused;
 
   useEffect(() => {
@@ -213,7 +232,7 @@ export function Step2Story(props: Step2StoryProps) {
 
   return (
     <div className="flex flex-1 flex-col gap-3.5">
-      {(shown === "reading" || gate === "ready") && p ? (
+      {(shown === "reading" || gate === "ready" || gate === "holding") && p ? (
         // Walter's Scan (combined onboarding, 5 Dec): the step bar, the waggle-dance loader with
         // its rotating lines, and our number tiles counting up. One narrow column.
         <div className="mx-auto flex w-full max-w-[608px] flex-col gap-4">
@@ -224,7 +243,7 @@ export function Step2Story(props: Step2StoryProps) {
             handle={props.handle}
             know={props.know}
             ready={gate === "ready"}
-            onQuestion={setQuestionOpen}
+            onQuestion={onQuestion}
           />
         </div>
       ) : (

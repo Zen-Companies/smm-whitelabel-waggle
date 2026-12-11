@@ -19,13 +19,9 @@ import { parseProgress, POLL_MS } from "@/features/catch-up/progress-schema";
 import type { CatchUpProgress } from "@/features/catch-up";
 import { STRIP_DAYS, type StripDay } from "./day-strip";
 import { DayStripView } from "./day-strip-view";
-import {
-  readingHealth,
-  readingTiles,
-  statAccent,
-  type ReadingHealth,
-} from "./reading";
+import { readingHealth, readingTiles, statAccent, type ReadingHealth } from "./reading";
 import { QUIET, StatRow } from "./setup-frame";
+import type { ListingHold } from "@/features/knowledge-base/listing-hold";
 
 const PROGRESS_URL = "/api/catch-up/progress";
 const STRIP_URL = "/api/setup/strip";
@@ -34,6 +30,8 @@ const REFRESH_MS = 10_000;
 const count = z.number().int().min(0);
 /** Onboarding P1: where the Google listing and website stand, sent with the poll. */
 const knowStampSchema = z.object({ knowStamp: z.string().max(200).nullable() });
+/** The reading screen waits for the Google search (11 Dec): the server's hold, with the poll. */
+const holdSchema = z.object({ hold: z.enum(["pending", "asking", "go"]) });
 const stripSchema = z.object({
   days: z.array(z.object({ dms: count, comments: count, noReply: count })).length(STRIP_DAYS),
 });
@@ -60,10 +58,16 @@ export const useReading = (): Reading | null => useContext(ReadingContext);
 export function ReadingProvider({
   initial,
   days: initialDays,
+  hold = "go",
   children,
 }: {
   initial: CatchUpProgress | null;
   days: StripDay[];
+  /**
+   * The server's hold for the Google search when the page was rendered (listing-hold.ts). The
+   * screen follows the page's own; the poll asks for the page again when the server's moves.
+   */
+  hold?: ListingHold;
   children: ReactNode;
 }) {
   const router = useRouter();
@@ -71,9 +75,18 @@ export function ReadingProvider({
   const [days, setDays] = useState(initialDays);
   const [health, setHealth] = useState<ReadingHealth>("ok");
   const [round, setRound] = useState(0);
+  // The poll's latest hold; the page's (rendered) one is `hold`.
+  const [liveHold, setLiveHold] = useState(hold);
+  const renderedHold = useRef(hold);
+  useEffect(() => {
+    renderedHold.current = hold;
+  }, [hold]);
   const catchUpId = initial?.catchUpId ?? null;
   const phase = progress?.phase ?? null;
-  const polling = catchUpId !== null && phase !== "ready" && health === "ok";
+  // Once the read is done, the poll goes on only while the screen waits for the Google search
+  // (at most LISTING_WAIT_MS, on the server's clock).
+  const waiting = liveHold === "pending" || hold === "pending";
+  const polling = catchUpId !== null && (phase !== "ready" || waiting) && health === "ok";
 
   useEffect(() => {
     if (!polling) return;
@@ -92,10 +105,22 @@ export function ReadingProvider({
         // Onboarding P1 (11 Dec): the Google or website step moved ("Is this you?" or the website
         // question is ready, or answered): the page fetches its questions again at once.
         const stamp = knowStampSchema.safeParse(body);
+        let refreshed = false;
         if (stamp.success) {
           const changed = lastStamp !== undefined && stamp.data.knowStamp !== lastStamp;
           lastStamp = stamp.data.knowStamp;
           if (changed) {
+            refreshed = true;
+            lastRefresh = Date.now();
+            router.refresh();
+          }
+        }
+        // The server's hold moved from the page's (the search ended, or the 20 s ran out): the
+        // page is fetched again, so "Is this you?" or the results come with it.
+        const held = holdSchema.safeParse(body);
+        if (held.success) {
+          setLiveHold(held.data.hold);
+          if (held.data.hold !== renderedHold.current && !refreshed) {
             lastRefresh = Date.now();
             router.refresh();
           }

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { can } from "@/features/orgs";
-import { loadKnowFaster } from "@/features/knowledge-base";
+import { loadKnowFaster, loadReadingHold } from "@/features/knowledge-base";
 import { pullsPastDms } from "@/features/catch-up";
 import { getCurrentTenant } from "@/features/tenants";
 import { getSocialProvider } from "@/lib/social";
@@ -274,7 +274,7 @@ export async function SetupView({
     }
     // Quiet accounts (board approved 4 Dec): Worker Bee's questions while Waggle reads, the path
     // saved once the read is done, and, behind QUIET_PATH_ENABLED, "Your page is quiet".
-    const [read, know] = await Promise.all([
+    const [read, know, readingHold] = await Promise.all([
       quietRead(db, {
         tenantId: tenant.id,
         organizationId: tenant.organizationId,
@@ -291,7 +291,16 @@ export async function SetupView({
             return null;
           })
         : null,
+      // The reading screen waits for the Google search (owner, 11 Dec), from the server's state
+      // (the read's ready_at and the listing), as the poll does: a reload holds the same way.
+      p
+        ? loadReadingHold(db, tenant.id, p.readyAt ?? null, now).catch((e: unknown) => {
+            Sentry.captureException(e, { extra: { tenantId: tenant.id, step: "reading_hold" } });
+            return null;
+          })
+        : null,
     ]);
+    const hold = readingHold?.hold ?? "go";
     return (
       <SetupFrame
         step={2}
@@ -303,7 +312,7 @@ export async function SetupView({
             Back never reopens the platform's sign-in; it goes to Connect. */}
         {!inApp && <BackGuard to="/connect" />}
         {/* Around the story: the reading goes on whichever scene shows. */}
-        <ReadingProvider initial={p} days={d.strip}>
+        <ReadingProvider initial={p} days={d.strip} hold={hold}>
           <Step2Story
             firstName={firstName}
             brandName={d.namePending ? null : d.brandName}
@@ -350,6 +359,7 @@ export async function SetupView({
             quiet={read.quiet}
             onItsOwn={read.onItsOwn ?? null}
             know={know}
+            hold={hold}
           />
         </ReadingProvider>
       </SetupFrame>

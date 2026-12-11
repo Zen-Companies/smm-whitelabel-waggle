@@ -43,6 +43,7 @@ import {
   findListingsAfterConnect,
   retryListingsWithNewInfo,
   readPendingWebsites,
+  settleUnansweredListings,
 } from "@/features/knowledge-base";
 import {
   buildBusinessProfiles,
@@ -231,6 +232,12 @@ export async function POST(request: Request): Promise<Response> {
       fetch: getFetchDeps(),
       shouldContinue: () => deadline.remainingMs() > 25_000,
     }).catch((e: unknown) => {
+      Sentry.captureException(e);
+      return { error: true };
+    });
+    // The reading screen waits for Google (11 Dec): an "Is this you?" left unanswered goes the
+    // background way (one strong match to Business info "to check"), no prompt.
+    const listingsSettled = await settleUnansweredListings(db).catch((e: unknown) => {
       Sentry.captureException(e);
       return { error: true };
     });
@@ -508,6 +515,7 @@ export async function POST(request: Request): Promise<Response> {
       foundFacts,
       listings,
       listingRetries,
+      listingsSettled,
       websites,
       googleDropped,
       reviews,

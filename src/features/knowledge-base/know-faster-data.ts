@@ -1,6 +1,7 @@
 import type { ServiceClient } from "@/lib/supabase/service";
 import { isLinkInBio } from "@/lib/web-read/read-site";
 import { factList, factWords, googleFacts, kindLine, type GoogleFactKey } from "./listing-match";
+import { listingHold, type ListingHold } from "./listing-hold";
 import { canSearchAgain, pendingGoogleFacts, storedPlaces } from "./listing-run";
 
 // Know the business faster (board RKnowFaster): what the reading screen shows. "Is this you?"
@@ -266,14 +267,37 @@ export async function loadKnowFaster(
 /**
  * Onboarding P1 (11 Dec): a short mark of where the Google listing and the website stand, sent
  * with the reading screen's 2-second poll, so the page fetches the questions again as soon as one
- * of them moves (not on the 10-second reload). Null: no listing row yet.
+ * of them moves (not on the 10-second reload). It carries the hold too (the reading screen waits
+ * for the Google search, 11 Dec), so the page is fetched again the moment the wait ends.
+ *
+ * `hold` (listing-hold.ts): whether the reading screen, once the read is done, waits for the
+ * search. The page's render and the poll both use this, from the same server state (the read's
+ * ready_at and the listing), so a reload picks the same screen as the poll.
  */
-export async function loadKnowStamp(db: ServiceClient, tenantId: string): Promise<string | null> {
-  const { data, error } = await db
-    .from("business_listings")
-    .select("state, website_state, text_searches")
-    .eq("tenant_id", tenantId)
-    .maybeSingle();
+export async function loadReadingHold(
+  db: ServiceClient,
+  tenantId: string,
+  readyAt: string | null,
+  now: Date = new Date(),
+): Promise<{ knowStamp: string | null; hold: ListingHold }> {
+  const [{ data, error }, { data: tenant, error: tenantError }] = await Promise.all([
+    db
+      .from("business_listings")
+      .select("state, website_state, text_searches")
+      .eq("tenant_id", tenantId)
+      .maybeSingle(),
+    db.from("tenants").select("onboarding_done_at").eq("id", tenantId).single(),
+  ]);
   if (error) throw new Error(`business_listings stamp lookup failed: ${error.message}`);
-  return data ? `${data.state}:${data.website_state}:${data.text_searches}` : null;
+  if (tenantError) throw new Error(`tenants onboarding lookup failed: ${tenantError.message}`);
+  const hold = listingHold({
+    state: data?.state ?? null,
+    onboardingOpen: !tenant.onboarding_done_at,
+    readyAt,
+    now,
+  });
+  return {
+    knowStamp: data ? `${data.state}:${data.website_state}:${data.text_searches}:${hold}` : hold,
+    hold,
+  };
 }

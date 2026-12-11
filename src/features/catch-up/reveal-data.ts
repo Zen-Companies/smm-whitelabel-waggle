@@ -61,6 +61,11 @@ export interface CatchUpProgress {
   commentsOnly?: boolean;
   /** Onboarding fix 4: message access came on; the same read is reading the messages now. */
   messagesRereading?: boolean;
+  /**
+   * When the server first saw the read as done (ISO); null while it isn't. The reading screen's
+   * wait for the Google search is measured from it, on the server (a reload never resets it).
+   */
+  readyAt?: string | null;
 }
 
 export interface PriceItem {
@@ -263,6 +268,7 @@ type CatchUpRow = {
   attempts: number;
   comments_only_at: string | null;
   dms_reread_at: string | null;
+  ready_at: string | null;
 };
 
 /** The brand's newest catch-up (one per connected Instagram/Facebook account). */
@@ -270,7 +276,7 @@ async function latestCatchUp(db: ServiceClient, tenantId: string): Promise<Catch
   const { data, error } = await db
     .from("catch_ups")
     .select(
-      "id, social_account_id, stage, platform, handle, comments_found, praise_and_tags, capped, dm_access_missing, sorted_at, top_questions, created_at, top_questions_final_at, top_questions_notice_dismissed_at, own_posts_count, own_post_times, own_post_likes, own_post_comments, attempts, comments_only_at, dms_reread_at",
+      "id, social_account_id, stage, platform, handle, comments_found, praise_and_tags, capped, dm_access_missing, sorted_at, top_questions, created_at, top_questions_final_at, top_questions_notice_dismissed_at, own_posts_count, own_post_times, own_post_likes, own_post_comments, attempts, comments_only_at, dms_reread_at, ready_at",
     )
     .eq("tenant_id", tenantId)
     .order("created_at", { ascending: false })
@@ -301,14 +307,16 @@ async function progressOf(db: ServiceClient, row: CatchUpRow, now: Date): Promis
         : Promise.resolve({ data: null }),
   ]);
   const platform = row.platform ?? account.data?.platform ?? "instagram";
+  const phase = catchUpPhase({
+    stage: row.stage,
+    sortedAt: row.sorted_at,
+    draftsPending: draftsPending.count ?? 0,
+    now,
+  });
   return {
     catchUpId: row.id,
-    phase: catchUpPhase({
-      stage: row.stage,
-      sortedAt: row.sorted_at,
-      draftsPending: draftsPending.count ?? 0,
-      now,
-    }),
+    phase,
+    readyAt: phase === "ready" ? await markReady(db, row, now) : null,
     platform,
     handle: authorHandle(row.handle ?? account.data?.username ?? null),
     commentsFound: row.comments_found,
@@ -328,6 +336,25 @@ async function progressOf(db: ServiceClient, row: CatchUpRow, now: Date): Promis
     messagesRereading:
       row.dms_reread_at !== null && (row.stage === "comments" || row.stage === "dms"),
   };
+}
+
+/**
+ * The first time the server sees the read as done, it notes when (once: the first write wins), so
+ * the reading screen's wait for Google counts from the same moment after any reload.
+ */
+async function markReady(db: ServiceClient, row: CatchUpRow, now: Date): Promise<string> {
+  if (row.ready_at) return new Date(row.ready_at).toISOString();
+  const at = now.toISOString();
+  const { data } = await db
+    .from("catch_ups")
+    .update({ ready_at: at })
+    .eq("id", row.id)
+    .is("ready_at", null)
+    .select("ready_at");
+  if (data?.length) return at;
+  // Another request noted it first: theirs stands.
+  const { data: again } = await db.from("catch_ups").select("ready_at").eq("id", row.id).single();
+  return again?.ready_at ? new Date(again.ready_at).toISOString() : at;
 }
 
 /** Older DMs past the window (missed_messages are per account; none once it was deleted). */
