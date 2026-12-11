@@ -15,7 +15,9 @@ import {
   nameMatches,
   phoneFromText,
   phoneMatches,
+  singular,
   strongNameMatch,
+  matchTokens,
   todayLine,
 } from "./listing-match";
 
@@ -49,6 +51,46 @@ describe("nameMatches", () => {
     ["Bea's Nails", "Bea Salon & Spa Makati"],
     ["Pan", "Pandesal Haus"],
   ])("%s !~ %s", (a, b) => expect(nameMatches(a, b)).toBe(false));
+});
+
+describe("name variants (11 Dec)", () => {
+  it.each([
+    ["Zen Marine Charters LLC", "Zen Marine Charter"],
+    ["Zen Marine Charters", "Zen Marine Charters, Inc."],
+    ["Bloom & Stem", "Bloom and Stem"],
+    ["Bloom and Stem Florists", "Bloom & Stem Florist Pty Ltd"],
+    ["Café Olé 🌴", "Cafe Ole"],
+    ["Harbour Bean Café ☕️", "Harbour Bean Cafe Company"],
+    ["Sunny Side Bakeries", "Sunny Side Bakery"],
+    ["Müller Bäckerei GmbH", "Muller Backerei"],
+    ["J.R.'s Fish Tours", "JRs Fish Tour"],
+    ["Coral Reef Corporation", "Coral Reef Corp."],
+  ])("%s ~ %s (both rules)", (a, b) => {
+    expect(nameMatches(a, b)).toBe(true);
+    expect(strongNameMatch(a, b)).toBe(true);
+  });
+
+  it.each([
+    ["Zen Marine Charters", "Blue Fin Charters"],
+    ["Coral Reef Charters", "Coral Reef Restaurant"],
+    ["Blue Fin Tours", "Blue Water Tours"],
+    ["Sunny Side Café", "Sunny Days Bakery"],
+    ["Bloom & Stem", "Stem Cell Clinic"],
+    ["The Company", "Company Inc"],
+    ["Glass House", "Glas Haus"],
+  ])("%s !~ %s (either rule)", (a, b) => {
+    expect(nameMatches(a, b)).toBe(false);
+    expect(strongNameMatch(a, b)).toBe(false);
+  });
+
+  it("singular: the last word only, short and -ss words stay", () => {
+    expect(singular("charters")).toBe("charter");
+    expect(singular("bakeries")).toBe("bakery");
+    expect(singular("glass")).toBe("glass");
+    expect(singular("bus")).toBe("bus");
+    expect(singular("tours")).toBe("tour");
+    expect(matchTokens("Zen Marine Charters LLC")).toEqual(["zen", "marine", "charter"]);
+  });
 });
 
 describe("cityMatches and phoneMatches", () => {

@@ -28,20 +28,45 @@ const plain = (s: string) =>
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase()
     .replace(/&/g, " and ")
-    .replace(/[^a-z0-9]+/g, " ")
+    // Letters of any script and digits stay; punctuation, symbols and emojis go.
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 
-const FILLER = new Set(["the", "and", "co", "inc", "ltd", "llc", "corp", "official", "ph"]);
+// prettier-ignore
+const FILLER = new Set([
+  "the", "and", "official", "ph",
+  // Company forms (owner, 11 Dec): "Zen Marine Charters LLC" is Zen Marine Charters.
+  "co", "inc", "incorporated", "ltd", "limited", "llc", "corp", "corporation", "company", "pty",
+  "gmbh",
+]);
 
 export const nameTokens = (s: string) =>
   plain(s)
     .split(" ")
     .filter((t) => t && !FILLER.has(t));
 
+/** "charters" → "charter", "bakeries" → "bakery"; "glass", "bus" and short words stay. */
+export function singular(word: string): string {
+  if (word.length <= 3 || !/\p{L}$/u.test(word)) return word;
+  if (word.endsWith("ies") && word.length > 4) return `${word.slice(0, -3)}y`;
+  if (word.endsWith("s") && !/(ss|us|is)$/.test(word)) return word.slice(0, -1);
+  return word;
+}
+
+/**
+ * The words two names are compared on (11 Dec): nameTokens with the last word singular, so
+ * "Zen Marine Charters" and "Zen Marine Charter" are the same name.
+ */
+export const matchTokens = (s: string) => {
+  const t = nameTokens(s);
+  if (t.length) t[t.length - 1] = singular(t[t.length - 1]);
+  return t;
+};
+
 /** Same business name, give or take spacing, "the", "&" and an extra word. */
 export function nameMatches(want: string, got: string): boolean {
-  const a = nameTokens(want);
-  const b = nameTokens(got);
+  const a = matchTokens(want);
+  const b = matchTokens(got);
   if (!a.length || !b.length) return false;
   const ja = a.join("");
   const jb = b.join("");
@@ -125,8 +150,8 @@ export function judge(want: ListingWant, places: PlaceDetails[]): Judgement {
  * ("Zen Marine Charters" and "Zen Marine Charters LLC"). Stricter than nameMatches.
  */
 export function strongNameMatch(want: string, got: string): boolean {
-  const a = nameTokens(want);
-  const b = nameTokens(got);
+  const a = matchTokens(want);
+  const b = matchTokens(got);
   if (!a.length || !b.length) return false;
   if (a.join("") === b.join("")) return true;
   if (a.length < 2) return false;
