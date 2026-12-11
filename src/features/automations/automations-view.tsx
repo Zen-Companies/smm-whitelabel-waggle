@@ -5,7 +5,6 @@ import { getCurrentTenant } from "@/features/tenants";
 import { getSocialProvider } from "@/lib/social";
 import type { ChatFlow, CommentAutomation, Sequence } from "@/lib/social/types";
 import { createServerSupabase, getCurrentUser } from "@/lib/supabase/server";
-import { TeachHeader } from "@/components/app/teach-header";
 import { planAllowsFollowUps } from "@/features/billing";
 import { getServiceClient } from "@/lib/supabase/service";
 import { AutomationsScreen } from "./automations-screen";
@@ -14,6 +13,7 @@ import { aiCapReached, loadDraftIds } from "./chat-store";
 import { holdsByKey, loadHolds } from "./holds-store";
 import type { Hold } from "./holds";
 import { pictureUrl } from "@/lib/pictures";
+import { OLD_AUTOMATION_KINDS } from "@/lib/routes";
 import { canDm, supportsCommentAutomation } from "./comment-dm";
 import { FLOW_PLATFORMS } from "./chat-flow";
 import { isChatLink, LINK_PLATFORMS } from "./links";
@@ -22,32 +22,38 @@ import type { SequenceTemplate } from "./sequences-section";
 import { isFollowupPlatform } from "./quiet-leads";
 import { FOLLOWUP_SEQUENCE_NAME, loadFollowupSettings } from "./quiet-leads-store";
 import { oneAnswerKind, ownerAnswerFrom } from "./suggestions";
-import { loadAutomationWeeks } from "./week-data";
-import { WEEK_MS, weekLine } from "./week";
+import { loadAutomationWeeks, quietLeadsThisWeek } from "./week-data";
+import {
+  automationsWeekCounts,
+  automationsWeekLine,
+  WEEK_MS,
+  weekLine,
+  type AutomationWeek,
+} from "./week";
 
-/** /teach/automations/<kind>: the old tabs' addresses (and the older "comments"). */
-const OLD_KINDS = new Set(["comment", "comments", "flows", "sequences", "links"]);
+/** /automations/<kind>: the old tabs' addresses (and the older "comments"). */
 export function isAutomationKind(value: string): boolean {
-  return OLD_KINDS.has(value);
+  return (OLD_AUTOMATION_KINDS as readonly string[]).includes(value);
 }
 
 /** Messages of the week looked at for the Inbox suggestions, at most. */
 const WEEK_MAX = 2000;
 
 /**
- * Teach Waggle → Automations (T77; no tabs since board "RAutomationsNoTabs", approved 10 Dec):
- * the chat area and My automations, every kind in one list. Everything is read once here; the
- * screen switches between the chat, the list and "Build one step by step" in the browser.
+ * Automations, its own page (T77; no tabs since board "RAutomationsNoTabs", 10 Dec; out of Teach
+ * Waggle since board "RAutomationsPage", approved 11 Dec): the chat area and My automations,
+ * every kind in one list. Everything is read once here; the screen switches between the chat,
+ * the list and "Build one step by step" in the browser.
  */
 export async function AutomationsView({
-  top,
+  pause,
   followupsOn = false,
   businessType,
 }: {
   /** After paying for follow-ups (Playbook round 2): its editor opens switched on, to check. */
   followupsOn?: boolean;
-  /** Under the Teach Waggle tabs (the "Get Waggle ready" line). */
-  top?: React.ReactNode;
+  /** The pause (the same choices as Teach → Overview, "Only automations" first). */
+  pause?: React.ReactNode;
   /** The business type key from the business profile (setup's kinds); null: unknown. */
   businessType?: (profile: string) => string | null;
 }) {
@@ -75,6 +81,8 @@ export async function AutomationsView({
   let sequences: Sequence[] = [];
   const templates: Record<string, SequenceTemplate[]> = {};
   let unavailable = false;
+  // My automations' "This week · 18 got details by DM · …" line (board "RAutomationsPage").
+  const weekCounts: { automation: CommentAutomation; week: AutomationWeek }[] = [];
   if (tenant.zernioProfileId) {
     try {
       const social = getSocialProvider();
@@ -93,7 +101,10 @@ export async function AutomationsView({
       const weeks = await loadAutomationWeeks(social, comments, now);
       for (const a of comments) {
         const week = weeks.get(a.id);
-        if (week) weekLines[a.id] = weekLine(a, week, now);
+        if (week) {
+          weekLines[a.id] = weekLine(a, week, now);
+          weekCounts.push({ automation: a, week });
+        }
       }
       // WhatsApp follow-ups a day or more later need an approved template (≤ 1 placeholder):
       // for Sequences and for following up quiet leads.
@@ -121,30 +132,39 @@ export async function AutomationsView({
   }
 
   const db = getServiceClient();
-  const [followups, followupsIncluded, suggestions, drafts, aiCapped, { data: profile }, holds] =
-    await Promise.all([
-      loadFollowupSettings(db, tenant.id),
-      planAllowsFollowUps(db, tenant.id),
-      canEdit && !unavailable
-        ? loadInboxSuggestions(tenant.id, all, comments, businessType).catch((error) => {
-            Sentry.captureException(error, {
-              extra: { tenantId: tenant.id, step: "automations:suggestions" },
-            });
-            return [] as InboxSuggestion[];
-          })
-        : Promise.resolve([] as InboxSuggestion[]),
-      // Part 2: chat drafts (made in the chat, never turned on), the AI cap for the chat's box,
-      // and the business type for "Comment a word, get a DM".
-      loadDraftIds(db, tenant.id).catch(() => new Set<string>()),
-      canEdit ? aiCapReached(db, tenant.id) : Promise.resolve(false),
-      db
-        .from("tenants")
-        .select("business_profile, menu_photo_path")
-        .eq("id", tenant.id)
-        .maybeSingle(),
-      // Part 3: why Waggle switched some off (their cards say so).
-      loadHolds(db, tenant.id).catch(() => [] as Hold[]),
-    ]);
+  const [
+    followups,
+    followupsIncluded,
+    suggestions,
+    drafts,
+    aiCapped,
+    { data: profile },
+    holds,
+    quietLeads,
+  ] = await Promise.all([
+    loadFollowupSettings(db, tenant.id),
+    planAllowsFollowUps(db, tenant.id),
+    canEdit && !unavailable
+      ? loadInboxSuggestions(tenant.id, all, comments, businessType).catch((error) => {
+          Sentry.captureException(error, {
+            extra: { tenantId: tenant.id, step: "automations:suggestions" },
+          });
+          return [] as InboxSuggestion[];
+        })
+      : Promise.resolve([] as InboxSuggestion[]),
+    // Part 2: chat drafts (made in the chat, never turned on), the AI cap for the chat's box,
+    // and the business type for "Comment a word, get a DM".
+    loadDraftIds(db, tenant.id).catch(() => new Set<string>()),
+    canEdit ? aiCapReached(db, tenant.id) : Promise.resolve(false),
+    db
+      .from("tenants")
+      .select("business_profile, menu_photo_path")
+      .eq("id", tenant.id)
+      .maybeSingle(),
+    // Part 3: why Waggle switched some off (their cards say so).
+    loadHolds(db, tenant.id).catch(() => [] as Hold[]),
+    quietLeadsThisWeek(db, tenant.id, new Date()).catch(() => 0),
+  ]);
 
   // Link flows (T77d) keep their ig.me / m.me link as the description; the rest are chat flows.
   const links = flows.filter((f) => isChatLink(f.description));
@@ -179,7 +199,8 @@ export async function AutomationsView({
 
   return (
     <AutomationsScreen
-      header={<TeachHeader>{top}</TeachHeader>}
+      pause={pause}
+      weekLine={automationsWeekLine(automationsWeekCounts(weekCounts, quietLeads))}
       firstName={firstName}
       suggestions={suggestions}
       cards={cards}

@@ -169,7 +169,8 @@ The owner's rule (7 Dec): the redesign follows **Apple's Human Interface Guideli
 
 ### 9.6 Navigation and structure
 - **Phone:** bottom tab bar, at most 5 tabs, icon + short label, the current tab clearly marked; more goes under the avatar or More.
-- **Desktop:** a sidebar instead of the tab bar (combined onboarding, 5 Dec); the same destinations and order.
+- **Desktop:** a sidebar instead of the tab bar (combined onboarding, 5 Dec); the same destinations and order, plus what a phone keeps under the avatar.
+- **Today (11 Dec):** sidebar Today · Inbox · Posts · Automations · Insights · Teach Waggle · Settings; phone bar Today · Inbox · Posts · Insights · Teach, with Automations, Contacts and Settings under the avatar (board "RAutomationsPage").
 - **Back** sits top-left and goes one step back, never somewhere surprising (staging fixes, 4 Dec).
 - Setup and onboarding show progress (step bar or dots) and always offer a way out that keeps the work.
 

@@ -79,6 +79,6 @@ async function change(
   const synced = await afterFactsChanged(db, tenant, facts);
   if (!synced.failed) await removePicture(db, before?.menu_photo_path);
   revalidatePath("/teach/business-info");
-  revalidatePath("/teach/automations", "layout");
+  revalidatePath("/automations", "layout");
   return { url: pictureUrl(path) };
 }

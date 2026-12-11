@@ -43,6 +43,7 @@ export { INBOX_TABS } from "./inbox-data";
 export type { InboxConversation, InboxData, InboxEntry, InboxTab } from "./inbox-data";
 export { AutonomyCard } from "./autonomy-card";
 export { PauseForm } from "./pause-form";
+export { PauseControl } from "./pause-control";
 export { ReadinessCard } from "./readiness-card";
 export {
   ASK_ONLY_CATEGORIES,

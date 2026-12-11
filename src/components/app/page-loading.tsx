@@ -39,6 +39,7 @@ export const LOADING_WORDS = {
   contacts: "Finding your contacts",
   posts: "Lining up your posts",
   teach: "Opening Teach Waggle",
+  automations: "Opening Automations",
   insights: "Counting the numbers",
   settings: "Opening Settings",
   plan: "Opening your plan",

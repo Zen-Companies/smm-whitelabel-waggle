@@ -652,7 +652,7 @@ function Intro({
       <WaggleAvatar />
       <div className="flex min-w-0 flex-1 flex-col gap-3">
         <p>
-          Hi{p.firstName ? ` ${p.firstName}` : ""}. Tell me what should happen on its own and
+          Hi{p.firstName ? ` ${p.firstName}` : ""}. Tell me what you&apos;d like to automate and
           I&apos;ll set it up. You&apos;ll see exactly what customers get before anything goes live.
         </p>
         {p.suggestions.length > 0 && (

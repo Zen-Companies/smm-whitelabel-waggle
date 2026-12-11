@@ -58,7 +58,7 @@ import { wordTakenBy, wordTakenLine } from "./word-clash";
 
 const UNAVAILABLE = "That couldn't be saved right now. Try again in a moment.";
 const RELOAD = "Something went wrong. Reload the page.";
-const PATH = "/teach/automations";
+const PATH = "/automations";
 
 const sendSchema = z.object({
   text: z.string().trim().min(1).max(CHAT_TEXT_MAX),

@@ -17,6 +17,7 @@ const RETURN_PAGES = [
   "/today",
   "/inbox",
   "/posts",
+  "/automations",
   "/contacts",
   "/insights",
   "/teach",

@@ -526,6 +526,7 @@ export async function setRepliesPaused(
   }
   revalidatePath("/settings", "layout");
   revalidatePath("/teach", "layout");
+  revalidatePath("/automations", "layout");
   revalidatePath("/inbox");
   if (failed) {
     return {

@@ -10,8 +10,13 @@ export {
 } from "./suggestions";
 export type { AutomationSuggestion, ReadSignals, SuggestionsScreen } from "./suggestions";
 export { nextPostWord, suggestionsDecided } from "./suggestions-store";
-export { loadOnItsOwnWeek } from "./week-data";
-export { onItsOwnRows } from "./week";
+export { loadAutomationsWeek } from "./week-data";
+// Its own page (11 Dec): "Automations · 5 on" on Teach → Overview and in the avatar menu.
+export { loadAutomationsOn } from "./count-data";
+export { automationsOnAction } from "./count-actions";
+export { onCountLabel } from "./cards";
+export { AUTOMATIONS_WEEK_TITLE, automationsWeekRows } from "./week";
+export { AutomationsWeek } from "./week-section";
 export { armPostWords } from "./post-word-store";
 export {
   parsePostWord,

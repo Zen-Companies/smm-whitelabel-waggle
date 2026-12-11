@@ -115,7 +115,7 @@ export async function saveCommentDm(
     actor: tenant.userId,
     details: { kind: "comment_dm", active: turnOn, keywords: parsed.value.keywords.length },
   });
-  revalidatePath("/teach/automations", "layout");
+  revalidatePath("/automations", "layout");
   return { savedAt: Date.now() };
 }
 
@@ -183,7 +183,7 @@ export async function toggleCommentDm(
     actor: tenant.userId,
     details: { kind: "comment_dm", automationId: parsed.data.id },
   });
-  revalidatePath("/teach/automations", "layout");
+  revalidatePath("/automations", "layout");
   return { savedAt: Date.now() };
 }
 
@@ -211,7 +211,7 @@ export async function deleteCommentDm(
     actor: tenant.userId,
     details: { kind: "comment_dm", automationId: id },
   });
-  revalidatePath("/teach/automations", "layout");
+  revalidatePath("/automations", "layout");
   return { savedAt: Date.now() };
 }
 
@@ -310,7 +310,7 @@ export async function saveFlow(
       steps: parsed.value.steps.length,
     },
   });
-  revalidatePath("/teach/automations", "layout");
+  revalidatePath("/automations", "layout");
   return { savedAt: Date.now() };
 }
 
@@ -365,7 +365,7 @@ export async function changeFlow(
     actor: tenant.userId,
     details: { kind: "chat_flow", automationId: id },
   });
-  revalidatePath("/teach/automations", "layout");
+  revalidatePath("/automations", "layout");
   return { savedAt: Date.now() };
 }
 
@@ -423,7 +423,7 @@ export async function saveSequence(
     actor: tenant.userId,
     details: { kind: "sequence", active: turnOn, steps: parsed.value.steps.length },
   });
-  revalidatePath("/teach/automations", "layout");
+  revalidatePath("/automations", "layout");
   return { savedAt: Date.now() };
 }
 
@@ -505,7 +505,7 @@ export async function changeSequence(_prev: EnrollState, formData: FormData): Pr
     actor: tenant.userId,
     details: { kind: "sequence", automationId: id, ...(result ?? {}) },
   });
-  revalidatePath("/teach/automations", "layout");
+  revalidatePath("/automations", "layout");
   return { savedAt: Date.now(), ...(result ?? {}) };
 }
 
@@ -541,6 +541,6 @@ export async function saveFollowupsAction(
     Sentry.captureException(error, { extra: { tenantId: tenant.id, step: "saveFollowups" } });
     return { error: UNAVAILABLE };
   }
-  revalidatePath("/teach/automations", "layout");
+  revalidatePath("/automations", "layout");
   return { savedAt: Date.now() };
 }

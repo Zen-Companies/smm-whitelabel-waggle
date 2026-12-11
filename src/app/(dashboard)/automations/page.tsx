@@ -1,7 +1,8 @@
 import { LOADING_WORDS, PageLoading } from "@/components/app/page-loading";
 import { Suspense } from "react";
+import { PauseControl } from "@/features/approvals";
 import { AutomationsView } from "@/features/automations";
-import { kindFromProfile, ReadyLine } from "@/features/setup";
+import { kindFromProfile } from "@/features/setup";
 
 export const metadata = { title: "Automations" };
 
@@ -16,7 +17,7 @@ async function View({ searchParams }: Props) {
   const { followups } = await searchParams;
   return (
     <AutomationsView
-      top={<ReadyLine />}
+      pause={<PauseControl place="automations" />}
       followupsOn={followups === "on"}
       businessType={businessType}
     />
@@ -24,13 +25,14 @@ async function View({ searchParams }: Props) {
 }
 
 /**
- * Teach Waggle → Automations: the chat area and My automations (`?view=mine`: the full list).
- * The screen switches between them in the browser.
+ * Automations, its own page (board "RAutomationsPage", approved 11 Dec; was Teach Waggle →
+ * Automations): the chat area and My automations (`?view=mine`: the full list). The screen
+ * switches between them in the browser.
  */
 export default function AutomationsPage({ searchParams }: Props) {
   return (
     <main className="mx-auto flex w-full max-w-[1240px] flex-col gap-4 px-4 py-6 md:px-8">
-      <Suspense fallback={<PageLoading words={LOADING_WORDS.teach} />}>
+      <Suspense fallback={<PageLoading words={LOADING_WORDS.automations} />}>
         <View searchParams={searchParams} />
       </Suspense>
     </main>

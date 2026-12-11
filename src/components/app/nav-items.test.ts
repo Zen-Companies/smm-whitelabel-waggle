@@ -28,7 +28,6 @@ describe("nav items", () => {
     expect(isActive(teach, "/teach")).toBe(true);
     expect(isActive(teach, "/teach/business-info")).toBe(true);
     expect(isActive(teach, "/teach/lab")).toBe(true);
-    expect(isActive(teach, "/teach/automations/comments")).toBe(true);
     expect(isActive(teach, "/contacts/leads")).toBe(false);
     expect(isActive(tab("Insights"), "/insights/work")).toBe(true);
   });
@@ -46,11 +45,12 @@ describe("nav items", () => {
     expect(isActive(tab("Today"), "/inbox")).toBe(false);
   });
 
-  it("Walter's tabs (combined part 4): six on a computer, five on a phone without Settings", () => {
+  it("Walter's tabs: seven on a computer, five on a phone without Automations and Settings", () => {
     expect(shellTabs("desktop").map((i) => [i.label, i.href])).toEqual([
       ["Today", "/today"],
       ["Inbox", "/inbox"],
       ["Posts", "/posts"],
+      ["Automations", "/automations"],
       ["Insights", "/insights"],
       ["Teach Waggle", "/teach"],
       ["Settings", "/settings"],
@@ -62,9 +62,18 @@ describe("nav items", () => {
       "Insights",
       "Teach Waggle",
     ]);
+    expect(shellTabs("phone")).toHaveLength(5);
     const insights = shellTabs("phone")[3];
     expect(isActive(insights, "/insights/posts")).toBe(true);
-    expect(isActive(shellTabs("desktop")[5], "/settings/account")).toBe(true);
+    expect(isActive(shellTabs("desktop")[6], "/settings/account")).toBe(true);
+  });
+
+  it("Automations is its own tab (11 Dec), not part of Teach Waggle", () => {
+    const automations = shellTabs("desktop")[3];
+    expect(isActive(automations, "/automations")).toBe(true);
+    expect(isActive(automations, "/automations/new")).toBe(true);
+    const teach = shellTabs("desktop").find((i) => i.href === "/teach")!;
+    expect(isActive(teach, "/automations")).toBe(false);
   });
 
   it("HIG part 2 (8 Dec): the tab is Insights; the phone's bar says Teach, the sidebar Teach Waggle", () => {
@@ -72,6 +81,7 @@ describe("nav items", () => {
       "Today",
       "Inbox",
       "Posts",
+      "Automations",
       "Insights",
       "Teach Waggle",
       "Settings",

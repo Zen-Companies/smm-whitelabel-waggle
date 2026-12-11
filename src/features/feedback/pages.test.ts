@@ -15,6 +15,10 @@ describe("pageInfo", () => {
       page: "knowledge-base",
       name: "Business info",
     });
+    expect(pageInfo("/automations?view=mine")).toMatchObject({
+      page: "automations",
+      name: "Automations",
+    });
     expect(pageInfo("/somewhere-new")).toMatchObject({ page: "other", name: "Waggle" });
   });
 });

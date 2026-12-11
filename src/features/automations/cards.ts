@@ -165,12 +165,42 @@ export function toCards(input: {
   return cards;
 }
 
+/**
+ * Pure: how many automations are on, every kind (links are chat flows) and following up quiet
+ * leads: "Automations · 5 on" in the avatar menu and on Teach → Overview (board
+ * "RAutomationsPage", 11 Dec). The same count as My automations' On filter.
+ */
+export function automationsOnCount(input: {
+  comments: Pick<CommentAutomation, "isActive">[];
+  flows: Pick<ChatFlow, "status">[];
+  sequences: Pick<Sequence, "status">[];
+  followupsOn: boolean;
+}): number {
+  return (
+    input.comments.filter((a) => a.isActive).length +
+    input.flows.filter((f) => f.status === "active").length +
+    input.sequences.filter((s) => s.status === "active").length +
+    (input.followupsOn ? 1 : 0)
+  );
+}
+
+/** Pure: "5 on" (the count beside Automations). */
+export const onCountLabel = (n: number) => `${n} on`;
+
 /** Pure: the follow-ups card's line (board words). */
 export const followupsLine = (waitHours: number) =>
   `When a lead stops answering for ${waitHours} ${waitHours === 1 ? "hour" : "hours"}, Waggle sends your follow-up once.`;
 
 /** "drafts": made in the chat and never turned on (Walter's Drafts, part 2). */
 export type Filter = "all" | "on" | "off" | "drafts";
+
+/** Pure: a filter's word ("All", "On", "Off", "Drafts"). */
+export const filterLabel = (f: Filter): string =>
+  f === "all" ? "All" : f === "on" ? "On" : f === "off" ? "Off" : "Drafts";
+
+/** Pure: the filters offered (Drafts only when there are some). */
+export const filtersFor = (counts: Record<Filter, number>): readonly Filter[] =>
+  counts.drafts > 0 ? ["all", "on", "off", "drafts"] : ["all", "on", "off"];
 
 /** Pure: All N / On N / Off N / Drafts N, the follow-ups card included when it's shown. */
 export function filterCounts(

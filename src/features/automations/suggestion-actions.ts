@@ -24,8 +24,7 @@ const inputSchema = z.object({
   picks: z.array(suggestionPickSchema).max(3),
 });
 
-export type SuggestionsResult =
-  { ok: true; on: number } | { ok: false; error?: string };
+export type SuggestionsResult = { ok: true; on: number } | { ok: false; error?: string };
 
 const UNAVAILABLE = "Some couldn't be switched on right now. Try again in a moment.";
 
@@ -140,7 +139,7 @@ export async function decideSuggestionsAction(input: unknown): Promise<Suggestio
     return { ok: false, error: UNAVAILABLE };
   }
   if (failed) {
-    revalidatePath("/teach/automations", "layout");
+    revalidatePath("/automations", "layout");
     return { ok: false, error: UNAVAILABLE };
   }
 
@@ -158,6 +157,6 @@ export async function decideSuggestionsAction(input: unknown): Promise<Suggestio
     },
   });
   revalidatePath("/setup");
-  revalidatePath("/teach/automations", "layout");
+  revalidatePath("/automations", "layout");
   return { ok: true, on: created + (nextPost ? 1 : 0) };
 }

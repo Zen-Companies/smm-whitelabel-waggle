@@ -80,7 +80,7 @@ export function weekLine(
   return week.lastAt ? `${head} · last ${lastAgo(week.lastAt, now)}` : head;
 }
 
-export interface OnItsOwnCounts {
+export interface AutomationsWeekCounts {
   /** DMs sent from comment words (every post, or one post). */
   details: number;
   storyThanks: number;
@@ -88,10 +88,10 @@ export interface OnItsOwnCounts {
 }
 
 /** Pure: Today's counts from each automation's week, and the quiet leads followed up. */
-export function onItsOwnCounts(
+export function automationsWeekCounts(
   weeks: { automation: Pick<CommentAutomation, "trigger">; week: AutomationWeek }[],
   quietLeads: number,
-): OnItsOwnCounts {
+): AutomationsWeekCounts {
   let details = 0;
   let storyThanks = 0;
   for (const { automation, week } of weeks) {
@@ -102,7 +102,7 @@ export function onItsOwnCounts(
 }
 
 /** Pure: Today's rows, only those that ran ("23 got details by DM from your comments"). */
-export function onItsOwnRows(c: OnItsOwnCounts): { count: number; line: string }[] {
+export function automationsWeekRows(c: AutomationsWeekCounts): { count: number; line: string }[] {
   const rows: { count: number; line: string }[] = [];
   if (c.details) rows.push({ count: c.details, line: "got details by DM from your comments" });
   if (c.storyThanks) {
@@ -118,4 +118,23 @@ export function onItsOwnRows(c: OnItsOwnCounts): { count: number; line: string }
     });
   }
   return rows;
+}
+
+/**
+ * Today's and the no-card home's title over those rows (board "RAutomationsPage", 11 Dec; was
+ * "On its own this week": "on its own" is kept for Waggle's AI replies only).
+ */
+export const AUTOMATIONS_WEEK_TITLE = "Automations this week";
+
+/**
+ * Pure: My automations' one line, or null when nothing ran ("This week · 18 got details by DM ·
+ * 4 story mentions thanked · 2 quiet leads followed up").
+ */
+export function automationsWeekLine(c: AutomationsWeekCounts): string | null {
+  const parts = automationsWeekRows(c).map((r) =>
+    r.line === "got details by DM from your comments"
+      ? `${r.count} got details by DM`
+      : `${r.count} ${r.line}`,
+  );
+  return parts.length ? ["This week", ...parts].join(" · ") : null;
 }
