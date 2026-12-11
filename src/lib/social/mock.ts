@@ -1468,11 +1468,18 @@ export class MockSocialProvider implements SocialProvider {
     });
   }
 
-  async listContacts(input: { profileId: string; search?: string; tag?: string; skip?: number }) {
+  async listContacts(input: {
+    profileId: string;
+    search?: string;
+    tag?: string;
+    subscribed?: boolean;
+    skip?: number;
+  }) {
     this.seedDemoContacts(input.profileId);
     const all = [...this.contacts.values()]
       .filter((c) => c.profileId === input.profileId)
       .filter((c) => !input.tag || c.tags.includes(input.tag))
+      .filter((c) => input.subscribed === undefined || c.subscribed === input.subscribed)
       .filter((c) => !input.search || c.name.toLowerCase().includes(input.search.toLowerCase()))
       .reverse();
     const page = all.slice(input.skip ?? 0, (input.skip ?? 0) + 50).map((c) => {
@@ -1512,12 +1519,13 @@ export class MockSocialProvider implements SocialProvider {
     rows: { name: string; identifier?: string; email?: string; tags: string[] }[];
   }) {
     for (const r of input.rows) {
+      // Like Zernio: the bulk import takes no isSubscribed, and a new contact starts subscribed.
       await this.createContact({
         profileId: input.profileId,
         name: r.name,
         email: r.email,
         tags: r.tags,
-        subscribed: false,
+        subscribed: true,
         ...(input.accountId && r.identifier
           ? {
               channel: {

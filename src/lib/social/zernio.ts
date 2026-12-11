@@ -3299,6 +3299,7 @@ export class ZernioSocialProvider implements SocialProvider {
     profileId: string;
     search?: string;
     tag?: string;
+    subscribed?: boolean;
     skip?: number;
     signal?: AbortSignal;
   }): Promise<{ contacts: Contact[]; total: number }> {
@@ -3312,6 +3313,9 @@ export class ZernioSocialProvider implements SocialProvider {
             skip: input.skip ?? 0,
             ...(input.search ? { search: input.search } : {}),
             ...(input.tag ? { tag: input.tag } : {}),
+            ...(input.subscribed !== undefined
+              ? { isSubscribed: input.subscribed ? ("true" as const) : ("false" as const) }
+              : {}),
           },
         }),
       );

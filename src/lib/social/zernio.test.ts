@@ -1051,6 +1051,32 @@ describe("ZernioSocialProvider", () => {
     expect(captured[1].url.pathname).toBe("/api/v1/contacts/bulk");
   });
 
+  it("listContacts filters by tag and subscription; updateContact sets isSubscribed (CSV consent)", async () => {
+    respond = (req) =>
+      req.method === "PATCH"
+        ? json({ success: true, contact: { id: "c_1" } })
+        : json({
+            success: true,
+            contacts: [{ id: "c_1", name: "Ana", tags: ["not-subscribed"], isSubscribed: true }],
+            pagination: { total: 1 },
+          });
+    const { contacts } = await provider.listContacts({
+      profileId: "prof_1",
+      tag: "not-subscribed",
+      subscribed: true,
+      skip: 50,
+    });
+    expect(contacts.map((c) => c.subscribed)).toEqual([true]);
+    expect(captured[0].url.searchParams.get("tag")).toBe("not-subscribed");
+    expect(captured[0].url.searchParams.get("isSubscribed")).toBe("true");
+    expect(captured[0].url.searchParams.get("skip")).toBe("50");
+    await provider.listContacts({ profileId: "prof_1" });
+    expect(captured[1].url.searchParams.has("isSubscribed")).toBe(false);
+    await provider.updateContact({ id: "c_1", subscribed: false, tags: ["not-subscribed"] });
+    expect(captured[2].url.pathname).toBe("/api/v1/contacts/c_1");
+    expect(captured[2].body).toEqual({ tags: ["not-subscribed"], isSubscribed: false });
+  });
+
   it("createSequence sends the steps; enrollInSequence adds contacts (T77c)", async () => {
     respond = (req) =>
       req.url.pathname === "/api/v1/sequences"

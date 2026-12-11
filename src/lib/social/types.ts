@@ -1410,9 +1410,18 @@ export interface SocialProvider {
   /** Sends now, or at `at` (ISO). */
   startBroadcast(input: { id: string; at: string | null } & CallOptions): Promise<void>;
   cancelBroadcast(input: { id: string } & CallOptions): Promise<void>;
-  /** The brand's contacts, newest first, 50 a page (T78a). */
+  /**
+   * The brand's contacts, newest first, 50 a page (T78a). `subscribed` keeps only those who
+   * agreed to messages (true) or only those who didn't (false).
+   */
   listContacts(
-    input: { profileId: string; search?: string; tag?: string; skip?: number } & CallOptions,
+    input: {
+      profileId: string;
+      search?: string;
+      tag?: string;
+      subscribed?: boolean;
+      skip?: number;
+    } & CallOptions,
   ): Promise<{ contacts: Contact[]; total: number }>;
   /** One contact; with `channel`, reachable there (e.g. a WhatsApp number). */
   createContact(
@@ -1425,7 +1434,11 @@ export interface SocialProvider {
       channel?: { accountId: string; platform: string; identifier: string };
     } & CallOptions,
   ): Promise<{ id: string }>;
-  /** Up to 1,000 at once; with `accountId`, each row's `identifier` is its handle there. */
+  /**
+   * Up to 1,000 at once; with `accountId`, each row's `identifier` is its handle there. Zernio's
+   * bulk import has no `isSubscribed` and answers no ids: set it afterwards with `updateContact`,
+   * finding the rows by a tag they all carry.
+   */
   importContacts(
     input: {
       profileId: string;

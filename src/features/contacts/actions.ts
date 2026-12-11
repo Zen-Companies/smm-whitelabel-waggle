@@ -2,11 +2,13 @@
 
 import * as Sentry from "@sentry/nextjs";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { getTenantFor, NOT_ALLOWED } from "@/features/tenants";
 import { writeAudit } from "@/lib/audit";
 import { getSocialProvider } from "@/lib/social";
 import { getServiceClient } from "@/lib/supabase/service";
 import { parseContactForm, parseImport, tagsFrom } from "./contact-form";
+import { importRowTags, importTag, settleImportConsent } from "./import-consent";
 
 export type ContactFormState = {
   error?: string;
@@ -66,9 +68,13 @@ export async function addContact(_prev: ContactFormState, formData: FormData): P
   return { savedAt: Date.now() };
 }
 
+/** How long the consent pass after an import may run (the function's own limit is longer). */
+const SETTLE_BUDGET_MS = 50_000;
+
 /**
  * Import a CSV (T78a, up to 1,000). Numbers go on the brand's WhatsApp number when it has one.
- * Imported people are added unsubscribed: only the owner's tick says they agreed to messages.
+ * Only the owner's tick says they agreed to messages: Zernio's bulk import can't say so, so right
+ * after the answer each imported contact gets `isSubscribed` set to the tick (import-consent.ts).
  */
 export async function importContacts(
   _prev: ContactFormState,
@@ -92,9 +98,11 @@ export async function importContacts(
   const extraTags = tagsFrom(String(formData.get("tags") ?? ""));
   const consent = formData.get("consent") === "yes";
   const wa = await whatsappAccountId(tenant.id);
+  const tag = importTag();
+  const profileId = tenant.zernioProfileId;
+  const social = getSocialProvider();
   let result: { created: number; skipped: number; errors: number };
   try {
-    const social = getSocialProvider();
     result = await social.importContacts({
       profileId: tenant.zernioProfileId,
       ...(wa ? { accountId: wa } : {}),
@@ -102,7 +110,7 @@ export async function importContacts(
         name: r.name,
         identifier: r.phone,
         email: r.email,
-        tags: [...new Set([...r.tags, ...extraTags, ...(consent ? [] : ["not-subscribed"])])],
+        tags: importRowTags({ rowTags: r.tags, extraTags, consent, importTag: tag }),
       })),
       signal: AbortSignal.timeout(60_000),
     });
@@ -115,6 +123,31 @@ export async function importContacts(
     action: "contacts_imported",
     actor: tenant.userId,
     details: { rows: rows.length, created: result.created, skipped: result.skipped + skipped, consent, tooMany },
+  });
+  // After the answer, so a big file doesn't hold the page; never the people's details in logs.
+  const tenantId = tenant.id;
+  after(async () => {
+    try {
+      const settled = await settleImportConsent(social, {
+        profileId,
+        importTag: tag,
+        subscribed: consent,
+        deadline: Date.now() + SETTLE_BUDGET_MS,
+      });
+      await writeAudit(getServiceClient(), {
+        tenantId,
+        action: "contacts_import_consent_set",
+        actor: "system",
+        details: { subscribed: consent, ...settled },
+      });
+      if (settled.failed) {
+        Sentry.captureMessage("contacts import: consent not set on every contact", {
+          extra: { tenantId, failed: settled.failed, found: settled.found },
+        });
+      }
+    } catch (error) {
+      Sentry.captureException(error, { extra: { tenantId, step: "importContactsConsent" } });
+    }
   });
   revalidatePath("/contacts");
   return {
