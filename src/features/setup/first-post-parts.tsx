@@ -1,12 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Check } from "lucide-react";
 import { cn } from "cn";
 import { PlatformMark } from "@/components/app/platform-mark";
-import { checkoutPageHref } from "@/features/billing/client";
-import { AddPlatformSheet } from "./add-platform-sheet";
 import {
   FACT_PLACEHOLDER,
   FACT_QUESTION,
@@ -114,25 +112,14 @@ export function WhereItGoes({
   /** The accounts feature's connect action (passed from the server page). */
   connectAction?: (formData: FormData) => Promise<void>;
 }) {
-  const others = otherPlaces(connected);
-  const [adding, setAdding] = useState<{ platform: string; label: string } | null>(null);
+  // M9 (owner, 11 Dec): no selling on the post. Without a card, adding platforms is the plan
+  // screen after the next posts (S35); with one, "+ Add" connects and comes back here.
+  const others = noCard ? [] : otherPlaces(connected);
   const add = (o: { platform: string; label: string }, className: string, children: ReactNode) =>
-    noCard || !connectAction ? (
-      noCard ? (
-        <button
-          key={o.platform}
-          type="button"
-          aria-label={`Add ${o.label}`}
-          onClick={() => setAdding(o)}
-          className={cn(className, "cursor-pointer")}
-        >
-          {children}
-        </button>
-      ) : (
-        <Link key={o.platform} href={addPlaceHref(o.platform, noCard)} className={className}>
-          {children}
-        </Link>
-      )
+    !connectAction ? (
+      <Link key={o.platform} href={addPlaceHref(o.platform, noCard)} className={className}>
+        {children}
+      </Link>
     ) : (
       <form key={o.platform} action={connectAction} className="contents">
         <input type="hidden" name="platform" value={o.platform} />
@@ -197,22 +184,6 @@ export function WhereItGoes({
             ),
           )}
         </div>
-      )}
-      {adding && (
-        <AddPlatformSheet
-          platform={adding.platform}
-          label={adding.label}
-          mode="post"
-          // After the card: back to this post (kept in the browser), where "+ Add" now connects.
-          startHref={checkoutPageHref({
-            plan: "solo",
-            interval: "month",
-            returnTo: `/setup/first-post?connect=${encodeURIComponent(adding.platform)}&`,
-            cancelPath: "/setup/first-post",
-            from: "engagement",
-          })}
-          onClose={() => setAdding(null)}
-        />
       )}
     </section>
   );
