@@ -217,6 +217,7 @@ function PayForm({
         </div>
       )}
       <PaymentElement />
+      <PromoCode checkout={checkout} />
       {refused && declined && <p className="text-ink-2 m-0 text-[13px]">{declined.line}</p>}
       <button type="submit" className={BUTTON} disabled={busy}>
         {busy ? "Starting…" : refused ? "Try this card again" : label}
@@ -228,5 +229,102 @@ function PayForm({
       )}
       <SecureByStripe />
     </form>
+  );
+}
+
+type LoadedCheckout = Extract<ReturnType<typeof useCheckoutElements>, { type: "success" }>["checkout"];
+
+/**
+ * Promo codes (owner, 11 Dec): a quiet "Have a promo code?" that opens a field in place; an
+ * applied code shows its name with Remove. Stripe checks the code; its message shows in place.
+ */
+function PromoCode({ checkout }: { checkout: LoadedCheckout }) {
+  const [open, setOpen] = useState(false);
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const applied = checkout.discountAmounts?.find((d) => d.promotionCode) ?? null;
+
+  if (applied) {
+    return (
+      <div className="flex items-center justify-between gap-3 text-sm" role="status">
+        <span className="text-success font-semibold">
+          {applied.promotionCode} applied
+          <span className="text-ink-2 font-normal"> · {applied.displayName}</span>
+        </span>
+        <button
+          type="button"
+          className="text-ink-2 hover:text-ink min-h-11 px-2 font-medium"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            setError(null);
+            const r = await checkout.removePromotionCode();
+            if (r.type === "error") setError(r.error.message);
+            setBusy(false);
+          }}
+        >
+          Remove
+        </button>
+      </div>
+    );
+  }
+  if (!open) {
+    return (
+      <button
+        type="button"
+        className="text-ink-2 hover:text-ink min-h-11 self-start text-sm font-medium underline-offset-4 hover:underline"
+        onClick={() => setOpen(true)}
+      >
+        Have a promo code?
+      </button>
+    );
+  }
+  const apply = async () => {
+    const value = code.trim();
+    if (!value) return;
+    setBusy(true);
+    setError(null);
+    const r = await checkout.applyPromotionCode(value);
+    if (r.type === "error") setError(r.error.message);
+    else setCode("");
+    setBusy(false);
+  };
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor="promo-code" className="text-sm font-medium">
+        Promo code
+      </label>
+      <div className="flex gap-2">
+        <input
+          id="promo-code"
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+          onKeyDown={(e) => {
+            // Enter applies the code; it must never submit the card form.
+            if (e.key === "Enter") {
+              e.preventDefault();
+              void apply();
+            }
+          }}
+          autoComplete="off"
+          autoCapitalize="characters"
+          className="field min-w-0 flex-1"
+        />
+        <button
+          type="button"
+          onClick={() => void apply()}
+          disabled={busy || !code.trim()}
+          className="border-line-strong hover:bg-subtle min-h-11 rounded-xl border px-4 text-sm font-medium disabled:opacity-60"
+        >
+          {busy ? "Checking…" : "Apply"}
+        </button>
+      </div>
+      {error && (
+        <p role="alert" className="text-danger m-0 text-sm">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }
