@@ -275,7 +275,8 @@ export function AutomationsScreen(p: AutomationsScreenProps) {
           <h1 className="page-title">Automations</h1>
           <p className="text-ink-2">{AUTOMATIONS_LINE}</p>
         </div>
-        {p.pause && <div className="hidden lg:block">{p.pause}</div>}
+        {/* Paused, the card takes its own row under the title. */}
+        {p.pause && <div className="hidden lg:block lg:has-[.card]:basis-full">{p.pause}</div>}
       </header>
       {view !== "new" && (
         <div className="flex flex-wrap items-center gap-3">
@@ -303,7 +304,7 @@ export function AutomationsScreen(p: AutomationsScreenProps) {
                 onChange={setFilter}
                 wide={wide}
               />
-              {p.pause && <div className="lg:hidden">{p.pause}</div>}
+              {p.pause && <div className="has-[.card]:basis-full lg:hidden">{p.pause}</div>}
               <Button
                 type="button"
                 variant="primary"
