@@ -31,7 +31,6 @@ import {
   sendLabel,
 } from "./dms-path";
 import { Confetti, OnboardingSteps } from "./onboarding-steps";
-import { ExitLink } from "./exit-link";
 import { ConnectSubmit } from "./connect-pending";
 // Straight to the server action module, not the accounts barrel (it re-exports server-only code).
 import { connectAccount } from "@/features/accounts/actions";
@@ -1091,14 +1090,6 @@ function Done({
           {next && <PlatformMark platform={next.platform} size={20} />}
           {next ? `Add ${next.label} next` : "Add your next account"}
         </AddPlace>
-        {/* Onboarding P7: a quiet way out (without a card, onboarding's plan screen first). */}
-        <ExitLink
-          how="finish_later"
-          to="/today"
-          className={cn(QUIET, "justify-center self-center")}
-        >
-          Finish later
-        </ExitLink>
       </div>
     </div>
   );
