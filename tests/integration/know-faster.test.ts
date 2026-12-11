@@ -18,7 +18,9 @@ import {
   readPendingWebsites,
 } from "@/features/knowledge-base/website-run";
 import type { LlmClient } from "@/lib/llm/client";
+import type { Email, Mailer } from "@/lib/email/mailer";
 import { MockPlacesClient } from "@/lib/places/mock";
+import { PlacesError } from "@/lib/places/types";
 import { MockSocialProvider } from "@/lib/social/mock";
 import {
   EMPTY_ACCOUNT_CATEGORY,
@@ -800,5 +802,53 @@ describe("Every platform (11 Dec): profiles read through Zernio reach a search",
       );
       expect(places.searches).toEqual(["Lagoon Paddle Co, Tampa"]);
     });
+  });
+});
+
+describe("Google errors staff must fix (11 Dec)", () => {
+  afterAll(async () => {
+    await db.from("platform_state").delete().eq("key", "places_alerts");
+  });
+
+  it("a refused key fails the search and tells staff once a day, with no business data", async () => {
+    await db.from("platform_state").delete().eq("key", "places_alerts");
+    const sent: Email[] = [];
+    const mailer: Mailer = {
+      async send(email) {
+        sent.push(email);
+        return { providerId: "m1", mode: "sent" };
+      },
+    };
+    const refused = new MockPlacesClient();
+    refused.textSearch = async () => {
+      throw new PlacesError("text search failed", 403, "auth");
+    };
+    const deps = { db, places: refused, social: () => social, mailer, operatorEmail: "ops@x.test" };
+    const a = await business("Refused Key Bakery", { about: "📍 Cebu City" });
+    const b = await business("Refused Key Grill", { about: "📍 Cebu City" });
+    await findListingsAfterConnect(deps, { tenantId: a.tenantId });
+    await findListingsAfterConnect(deps, { tenantId: b.tenantId });
+    expect(await listing(a.tenantId)).toMatchObject({ state: "skipped", skip_reason: "failed" });
+    expect(await listing(b.tenantId)).toMatchObject({ state: "skipped", skip_reason: "failed" });
+    // Two failures, one email.
+    expect(sent).toHaveLength(1);
+    expect(sent[0].to).toEqual(["ops@x.test"]);
+    expect(sent[0].subject).toMatch(/Google Places key refused/);
+    expect(JSON.stringify(sent[0])).not.toMatch(/Refused Key|Cebu|Bakery|Grill/);
+    const { data: state } = await db
+      .from("platform_state")
+      .select("value")
+      .eq("key", "places_alerts")
+      .single();
+    expect(state!.value).toEqual({ auth: new Date().toISOString().slice(0, 10) });
+
+    // A quota error the same day is another kind: told once too.
+    refused.textSearch = async () => {
+      throw new PlacesError("text search failed", 429, "quota");
+    };
+    const c = await business("Quota Hit Cafe", { about: "📍 Cebu City" });
+    await findListingsAfterConnect(deps, { tenantId: c.tenantId });
+    expect(sent).toHaveLength(2);
+    expect(sent[1].idempotencyKey).toMatch(/^google-places-quota-/);
   });
 });

@@ -1,5 +1,11 @@
 import { z } from "zod";
-import { PlacesError, type BusinessStatus, type PlaceDetails, type PlacesClient } from "./types";
+import {
+  PlacesError,
+  type BusinessStatus,
+  type PlaceDetails,
+  type PlacesClient,
+  type PlacesTrouble,
+} from "./types";
 
 // Google Places API (New), read 10 Dec:
 // - Text Search (New): POST https://places.googleapis.com/v1/places:searchText, body
@@ -95,6 +101,30 @@ const STATUSES = new Set<BusinessStatus>([
 
 type Fetch = typeof fetch;
 
+/**
+ * Pure: what a failed Google call means for staff (11 Dec), from its status and error body
+ * (Google's error model: { error: { code, status, message, details: [{ reason, metadata }] } }).
+ * 401/403 and an invalid key: auth (wrong key, API not enabled, billing off). 429 or
+ * RESOURCE_EXHAUSTED: daily_cap when the limit is a per-day one, otherwise quota. Anything else
+ * (a 5xx, a timeout) is null: no alert.
+ */
+export function placesTrouble(status: number, body: string): PlacesTrouble | null {
+  const text = body.slice(0, 4000);
+  if (status === 401 || status === 403 || /API_KEY_INVALID|API_KEY_EXPIRED/.test(text)) {
+    return "auth";
+  }
+  if (status === 429 || /RESOURCE_EXHAUSTED/.test(text)) {
+    return /per[\s_-]?day|PerDay|daily/i.test(text) ? "daily_cap" : "quota";
+  }
+  return null;
+}
+
+/** A failed call as a PlacesError; Google's body is read for its kind, never kept or logged. */
+async function failure(res: Response, what: string): Promise<PlacesError> {
+  const body = await res.text().catch(() => "");
+  return new PlacesError(`${what} failed`, res.status, placesTrouble(res.status, body));
+}
+
 /** Google's answer as our PlaceDetails, or null when it has no name to show. */
 export function toPlaceDetails(json: unknown): PlaceDetails | null {
   const parsed = detailsSchema.safeParse(json);
@@ -147,7 +177,7 @@ export function createGooglePlacesClient(opts: { apiKey: string; fetch?: Fetch }
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
-      if (!res.ok) throw new PlacesError(`text search failed`, res.status);
+      if (!res.ok) throw await failure(res, "text search");
       const parsed = searchSchema.safeParse(await res.json());
       if (!parsed.success) throw new PlacesError("text search did not parse");
       return (parsed.data.places ?? []).map((p) => p.id);
@@ -160,7 +190,7 @@ export function createGooglePlacesClient(opts: { apiKey: string; fetch?: Fetch }
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
       if (res.status === 404) return null;
-      if (!res.ok) throw new PlacesError(`place details failed`, res.status);
+      if (!res.ok) throw await failure(res, "place details");
       return toPlaceDetails(await res.json());
     },
   };

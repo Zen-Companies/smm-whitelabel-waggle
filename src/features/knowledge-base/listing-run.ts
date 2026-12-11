@@ -7,7 +7,9 @@ import type { Json } from "@/lib/supabase/database.types";
 import type { ServiceClient } from "@/lib/supabase/service";
 import { checkUrl } from "@/lib/web-read/url-guard";
 import { isSocialSite } from "@/lib/web-read/read-site";
+import type { Mailer } from "@/lib/email/mailer";
 import { KB_CONTENT_MAX, KB_TITLE_MAX } from "./limits";
+import { alertPlacesTrouble } from "./listing-alert";
 import { biasAudit, biasForSearch, pickSearchBias, type SearchBias } from "./listing-bias";
 import { cityFromCaptions, looksGenericName, nameFromTexts } from "./listing-captions";
 import {
@@ -55,6 +57,9 @@ export interface ListingDeps {
   social: () => SocialProvider;
   now?: Date;
   shouldContinue?: () => boolean;
+  /** Staff alerts on a Google key, quota or daily-cap error (defaults: getMailer, env). */
+  mailer?: Mailer;
+  operatorEmail?: string;
 }
 
 /** A stored candidate, checked on the way out of the database. */
@@ -280,9 +285,14 @@ const toCatchUpRow = (r: CatchUpDbRow): CatchUpRow => ({
   postsReady: !!r.own_posts_checked_at || !!r.read_at,
 });
 
-/** Fails the search once (the read and the page's facts go on without it). */
-async function failSearch(db: ServiceClient, row: CatchUpRow, err: unknown): Promise<void> {
+/**
+ * Fails the search once (the read and the page's facts go on without it). A Google key, quota or
+ * daily-cap error also tells staff, once per kind per day.
+ */
+async function failSearch(deps: ListingDeps, row: CatchUpRow, err: unknown): Promise<void> {
+  const { db } = deps;
   Sentry.captureException(err, { extra: { tenantId: row.tenant_id, catchUpId: row.id } });
+  await alertPlacesTrouble(deps, err);
   await db
     .from("business_listings")
     .update({
@@ -352,7 +362,7 @@ export async function findListingsAfterConnect(
     try {
       await searchAtConnect(deps, row, now);
     } catch (err) {
-      await failSearch(db, row, err);
+      await failSearch(deps, row, err);
     }
   }
   return { started };
@@ -415,7 +425,7 @@ async function resumeWaitingSearches(
     try {
       await searchAtConnect(deps, { ...row, postsReady: true }, now);
     } catch (err) {
-      await failSearch(db, row, err);
+      await failSearch(deps, row, err);
     }
   }
   return started;
@@ -800,6 +810,7 @@ export async function searchListingAgain(
     result = (await runSearch(deps, input.tenantId, want, query, now)).result;
   } catch (err) {
     Sentry.captureException(err, { extra: { tenantId: input.tenantId, step: "search_again" } });
+    await alertPlacesTrouble(deps, err);
     result = "not_found";
     await db
       .from("business_listings")
