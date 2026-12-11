@@ -8,7 +8,7 @@ import { getCurrentUser } from "@/lib/supabase/server";
 import { recordScreen } from "@/lib/journey";
 import { getServiceClient } from "@/lib/supabase/service";
 
-export const metadata = { title: "Your mobile number" };
+export const metadata = { title: "Protect your account" };
 
 /** The same header links as setup's (Need help?, Sign out): 44px targets. */
 const HEADER_LINK =

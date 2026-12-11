@@ -2,6 +2,7 @@
 
 import * as Sentry from "@sentry/nextjs";
 import { cookies } from "next/headers";
+import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { signInNext } from "@/features/auth";
 import { revalidatePath } from "next/cache";
@@ -93,23 +94,29 @@ export async function signUp(_prev: AuthFormState, formData: FormData): Promise<
       }).catch((e: unknown) => Sentry.captureException(e));
     }
     if (start) {
-      await recordSignupPlan({ organizationId, userId: data.user.id, start, via: "email" });
+      const userId = data.user.id;
+      after(() => recordSignupPlan({ organizationId, userId, start, via: "email" }));
     }
   }
 
   if (!data.session) return { message: "Check your email to confirm your account." };
   // Confirm later (hotfix 21 Nov): Supabase's confirm is off, so this login works now; Waggle
   // sends its own link. A failed send never blocks the signup ("Send again" is on every page).
+  // The confirm email goes out after the response, so Create account doesn't wait on the mail
+  // service (owner, 11 Dec: about 5 seconds to the next screen).
   if (data.user?.email) {
-    await sendEmailConfirmation(getServiceClient(), {
-      id: data.user.id,
-      email: data.user.email,
-      name: fullName,
-    }).catch((e: unknown) => Sentry.captureException(e));
+    const who = { id: data.user.id, email: data.user.email, name: fullName };
+    after(() =>
+      sendEmailConfirmation(getServiceClient(), who).catch((e: unknown) =>
+        Sentry.captureException(e),
+      ),
+    );
   }
   // With a plan (25 Nov; Solo by default since 30 Nov): setup's first page, which shows the locked
   // screen with that plan on Start my free month; Stripe opens only when the Owner taps it.
-  redirect(afterSignupPath(start));
+  // Without a number yet, straight to the phone step, not Connect's layout bouncing there.
+  const landing = afterSignupPath(start);
+  redirect(phone?.ok ? landing : `/phone?next=${encodeURIComponent(landing)}`);
 }
 
 export async function signIn(_prev: AuthFormState, formData: FormData): Promise<AuthFormState> {
