@@ -78,7 +78,8 @@ export function QuietView({
       <OnboardingSteps current={2} second={LANE3_SECOND} third={LANE3_THIRD} />
       <div className="flex flex-col gap-1">
         <h1 className="font-display text-[24px] leading-tight font-semibold md:text-[28px]">
-          {fresh ? copy.title : "What Waggle found"}
+          {/* M5 (owner, 11 Dec): its own title; the choice keeps "Here's what Waggle found". */}
+          {fresh ? copy.title : "Your page needs more posts"}
         </h1>
         {fresh ? (
           <p className="text-ink-2 text-[14px]">{copy.line}</p>
