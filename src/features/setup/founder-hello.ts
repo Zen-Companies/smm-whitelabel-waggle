@@ -4,12 +4,15 @@
 // it for good, and so does watching it to the end. Remembered in a cookie (this browser only): it's
 // the owner's view, not a setting, so no table and no audit row (as the AI card, 10 Dec).
 
-/** The video (vertical, 32 s, Jason's own voice), its first frame and its captions. */
+/**
+ * The video (vertical, 28 s, Jason's own voice), its first frame and its captions. Remade 11 Dec
+ * from the cap-and-hoodie photo with the owner's new script (HeyGen Avatar 6 Pro, ElevenLabs voice).
+ */
 export const FOUNDER_HELLO = {
-  src: "https://vkwstnnrqxcbiafyjkfc.supabase.co/storage/v1/object/public/welcome-videos/welcome-b-pexo-jasonvoice-v2-text.mp4",
-  poster: "/welcome/jason-hello.jpg",
-  captions: "/welcome/jason-hello.en.vtt",
-  length: "0:32",
+  src: "https://vkwstnnrqxcbiafyjkfc.supabase.co/storage/v1/object/public/welcome-videos/welcome-c-kula.mp4",
+  poster: "/welcome/jason-hello-cap.jpg",
+  captions: "/welcome/jason-hello-cap.en.vtt",
+  length: "0:28",
 } as const;
 
 /** The cookie that hides the hello once it's closed or watched. */
