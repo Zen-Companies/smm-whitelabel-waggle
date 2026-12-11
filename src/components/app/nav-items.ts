@@ -33,13 +33,15 @@ export const BOTTOM_TABS: readonly NavItem[] = [
 /**
  * Combined onboarding, part 4 (decision 8, approved 5 Dec; QUIET_PATH_ENABLED): Walter's tabs.
  * Insights (named "Results" until HIG part 2, 8 Dec: the tab and the page share one name), Teach
- * Waggle the teach pages ("Teach" on the phone's bottom bar). A computer shows all seven in the
+ * Waggle the teach pages ("Teach" on the phone's bottom bar). A computer shows all eight in the
  * sidebar; a phone shows five at the bottom, with Automations and Settings under the avatar.
  * Automations has its own page after Posts (board "RAutomationsPage", approved 11 Dec).
+ * Contacts is a tab again on a computer, after Inbox (11 Dec); a phone keeps it under the avatar.
  */
 export const SHELL_TABS: readonly NavItem[] = [
   { href: "/today", label: "Today" },
   { href: "/inbox", label: "Inbox" },
+  { href: "/contacts", label: "Contacts", desktopOnly: true },
   { href: "/posts", label: "Posts" },
   { href: "/automations", label: "Automations", desktopOnly: true },
   { href: "/insights", label: "Insights" },
