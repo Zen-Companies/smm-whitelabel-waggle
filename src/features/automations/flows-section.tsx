@@ -5,7 +5,7 @@ import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { platformLabel } from "@/lib/social/platforms";
 import { saveFlow, type AutomationFormState } from "./actions";
-import type { FlowStep } from "./chat-flow";
+import { flowHasContact, stepsFor, type FlowStep } from "./chat-flow";
 import { chatLink, linkCode, pageHandle } from "./links";
 import type { AutomationAccount } from "./comment-dm-form";
 
@@ -45,10 +45,16 @@ export function FlowForm({
     {},
   );
   const [accountId, setAccountId] = useState(accounts[0]?.zernioId ?? "");
-  const [steps, setSteps] = useState<FlowStep[]>(START);
+  const [steps, setSteps] = useState<FlowStep[]>(() => stepsFor(accounts[0]?.platform, START));
   const [code, setCode] = useState("");
   const [page, setPage] = useState("");
   const account = accounts.find((a) => a.zernioId === accountId);
+  // TikTok flows have no contact: no Tag them, and no "starts again after a day".
+  const hasContact = flowHasContact(account?.platform);
+  const pickAccount = (id: string) => {
+    setAccountId(id);
+    setSteps((all) => stepsFor(accounts.find((a) => a.zernioId === id)?.platform, all));
+  };
   const update = (i: number, s: FlowStep) => setSteps((all) => all.map((x, j) => (j === i ? s : x)));
   const move = (i: number, by: number) =>
     setSteps((all) => {
@@ -90,7 +96,7 @@ export function FlowForm({
         <label htmlFor="flow-account" className="text-sm font-medium">
           Account
         </label>
-        <select id="flow-account" name="accountId" value={accountId} onChange={(e) => setAccountId(e.target.value)} className="field">
+        <select id="flow-account" name="accountId" value={accountId} onChange={(e) => pickAccount(e.target.value)} className="field">
           {accounts.map((a) => (
             <option key={a.zernioId} value={a.zernioId}>
               {platformLabel(a.platform)} @{a.username ?? "account"}
@@ -105,7 +111,7 @@ export function FlowForm({
             When someone sends
           </label>
           <input id="flow-words" name="keywords" placeholder="BOOK, reserve" className="field" />
-          <span className="meta">Words, separated by commas. Leave empty to start on any message. Starts again for the same person after a day at the earliest.</span>
+          <span className="meta">Words, separated by commas. Leave empty to start on any message.{hasContact && " Starts again for the same person after a day at the earliest."}</span>
         </div>
       ) : (
         <LinkFields account={account} code={code} setCode={setCode} page={page} setPage={setPage} error={err} />
@@ -146,7 +152,7 @@ export function FlowForm({
         ))}
       </ol>
       <div className="flex flex-wrap gap-2">
-        {(Object.keys(STEP_LABEL) as FlowStep["kind"][]).map((k) => (
+        {(Object.keys(STEP_LABEL) as FlowStep["kind"][]).filter((k) => hasContact || k !== "tag").map((k) => (
           <Button key={k} type="button" variant="secondary" onClick={() => add(k)}>
             + {STEP_LABEL[k]}
           </Button>
