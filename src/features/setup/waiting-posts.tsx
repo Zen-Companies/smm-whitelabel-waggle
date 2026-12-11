@@ -10,7 +10,7 @@ import { FreeMonthButton, PostRow } from "./next-posts-flow";
 import { PRIMARY, QUIET } from "./setup-frame";
 import { ExitLink } from "./exit-link";
 import { postTitleNow } from "./engagement-path";
-import { loadEngagementHome, MessageRow, OnlyPostingCard } from "./free-home";
+import { loadEngagementHome, MessageRow } from "./free-home";
 
 // Quiet accounts, part 3: 6b "What's waiting", Option A (board approved 4 Dec, recommended): for
 // owners without a card, What's waiting leads with their posts: the first post live, then the 3
@@ -208,9 +208,7 @@ export async function WaitingPostsView() {
           No messages waiting right now.
         </p>
       )}
-      {screen.noCard && (
-        <OnlyPostingCard platformId={home.platformId} platformName={home.platformName} />
-      )}
+      {/* M13 (owner, 11 Dec): no selling here; the plan is offered on the plan screens only. */}
       <div className="border-line bg-page sticky bottom-0 z-10 -mx-4 mt-auto flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))]">
         <ExitLink how="go_home" to={screen.noCard ? "/catch-up" : "/today"} className={QUIET}>
           Go to my home
