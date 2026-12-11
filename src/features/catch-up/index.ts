@@ -51,13 +51,14 @@ export { TopQuestionsNotice } from "./top-questions-notice";
 export { loadPastReads } from "./reread";
 export type { PastReadAt } from "./reread";
 export {
+  pastReadsCount,
   readWhere,
   readWhereLine,
   REREAD_EVERY_DAYS,
   rereadDecision,
   shortDate,
 } from "./reread-rules";
-export type { ReReadDecision } from "./reread-rules";
+export type { PastReadsCount, ReReadDecision } from "./reread-rules";
 // Onboarding fix 4: message access off, Check again and Carry on with comments only.
 export { carryOnWithComments, checkMessagesAgain } from "./messages-access";
 export type { MessagesCheck } from "./messages-access";

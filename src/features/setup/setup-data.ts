@@ -12,6 +12,7 @@ import {
   CLOSED_STATUSES,
   loadCatchUpProgress,
   loadPastReads,
+  pastReadsCount,
   readWhere,
   readWhereLine,
   rereadDecision,
@@ -598,7 +599,9 @@ const isReadable = (platform: string) => hasLiveComments(platform) || pullsPastD
 /**
  * Where the brand's read stands (readStateOf), from catch-up history: a readable account counts
  * as read before only when a catch-up of the same real account (its account_key, or Zernio's
- * account id) belongs to another Waggle account row, in this brand or another. `past`: those
+ * account id) belongs to another Waggle account row, in this brand or another, and that read
+ * still stands (pastReadsCount: not when it gave up or its business is gone; then it reads again
+ * on its own, so it's "starting" like a first read). `past`: those
  * earlier reads (onboarding fix 6: where, when, and whether it may be read again).
  */
 async function readStateFor(
@@ -620,7 +623,7 @@ async function readStateFor(
     });
     const state = readStateOf({
       hasCatchUp: false,
-      account: { readElsewhere: past.length > 0, connectedAt: a.created_at },
+      account: { pastReads: pastReadsCount(past, input.now), connectedAt: a.created_at },
       now: input.now,
     });
     if (state === "before") return { state, account: a, past };
