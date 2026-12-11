@@ -3,6 +3,7 @@ import type { PlaceDetails } from "@/lib/places/types";
 import {
   cityFromText,
   cityMatches,
+  combineClues,
   factList,
   factWords,
   googleFacts,
@@ -99,6 +100,12 @@ describe("looksOnlineOnly (decision 6) and the search", () => {
     expect(looksOnlineOnly({ category: "Bakery", city: "Cebu City", phone: null })).toBe(false);
     expect(looksOnlineOnly({ category: null, city: null, phone: "0917 555 0142" })).toBe(false);
   });
+  it("other platforms' creator types and online-only industries skip Google too", () => {
+    for (const category of ["Gaming", "People & Blogs", "Vlogger", "Online Audio and Video Media"])
+      expect(looksOnlineOnly({ category, city: "Cebu", phone: null })).toBe(true);
+    for (const category of ["Restaurants", "Food and Beverage Services", "Retail"])
+      expect(looksOnlineOnly({ category, city: "Cebu", phone: null })).toBe(false);
+  });
   it("name + city, else name + phone", () => {
     expect(listingQuery({ name: "Sunny Side Bakery", city: "Cebu City", phone: "1" })).toBe(
       "Sunny Side Bakery, Cebu City",
@@ -108,6 +115,48 @@ describe("looksOnlineOnly (decision 6) and the search", () => {
     );
     expect(listingQuery({ name: null, city: "Cebu", phone: null })).toBeNull();
     expect(listingQuery({ name: "Sunny", city: null, phone: null })).toBeNull();
+  });
+});
+
+describe("combineClues (every platform, 11 Dec)", () => {
+  const none = { name: null, text: null, phone: null, website: null, category: null };
+  it("one platform's empty answer doesn't wipe another's", () => {
+    expect(
+      combineClues([
+        { ...none, name: "Sunny Side", category: "Content creator" },
+        { ...none, text: "Bakery 📍 Cebu City", website: "https://sunny.example.com" },
+        { ...none, phone: "0917 555 0142", category: "Bakeries" },
+      ]),
+    ).toEqual({
+      name: "Sunny Side",
+      city: "Cebu City",
+      phone: "0917 555 0142",
+      websites: ["https://sunny.example.com"],
+      // A real category from any account wins over a creator one.
+      category: "Bakeries",
+    });
+  });
+  it("a structured phone beats one read from a bio; the first bio with a city gives it", () => {
+    const c = combineClues([
+      { ...none, text: "📍 Makati · call 0917 111 2222" },
+      { ...none, text: "based in Cebu", phone: "+63 32 255 0000" },
+    ]);
+    expect(c.city).toBe("Makati");
+    expect(c.phone).toBe("+63 32 255 0000");
+  });
+  it("bio text gives the city and phone when nothing is structured; all creator stays creator", () => {
+    const c = combineClues([
+      { ...none, text: "Call or text 0917 555 0142", category: "Digital creator" },
+      { ...none, text: "based in Davao" },
+    ]);
+    expect(c).toMatchObject({ city: "Davao", phone: "0917 555 0142", category: "Digital creator" });
+    expect(combineClues([])).toEqual({
+      name: null,
+      city: null,
+      phone: null,
+      websites: [],
+      category: null,
+    });
   });
 });
 

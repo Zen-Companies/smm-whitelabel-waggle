@@ -9,14 +9,14 @@ import { checkUrl } from "@/lib/web-read/url-guard";
 import { isSocialSite } from "@/lib/web-read/read-site";
 import { KB_CONTENT_MAX, KB_TITLE_MAX } from "./limits";
 import {
-  cityFromText,
+  combineClues,
   googleFacts,
   judge,
   listingQuery,
   looksOnlineOnly,
-  phoneFromText,
   type GoogleFactKey,
   type ListingWant,
+  type ProfileClues,
 } from "./listing-match";
 
 // Know the business faster (board RKnowFaster, approved 10 Dec): at a brand's first connect,
@@ -284,43 +284,91 @@ export async function findListingsAfterConnect(
   return { started };
 }
 
+/** Most connected accounts read for one search (the catch-up's own first). */
+export const ACCOUNTS_READ_MAX = 6;
+
+interface AccountToRead {
+  zernioAccountId: string;
+  platform: string;
+  username: string | null;
+}
+
+/**
+ * The brand's accounts to read: the one whose first connect started the search, then any other
+ * account it connected before the search ran (every platform, 11 Dec), oldest first.
+ */
+async function accountsToRead(db: ServiceClient, row: CatchUpRow): Promise<AccountToRead[]> {
+  const out: AccountToRead[] = [];
+  if (row.zernio_account_id && row.platform) {
+    out.push({
+      zernioAccountId: row.zernio_account_id,
+      platform: row.platform,
+      username: row.handle?.replace(/^@/, "") || null,
+    });
+  }
+  const { data } = await db
+    .from("social_accounts")
+    .select("zernio_account_id, platform, username")
+    .eq("tenant_id", row.tenant_id)
+    .eq("status", "active")
+    .is("released_at", null)
+    .order("created_at", { ascending: true })
+    .limit(ACCOUNTS_READ_MAX + 1);
+  for (const a of data ?? []) {
+    if (out.length >= ACCOUNTS_READ_MAX) break;
+    if (out.some((o) => o.zernioAccountId === a.zernio_account_id)) continue;
+    out.push({
+      zernioAccountId: a.zernio_account_id,
+      platform: a.platform,
+      username: a.username?.replace(/^@/, "") || null,
+    });
+  }
+  return out;
+}
+
+/**
+ * What one account's profile says, from every read Zernio has for its platform. Each read is
+ * on its own: one failing (or the platform having none) leaves the others.
+ */
+async function readClues(social: SocialProvider, a: AccountToRead): Promise<ProfileClues> {
+  const input = { accountId: a.zernioAccountId, platform: a.platform, username: a.username };
+  const [profile, category, account] = await Promise.all([
+    social.getBusinessProfile(input).catch(() => null),
+    social.getAccountCategory(input).catch(() => null),
+    social.getAccountProfile(input).catch(() => null),
+  ]);
+  const text = [profile?.about, category?.bio, category?.description, account?.bio]
+    .filter(Boolean)
+    .join("\n");
+  return {
+    name: profile?.name ?? category?.name ?? account?.name ?? null,
+    text: text || null,
+    phone: profile?.phone ?? account?.phone ?? null,
+    // The profile's own link first (the link in bio), then the account's.
+    website:
+      readableWebsite(profile?.website) ??
+      readableWebsite(category?.website) ??
+      readableWebsite(account?.website),
+    category: category?.category ?? null,
+  };
+}
+
 async function searchAtConnect(deps: ListingDeps, row: CatchUpRow, now: Date): Promise<void> {
   const { db } = deps;
   const tenantId = row.tenant_id;
-  const username = row.handle?.replace(/^@/, "") ?? null;
   const social = deps.social();
-  const [profile, category, { data: tenant }] = await Promise.all([
-    row.zernio_account_id && row.platform
-      ? social
-          .getBusinessProfile({
-            accountId: row.zernio_account_id,
-            platform: row.platform,
-            username,
-          })
-          .catch(() => null)
-      : null,
-    row.zernio_account_id && row.platform
-      ? social
-          .getAccountCategory({
-            accountId: row.zernio_account_id,
-            platform: row.platform,
-            username,
-          })
-          .catch(() => null)
-      : null,
+  const [accounts, { data: tenant }] = await Promise.all([
+    accountsToRead(db, row),
     db.from("tenants").select("name, name_pending").eq("id", tenantId).single(),
   ]);
-  const text = [profile?.about, category?.bio, category?.description].filter(Boolean).join("\n");
+  const clues = combineClues(await Promise.all(accounts.map((a) => readClues(social, a))));
   const want: ListingWant = {
-    name:
-      (tenant && !tenant.name_pending ? tenant.name : null) ??
-      profile?.name ??
-      category?.name ??
-      null,
-    city: cityFromText(text),
-    phone: profile?.phone ?? phoneFromText(text),
+    name: (tenant && !tenant.name_pending ? tenant.name : null) ?? clues.name,
+    city: clues.city,
+    phone: clues.phone,
   };
-  const website = readableWebsite(profile?.website ?? category?.website);
+  // One site: the first account's link in bio first.
+  const website = clues.websites[0] ?? null;
   await db
     .from("business_listings")
     .update({
@@ -345,9 +393,7 @@ async function searchAtConnect(deps: ListingDeps, row: CatchUpRow, now: Date): P
     });
   };
   if (!deps.places) return skip("no_google");
-  if (
-    looksOnlineOnly({ category: category?.category ?? null, city: want.city, phone: want.phone })
-  ) {
+  if (looksOnlineOnly({ category: clues.category, city: want.city, phone: want.phone })) {
     return skip("online_only");
   }
   const query = listingQuery(want);

@@ -224,6 +224,100 @@ describe("ZernioSocialProvider", () => {
     expect(captured).toHaveLength(0);
   });
 
+  describe("getAccountProfile (every platform, 11 Dec)", () => {
+    const accountBody = (platform: string, extra: Record<string, unknown> = {}) => ({
+      account: {
+        _id: "acc_1",
+        platform,
+        profileId: "prof_1",
+        username: "brand",
+        displayName: " Harbour Bean Café ",
+        isActive: true,
+        ...extra,
+      },
+    });
+
+    it("LinkedIn: the display name and the organization's description", async () => {
+      respond = () =>
+        json(
+          accountBody("linkedin", {
+            metadata: {
+              profileData: { bio: "Specialty coffee based in Iloilo City", extraData: {} },
+              organizationInfo: { vanityName: "harbour-bean" },
+            },
+          }),
+        );
+      await expect(
+        provider.getAccountProfile({ accountId: "acc_li", platform: "linkedin" }),
+      ).resolves.toEqual({
+        name: "Harbour Bean Café",
+        bio: "Specialty coffee based in Iloilo City",
+        phone: null,
+        website: null,
+      });
+      expect(captured).toHaveLength(1);
+      expect(captured[0].method).toBe("GET");
+      expect(captured[0].url.pathname).toBe("/api/v1/accounts/acc_li");
+    });
+
+    it("TikTok, YouTube, Threads, X…: only the display name (Zernio gives no bio)", async () => {
+      respond = () =>
+        json(accountBody("tiktok", { metadata: { profileData: { bio: "not ours" } } }));
+      await expect(
+        provider.getAccountProfile({ accountId: "acc_tt", platform: "tiktok" }),
+      ).resolves.toEqual({ name: "Harbour Bean Café", bio: null, phone: null, website: null });
+    });
+
+    it("WhatsApp: the verified name and the business number", async () => {
+      respond = () =>
+        json(
+          accountBody("whatsapp", {
+            metadata: { verifiedName: "Harbour Bean", displayPhoneNumber: "+63 917 555 0142" },
+          }),
+        );
+      await expect(
+        provider.getAccountProfile({ accountId: "acc_wa", platform: "whatsapp" }),
+      ).resolves.toEqual({
+        name: "Harbour Bean",
+        bio: null,
+        phone: "+63 917 555 0142",
+        website: null,
+      });
+    });
+
+    it("Google Business: the primary phone and website, even when the account read fails", async () => {
+      respond = (req) =>
+        req.url.pathname.endsWith("/gmb-location-details")
+          ? json({
+              title: "Harbour Bean",
+              phoneNumbers: { primaryPhone: "(032) 255 0000", additionalPhones: [] },
+              websiteUri: "https://harbourbean.example.com",
+            })
+          : json({ error: "boom" }, 500);
+      await expect(
+        provider.getAccountProfile({ accountId: "acc_g", platform: "googlebusiness" }),
+      ).resolves.toEqual({
+        name: null,
+        bio: null,
+        phone: "(032) 255 0000",
+        website: "https://harbourbean.example.com",
+      });
+      const gmb = captured.find((r) => r.url.pathname.endsWith("/gmb-location-details"));
+      expect(gmb?.url.searchParams.get("readMask")).toBe("phoneNumbers,websiteUri");
+    });
+
+    it("never throws: an error or an odd shape gives the empty profile", async () => {
+      respond = () => json({ error: "nope" }, 404);
+      await expect(
+        provider.getAccountProfile({ accountId: "acc_x", platform: "linkedin" }),
+      ).resolves.toEqual({ name: null, bio: null, phone: null, website: null });
+      respond = () => json({ account: { displayName: 42, metadata: "x" } });
+      await expect(
+        provider.getAccountProfile({ accountId: "acc_x", platform: "linkedin" }),
+      ).resolves.toEqual({ name: null, bio: null, phone: null, website: null });
+    });
+  });
+
   it("getAccountCategory reads the selected Facebook Page's name and category (setup item G)", async () => {
     respond = () =>
       json({

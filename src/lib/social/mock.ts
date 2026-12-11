@@ -9,6 +9,7 @@ import type {
   FacebookPage,
   FacebookUserProfile,
   AccountCategory,
+  AccountProfile,
   AccountsHealthReport,
   AccountPicture,
   CreatePostInput,
@@ -67,6 +68,7 @@ import { platformLabel, platformOf } from "./platforms";
 import {
   DM_ACCESS_MISSING,
   EMPTY_ACCOUNT_CATEGORY,
+  EMPTY_ACCOUNT_PROFILE,
   postMediaOf,
   SocialProviderError,
 } from "./types";
@@ -2093,6 +2095,15 @@ export class MockSocialProvider implements SocialProvider {
       };
     }
     return EMPTY_ACCOUNT_CATEGORY;
+  }
+
+  /** Every platform (11 Dec): a test sets an account's profile; otherwise the empty one. */
+  readonly accountProfiles = new Map<string, AccountProfile>();
+  accountProfileCalls = 0;
+
+  async getAccountProfile(input: { accountId: string; platform: string }): Promise<AccountProfile> {
+    this.accountProfileCalls++;
+    return this.accountProfiles.get(input.accountId) ?? EMPTY_ACCOUNT_PROFILE;
   }
 
   readonly reviews = new Map<string, ProviderReview[]>();

@@ -20,6 +20,7 @@ import {
 import type { LlmClient } from "@/lib/llm/client";
 import { MockPlacesClient } from "@/lib/places/mock";
 import { MockSocialProvider } from "@/lib/social/mock";
+import { EMPTY_ACCOUNT_PROFILE, type AccountProfile } from "@/lib/social/types";
 import { mockFetchDeps } from "@/lib/web-read/mock";
 import { anonClient, serviceClient, uniqueEmail } from "./helpers";
 
@@ -490,5 +491,127 @@ describe("Lanes 2 and 3: no Google", () => {
         url: "https://s9.example.com/",
       }),
     ).toEqual({ ok: false, limit: true });
+  });
+});
+
+describe("Every platform (11 Dec): profiles read through Zernio reach a search", () => {
+  /** A brand whose first connect is `platform`, with what its profile says (mock Zernio). */
+  async function brandOn(
+    name: string,
+    platform: string,
+    profile: Partial<AccountProfile>,
+    opts: { namePending?: boolean } = {},
+  ) {
+    const { data } = await anonClient().auth.signUp({
+      email: uniqueEmail(),
+      password: "password123",
+    });
+    const userId = data.user!.id;
+    userIds.push(userId);
+    const { data: rows } = await db.rpc("create_owner_tenant", {
+      p_user_id: userId,
+      p_name: name,
+    });
+    const tenantId = rows![0].tenant_id as string;
+    tenantIds.push(tenantId);
+    await db
+      .from("tenants")
+      .update({ name_pending: opts.namePending ?? false })
+      .eq("id", tenantId);
+    const zernio = await addAccount(tenantId, platform, profile);
+    const { data: account } = await db
+      .from("social_accounts")
+      .select("id")
+      .eq("zernio_account_id", zernio)
+      .single();
+    const { error } = await db.from("catch_ups").insert({
+      tenant_id: tenantId,
+      social_account_id: account!.id,
+      zernio_account_id: zernio,
+      platform,
+      account_key: `${platform}:@${randomUUID().slice(0, 8)}`,
+      handle: "brand",
+    });
+    if (error) throw error;
+    return { tenantId, userId };
+  }
+
+  async function addAccount(tenantId: string, platform: string, profile: Partial<AccountProfile>) {
+    const zernio = `mock_${platform}_${randomUUID().slice(0, 8)}`;
+    await db
+      .from("social_accounts")
+      .insert({ tenant_id: tenantId, zernio_account_id: zernio, platform, username: "brand" });
+    social.accountProfiles.set(zernio, { ...EMPTY_ACCOUNT_PROFILE, ...profile });
+    return zernio;
+  }
+
+  it("a LinkedIn-only business: the organization's description gives the city", async () => {
+    const places = new MockPlacesClient();
+    const b = await brandOn(
+      "Harbour Bean",
+      "linkedin",
+      { name: "Harbour Bean Café", bio: "Specialty coffee roasters based in Iloilo City." },
+      { namePending: true },
+    );
+    await findListingsAfterConnect({ db, places, social: () => social }, { tenantId: b.tenantId });
+    expect(places.searches).toEqual(["Harbour Bean Café, Iloilo City"]);
+    expect(await listing(b.tenantId)).toMatchObject({
+      state: "asking",
+      search_name: "Harbour Bean Café",
+      search_city: "Iloilo City",
+    });
+  });
+
+  it("a TikTok-only business: Zernio gives only the name, so it stays online-only", async () => {
+    const places = new MockPlacesClient();
+    const b = await brandOn("Lola's Kakanin", "tiktok", { name: "lolaskakanin" });
+    await findListingsAfterConnect({ db, places, social: () => social }, { tenantId: b.tenantId });
+    expect(places.searches).toEqual([]);
+    expect(await listing(b.tenantId)).toMatchObject({
+      state: "skipped",
+      skip_reason: "online_only",
+    });
+  });
+
+  it("TikTok first, WhatsApp connected too: the WhatsApp number reaches a search", async () => {
+    const places = new MockPlacesClient();
+    const b = await brandOn("Lola's Kakanin", "tiktok", { name: "lolaskakanin" });
+    await addAccount(b.tenantId, "whatsapp", {
+      name: "Lola's Kakanin",
+      phone: "+63 917 555 0142",
+    });
+    await findListingsAfterConnect({ db, places, social: () => social }, { tenantId: b.tenantId });
+    expect(places.searches).toEqual(["Lola's Kakanin +63 917 555 0142"]);
+    expect(await listing(b.tenantId)).toMatchObject({
+      state: "asking",
+      search_phone: "+63 917 555 0142",
+    });
+  });
+
+  it("several accounts: what each says is combined, an empty one wipes nothing", async () => {
+    const places = new MockPlacesClient();
+    const b = await brandOn("Tala Florals", "youtube", { name: "Tala Florals" });
+    await addAccount(b.tenantId, "threads", {});
+    await addAccount(b.tenantId, "linkedin", { bio: "Flowers for every occasion 📍 Dumaguete" });
+    await addAccount(b.tenantId, "googlebusiness", { website: "https://tala.example.com" });
+    await findListingsAfterConnect({ db, places, social: () => social }, { tenantId: b.tenantId });
+    expect(places.searches).toEqual(["Tala Florals, Dumaguete"]);
+    expect(await listing(b.tenantId)).toMatchObject({
+      search_city: "Dumaguete",
+      website_url: "https://tala.example.com/",
+      website_from: "bio",
+      website_state: "pending",
+    });
+  });
+
+  it("nothing to match on: still online-only, no search", async () => {
+    const places = new MockPlacesClient();
+    const b = await brandOn("Plain Brand", "pinterest", { name: "Plain Brand" });
+    await findListingsAfterConnect({ db, places, social: () => social }, { tenantId: b.tenantId });
+    expect(places.searches).toEqual([]);
+    expect(await listing(b.tenantId)).toMatchObject({
+      state: "skipped",
+      skip_reason: "online_only",
+    });
   });
 });
