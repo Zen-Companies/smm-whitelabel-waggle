@@ -1,13 +1,14 @@
 "use client";
 
-import { Play, X } from "lucide-react";
+import { Volume2, VolumeX, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { FOUNDER_HELLO, FOUNDER_HELLO_UNDO_MS, founderHelloCookieStrings } from "./founder-hello";
 
-// A hello from Jason (owner, 11 Dec), at the top of Connect. A small card: his first frame, one
-// line, and Watch. Tapping plays the video right there, with sound, controls and captions, and
-// Connect stays just below it. ✕ hides it for good (Undo in its place for a few seconds, no confirm,
-// no toast); watching to the end hides it from the next visit on. Nothing plays on its own.
+// A hello from Jason (owner, 11 Dec), at the top of Connect. His video plays on its own, small and
+// without sound, with captions (owner, 11 Dec: autoplay with sound off). Tapping it starts it over
+// from the top with sound, controls and a bigger frame; Connect stays just below. ✕ hides it for good
+// (Undo in its place for a few seconds, no confirm, no toast); watching to the end with sound hides
+// it from the next visit on. With Reduce motion on, it waits on its first frame instead.
 
 type State = "card" | "playing" | "undo" | "gone";
 
@@ -22,10 +23,25 @@ export function FounderHelloCard() {
     return () => clearTimeout(timer);
   }, [state]);
 
-  // Play inside the tap itself: iPhones only start a video with sound from the tap.
+  // Muted autoplay of the small preview (browsers allow it only muted, and playsInline on iPhones).
+  useEffect(() => {
+    const v = video.current;
+    if (state !== "card" || !v) return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    v.muted = true;
+    v.loop = true;
+    void v.play().catch(() => undefined);
+  }, [state]);
+
+  // Sound on inside the tap itself: iPhones only allow sound from a tap.
   function watch() {
+    const v = video.current;
     setState("playing");
-    void video.current?.play().catch(() => undefined);
+    if (!v) return;
+    v.loop = false;
+    v.muted = false;
+    v.currentTime = 0;
+    void v.play().catch(() => undefined);
   }
 
   function hide() {
@@ -56,6 +72,8 @@ export function FounderHelloCard() {
   }
 
   const playing = state === "playing";
+  // One video element that never moves in the tree, so the tap's play() with sound reaches the
+  // same element (moving it would remount it). Playing, its frame wraps below the text, full width.
   return (
     <section
       aria-labelledby="founder-hello-title"
@@ -65,39 +83,62 @@ export function FounderHelloCard() {
         type="button"
         aria-label="Hide this video"
         title="Hide this video"
-        className="text-ink-3 hover:bg-subtle hover:text-ink absolute top-1 right-1 inline-flex size-11 items-center justify-center rounded-xl"
+        className="text-ink-3 hover:bg-subtle hover:text-ink absolute top-1 right-1 z-10 inline-flex size-11 items-center justify-center rounded-xl"
         onClick={hide}
       >
         <X className="size-4" aria-hidden />
       </button>
-      <div className="flex items-center gap-4">
-        {!playing && (
-          <button
-            type="button"
-            onClick={watch}
-            aria-label={`Play Jason's hello, ${FOUNDER_HELLO.length}`}
-            className="group bg-subtle relative aspect-[9/16] w-[72px] shrink-0 overflow-hidden rounded-xl"
+      <div className="flex flex-wrap items-center gap-4">
+        <div
+          className={
+            playing
+              ? "order-last w-full"
+              : "group bg-subtle relative aspect-[9/16] w-[112px] shrink-0 overflow-hidden rounded-xl"
+          }
+        >
+          <video
+            ref={video}
+            src={FOUNDER_HELLO.src}
+            poster={FOUNDER_HELLO.poster}
+            preload="metadata"
+            muted
+            playsInline
+            controls={playing}
+            onEnded={() => {
+              if (playing) document.cookie = cookie.hide;
+            }}
+            className={
+              playing
+                ? "mx-auto block aspect-[9/16] max-h-[70vh] w-full max-w-[360px] rounded-xl bg-black object-contain"
+                : "block size-full object-cover"
+            }
           >
-            {/* eslint-disable-next-line @next/next/no-img-element -- a small still served as is */}
-            <img
-              src={FOUNDER_HELLO.poster}
-              alt=""
-              className="size-full object-cover"
-              width={72}
-              height={128}
+            <track
+              kind="captions"
+              src={FOUNDER_HELLO.captions}
+              srcLang="en"
+              label="English"
+              default
             />
-            <span
-              aria-hidden
-              className="absolute top-1/2 left-1/2 inline-flex size-9 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-black/65 text-white group-hover:bg-black/80"
+          </video>
+          {!playing && (
+            <button
+              type="button"
+              onClick={watch}
+              aria-label={`Play Jason's hello with sound, ${FOUNDER_HELLO.length}`}
+              className="absolute inset-0 flex items-end p-1"
             >
-              <Play className="size-4 translate-x-[1px]" />
-            </span>
-            <span className="absolute right-1 bottom-1 rounded bg-black/65 px-1 text-[11px] font-semibold text-white">
-              {FOUNDER_HELLO.length}
-            </span>
-          </button>
-        )}
-        <div className="flex min-w-[180px] flex-1 flex-col gap-1">
+              <span
+                aria-hidden
+                className="inline-flex w-full items-center justify-center gap-1 rounded-md bg-black/65 px-1 py-0.5 text-[11px] font-semibold text-white group-hover:bg-black/80"
+              >
+                <VolumeX className="size-3.5" />
+                Tap for sound
+              </span>
+            </button>
+          )}
+        </div>
+        <div className="flex min-w-[140px] flex-1 flex-col gap-1">
           <h2 id="founder-hello-title" className="font-display text-[17px] font-semibold">
             A hello from Jason, our founder
           </h2>
@@ -112,27 +153,12 @@ export function FounderHelloCard() {
               onClick={watch}
               className="action-link inline-flex min-h-11 w-fit items-center gap-1.5"
             >
-              <Play className="size-4" aria-hidden />
-              Watch
+              <Volume2 className="size-4" aria-hidden />
+              Watch with sound
             </button>
           )}
         </div>
       </div>
-      <video
-        ref={video}
-        src={FOUNDER_HELLO.src}
-        poster={FOUNDER_HELLO.poster}
-        preload="none"
-        controls
-        playsInline
-        hidden={!playing}
-        onEnded={() => {
-          document.cookie = cookie.hide;
-        }}
-        className="mx-auto aspect-[9/16] max-h-[70vh] w-full max-w-[360px] rounded-xl bg-black object-contain"
-      >
-        <track kind="captions" src={FOUNDER_HELLO.captions} srcLang="en" label="English" default />
-      </video>
     </section>
   );
 }

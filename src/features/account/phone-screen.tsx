@@ -1,13 +1,13 @@
 "use client";
 
 import { useActionState } from "react";
-import { Info, Smartphone } from "lucide-react";
+import { Info, LoaderCircle, ShieldCheck } from "lucide-react";
 import { savePhoneAfterSignup, type AccountState } from "./actions";
 import { PhoneFields } from "./phone-fields";
 import { PHONE_STEP_WHY } from "@/lib/phone";
 
 /**
- * "Where should we text you?", step 2 for every new owner (Walter's Phone screen, combined
+ * "Protect your account" (was "Where should we text you?" until 11 Dec), step 2 for every new owner (Walter's Phone screen, combined
  * onboarding approved 5 Dec): the number and the texting consent only, no code for now. Saved as
  * before (the consent proof and HighLevel's phone_saved), then Connect.
  */
@@ -27,11 +27,11 @@ export function PhoneScreenForm({
         aria-hidden
         className="bg-honey-tint text-honey-text inline-flex size-12 items-center justify-center rounded-2xl"
       >
-        <Smartphone className="size-6" strokeWidth={1.75} />
+        <ShieldCheck className="size-6" strokeWidth={1.75} />
       </span>
       <div className="flex flex-col gap-1.5">
         <h1 className="font-display text-[26px] leading-tight font-semibold">
-          Where should we text you?
+          Protect your account
         </h1>
         <p className="text-ink-2 text-[15px]">{PHONE_STEP_WHY}</p>
       </div>
@@ -57,8 +57,12 @@ export function PhoneScreenForm({
         <button
           type="submit"
           disabled={pending}
-          className="bg-honey hover:bg-honey-hover inline-flex min-h-12 w-full items-center justify-center rounded-xl px-5 text-base font-semibold text-[#17140F] disabled:opacity-60"
+          aria-busy={pending}
+          className="bg-honey hover:bg-honey-hover inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl px-5 text-base font-semibold text-[#17140F] disabled:opacity-60"
         >
+          {/* Saving runs into loading Connect, a few seconds: a spinner so it reads as working
+              (owner, 11 Dec). */}
+          {pending && <LoaderCircle className="size-5 animate-spin" aria-hidden />}
           {pending ? "Saving…" : "Continue"}
         </button>
       </div>
