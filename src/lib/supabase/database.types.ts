@@ -470,6 +470,8 @@ export type Database = {
           tenant_id: string
           text_searches: number
           updated_at: string
+          retried_at: string | null
+          retry_checked_at: string | null
           waiting_posts_since: string | null
           website_facts: number
           website_from: string | null
@@ -498,6 +500,8 @@ export type Database = {
           tenant_id: string
           text_searches?: number
           updated_at?: string
+          retried_at?: string | null
+          retry_checked_at?: string | null
           waiting_posts_since?: string | null
           website_facts?: number
           website_from?: string | null
@@ -525,6 +529,8 @@ export type Database = {
           tenant_id?: string
           text_searches?: number
           updated_at?: string
+          retried_at?: string | null
+          retry_checked_at?: string | null
           waiting_posts_since?: string | null
           website_facts?: number
           website_from?: string | null

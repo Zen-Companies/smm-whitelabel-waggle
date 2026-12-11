@@ -19,7 +19,14 @@ export interface PlaceDetails {
   summary: string | null;
   /** regularOpeningHours.weekdayDescriptions, Monday first ("Monday: 7:00 AM – 8:00 PM"). */
   hours: string[];
+  /**
+   * businessStatus (Place Details Pro field, read 11 Dec): OPERATIONAL, CLOSED_TEMPORARILY or
+   * CLOSED_PERMANENTLY. Missing when Google doesn't say (and on listings held before 11 Dec).
+   */
+  businessStatus?: BusinessStatus | null;
 }
+
+export type BusinessStatus = "OPERATIONAL" | "CLOSED_TEMPORARILY" | "CLOSED_PERMANENTLY";
 
 /**
  * Text Search (New)'s `locationBias` (read 11 Dec): a rectangle viewport (low and high corners)
@@ -49,10 +56,17 @@ export interface PlacesClient {
   placeDetails(placeId: string): Promise<PlaceDetails | null>;
 }
 
+/**
+ * Google problems staff must fix (11 Dec): the key is wrong or not allowed (auth), the
+ * per-minute quota is hit (quota), or the project's daily cap is reached (daily_cap).
+ */
+export type PlacesTrouble = "auth" | "quota" | "daily_cap";
+
 export class PlacesError extends Error {
   constructor(
     message: string,
     readonly status: number | null = null,
+    readonly trouble: PlacesTrouble | null = null,
   ) {
     super(message);
     this.name = "PlacesError";

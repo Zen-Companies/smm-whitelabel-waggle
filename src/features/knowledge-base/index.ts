@@ -33,7 +33,12 @@ export { FOUND_FACTS_PROMPT_VERSION } from "./found-facts";
 export type { FoundEntry } from "./found-facts";
 export type { SaveAnswerResult } from "./answers";
 // Know the business faster (board RKnowFaster, 10 Dec): Google listing + website at first connect.
-export { dropOldGoogleDetails, findListingsAfterConnect, pendingGoogleFacts } from "./listing-run";
+export {
+  dropOldGoogleDetails,
+  findListingsAfterConnect,
+  pendingGoogleFacts,
+  retryListingsWithNewInfo,
+} from "./listing-run";
 export type { PendingGoogleFact } from "./listing-run";
 export { readPendingWebsites } from "./website-run";
 export { foundOnWords, loadKnowFaster, loadKnowStamp, sourceLabel } from "./know-faster-data";

@@ -9,12 +9,15 @@ export {
   DETAILS_FIELD_MASK,
   locationBiasSchema,
   placeIdSchema,
+  placesTrouble,
   toPlaceDetails,
 } from "./google";
 export { MockPlacesClient } from "./mock";
 export { resolvePlacesMode, type PlacesMode } from "./mode";
 export {
   PlacesError,
+  type PlacesTrouble,
+  type BusinessStatus,
   type LocationBias,
   type PlaceDetails,
   type PlacesClient,

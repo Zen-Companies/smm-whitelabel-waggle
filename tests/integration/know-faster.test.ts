@@ -7,6 +7,7 @@ import {
   dropOldGoogleDetails,
   findListingsAfterConnect,
   pendingGoogleFacts,
+  retryListingsWithNewInfo,
   searchListingAgain,
   skipStaleSearches,
 } from "@/features/knowledge-base/listing-run";
@@ -18,7 +19,9 @@ import {
   readPendingWebsites,
 } from "@/features/knowledge-base/website-run";
 import type { LlmClient } from "@/lib/llm/client";
+import type { Email, Mailer } from "@/lib/email/mailer";
 import { MockPlacesClient } from "@/lib/places/mock";
+import { PlacesError } from "@/lib/places/types";
 import { MockSocialProvider } from "@/lib/social/mock";
 import {
   EMPTY_ACCOUNT_CATEGORY,
@@ -681,11 +684,14 @@ describe("Every platform (11 Dec): profiles read through Zernio reach a search",
       );
       // Instagram Login: Zernio's business discovery gives nothing; only the display name.
       social.accountCategories.set(b.zernio, { ...EMPTY_ACCOUNT_CATEGORY, name: "Test Page" });
-      await ownerIn(b, "US", "Asia/Manila");
+      // The staging case (11 Dec): the owner's phone is Philippine, the business is in Florida.
+      await ownerIn(b, "PH", "Asia/Manila");
       social.accountPosts = [
         post("Sunset cruise tonight with Zen Marine Charters 🌅 #boatlife", 0),
         post("Book now! 123 Harbor Rd, Miami, Florida 32550", 1),
         post("Welcome to Miami 🎶", 2),
+        // Two captions must agree on the city (11 Dec).
+        post("Sunrise trips daily 📍 Miami, FL", 3),
       ];
       const deps = { db, places, social: () => social };
       await findListingsAfterConnect(deps, { tenantId: b.tenantId });
@@ -702,7 +708,9 @@ describe("Every platform (11 Dec): profiles read through Zernio reach a search",
       await postsRead(b.catchUpId);
       await findListingsAfterConnect(deps, { tenantId: b.tenantId });
       expect(places.searches).toEqual(["Zen Marine Charters, Miami"]);
-      expect(places.searchInputs[0].regionCode).toBe("US");
+      // The city is the place: the owner's phone country doesn't steer the search.
+      expect(places.searchInputs[0].regionCode).toBeUndefined();
+      expect(places.searchInputs[0].locationBias).toBeUndefined();
       const row = await listing(b.tenantId);
       expect(row).toMatchObject({
         state: "asking",
@@ -717,7 +725,9 @@ describe("Every platform (11 Dec): profiles read through Zernio reach a search",
         by: "name_city",
         nameFrom: "captions",
         cityFrom: "caption_text",
-        region: "US",
+        region: null,
+        regionFrom: null,
+        area: false,
       });
       // Never caption text in the audit.
       expect(JSON.stringify(audit)).not.toMatch(/Harbor|Sunset|Welcome/);
@@ -781,7 +791,7 @@ describe("Every platform (11 Dec): profiles read through Zernio reach a search",
       const places = new MockPlacesClient();
       const b = await brandOn("Lagoon Paddle Co", "tiktok", { name: "Lagoon Paddle Co" });
       await ownerIn(b, "US", "America/New_York");
-      social.accountPosts = [post("📍 Tampa", 0)];
+      social.accountPosts = [post("📍 Tampa", 0), post("Paddle tours daily 📍 Tampa", 1)];
       await findListingsAfterConnect(
         { db, places, social: () => social },
         { tenantId: b.tenantId },
@@ -793,5 +803,185 @@ describe("Every platform (11 Dec): profiles read through Zernio reach a search",
       );
       expect(places.searches).toEqual(["Lagoon Paddle Co, Tampa"]);
     });
+  });
+});
+
+describe("Google errors staff must fix (11 Dec)", () => {
+  afterAll(async () => {
+    await db.from("platform_state").delete().eq("key", "places_alerts");
+  });
+
+  it("a refused key fails the search and tells staff once a day, with no business data", async () => {
+    await db.from("platform_state").delete().eq("key", "places_alerts");
+    const sent: Email[] = [];
+    const mailer: Mailer = {
+      async send(email) {
+        sent.push(email);
+        return { providerId: "m1", mode: "sent" };
+      },
+    };
+    const refused = new MockPlacesClient();
+    refused.textSearch = async () => {
+      throw new PlacesError("text search failed", 403, "auth");
+    };
+    const deps = { db, places: refused, social: () => social, mailer, operatorEmail: "ops@x.test" };
+    const a = await business("Refused Key Bakery", { about: "📍 Cebu City" });
+    const b = await business("Refused Key Grill", { about: "📍 Cebu City" });
+    await findListingsAfterConnect(deps, { tenantId: a.tenantId });
+    await findListingsAfterConnect(deps, { tenantId: b.tenantId });
+    expect(await listing(a.tenantId)).toMatchObject({ state: "skipped", skip_reason: "failed" });
+    expect(await listing(b.tenantId)).toMatchObject({ state: "skipped", skip_reason: "failed" });
+    // Two failures, one email.
+    expect(sent).toHaveLength(1);
+    expect(sent[0].to).toEqual(["ops@x.test"]);
+    expect(sent[0].subject).toMatch(/Google Places key refused/);
+    expect(JSON.stringify(sent[0])).not.toMatch(/Refused Key|Cebu|Bakery|Grill/);
+    const { data: state } = await db
+      .from("platform_state")
+      .select("value")
+      .eq("key", "places_alerts")
+      .single();
+    expect(state!.value).toEqual({ auth: new Date().toISOString().slice(0, 10) });
+
+    // A quota error the same day is another kind: told once too.
+    refused.textSearch = async () => {
+      throw new PlacesError("text search failed", 429, "quota");
+    };
+    const c = await business("Quota Hit Cafe", { about: "📍 Cebu City" });
+    await findListingsAfterConnect(deps, { tenantId: c.tenantId });
+    expect(sent).toHaveLength(2);
+    expect(sent[1].idempotencyKey).toMatch(/^google-places-quota-/);
+  });
+});
+
+describe("One more try in the background (11 Dec)", () => {
+  /** A business whose first try was skipped (no city or phone), onboarding finished. */
+  async function skippedEarlier(name: string, over: Record<string, unknown> = {}) {
+    const b = await business(name, { about: "Boat trips daily" });
+    await db.from("business_listings").insert({
+      tenant_id: b.tenantId,
+      catch_up_id: b.catchUpId,
+      state: "skipped",
+      skip_reason: "online_only",
+      search_name: name,
+      ...over,
+    });
+    await db
+      .from("tenants")
+      .update({ onboarding_done_at: new Date().toISOString() })
+      .eq("id", b.tenantId);
+    return b;
+  }
+  const setAbout = async (tenantId: string, about: string) => {
+    const { data } = await db
+      .from("social_accounts")
+      .select("zernio_account_id")
+      .eq("tenant_id", tenantId)
+      .single();
+    const z = data!.zernio_account_id;
+    social.businessProfiles.set(z, { ...social.businessProfiles.get(z)!, about });
+    social.accountCategories.set(z, { ...social.accountCategories.get(z)!, bio: about });
+  };
+
+  it("nothing new: no Google call; a city in the bio later: one strong match, facts to check", async () => {
+    const places = new MockPlacesClient();
+    social.accountPosts = [];
+    const b = await skippedEarlier("Lapu Lapu Divers");
+    const deps = { db, places, social: () => social };
+    expect(await retryListingsWithNewInfo(deps, { tenantId: b.tenantId })).toEqual({
+      checked: 1,
+      retried: 0,
+    });
+    expect(places.searches).toEqual([]);
+    // Looked at again only after a few hours.
+    await setAbout(b.tenantId, "Dive trips daily\n📍 Cebu City");
+    expect(await retryListingsWithNewInfo(deps, { tenantId: b.tenantId })).toEqual({
+      checked: 0,
+      retried: 0,
+    });
+    const later = { ...deps, now: new Date(Date.now() + 7 * 60 * 60 * 1000) };
+    expect(await retryListingsWithNewInfo(later, { tenantId: b.tenantId })).toEqual({
+      checked: 1,
+      retried: 1,
+    });
+    // Name and city, no owner-area bias.
+    expect(places.searches).toEqual(["Lapu Lapu Divers, Cebu City"]);
+    expect(places.searchInputs[0].regionCode).toBeUndefined();
+    const row = await listing(b.tenantId);
+    expect(row).toMatchObject({
+      state: "confirmed",
+      place_id: null,
+      answered_at: null,
+      search_city: "Cebu City",
+      text_searches: 1,
+    });
+    expect(row.retried_at).not.toBeNull();
+    expect(row.google_until).not.toBeNull();
+    // Business info's "to check" shows them (From Google); nothing is a fact until checked.
+    expect(pendingGoogleFacts(row).map((f) => f.key)).toEqual(
+      expect.arrayContaining(["hours", "address", "phone"]),
+    );
+    const { count } = await db
+      .from("kb_entries")
+      .select("id", { count: "exact", head: true })
+      .eq("tenant_id", b.tenantId)
+      .eq("found_source", "google_listing");
+    expect(count).toBe(0);
+    // No "Is this you?" anywhere.
+    expect((await loadKnowFaster(db, b.tenantId, "instagram"))?.ask ?? null).toBeNull();
+    const audit = await actions(b.tenantId);
+    expect(audit.find((a) => a.action === "listing_retried")?.details).toMatchObject({
+      reasons: ["city"],
+      by: "name_city",
+      result: "found",
+      from: "skipped",
+    });
+    expect(JSON.stringify(audit)).not.toMatch(/Cebu|Lapu/);
+    // Once: never again.
+    await setAbout(b.tenantId, "📍 Mandaue City");
+    const muchLater = { ...deps, now: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000) };
+    expect(await retryListingsWithNewInfo(muchLater, { tenantId: b.tenantId })).toEqual({
+      checked: 0,
+      retried: 0,
+    });
+    expect(places.searches).toHaveLength(1);
+  });
+
+  it("a weaker match adds nothing", async () => {
+    const places = new MockPlacesClient();
+    social.accountPosts = [];
+    const b = await skippedEarlier("Coral Cove Kayaks");
+    await setAbout(b.tenantId, "📍 Cebu City");
+    places.results.set("Coral Cove Kayaks, Cebu City", ["weak"]);
+    const card = (await places.placeDetails(
+      (await new MockPlacesClient().textSearch({ query: "Coral Cove Kayaks, Cebu City" }))[0],
+    ))!;
+    places.details.set("weak", { ...card, placeId: "weak", name: "Blue Lagoon Resort" });
+    await retryListingsWithNewInfo({ db, places, social: () => social }, { tenantId: b.tenantId });
+    const row = await listing(b.tenantId);
+    expect(row).toMatchObject({ state: "not_found", candidates: [], pending_facts: [] });
+    expect(row.retried_at).not.toBeNull();
+    expect(pendingGoogleFacts(row)).toEqual([]);
+  });
+
+  it("not during setup, not after 14 days, not past the cap", async () => {
+    const places = new MockPlacesClient();
+    const deps = { db, places, social: () => social };
+    const inSetup = await business("Setup Still Bakery", { about: "📍 Cebu City" });
+    await db.from("business_listings").insert({
+      tenant_id: inSetup.tenantId,
+      state: "not_found",
+      search_name: "Setup Still Bakery",
+    });
+    const old = await skippedEarlier("Old Try Bakery", {
+      created_at: new Date(Date.now() - 15 * 24 * 60 * 60 * 1000).toISOString(),
+    });
+    await setAbout(old.tenantId, "📍 Cebu City");
+    const capped = await skippedEarlier("Capped Bakery", { text_searches: 2 });
+    await setAbout(capped.tenantId, "📍 Cebu City");
+    for (const t of [inSetup, old, capped]) {
+      await retryListingsWithNewInfo(deps, { tenantId: t.tenantId });
+    }
+    expect(places.searches).toEqual([]);
   });
 });

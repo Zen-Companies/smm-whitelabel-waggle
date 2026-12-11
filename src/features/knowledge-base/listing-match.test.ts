@@ -15,7 +15,9 @@ import {
   nameMatches,
   phoneFromText,
   phoneMatches,
+  singular,
   strongNameMatch,
+  matchTokens,
   todayLine,
 } from "./listing-match";
 
@@ -51,12 +53,68 @@ describe("nameMatches", () => {
   ])("%s !~ %s", (a, b) => expect(nameMatches(a, b)).toBe(false));
 });
 
+describe("name variants (11 Dec)", () => {
+  it.each([
+    ["Zen Marine Charters LLC", "Zen Marine Charter"],
+    ["Zen Marine Charters", "Zen Marine Charters, Inc."],
+    ["Bloom & Stem", "Bloom and Stem"],
+    ["Bloom and Stem Florists", "Bloom & Stem Florist Pty Ltd"],
+    ["Café Olé 🌴", "Cafe Ole"],
+    ["Harbour Bean Café ☕️", "Harbour Bean Cafe Company"],
+    ["Sunny Side Bakeries", "Sunny Side Bakery"],
+    ["Müller Bäckerei GmbH", "Muller Backerei"],
+    ["J.R.'s Fish Tours", "JRs Fish Tour"],
+    ["Coral Reef Corporation", "Coral Reef Corp."],
+  ])("%s ~ %s (both rules)", (a, b) => {
+    expect(nameMatches(a, b)).toBe(true);
+    expect(strongNameMatch(a, b)).toBe(true);
+  });
+
+  it.each([
+    ["Zen Marine Charters", "Blue Fin Charters"],
+    ["Coral Reef Charters", "Coral Reef Restaurant"],
+    ["Blue Fin Tours", "Blue Water Tours"],
+    ["Sunny Side Café", "Sunny Days Bakery"],
+    ["Bloom & Stem", "Stem Cell Clinic"],
+    ["The Company", "Company Inc"],
+    ["Glass House", "Glas Haus"],
+  ])("%s !~ %s (either rule)", (a, b) => {
+    expect(nameMatches(a, b)).toBe(false);
+    expect(strongNameMatch(a, b)).toBe(false);
+  });
+
+  it("singular: the last word only, short and -ss words stay", () => {
+    expect(singular("charters")).toBe("charter");
+    expect(singular("bakeries")).toBe("bakery");
+    expect(singular("glass")).toBe("glass");
+    expect(singular("bus")).toBe("bus");
+    expect(singular("tours")).toBe("tour");
+    expect(matchTokens("Zen Marine Charters LLC")).toEqual(["zen", "marine", "charter"]);
+  });
+});
+
 describe("cityMatches and phoneMatches", () => {
   it("city in the address", () => {
     expect(cityMatches("Cebu City", "12 Gorordo Ave, Lahug, Cebu City")).toBe(true);
     expect(cityMatches("Cebu", "12 Gorordo Ave, Lahug, Cebu City")).toBe(true);
     expect(cityMatches("Makati", "12 Gorordo Ave, Lahug, Cebu City")).toBe(false);
     expect(cityMatches("Cebu", null)).toBe(false);
+  });
+
+  it("cityMatches: whole words anywhere in Google's address (11 Dec)", () => {
+    // A city that is any part of the address.
+    expect(cityMatches("Miami", "1200 Brickell Ave, Miami, FL 33131, USA")).toBe(true);
+    expect(cityMatches("Destin", "4 Harbor Blvd, Miramar Beach, Destin, FL 32550")).toBe(true);
+    expect(cityMatches("City of Makati", "Ayala Ave, Legazpi Village, Makati City")).toBe(true);
+    expect(cityMatches("St. Petersburg", "100 2nd Ave N, Saint Petersburg, FL 33701")).toBe(true);
+    expect(cityMatches("Fort Lauderdale", "5 Las Olas Blvd, Ft Lauderdale, FL")).toBe(true);
+    expect(cityMatches("Parañaque", "Aseana Ave, Paranaque, Metro Manila")).toBe(true);
+    // The staging case: the captions say Miami, Google's place is in Miramar Beach.
+    expect(cityMatches("Miami", "123 Harbor Blvd, Miramar Beach, FL 32550, USA")).toBe(false);
+    // A neighbourhood Google doesn't write: no distance check (it would need a geocode call).
+    expect(cityMatches("Lahug", "12 Gorordo Ave, Cebu City, 6000 Cebu")).toBe(false);
+    // Part of a word is not the city.
+    expect(cityMatches("Mia", "1200 Brickell Ave, Miami, FL")).toBe(false);
   });
   it("phones however they are written", () => {
     expect(phoneMatches("+63 917 555 0142", "0917 555 0142")).toBe(true);
@@ -256,5 +314,25 @@ describe("name-only (11 Dec): exactly one strong match", () => {
       kind: "none",
       plausible: 0,
     });
+  });
+
+  it("a permanently closed listing is never offered; a temporarily closed one is (11 Dec)", () => {
+    const closed = {
+      ...at("Zen Marine Charters", "old"),
+      businessStatus: "CLOSED_PERMANENTLY" as const,
+    };
+    const open = at("Zen Marine Charters", "new");
+    expect(judgeNameOnly("Zen Marine Charters", [closed])).toEqual({ kind: "none", plausible: 0 });
+    // The closed one doesn't count as a second plausible listing either.
+    expect(judgeNameOnly("Zen Marine Charters", [closed, open])).toMatchObject({
+      kind: "one",
+      place: { placeId: "new" },
+    });
+    const want = { name: "Sunny Side Bakery", city: "Cebu", phone: null };
+    expect(judge(want, [place({ businessStatus: "CLOSED_PERMANENTLY" })])).toEqual({
+      kind: "none",
+    });
+    expect(judge(want, [place({ businessStatus: "CLOSED_TEMPORARILY" })]).kind).toBe("one");
+    expect(judge(want, [place({ businessStatus: "OPERATIONAL" })]).kind).toBe("one");
   });
 });

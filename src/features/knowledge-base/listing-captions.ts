@@ -142,48 +142,64 @@ const plainCity = (s: string) =>
     .replace(/[^\p{L}]+/gu, " ")
     .trim();
 
+/** Captions that must agree on a city before Waggle searches with it (owner, 11 Dec). */
+export const CAPTION_CITY_MIN = 2;
+
 /**
- * Pure: the city the account's captions point to, newest caption first. A city the caption
- * states (📍, "Location:", "based in", or a US address line) wins over hashtags; hashtags count
- * only when they name a known city (in the owner's country when it's known), once per caption.
- * The city most captions give; a tie between two cities gives nothing.
+ * Pure: the city the account's captions point to, newest caption first. Only used when the
+ * profiles and bios give no city (theirs always wins). A caption counts once for a city, whether
+ * it states it (📍, "Location:", "based in", or a US address line) or tags it (a known city, in
+ * the owner's country when it's known). A city needs CAPTION_CITY_MIN captions (one trip post
+ * isn't home, 11 Dec). Captions that state a city are counted first; then stated and tagged
+ * together. A tie between two cities gives nothing.
  */
 export function cityFromCaptions(
   captions: readonly string[],
   opts: { country?: string | null } = {},
 ): { city: string; from: "caption_text" | "hashtag" } | null {
-  const stated = new Map<string, { city: string; votes: number }>();
-  const tagged = new Map<string, { city: string; votes: number }>();
-  const vote = (into: typeof stated, city: string) => {
+  type Votes = Map<string, { city: string; votes: number; stated: boolean }>;
+  const stated: Votes = new Map();
+  const any: Votes = new Map();
+  const vote = (into: Votes, city: string, isStated: boolean) => {
     const key = plainCity(city);
-    if (!key) return;
     const cur = into.get(key);
-    into.set(key, { city: cur?.city ?? city, votes: (cur?.votes ?? 0) + 1 });
+    into.set(key, {
+      city: cur?.city ?? city,
+      votes: (cur?.votes ?? 0) + 1,
+      stated: (cur?.stated ?? false) || isStated,
+    });
   };
   const country = opts.country?.toUpperCase() ?? null;
   for (const caption of captions) {
     if (!caption) continue;
+    // This caption's cities, each once: key → [name, stated].
+    const here = new Map<string, [string, boolean]>();
     // The address line first: "📍 Miami, Florida 32550" is Miami, not "Florida 32550".
     const said = cityFromAddressLine(caption) ?? cityFromText(caption);
-    if (said && !STATE_NAMES.has(said.toLowerCase()) && !/\d/.test(said)) vote(stated, said);
-    const seen = new Set<string>();
+    if (said && !STATE_NAMES.has(said.toLowerCase()) && !/\d/.test(said) && plainCity(said)) {
+      here.set(plainCity(said), [said, true]);
+    }
     for (const m of caption.matchAll(/#([\p{L}]{3,40})/gu)) {
       const city = cityFromHashtag(m[1]);
-      if (!city || (country && city.country !== country) || seen.has(city.name)) continue;
-      seen.add(city.name);
-      vote(tagged, city.name);
+      if (!city || (country && city.country !== country)) continue;
+      const key = plainCity(city.name);
+      if (key && !here.has(key)) here.set(key, [city.name, false]);
+    }
+    for (const [name, isStated] of here.values()) {
+      if (isStated) vote(stated, name, true);
+      vote(any, name, isStated);
     }
   }
-  const best = (from: typeof stated) => {
+  const best = (from: Votes) => {
     const all = [...from.values()].sort((a, b) => b.votes - a.votes);
-    if (!all.length) return null;
+    if (!all.length || all[0].votes < CAPTION_CITY_MIN) return null;
     if (all.length > 1 && all[1].votes === all[0].votes) return null;
-    return all[0].city;
+    return all[0];
   };
   const s = best(stated);
-  if (s) return { city: s, from: "caption_text" };
-  const h = best(tagged);
-  return h ? { city: h, from: "hashtag" } : null;
+  if (s) return { city: s.city, from: "caption_text" };
+  const a = best(any);
+  return a ? { city: a.city, from: a.stated ? "caption_text" : "hashtag" } : null;
 }
 
 // ---- the name ----------------------------------------------------------------------------------

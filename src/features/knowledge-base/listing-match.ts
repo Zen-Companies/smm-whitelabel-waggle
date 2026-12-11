@@ -28,20 +28,45 @@ const plain = (s: string) =>
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase()
     .replace(/&/g, " and ")
-    .replace(/[^a-z0-9]+/g, " ")
+    // Letters of any script and digits stay; punctuation, symbols and emojis go.
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 
-const FILLER = new Set(["the", "and", "co", "inc", "ltd", "llc", "corp", "official", "ph"]);
+// prettier-ignore
+const FILLER = new Set([
+  "the", "and", "official", "ph",
+  // Company forms (owner, 11 Dec): "Zen Marine Charters LLC" is Zen Marine Charters.
+  "co", "inc", "incorporated", "ltd", "limited", "llc", "corp", "corporation", "company", "pty",
+  "gmbh",
+]);
 
 export const nameTokens = (s: string) =>
   plain(s)
     .split(" ")
     .filter((t) => t && !FILLER.has(t));
 
+/** "charters" → "charter", "bakeries" → "bakery"; "glass", "bus" and short words stay. */
+export function singular(word: string): string {
+  if (word.length <= 3 || !/\p{L}$/u.test(word)) return word;
+  if (word.endsWith("ies") && word.length > 4) return `${word.slice(0, -3)}y`;
+  if (word.endsWith("s") && !/(ss|us|is)$/.test(word)) return word.slice(0, -1);
+  return word;
+}
+
+/**
+ * The words two names are compared on (11 Dec): nameTokens with the last word singular, so
+ * "Zen Marine Charters" and "Zen Marine Charter" are the same name.
+ */
+export const matchTokens = (s: string) => {
+  const t = nameTokens(s);
+  if (t.length) t[t.length - 1] = singular(t[t.length - 1]);
+  return t;
+};
+
 /** Same business name, give or take spacing, "the", "&" and an extra word. */
 export function nameMatches(want: string, got: string): boolean {
-  const a = nameTokens(want);
-  const b = nameTokens(got);
+  const a = matchTokens(want);
+  const b = matchTokens(got);
   if (!a.length || !b.length) return false;
   const ja = a.join("");
   const jb = b.join("");
@@ -54,14 +79,38 @@ export function nameMatches(want: string, got: string): boolean {
   return shared / new Set([...a, ...b]).size >= 0.6;
 }
 
-/** The city is in the listing's address ("Cebu City" in "…, Lahug, Cebu City"). */
+// Short forms place names are written with ("St. Petersburg", "Ft Lauderdale", "Mt Pleasant").
+const PLACE_WORDS: Record<string, string> = {
+  st: "saint",
+  ste: "sainte",
+  ft: "fort",
+  mt: "mount",
+  pt: "port",
+};
+
+const placeWords = (s: string) =>
+  plain(s)
+    .split(" ")
+    .filter(Boolean)
+    .map((w) => PLACE_WORDS[w] ?? w)
+    .join(" ");
+
+/**
+ * The city is in the listing's address, as whole words anywhere in it, any part of the address
+ * (owner, 11 Dec): "Cebu" in "…, Lahug, Cebu City", "St. Petersburg" in "…, Saint Petersburg, FL".
+ * "City" and "City of" are left out of the city. A neighbourhood Google doesn't write in the
+ * address doesn't match: telling it's within ~30 km would need the city's coordinates (a paid
+ * geocode call), so there is no distance check.
+ */
 export function cityMatches(city: string, address: string | null): boolean {
   if (!address) return false;
-  const c = plain(city)
+  const c = placeWords(city)
+    .replace(/^city of /, "")
     .replace(/\bcity\b/g, "")
+    .replace(/\s+/g, " ")
     .trim();
   if (c.length < 3) return false;
-  return ` ${plain(address)} `.includes(` ${c} `) || plain(address).includes(`${c} city`);
+  return ` ${placeWords(address)} `.includes(` ${c} `);
 }
 
 const digits = (s: string) => s.replace(/\D/g, "");
@@ -87,9 +136,15 @@ export function goodMatch(want: ListingWant, place: PlaceDetails): boolean {
   );
 }
 
+/**
+ * A listing Waggle may offer (11 Dec): not one Google marks permanently closed. A temporarily
+ * closed one is still the business (its address and phone are right), so it stays.
+ */
+export const offerable = (place: PlaceDetails) => place.businessStatus !== "CLOSED_PERMANENTLY";
+
 /** Decision 5 for the listings a search found (best first). */
 export function judge(want: ListingWant, places: PlaceDetails[]): Judgement {
-  const good = places.filter((p) => goodMatch(want, p)).slice(0, PICK_MAX);
+  const good = places.filter((p) => offerable(p) && goodMatch(want, p)).slice(0, PICK_MAX);
   if (good.length === 1) return { kind: "one", place: good[0] };
   if (good.length > 1) return { kind: "pick", places: good };
   return { kind: "none" };
@@ -101,8 +156,8 @@ export function judge(want: ListingWant, places: PlaceDetails[]): Judgement {
  * ("Zen Marine Charters" and "Zen Marine Charters LLC"). Stricter than nameMatches.
  */
 export function strongNameMatch(want: string, got: string): boolean {
-  const a = nameTokens(want);
-  const b = nameTokens(got);
+  const a = matchTokens(want);
+  const b = matchTokens(got);
   if (!a.length || !b.length) return false;
   if (a.join("") === b.join("")) return true;
   if (a.length < 2) return false;
@@ -119,9 +174,9 @@ export type NameOnlyJudgement =
  * listings ask nothing (no list to pick from without a city).
  */
 export function judgeNameOnly(name: string, places: PlaceDetails[]): NameOnlyJudgement {
-  const plausible = places.filter(
-    (p) => nameMatches(name, p.name) || strongNameMatch(name, p.name),
-  );
+  const plausible = places
+    .filter(offerable)
+    .filter((p) => nameMatches(name, p.name) || strongNameMatch(name, p.name));
   const strong = plausible.filter((p) => strongNameMatch(name, p.name));
   if (strong.length === 1 && plausible.length === 1) {
     return { kind: "one", place: strong[0], plausible: 1 };

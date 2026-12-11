@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { createGooglePlacesClient, DETAILS_FIELD_MASK, toPlaceDetails } from "./google";
+import {
+  createGooglePlacesClient,
+  DETAILS_FIELD_MASK,
+  placesTrouble,
+  toPlaceDetails,
+} from "./google";
 import { MockPlacesClient } from "./mock";
 import { resolvePlacesMode } from "./mode";
 import { PlacesError } from "./types";
@@ -123,6 +128,16 @@ describe("Place Details (New)", () => {
     await expect(client.placeDetails("a/../b")).rejects.toThrow();
     expect(fetch).toHaveBeenCalledTimes(1);
   });
+  it("businessStatus: asked for, read, and an unknown value is none (11 Dec)", () => {
+    expect(DETAILS_FIELD_MASK.split(",")).toContain("businessStatus");
+    expect(
+      toPlaceDetails({ ...google, businessStatus: "CLOSED_PERMANENTLY" })?.businessStatus,
+    ).toBe("CLOSED_PERMANENTLY");
+    expect(
+      toPlaceDetails({ ...google, businessStatus: "SOMETHING_NEW" })?.businessStatus,
+    ).toBeNull();
+    expect(toPlaceDetails(google)?.businessStatus).toBeNull();
+  });
   it("drops a website that isn't http(s), and a place with no name", () => {
     expect(toPlaceDetails({ ...google, websiteUri: "javascript:alert(1)" })?.website).toBeNull();
     expect(toPlaceDetails({ id: "ChIJa" })).toBeNull();
@@ -154,5 +169,61 @@ describe("MockPlacesClient", () => {
     expect(await m.textSearch({ query: "Bea's Nails, nowhere" })).toEqual([]);
     await m.textSearch({ query: "Zen Marine Charters", regionCode: "US" });
     expect(m.searchInputs.at(-1)).toEqual({ query: "Zen Marine Charters", regionCode: "US" });
+  });
+});
+
+describe("placesTrouble (staff alerts, 11 Dec)", () => {
+  const google = (code: number, status: string, reason: string, extra = "") =>
+    JSON.stringify({
+      error: { code, status, message: `x ${extra}`, details: [{ reason, metadata: { extra } }] },
+    });
+
+  it("a refused key, a disabled API or billing off: auth", () => {
+    expect(placesTrouble(400, google(400, "INVALID_ARGUMENT", "API_KEY_INVALID"))).toBe("auth");
+    expect(placesTrouble(403, google(403, "PERMISSION_DENIED", "SERVICE_DISABLED"))).toBe("auth");
+    expect(placesTrouble(403, google(403, "PERMISSION_DENIED", "BILLING_DISABLED"))).toBe("auth");
+    expect(placesTrouble(401, "")).toBe("auth");
+  });
+
+  it("429: the daily cap when the limit is per day, otherwise quota", () => {
+    expect(
+      placesTrouble(
+        429,
+        google(
+          429,
+          "RESOURCE_EXHAUSTED",
+          "RATE_LIMIT_EXCEEDED",
+          "SearchTextRequestsPerDayPerProject",
+        ),
+      ),
+    ).toBe("daily_cap");
+    expect(
+      placesTrouble(
+        429,
+        google(
+          429,
+          "RESOURCE_EXHAUSTED",
+          "RATE_LIMIT_EXCEEDED",
+          "SearchTextRequestsPerMinutePerProject",
+        ),
+      ),
+    ).toBe("quota");
+  });
+
+  it("a server error or a bad request isn't staff's to fix: none", () => {
+    expect(placesTrouble(500, "")).toBeNull();
+    expect(placesTrouble(400, google(400, "INVALID_ARGUMENT", "BAD_REQUEST"))).toBeNull();
+  });
+
+  it("the client throws it with the kind, and never Google's body", async () => {
+    const body = google(403, "PERMISSION_DENIED", "API_KEY_INVALID");
+    const client = createGooglePlacesClient({
+      apiKey: "k",
+      fetch: async () => new Response(body, { status: 403 }),
+    });
+    const err = await client.textSearch({ query: "Zen Marine Charters, Miami" }).catch((e) => e);
+    expect(err).toBeInstanceOf(PlacesError);
+    expect(err).toMatchObject({ status: 403, trouble: "auth" });
+    expect(String(err.message)).not.toMatch(/Zen|PERMISSION/);
   });
 });

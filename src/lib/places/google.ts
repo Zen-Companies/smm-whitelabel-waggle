@@ -1,5 +1,11 @@
 import { z } from "zod";
-import { PlacesError, type PlaceDetails, type PlacesClient } from "./types";
+import {
+  PlacesError,
+  type BusinessStatus,
+  type PlaceDetails,
+  type PlacesClient,
+  type PlacesTrouble,
+} from "./types";
 
 // Google Places API (New), read 10 Dec:
 // - Text Search (New): POST https://places.googleapis.com/v1/places:searchText, body
@@ -17,7 +23,11 @@ import { PlacesError, type PlaceDetails, type PlacesClient } from "./types";
 
 const BASE = "https://places.googleapis.com/v1";
 const TIMEOUT_MS = 5_000;
-/** Only the fields the board's card and Business info use (Enterprise + Atmosphere tier). */
+/**
+ * Only the fields the board's card and Business info use (Enterprise + Atmosphere tier). A call
+ * is billed at its highest field's tier (developers.google.com/maps/documentation/places/
+ * web-service/data-fields, read 11 Dec), so businessStatus (Pro) costs nothing more.
+ */
 export const DETAILS_FIELD_MASK = [
   "id",
   "displayName",
@@ -32,6 +42,7 @@ export const DETAILS_FIELD_MASK = [
   "takeout",
   "delivery",
   "editorialSummary",
+  "businessStatus",
 ].join(",");
 /** How many ids one search asks for: Waggle details 2 at most anyway. */
 export const SEARCH_PAGE_SIZE = 5;
@@ -78,9 +89,41 @@ const detailsSchema = z.object({
   takeout: z.boolean().optional(),
   delivery: z.boolean().optional(),
   editorialSummary: localized.optional(),
+  // An unknown status reads as none, never as a parse failure.
+  businessStatus: z.string().max(40).optional(),
 });
 
+const STATUSES = new Set<BusinessStatus>([
+  "OPERATIONAL",
+  "CLOSED_TEMPORARILY",
+  "CLOSED_PERMANENTLY",
+]);
+
 type Fetch = typeof fetch;
+
+/**
+ * Pure: what a failed Google call means for staff (11 Dec), from its status and error body
+ * (Google's error model: { error: { code, status, message, details: [{ reason, metadata }] } }).
+ * 401/403 and an invalid key: auth (wrong key, API not enabled, billing off). 429 or
+ * RESOURCE_EXHAUSTED: daily_cap when the limit is a per-day one, otherwise quota. Anything else
+ * (a 5xx, a timeout) is null: no alert.
+ */
+export function placesTrouble(status: number, body: string): PlacesTrouble | null {
+  const text = body.slice(0, 4000);
+  if (status === 401 || status === 403 || /API_KEY_INVALID|API_KEY_EXPIRED/.test(text)) {
+    return "auth";
+  }
+  if (status === 429 || /RESOURCE_EXHAUSTED/.test(text)) {
+    return /per[\s_-]?day|PerDay|daily/i.test(text) ? "daily_cap" : "quota";
+  }
+  return null;
+}
+
+/** A failed call as a PlacesError; Google's body is read for its kind, never kept or logged. */
+async function failure(res: Response, what: string): Promise<PlacesError> {
+  const body = await res.text().catch(() => "");
+  return new PlacesError(`${what} failed`, res.status, placesTrouble(res.status, body));
+}
 
 /** Google's answer as our PlaceDetails, or null when it has no name to show. */
 export function toPlaceDetails(json: unknown): PlaceDetails | null {
@@ -104,6 +147,9 @@ export function toPlaceDetails(json: unknown): PlaceDetails | null {
     delivery: d.delivery ?? null,
     summary: d.editorialSummary?.text?.trim() || null,
     hours: d.regularOpeningHours?.weekdayDescriptions ?? [],
+    businessStatus: STATUSES.has(d.businessStatus as BusinessStatus)
+      ? (d.businessStatus as BusinessStatus)
+      : null,
   };
 }
 
@@ -131,7 +177,7 @@ export function createGooglePlacesClient(opts: { apiKey: string; fetch?: Fetch }
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
-      if (!res.ok) throw new PlacesError(`text search failed`, res.status);
+      if (!res.ok) throw await failure(res, "text search");
       const parsed = searchSchema.safeParse(await res.json());
       if (!parsed.success) throw new PlacesError("text search did not parse");
       return (parsed.data.places ?? []).map((p) => p.id);
@@ -144,7 +190,7 @@ export function createGooglePlacesClient(opts: { apiKey: string; fetch?: Fetch }
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
       if (res.status === 404) return null;
-      if (!res.ok) throw new PlacesError(`place details failed`, res.status);
+      if (!res.ok) throw await failure(res, "place details");
       return toPlaceDetails(await res.json());
     },
   };
