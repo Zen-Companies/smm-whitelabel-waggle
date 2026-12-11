@@ -6,9 +6,10 @@ import { connectAccount, ConnectTrouble } from "@/features/accounts";
 import { platformLabel } from "@/lib/social/platforms";
 import { appSwitchTip, connectHint } from "@/lib/social/connect-hints";
 import { connectFirstAccount } from "./actions";
+import { ExitLink } from "./exit-link";
 import { ConnectSubmit } from "./connect-pending";
 import { didntConnectTitle, type ConnectProblem } from "./first-connect";
-import { switchSteps } from "./connect-help";
+import { beforeConnectChecks, switchSteps } from "./connect-help";
 import { PRIMARY, QUIET, SECONDARY } from "./setup-frame";
 import { OkLine, PROGRESS_SAVED, StepRow } from "@/features/auth";
 import { HelpButton } from "@/features/feedback";
@@ -16,8 +17,8 @@ import { HelpButton } from "@/features/feedback";
 // Setup step 1's states around leaving for a sign-in (board "Setup, start to finish", approved
 // 23 Nov): "Before you connect", what came back wrong, and Free with its account used.
 
-/** Instagram and Facebook: where a personal account fails, so Waggle says what to sign in with. */
-export const BEFORE_CONNECT = new Set<string>(["instagram", "facebook"]);
+/** Instagram, Facebook and TikTok: Waggle says what to sign in with first (connect-help). */
+export { BEFORE_CONNECT } from "./connect-help";
 
 function Bee({ width = 30 }: { width?: number }) {
   return (
@@ -52,18 +53,20 @@ function ConnectForm({
 export function BeforeConnect({
   platform,
   hasBrand,
-  ios = false,
+  phone = false,
+  started = null,
 }: {
   platform: string;
   hasBrand: boolean;
-  /** On an iPhone: Instagram's "come back to this tab" tip. */
-  ios?: boolean;
+  /** On a phone: the "come back to this tab" tip for Instagram, Facebook and TikTok (9 Dec). */
+  phone?: boolean;
+  /** Opened from "Finish on my computer": the line saying it started on the phone (9 Dec). */
+  started?: string | null;
 }) {
   const label = platformLabel(platform);
-  const tip = appSwitchTip(platform, ios);
   // The account this platform needs: the same line as its tile (connect-hints, from Zernio's
   // docs). It said "business or creator account" for every platform, Instagram's rule (7 Dec).
-  const needs = connectHint(platform)?.needs ?? null;
+  const { checks, tip } = beforeConnectChecks(platform, label, phone);
   return (
     <section aria-labelledby="before-connect-title" className="flex flex-col gap-4">
       <span className="bee-bob self-center">
@@ -72,17 +75,14 @@ export function BeforeConnect({
       <h2 id="before-connect-title" className="font-display pr-8 text-[22px] font-semibold">
         Before you connect {label}
       </h2>
+      {started && <p className="text-ink-2 -mt-2 text-sm">{started}</p>}
       <ul className="border-line bg-surface flex flex-col gap-2 rounded-xl border px-4 py-3 text-sm">
-        {needs && (
-          <li className="flex items-center gap-2">
+        {checks.map((check) => (
+          <li key={check} className="flex items-center gap-2">
             <StateMark state="working" />
-            <span>{needs}</span>
+            <span>{check}</span>
           </li>
-        )}
-        <li className="flex items-center gap-2">
-          <StateMark state="working" />
-          <span>Log in to your business’s {label}, the one customers message</span>
-        </li>
+        ))}
       </ul>
       {tip && <p className="text-ink-2 text-[13px]">{tip}</p>}
       {/* HIG (7 Dec): on a phone the main action full width, "Pick another" full width under
@@ -90,8 +90,10 @@ export function BeforeConnect({
           Pick another · Continue on the right, the same height, corners and weight. */}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
         <ConnectTrouble className="order-3 self-start whitespace-nowrap sm:order-1 sm:mr-auto sm:self-center" />
+        {/* Replace (onboarding audit, 10 Dec): Back after Pick another doesn't reopen this. */}
         <Link
           href="/connect"
+          replace
           scroll={false}
           className={`${SECONDARY} order-2 w-full whitespace-nowrap sm:w-auto`}
         >
@@ -131,8 +133,9 @@ export function FreeFullCard({
         {n(soloAccounts)}.
       </p>
       {/* The plan picker (board "The Free flow", screen 8), not a pop-up over setup. */}
+      {/* M1 (owner, 11 Dec): the Solo offer is onboarding's plan screen (S31), not this one. */}
       <Link
-        href="/connect-more"
+        href="/connect-more?from=dms"
         scroll={false}
         className={buttonVariants({ variant: "secondary" })}
       >
@@ -145,9 +148,9 @@ export function FreeFullCard({
 /** Setup's way out, in a problem box: /today, or /catch-up on Free (no dashboard, 2 Dec). */
 function FinishLaterLink({ href }: { href: string }) {
   return (
-    <Link href={href} className={QUIET}>
+    <ExitLink how="finish_later" to={href} className={QUIET}>
       Finish later
-    </Link>
+    </ExitLink>
   );
 }
 
@@ -194,12 +197,12 @@ const PROBLEM_BOX =
   "border-line bg-surface flex flex-col items-center gap-3 rounded-2xl border px-5 py-6 text-center";
 
 /**
- * What this platform needs before connecting (7 Dec), and on an iPhone the Instagram tip: under a
+ * What this platform needs before connecting (7 Dec), and on a phone the app tip (9 Dec): under a
  * failed or cancelled connect, so the owner sees why before trying again.
  */
-function NeedsHint({ platform, ios }: { platform: string; ios: boolean }) {
+function NeedsHint({ platform, phone }: { platform: string; phone: boolean }) {
   const detail = connectHint(platform)?.detail;
-  const tip = appSwitchTip(platform, ios);
+  const tip = appSwitchTip(platform, phone);
   if (!detail && !tip) return null;
   return (
     <div className="bg-subtle text-ink-2 flex w-full max-w-[440px] flex-col gap-1 rounded-xl px-3.5 py-2.5 text-left text-[13px]">
@@ -224,13 +227,13 @@ export function ConnectProblemBox({
   problem,
   hasBrand,
   finishHref = "/today",
-  ios = false,
+  phone = false,
 }: {
   problem: Exclude<ConnectProblem, { kind: "free-full" }>;
   hasBrand: boolean;
   finishHref?: string;
-  /** On an iPhone: Instagram's and Threads' "come back to this tab" tip. */
-  ios?: boolean;
+  /** On a phone: the "come back to this tab" tip (Instagram, Threads, Facebook, TikTok). */
+  phone?: boolean;
 }) {
   if (problem.kind === "message") {
     return (
@@ -258,7 +261,7 @@ export function ConnectProblemBox({
           {didntConnectTitle(problem.platform, problem.reason)}
         </h2>
         <p className="text-ink-2 max-w-[440px] text-sm">{problem.body}</p>
-        <NeedsHint platform={problem.platform} ios={ios} />
+        <NeedsHint platform={problem.platform} phone={phone} />
         <GetHelp />
         <span className="flex flex-wrap items-center justify-center gap-3">
           <Link href="/connect" className={QUIET}>
@@ -354,7 +357,7 @@ export function ConnectProblemBox({
         <h2 className="font-display text-[22px] leading-tight font-semibold">
           {label} sign-in was cancelled
         </h2>
-        <NeedsHint platform={problem.platform} ios={ios} />
+        <NeedsHint platform={problem.platform} phone={phone} />
         <span className="flex flex-wrap items-center justify-center gap-3">
           <Link href="/connect" className={QUIET}>
             Connect another platform

@@ -19,6 +19,7 @@ import {
   openBrand,
 } from "@/features/tenants";
 import { ASK_FIRST_IDS, CUSTOM_MAX, isCustomTopic, withAskFirstFloor } from "@/lib/ask-first";
+import { markOnboardingDone } from "@/lib/setup/onboarding";
 import { writeAudit } from "@/lib/audit";
 import { markSetupPassed } from "@/lib/setup/passed";
 import { getSocialProvider } from "@/lib/social";
@@ -67,10 +68,10 @@ export async function saveSetupScreen(screen: unknown): Promise<void> {
 }
 
 /**
- * Step 1 on /welcome for an organization with no business yet: make it (named later, from the
- * connected profile or by the owner: decision 6), open it, then the usual connect.
+ * The organization's first business, made on the first Connect (or "Set up with your AI anyway"):
+ * "My business", named later. Returns its id, or null when the organization already has one.
  */
-export async function connectFirstAccount(formData: FormData): Promise<void> {
+async function makeFirstBrand(opts: { zernio: boolean }): Promise<string | null> {
   const [user, org] = await Promise.all([getCurrentUser(), getOpenOrg()]);
   if (!org || !can(org.role, "brands.add")) redirect("/connect");
   const supabase = await createServerSupabase();
@@ -79,35 +80,55 @@ export async function connectFirstAccount(formData: FormData): Promise<void> {
     .select("id")
     .eq("organization_id", org.id)
     .limit(1);
-  if (!brands?.length) {
-    const db = getServiceClient();
-    const { data, error } = await db.rpc("create_brand_in_org", {
-      p_org: org.id,
-      p_actor: user.id,
-      p_name: PENDING_BRAND_NAME,
-    });
-    const tenantId = data?.[0]?.tenant_id;
-    if (error || !tenantId) {
-      Sentry.captureException(error ?? new Error("create_brand returned nothing"));
-      redirect("/connect?connect_error=unavailable");
-    }
-    await db.from("tenants").update({ name_pending: true }).eq("id", tenantId);
-    await writeAudit(db, {
-      tenantId,
-      action: "brand_created_for_connect",
-      actor: user.id,
-      details: { organizationId: org.id },
-    });
+  if (brands?.length) return null;
+  const db = getServiceClient();
+  const { data, error } = await db.rpc("create_brand_in_org", {
+    p_org: org.id,
+    p_actor: user.id,
+    p_name: PENDING_BRAND_NAME,
+  });
+  const tenantId = data?.[0]?.tenant_id;
+  if (error || !tenantId) {
+    Sentry.captureException(error ?? new Error("create_brand returned nothing"));
+    redirect("/connect?connect_error=unavailable");
+  }
+  await db.from("tenants").update({ name_pending: true }).eq("id", tenantId);
+  await writeAudit(db, {
+    tenantId,
+    action: "brand_created_for_connect",
+    actor: user.id,
+    details: { organizationId: org.id, ...(opts.zernio ? {} : { for: "ai_setup" }) },
+  });
+  if (opts.zernio) {
     try {
       await ensureZernioProfile({ db, social: getSocialProvider }, tenantId);
     } catch (e) {
       // connectAccount links the profile again.
       Sentry.captureException(e, { extra: { tenantId } });
     }
-    await openBrand(tenantId);
   }
+  await openBrand(tenantId);
+  return tenantId;
+}
+
+/**
+ * Step 1 on /connect for an organization with no business yet: make it (named later, from the
+ * connected profile or by the owner: decision 6), open it, then the usual connect.
+ */
+export async function connectFirstAccount(formData: FormData): Promise<void> {
+  await makeFirstBrand({ zernio: true });
   formData.set("back", "/connect");
   await connectAccount(formData);
+}
+
+/**
+ * "Set up with your AI anyway" (approved 30 Nov) from Connect, when connecting was skipped or
+ * failed: the business is made if there's none yet (its Zernio profile waits for the first
+ * connect), then the choice.
+ */
+export async function setUpWithAiAnyway(): Promise<void> {
+  await makeFirstBrand({ zernio: false });
+  redirect("/setup?screen=teach");
 }
 
 export interface SendState {
@@ -269,6 +290,15 @@ export async function finishSetup(formData: FormData): Promise<void> {
     topicsFor: (kind) => withAskFirstFloor(chosen, kind),
     skipped: false,
   });
+  // Finishing setup ends onboarding (staging QA, 10 Dec): without it the onboarding gate sent the
+  // end card's "Go to Today" straight back to setup, and a paid owner could never leave.
+  await markOnboardingDone(getServiceClient(), {
+    tenantId: tenant.id,
+    how: "setup_done",
+    userId: tenant.userId,
+  }).catch((e: unknown) =>
+    Sentry.captureException(e, { extra: { tenantId: tenant.id, step: "onboarding_setup_done" } }),
+  );
   redirect("/setup?screen=done");
 }
 
@@ -292,6 +322,13 @@ export async function skipSetupAnswers(): Promise<void> {
     actor: tenant.userId,
     details: { from: "step2" },
   });
+  // Skip for now leaves setup for the Inbox: a Finish later (owner, 10 Dec), or the onboarding
+  // gate would send them straight back here.
+  await markOnboardingDone(getServiceClient(), {
+    tenantId: tenant.id,
+    how: "finish_later",
+    userId: tenant.userId,
+  }).catch(() => false);
   redirect(WELCOME_HREF);
 }
 

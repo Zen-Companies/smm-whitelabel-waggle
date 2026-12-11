@@ -25,8 +25,12 @@ describe("section links", () => {
     expect(insightsHref("work", { period: 7 })).toBe("/insights/work?period=7");
     expect(inboxHref()).toBe("/inbox");
     expect(inboxHref("ignored", { item: "a", by: undefined })).toBe("/inbox/hidden?item=a");
-    expect(automationsHref()).toBe("/teach/automations");
-    expect(automationsHref("comments")).toBe("/teach/automations/comments");
+    expect(automationsHref()).toBe("/automations");
+    expect(automationsHref("mine")).toBe("/automations?view=mine");
+    expect(automationsHref("new")).toBe("/automations/new");
+    expect(automationsHref("chat", { followups: "on" }, "#follow-ups")).toBe(
+      "/automations?followups=on#follow-ups",
+    );
     expect(businessInfoHref("new")).toBe("/teach/business-info?topic=new");
   });
 });
@@ -47,13 +51,28 @@ describe("legacyPath", () => {
     expect(old("/leads?lead=9")).toBe("/contacts/leads?lead=9");
     expect(old("/leads/export")).toBe("/contacts/leads/export");
     expect(old("/knowledge-base?topic=new")).toBe("/teach/business-info?topic=new");
-    expect(old("/automations?kind=comments&x=1")).toBe("/teach/automations/comments?x=1");
-    expect(old("/automations")).toBe("/teach/automations");
+    expect(old("/automations?kind=comments&x=1")).toBe("/automations?view=mine&x=1");
     expect(old("/lab")).toBe("/teach/lab");
     expect(old("/analytics")).toBe("/insights");
     expect(old("/analytics?section=work&period=7")).toBe("/insights/work?period=7");
     expect(old("/analytics?section=nope")).toBe("/insights");
     expect(old("/analytics/posts.csv?period=30")).toBe("/insights/posts.csv?period=30");
+  });
+
+  it("Automations' own page (11 Dec): old Teach Waggle addresses forward to /automations", () => {
+    expect(old("/teach/automations")).toBe("/automations");
+    expect(old("/teach/automations/")).toBe("/automations");
+    expect(old("/teach/automations?view=mine")).toBe("/automations?view=mine");
+    expect(old("/teach/automations?followups=on")).toBe("/automations?followups=on");
+    expect(old("/teach/automations/new")).toBe("/automations/new");
+    expect(old("/teach/automations/comments")).toBe("/automations?view=mine");
+    expect(old("/teach/automations/flows?view=chat")).toBe("/automations?view=mine");
+    expect(old("/teach/automations?kind=links")).toBe("/automations?view=mine");
+    expect(old("/automations")).toBeNull();
+    expect(old("/automations?view=mine")).toBeNull();
+    expect(old("/automations/new")).toBeNull();
+    expect(old("/teach")).toBeNull();
+    expect(old("/teach/automationsx")).toBeNull();
   });
 
   it("forwards ?section= and ?tab=", () => {

@@ -12,7 +12,13 @@ async function Body({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
   const saved = typeof params.saved === "string" ? params.saved : null;
   // ?new=1: another post by hand (decision 6: Free owners keep posting to their 1 account).
-  return <FirstPostPage savedId={saved} fresh={params.new === "1"} />;
+  return (
+    <FirstPostPage
+      savedId={saved}
+      fresh={params.new === "1"}
+      connect={typeof params.connect === "string" ? params.connect : null}
+    />
+  );
 }
 
 /**

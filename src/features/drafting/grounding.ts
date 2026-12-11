@@ -1,6 +1,8 @@
 // Safety net for CLAUDE.md rule 8 (drafts use only KB facts): after the model answers, any
 // amount, percentage or contact detail in the reply must appear in the retrieved KB facts.
 // If not, the draft goes to the owner (needsHuman) instead of out.
+// 2026-12-09.1 (replies read the post): a comment's post caption is the owner's own words, so an
+// amount or percentage in it counts as grounded too. Contact details still come only from the KB.
 
 const AMOUNT =
   /(?:₱|php|\$|usd|p(?=\d))\s?\d[\d,]*(?:\.\d+)?|\d[\d,]*(?:\.\d+)?\s?(?:pesos?|php)\b/gi;
@@ -16,9 +18,12 @@ export type GroundingIssue =
 export function groundingIssues(
   reply: string,
   facts: { content: string; title: string }[],
+  /** The owner's own post caption, for a comment: its amounts and percentages count. */
+  postCaption?: string | null,
 ): GroundingIssue[] {
   const kb = facts.map((f) => `${f.title} ${f.content}`).join(" ");
-  const kbDigits = new Set((kb.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map(digits));
+  const numbers = `${kb} ${postCaption ?? ""}`;
+  const kbDigits = new Set((numbers.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map(digits));
   const kbLower = kb.toLowerCase();
   const kbPhoneDigits = kb.replace(/[^\d]/g, "");
   const issues = new Set<GroundingIssue>();

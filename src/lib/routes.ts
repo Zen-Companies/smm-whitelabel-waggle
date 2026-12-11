@@ -1,13 +1,14 @@
 // Where each page and section lives (routes, 16 Nov): places are paths, filters stay `?`.
 //
 //   /contacts (People) · /contacts/people · /contacts/leads · /contacts/ad-leads · /contacts/broadcasts
-//   /teach (Overview) · /teach/business-info · /teach/automations/<kind> · /teach/lab
+//   /teach (Overview) · /teach/business-info · /teach/lab
+//   /automations (Chat) · /automations?view=mine (My automations) · /automations/new
 //   /inbox (For you) · /inbox/answered · /inbox/hidden          (?item= ?by= ?q= stay query)
 //   /insights (Overview) · /insights/work · /insights/posts · /insights/audience   (?period= …)
 //   /settings (Connected accounts) · /settings/<section>
 //   /orgs/settings (Team) · /orgs/settings/<section>
 //
-// The old addresses (?section=, ?tab=, /leads, /knowledge-base, /automations, /lab, /analytics)
+// The old addresses (?section=, ?tab=, /leads, /knowledge-base, /teach/automations, /lab, /analytics)
 // forward here through `legacyPath`, used by the proxy. Pure.
 
 /** Request header the proxy sets to the page asked for (pathname and query). */
@@ -22,6 +23,8 @@ export const SETTINGS_SECTIONS = [
   "accounts",
   "notifications",
   "business",
+  // Ignore a person (approved 9 Dec): Settings › Ignored people, under the business.
+  "ignored",
   "ai-assistants",
   "whatsapp",
   "phone",
@@ -98,8 +101,42 @@ function legacyInboxTab(value: string | null): InboxTabKey {
 export const TEACH_BUSINESS_INFO = "/teach/business-info";
 export const TEACH_LAB = "/teach/lab";
 
-export function automationsHref(kind?: string): string {
-  return kind ? `/teach/automations/${encodeURIComponent(kind)}` : "/teach/automations";
+/**
+ * Automations has its own page (board "RAutomationsPage", approved 11 Dec), no longer a Teach
+ * Waggle tab: the chat (bare), My automations (`?view=mine`) and Build one step by step (/new).
+ */
+export const AUTOMATIONS = "/automations";
+export type AutomationsView = "chat" | "mine" | "new";
+
+export function automationsHref(view: AutomationsView = "chat", query?: Query, hash = ""): string {
+  if (view === "new") return withQuery(`${AUTOMATIONS}/new`, query, hash);
+  return withQuery(AUTOMATIONS, view === "mine" ? { view: "mine", ...query } : query, hash);
+}
+
+/** The old kind tabs' names (/teach/automations/comment, ?kind=flows…): all open My automations. */
+export const OLD_AUTOMATION_KINDS = ["comment", "comments", "flows", "sequences", "links"] as const;
+
+/**
+ * Pure: where an old Automations address lives now. /teach/automations[/…] and the older
+ * /automations?kind= move to /automations, keeping the query (?view, ?followups; the browser
+ * keeps #follow-ups). Null for an address that's already current.
+ */
+function legacyAutomationsPath(path: string, search: URLSearchParams): string | null {
+  const TEACH = "/teach/automations";
+  if (path === AUTOMATIONS) {
+    if (!search.has("kind")) return null;
+    return automationsHref("mine", rest(search, ["kind", "view"]));
+  }
+  if (path !== TEACH && !path.startsWith(`${TEACH}/`)) return null;
+  const sub = path.slice(TEACH.length + 1);
+  if (!sub) {
+    if (search.has("kind")) return automationsHref("mine", rest(search, ["kind", "view"]));
+    return withQuery(AUTOMATIONS, rest(search, []));
+  }
+  if ((OLD_AUTOMATION_KINDS as readonly string[]).includes(sub)) {
+    return automationsHref("mine", rest(search, ["view"]));
+  }
+  return withQuery(`${AUTOMATIONS}/${sub}`, rest(search, []));
 }
 
 export function businessInfoHref(topic?: string): string {
@@ -140,9 +177,8 @@ export function legacyPath(pathname: string, search: URLSearchParams): string | 
   if (path === "/leads/export") return withQuery(`${CONTACTS_LEADS}/export`, rest(search, []));
 
   if (path === "/knowledge-base") return withQuery(TEACH_BUSINESS_INFO, rest(search, []));
-  if (path === "/automations") {
-    return withQuery(automationsHref(search.get("kind") ?? undefined), rest(search, ["kind"]));
-  }
+  const automations = legacyAutomationsPath(path, search);
+  if (automations) return automations;
   if (path === "/lab") return withQuery(TEACH_LAB, rest(search, []));
 
   if (path === "/analytics" || path === "/analytics/posts.csv") {

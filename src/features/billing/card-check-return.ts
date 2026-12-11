@@ -1,4 +1,5 @@
 import "server-only";
+import { markFreeMonthOnboardingDone } from "@/lib/setup/onboarding";
 import { getServiceClient } from "@/lib/supabase/service";
 import { auditOrg, loadBilling } from "./billing-store";
 import { checkFreeMonthCard } from "./card-check";
@@ -79,5 +80,14 @@ export async function cardCheckReturnPath(input: {
     await auditOrg(db, orgId, "billing.card_refused_shown", input.userId, { session: sessionId });
     return no;
   }
+  // Onboarding P6 (owner, 11 Dec): the free month started, so onboarding is finished (the webhook
+  // does it too, whichever lands first). Never in the way of the page.
+  await markFreeMonthOnboardingDone(db, { organizationId: orgId, userId: input.userId }).catch(
+    (e: unknown) =>
+      console.error("billing: ending onboarding on the free month failed", {
+        orgId,
+        error: e instanceof Error ? e.message : "unknown",
+      }),
+  );
   return ok;
 }

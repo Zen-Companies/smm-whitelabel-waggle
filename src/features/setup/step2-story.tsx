@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useFormStatus } from "react-dom";
 import { Clock, Lock, MessageCircle, Plus, Star } from "lucide-react";
 import {
+  useCallback,
   useEffect,
   useMemo,
   useReducer,
@@ -29,18 +30,23 @@ import { OnboardingSteps } from "./onboarding-steps";
 import { SetupLoading } from "@/components/app/setup-loading";
 import { dmsLanding, type StartPath } from "./start-path";
 import { skipSetupAnswers } from "./actions";
+import { ExitLink } from "./exit-link";
 import { MarkMissedSeen } from "./missed-seen";
 import { MissedDms } from "./missed-dms";
 import { ReadAgainCard } from "./read-again";
-import type { ReadAgain } from "./reading";
+import { resultsProgress, type ReadAgain } from "./reading";
 import { BeeDivider } from "./bee-divider";
 import { AddPlatformButton, MoreAccounts } from "./more-accounts";
 import { TrustBadge } from "./trust-badge";
 import { WaggleHandles } from "./waggle-handles";
 import { PRIMARY, QUIET, ScreenButton, ScreenTitle } from "./setup-frame";
-import { messagesOffShown } from "./quiet-path";
+import { messagesOffShown, resultsGate } from "./quiet-path";
 import { MessagesOffView, MessagesReadingView } from "./messages-off";
 import { QuietView, type QuietScreen } from "./quiet-view";
+import type { OnItsOwnData } from "./on-its-own-data";
+import type { KnowFasterView } from "@/features/knowledge-base/know-faster-data";
+import type { ListingHold } from "@/features/knowledge-base/listing-hold";
+import { OnItsOwnView, SwitchedOnLine } from "./on-its-own-view";
 import {
   answerableLine,
   bandDelays,
@@ -126,6 +132,21 @@ export interface Step2StoryProps {
    * when the read found fewer than 5 messages. Null: today's results.
    */
   quiet?: QuietScreen | null;
+  /**
+   * Automations round 2 (approved 9 Dec): "Waggle can do these on its own", after the choice on
+   * both paths, until the owner answers it. Null: skipped (answered, or nothing fits).
+   */
+  onItsOwn?: OnItsOwnData | null;
+  /**
+   * Know the business faster (board RKnowFaster, 10 Dec): while reading, "Is this you?", the
+   * website question and "What Waggle knows so far". Null: nothing to show.
+   */
+  know?: KnowFasterView | null;
+  /**
+   * The reading screen waits for the Google search (owner, 11 Dec): the server's hold when the
+   * page was rendered (listing-hold.ts). The poll fetches the page again when it moves.
+   */
+  hold?: ListingHold;
 }
 
 const REDUCE = "(prefers-reduced-motion: reduce)";
@@ -158,6 +179,22 @@ export function Step2Story(props: Step2StoryProps) {
 
   // Reduced motion keeps the loader (still) while reading, and skips it once read.
   const shown: Scene = reduced && !reading ? "results" : currentScene(scenes, state.at);
+  // Onboarding PA (owner, 11 Dec): a question open on the reading screen when the read finishes
+  // keeps the screen ("Your results are ready") until it's answered or put off with Not now.
+  const [questionOpen, setQuestionOpen] = useState(false);
+  // Answered or put off (Not now) on this visit: a reload asks again (PA).
+  const [questionPutOff, setQuestionPutOff] = useState(false);
+  const wasOpen = useRef(false);
+  const onQuestion = useCallback((open: boolean) => {
+    if (wasOpen.current && !open) setQuestionPutOff(true);
+    wasOpen.current = open;
+    setQuestionOpen(open);
+  }, []);
+  // The reading screen waits for the Google search (owner, 11 Dec), as the server says: an
+  // "asking" with no card to show (the questions failed to load) never holds the screen.
+  const hold = props.hold ?? "go";
+  const listing: ListingHold = hold === "asking" && !props.know?.ask ? "go" : hold;
+  const gate = resultsGate({ readDone: !reading, questionOpen, listing, questionPutOff });
   const running = shown !== "results" && !state.paused;
 
   useEffect(() => {
@@ -195,12 +232,19 @@ export function Step2Story(props: Step2StoryProps) {
 
   return (
     <div className="flex flex-1 flex-col gap-3.5">
-      {shown === "reading" && p ? (
+      {(shown === "reading" || gate === "ready" || gate === "holding") && p ? (
         // Walter's Scan (combined onboarding, 5 Dec): the step bar, the waggle-dance loader with
         // its rotating lines, and our number tiles counting up. One narrow column.
         <div className="mx-auto flex w-full max-w-[608px] flex-col gap-4">
           <ScanTop platformId={p.platform} platform={props.platform} />
-          <ScanLoader initial={p} platform={props.platform} handle={props.handle} />
+          <ScanLoader
+            initial={p}
+            platform={props.platform}
+            handle={props.handle}
+            know={props.know}
+            ready={gate === "ready"}
+            onQuestion={onQuestion}
+          />
         </div>
       ) : (
         <div className="part-in flex flex-col gap-3.5">
@@ -214,10 +258,12 @@ export function Step2Story(props: Step2StoryProps) {
 /** "Your page is quiet"'s Skip: Free adds another account, others go on to step 3. */
 function QuietSkip({ props }: { props: Step2StoryProps }) {
   // Part 3: Skip on Q1 opens Q1a "Pick up where you left off" (Free's home, /catch-up).
+  // Free's Skip goes home, so it's a way out (owner, 10 Dec: Go to my home ends onboarding); as a
+  // plain link the onboarding gate would bring them straight back here.
   return props.freeAsk ? (
-    <Link href="/catch-up" className={`${SKIP} no-underline`}>
+    <ExitLink how="go_home" to="/catch-up" className={SKIP}>
       Skip
-    </Link>
+    </ExitLink>
   ) : (
     <ScreenButton to={props.into3} className={SKIP}>
       Skip
@@ -238,7 +284,11 @@ function Results({
   const [picked, setPicked] = useState<StartPath | null>(null);
   // "Skip, use what's new from now" under Read again (owner, 7 Dec).
   const [skippedReread, setSkippedReread] = useState(false);
-  const p = props.progress;
+  // Automations round 2: answered here (how many were switched on), before the refresh.
+  const [decided, setDecided] = useState<number | null>(null);
+  // Onboarding P3: the numbers from the same "done" check that switched the screen, never the
+  // page's older copy for a moment.
+  const p = resultsProgress(useReading()?.progress, props.progress);
   // Onboarding fix 4: Instagram kept the messages private: not "quiet" on comments alone. The
   // third result of the scan (combined onboarding, 5 Dec), under the step bar.
   if (!props.readBefore && p && messagesOffShown(p)) {
@@ -265,10 +315,24 @@ function Results({
         </div>
       );
     }
+    // Automations round 2 (approved 9 Dec): "Waggle can do these on its own", then the path.
+    if (props.onItsOwn && decided === null) {
+      return (
+        <OnItsOwnView
+          screen={props.onItsOwn.screen}
+          accountId={props.onItsOwn.accountId}
+          top={<ScanTop platformId={p.platform} platform={props.platform} />}
+          onDone={setDecided}
+        />
+      );
+    }
+    // "✓ 2 automations are on" on the next screen (unchanged from here).
+    const onLine = decided ? <SwitchedOnLine on={decided} /> : null;
     if (path === "dms" && dmsLanding(p.waiting) === "nothing") {
       return (
         <div className="mx-auto flex w-full max-w-[608px] flex-1 flex-col gap-4">
           <ScanTop platformId={p.platform} platform={props.platform} third="Answer them" />
+          {onLine}
           {props.freeAsk && <MarkMissedSeen waiting={p.waiting} visit="first" />}
           <NothingToCatchUp
             progress={p}
@@ -279,7 +343,12 @@ function Results({
       );
     }
     if (path === "engagement" && props.quiet) {
-      return <QuietView screen={props.quiet} skip={<QuietSkip props={props} />} fromChoice />;
+      return (
+        <>
+          {onLine}
+          <QuietView screen={props.quiet} skip={<QuietSkip props={props} />} fromChoice />
+        </>
+      );
     }
     // Picked engagement, its screen still on the way (the page loads it again with the pick):
     // the loading bee, never the older results flashing first (owner, 7 Dec).
@@ -287,6 +356,7 @@ function Results({
       return (
         <div className="mx-auto flex w-full max-w-[608px] flex-1 flex-col gap-4">
           <ScanTop platformId={p.platform} platform={props.platform} />
+          {onLine}
           <SetupLoading />
         </div>
       );
@@ -294,18 +364,21 @@ function Results({
     // DMs with 5 or more waiting: Walter's 5 What you missed (combined onboarding, part 2).
     if (path === "dms") {
       return (
-        <MissedDms
-          firstName={props.firstName}
-          brandName={props.brandName}
-          platformId={p.platform}
-          platform={props.platform}
-          locked={props.locked}
-          dms={props.pastDms ? props.closeToday : props.dmsOpen}
-          comments={props.commentsOpen}
-          closeToday={props.pastDms}
-          more={props.more}
-          onFree={!!props.freeAsk}
-        />
+        <>
+          {onLine}
+          <MissedDms
+            firstName={props.firstName}
+            brandName={props.brandName}
+            platformId={p.platform}
+            platform={props.platform}
+            locked={props.locked}
+            dms={props.pastDms ? props.closeToday : props.dmsOpen}
+            comments={props.commentsOpen}
+            closeToday={props.pastDms}
+            more={props.more}
+            onFree={!!props.freeAsk}
+          />
+        </>
       );
     }
   }
@@ -315,6 +388,20 @@ function Results({
   // Read before elsewhere, combined flow on (owner, 7 Dec): read it again (the scan, then the
   // choice with numbers), or skip to Walter's choice without numbers. Never a dead end.
   if (props.readBefore && props.choice) {
+    // "Get on top of my DMs" (owner, 10 Dec): stays in onboarding on 5a, as a DMs pick with little
+    // waiting does, in its read-before form (nothing was read, so no numbers).
+    if ((props.choice.startPath ?? picked) === "dms") {
+      return (
+        <div className="mx-auto flex w-full max-w-[608px] flex-1 flex-col gap-4">
+          <OnboardingSteps current={2} />
+          <NothingToCatchUp
+            progress={null}
+            platform={props.platform}
+            homeHref={props.choice.homeHref}
+          />
+        </div>
+      );
+    }
     const again = props.readAgain;
     const line = again
       ? `${again.line} New messages land in your Inbox from now on.`
@@ -340,7 +427,7 @@ function Results({
       <div className="mx-auto flex w-full max-w-[608px] flex-col gap-4">
         <OnboardingSteps current={2} />
         <NoReadChoice
-          homeHref={props.choice.homeHref}
+          onDms={() => setPicked("dms")}
           top={
             <>
               <p className="text-ink-2 text-[14px]">{line}</p>

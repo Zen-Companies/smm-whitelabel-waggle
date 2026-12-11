@@ -16,8 +16,15 @@ describe("headerExit", () => {
   it("offers Finish later on the other setup pages", () => {
     expect(headerExit("/setup/first-post")).toBe("finish-later");
     expect(headerExit("/catch-up")).toBe("finish-later");
-    expect(headerExit("/connect-more")).toBe("finish-later");
     expect(headerExit("")).toBe("finish-later");
+  });
+});
+
+describe("headerExit on the plan screens (onboarding P5)", () => {
+  it("leaves the plan screens and the checkout to their own way out", () => {
+    expect(headerExit("/connect-more")).toBe("none");
+    expect(headerExit("/connect-more?from=exit")).toBe("none");
+    expect(headerExit("/checkout?plan=solo")).toBe("none");
   });
 });
 

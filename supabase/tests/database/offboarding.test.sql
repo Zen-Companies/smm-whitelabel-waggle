@@ -35,6 +35,8 @@ select is(
        'catch_ups',
        -- deleted by the tenants_forget_purged_connect_attempts trigger (Fix 1, 24 Nov)
        'connect_attempts',
+       -- deleted by the tenants_forget_purged_connect_finish_links trigger (phone rescue, 9 Dec)
+       'connect_finish_links',
        -- deleted by the tenants_forget_purged_inbox_rows trigger (Inbox by sender, 26 Nov)
        'inbox_reads',
        -- deleted by the tenants_forget_purged_weekly_checks trigger (weekly check-up, 26 Nov)
@@ -45,6 +47,12 @@ select is(
        'setup_post_ideas',
        -- deleted by the tenants_forget_purged_business_requests trigger (Talk to us, 5 Dec)
        'business_requests',
+       -- deleted by the tenants_forget_purged_ai_setup trigger (Set up with your AI, 30 Nov)
+       'setup_items', 'voice_profiles',
+       -- deleted by the tenants_forget_purged_automation_holds trigger (Teach redesign, 10 Dec)
+       'automation_holds',
+       -- deleted by the tenants_forget_purged_business_listings trigger (Know faster, 10 Dec)
+       'business_listings',
        -- kept: costs and the audit trail
        'ai_usage', 'audit_log',
        -- kept: feedback stays with the person (its tenant_id is set null if the brand row goes)

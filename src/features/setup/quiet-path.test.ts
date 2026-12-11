@@ -12,7 +12,6 @@ import {
   questionsOver,
   quietCopy,
   READ_QUESTIONS,
-  RESULTS_WAIT_MS,
   resultsGate,
   marksRow,
   POSTING_PLATFORMS,
@@ -158,53 +157,40 @@ describe("choosePath (the board's Which path table)", () => {
 });
 
 describe("resultsGate (when the results show)", () => {
-  const started = "2026-12-04T10:00:00Z";
-  const t = (ms: number) => Date.parse(started) + ms;
-  const one = withAnswer({}, { question: "want", value: "brand" }, at);
-  const all = withAnswer(
-    withAnswer(one, { question: "often", value: null }, at),
-    { question: "reach", value: "online" },
-    at,
-  );
-  const gate = (o: Partial<Parameters<typeof resultsGate>[0]>) =>
-    resultsGate({
-      readDone: true,
-      startedAt: started,
-      now: t(10_000),
-      answers: {},
-      answering: false,
-      ...o,
-    });
-
   it("never before the read is done", () => {
-    expect(gate({ readDone: false, answers: all, now: t(RESULTS_WAIT_MS * 3) })).toBe("reading");
-    expect(gate({ readDone: false, answers: {}, now: t(RESULTS_WAIT_MS * 3) })).toBe("reading");
+    expect(resultsGate({ readDone: false, questionOpen: false })).toBe("reading");
+    expect(resultsGate({ readDone: false, questionOpen: true })).toBe("reading");
   });
-  it("never while a chip answer is being saved", () => {
-    expect(gate({ answering: true, answers: all })).toBe("ready");
-    expect(gate({ answering: true, answers: {}, now: t(RESULTS_WAIT_MS * 2) })).toBe("ready");
-    expect(gate({ answering: true, readDone: false, answers: all })).toBe("reading");
+  it("a question open when the read is done holds the screen: Your results are ready", () => {
+    expect(resultsGate({ readDone: true, questionOpen: true })).toBe("ready");
   });
-  it("at once when all 3 are answered or skipped, even before 45 s", () => {
-    expect(gate({ answers: all, now: t(5_000) })).toBe("results");
+  it("answered or Not now (nothing open): the results", () => {
+    expect(resultsGate({ readDone: true, questionOpen: false })).toBe("results");
   });
-  it("once the read is done, the ready line shows at once (before 45 s)", () => {
-    expect(gate({ answers: {}, now: t(7_000) })).toBe("ready");
-    expect(gate({ answers: one, now: t(7_000) })).toBe("ready");
+});
+
+describe("resultsGate waits for the Google search (11 Dec)", () => {
+  const done = { readDone: true, questionOpen: false };
+  it("search pending: holds the reading screen (no question, no new words)", () => {
+    expect(resultsGate({ ...done, listing: "pending" })).toBe("holding");
   });
-  it("an owner who tapped an answer is never moved on by itself", () => {
-    expect(gate({ answers: one, now: t(RESULTS_WAIT_MS) })).toBe("ready");
-    expect(gate({ answers: one, now: t(RESULTS_WAIT_MS * 10) })).toBe("ready");
-    const skipped = withAnswer({}, { question: "want", value: null }, at);
-    expect(gate({ answers: skipped, now: t(RESULTS_WAIT_MS * 10) })).toBe("ready");
+  it("search asking: Is this you? shows and holds (Your results are ready)", () => {
+    expect(resultsGate({ ...done, listing: "asking" })).toBe("ready");
+    expect(resultsGate({ ...done, questionOpen: true, listing: "asking" })).toBe("ready");
   });
-  it("touched nothing: moves on at 45 s after the read started (Waggle guesses)", () => {
-    expect(gate({ answers: {}, now: t(RESULTS_WAIT_MS - 1) })).toBe("ready");
-    expect(gate({ answers: {}, now: t(RESULTS_WAIT_MS) })).toBe("results");
+  it("search not_found or skipped, or the 20 s ran out (server says go): the results", () => {
+    expect(resultsGate({ ...done, listing: "go" })).toBe("results");
   });
-  it("no start time known: no wait for an owner who touched nothing", () => {
-    expect(gate({ startedAt: null, answers: {} })).toBe("results");
-    expect(gate({ startedAt: null, answers: one })).toBe("ready");
+  it("answered or Not now on this visit: the results, even while still asking", () => {
+    expect(resultsGate({ ...done, listing: "asking", questionPutOff: true })).toBe("results");
+  });
+  it("after a reload (nothing put off yet): an unanswered Is this you? shows again", () => {
+    expect(resultsGate({ ...done, listing: "asking", questionPutOff: false })).toBe("ready");
+  });
+  it("still reading: the reading screen whatever the search does", () => {
+    expect(resultsGate({ readDone: false, questionOpen: false, listing: "pending" })).toBe(
+      "reading",
+    );
   });
 });
 

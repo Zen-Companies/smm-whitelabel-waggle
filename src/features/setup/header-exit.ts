@@ -10,6 +10,9 @@ export function headerExit(path: string): HeaderExit {
   const p = (path.split("?")[0] ?? "").replace(/\/$/, "") || "/";
   if (p === "/connect") return "sign-out";
   if (p === "/setup") return "none";
+  // Onboarding P5 (11 Dec): the plan screens and the checkout have their own way out ("Not now,
+  // stay on Free", or Not now on the exit plan screen, where onboarding has ended already).
+  if (p === "/connect-more" || p === "/checkout") return "none";
   return "finish-later";
 }
 

@@ -19,20 +19,19 @@ import { parseProgress, POLL_MS } from "@/features/catch-up/progress-schema";
 import type { CatchUpProgress } from "@/features/catch-up";
 import { STRIP_DAYS, type StripDay } from "./day-strip";
 import { DayStripView } from "./day-strip-view";
-import {
-  readingHealth,
-  readingTiles,
-  STARTING_READ_MS,
-  statAccent,
-  type ReadingHealth,
-} from "./reading";
-import { QUIET, ScreenTitle, StatRow } from "./setup-frame";
+import { readingHealth, readingTiles, statAccent, type ReadingHealth } from "./reading";
+import { QUIET, StatRow } from "./setup-frame";
+import type { ListingHold } from "@/features/knowledge-base/listing-hold";
 
 const PROGRESS_URL = "/api/catch-up/progress";
 const STRIP_URL = "/api/setup/strip";
 /** While reading, the page's parts 2 and 3 are fetched again this often (they fill in live). */
 const REFRESH_MS = 10_000;
 const count = z.number().int().min(0);
+/** Onboarding P1: where the Google listing and website stand, sent with the poll. */
+const knowStampSchema = z.object({ knowStamp: z.string().max(200).nullable() });
+/** The reading screen waits for the Google search (11 Dec): the server's hold, with the poll. */
+const holdSchema = z.object({ hold: z.enum(["pending", "asking", "go"]) });
 const stripSchema = z.object({
   days: z.array(z.object({ dms: count, comments: count, noReply: count })).length(STRIP_DAYS),
 });
@@ -59,10 +58,16 @@ export const useReading = (): Reading | null => useContext(ReadingContext);
 export function ReadingProvider({
   initial,
   days: initialDays,
+  hold = "go",
   children,
 }: {
   initial: CatchUpProgress | null;
   days: StripDay[];
+  /**
+   * The server's hold for the Google search when the page was rendered (listing-hold.ts). The
+   * screen follows the page's own; the poll asks for the page again when the server's moves.
+   */
+  hold?: ListingHold;
   children: ReactNode;
 }) {
   const router = useRouter();
@@ -70,9 +75,18 @@ export function ReadingProvider({
   const [days, setDays] = useState(initialDays);
   const [health, setHealth] = useState<ReadingHealth>("ok");
   const [round, setRound] = useState(0);
+  // The poll's latest hold; the page's (rendered) one is `hold`.
+  const [liveHold, setLiveHold] = useState(hold);
+  const renderedHold = useRef(hold);
+  useEffect(() => {
+    renderedHold.current = hold;
+  }, [hold]);
   const catchUpId = initial?.catchUpId ?? null;
   const phase = progress?.phase ?? null;
-  const polling = catchUpId !== null && phase !== "ready" && health === "ok";
+  // Once the read is done, the poll goes on only while the screen waits for the Google search
+  // (at most LISTING_WAIT_MS, on the server's clock).
+  const waiting = liveHold === "pending" || hold === "pending";
+  const polling = catchUpId !== null && (phase !== "ready" || waiting) && health === "ok";
 
   useEffect(() => {
     if (!polling) return;
@@ -80,12 +94,37 @@ export function ReadingProvider({
     let lastChangeAt = Date.now();
     let lastSeen = "";
     let lastRefresh = Date.now();
+    let lastStamp: string | null | undefined;
     const id = setInterval(async () => {
       try {
         const res = await fetch(PROGRESS_URL, { cache: "no-store" });
         if (!res.ok) throw new Error(String(res.status));
-        const next = parseProgress(await res.json());
+        const body: unknown = await res.json();
+        const next = parseProgress(body);
         failures = 0;
+        // Onboarding P1 (11 Dec): the Google or website step moved ("Is this you?" or the website
+        // question is ready, or answered): the page fetches its questions again at once.
+        const stamp = knowStampSchema.safeParse(body);
+        let refreshed = false;
+        if (stamp.success) {
+          const changed = lastStamp !== undefined && stamp.data.knowStamp !== lastStamp;
+          lastStamp = stamp.data.knowStamp;
+          if (changed) {
+            refreshed = true;
+            lastRefresh = Date.now();
+            router.refresh();
+          }
+        }
+        // The server's hold moved from the page's (the search ended, or the 20 s ran out): the
+        // page is fetched again, so "Is this you?" or the results come with it.
+        const held = holdSchema.safeParse(body);
+        if (held.success) {
+          setLiveHold(held.data.hold);
+          if (held.data.hold !== renderedHold.current && !refreshed) {
+            lastRefresh = Date.now();
+            router.refresh();
+          }
+        }
         if (next && next.catchUpId === catchUpId) {
           const seen = JSON.stringify(next);
           if (seen !== lastSeen) {
@@ -240,47 +279,5 @@ export function ReadingTiles({
       label="What Waggle found"
       compact={compact}
     />
-  );
-}
-
-/**
- * Step 2 in the moment between the account's connect and its read starting (the webhook saves the
- * account, then starts the catch-up): shows reading, and fetches the page again every 2 s until
- * the read shows up (then the story opens with its reading scene). Stops after a couple of minutes
- * (the server then stops calling it "starting").
- */
-export function StartingRead({
-  handle,
-  days,
-  now,
-}: {
-  handle: string;
-  days: StripDay[];
-  /** ISO time the page was rendered. */
-  now: string;
-}) {
-  const router = useRouter();
-  useEffect(() => {
-    const id = setInterval(() => router.refresh(), POLL_MS);
-    const stop = setTimeout(() => clearInterval(id), STARTING_READ_MS);
-    return () => {
-      clearInterval(id);
-      clearTimeout(stop);
-    };
-  }, [router]);
-  return (
-    <>
-      <ScreenTitle title="Reading your last 30 days…" sub="About two minutes." />
-      <div className="flex flex-col gap-3" role="status" aria-live="polite">
-        <p className="text-ink-2 text-[13.5px]">
-          {handle} is connected. Not the right account?{" "}
-          <Link href="/settings/accounts" className="link-inline">
-            Switch
-          </Link>
-        </p>
-        <DayStripView days={days} now={now} progress={0} />
-        <span className="text-ink-3 text-[12.5px]">Starting to read…</span>
-      </div>
-    </>
   );
 }

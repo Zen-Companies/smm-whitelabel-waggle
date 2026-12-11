@@ -4,6 +4,7 @@ import * as Sentry from "@sentry/nextjs";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { writeAudit } from "@/lib/audit";
+import { reopensOnboarding } from "@/lib/setup/onboarding";
 import { getTenantFor } from "@/features/tenants";
 import { getServiceClient } from "@/lib/supabase/service";
 import { startPathSchema } from "./start-path";
@@ -27,11 +28,32 @@ export async function pickStartPathAction(input: unknown): Promise<{ ok: boolean
   if (!tenant) return { ok: false };
   const db = getServiceClient();
   try {
+    const { data: before, error: readError } = await db
+      .from("tenants")
+      .select("onboarding_done_how, setup_done_at")
+      .eq("id", tenant.id)
+      .single();
+    if (readError) throw new Error(`tenants onboarding lookup failed: ${readError.message}`);
+    // Back on the choice after leaving for the app (onboarding audit, 10 Dec): onboarding again.
+    // Never once setup is finished (staging QA, 10 Dec): there's nothing left to lead them through.
+    const reopen = reopensOnboarding(before.onboarding_done_how, !!before.setup_done_at);
     const { error } = await db
       .from("tenants")
-      .update({ start_path: parsed.data.path, start_path_at: new Date().toISOString() })
+      .update({
+        start_path: parsed.data.path,
+        start_path_at: new Date().toISOString(),
+        ...(reopen ? { onboarding_done_at: null, onboarding_done_how: null } : {}),
+      })
       .eq("id", tenant.id);
     if (error) throw new Error(`tenants start_path update failed: ${error.message}`);
+    if (reopen) {
+      await writeAudit(db, {
+        tenantId: tenant.id,
+        action: "onboarding_reopened",
+        actor: tenant.userId,
+        details: { from: parsed.data.from, path: parsed.data.path },
+      });
+    }
     await writeAudit(db, {
       tenantId: tenant.id,
       action: "start_path_picked",

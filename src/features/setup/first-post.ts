@@ -366,6 +366,22 @@ export function otherPlaces(connected: readonly string[]): { platform: string; l
   return EVERYWHERE.filter((e) => !connected.includes(e.platform)).map((e) => ({ ...e }));
 }
 
+/**
+ * Onboarding P10 (owner, 11 Dec): back from the free month's checkout opened by "+ Add" on the
+ * post's preview (?connect=<platform>), the first post carries on connecting that platform. Pure:
+ * the platform to connect now, or null (no card yet, not one to add, or connected already).
+ */
+export function resumeConnect(input: {
+  connect: unknown;
+  noCard: boolean;
+  connected: readonly string[];
+}): string | null {
+  if (input.noCard || typeof input.connect !== "string") return null;
+  return otherPlaces(input.connected).some((o) => o.platform === input.connect)
+    ? input.connect
+    : null;
+}
+
 /** ?from= on the plan page when "+ Add" was tapped on the post's preview: Back returns to it. */
 export const FIRST_POST_FROM = "first-post";
 

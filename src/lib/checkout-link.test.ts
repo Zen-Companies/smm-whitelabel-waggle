@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   afterSignupPath,
+  googleSignupNext,
   isSignupStartPath,
   isStartCheckoutPath,
   loginForStart,
@@ -67,5 +68,20 @@ describe("the site's plan cards (/signup?plan=, 25 Nov)", () => {
     );
     expect(signupPlanHref({ plan: "team" }, null)).toBe("/signup");
     expect(signupPlanHref({ plan: "team", ref: "abc" }, null)).toBe("/signup?ref=abc");
+  });
+});
+
+describe("Sign up with Google comes back to (onboarding audit, 10 Dec)", () => {
+  it("setup's first page by default, never sign-in's Settings", () => {
+    expect(googleSignupNext(undefined, undefined)).toBe("/connect");
+  });
+  it("the plan's setup page when a plan rode in", () => {
+    expect(googleSignupNext("team", undefined)).toBe("/connect?start=team");
+    expect(googleSignupNext("solo", "/invite/abc")).toBe("/connect?start=solo");
+  });
+  it("the page that sent them (an invite) otherwise", () => {
+    expect(googleSignupNext(undefined, "/invite/abcdefghijklmnopqrstuvwxyz")).toBe(
+      "/invite/abcdefghijklmnopqrstuvwxyz",
+    );
   });
 });

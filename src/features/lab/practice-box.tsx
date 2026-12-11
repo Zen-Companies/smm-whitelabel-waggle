@@ -1,12 +1,14 @@
 "use client";
 
 import { Check, Clock3, Plus } from "lucide-react";
+import Link from "next/link";
 import { useActionState, useState } from "react";
 import { shortTime } from "@/components/app/time";
 import { BeeBody } from "@/components/app/bee";
 import { BeeCarrying, TryCombs } from "@/components/app/bee-setup";
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
+import { automationsHref } from "@/lib/routes";
 import {
   runRecentMessages,
   saveCorrection,
@@ -265,6 +267,27 @@ function ResultCard({ tried }: { tried: PracticeTry }) {
         <p className="bg-subtle rounded-[16px_16px_16px_4px] px-3.5 py-2.5">{tried.text}</p>
       </div>
       <Outcome card={tried.card} message={tried} />
+      {tried.triggers?.length ? (
+        <div className="flex flex-col gap-1.5">
+          <span className="flex items-center justify-between gap-3">
+            <span className="meta">Your automations would also send</span>
+            {/* Automations has its own page (board "RAutomationsPage", 11 Dec). */}
+            <Link href={automationsHref("mine")} className="action-link with-arrow text-sm">
+              Automations
+            </Link>
+          </span>
+          {tried.triggers.map((t) => (
+            <p key={t.name} className="bg-subtle rounded-xl px-3.5 py-2.5 text-sm">
+              <b className="font-semibold">{t.name}</b>
+              {t.dm
+                ? `: a DM, “${t.dm}”`
+                : t.publicReply
+                  ? `: a public reply, “${t.publicReply}”`
+                  : ""}
+            </p>
+          ))}
+        </div>
+      ) : null}
       {tried.card.tone !== "error" && <Feedback key={tried.id} tried={tried} />}
     </article>
   );

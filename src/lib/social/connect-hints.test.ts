@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { appSwitchTip, CONNECT_HINTS, connectHint, isIosAgent } from "./connect-hints";
+import {
+  appSwitchTip,
+  CONNECT_HINTS,
+  connectHint,
+  isIosAgent,
+  isPhoneAgent,
+} from "./connect-hints";
 import { CONNECTABLE, hasSetupCard, PLATFORM_IDS, PLATFORMS } from "./platforms";
 
 const hints = Object.entries(CONNECT_HINTS).flatMap(([id, h]) => (h ? [[id, h] as const] : []));
@@ -40,11 +46,27 @@ describe("connect hints", () => {
 });
 
 describe("appSwitchTip", () => {
-  it("tips iPhone owners on Instagram and Threads only", () => {
-    expect(appSwitchTip("threads", true)).toMatch(/come back to this tab/);
-    expect(appSwitchTip("instagram", true)).not.toBeNull();
-    expect(appSwitchTip("facebook", true)).toBeNull();
-    expect(appSwitchTip("instagram", false)).toBeNull();
+  it("tips every phone on Instagram, Threads, Facebook and TikTok, naming each app", () => {
+    expect(appSwitchTip("instagram", true)).toBe(
+      "Tip: if Instagram opens its own app, come back to this tab to finish.",
+    );
+    expect(appSwitchTip("threads", true)).toBe(
+      "Tip: if Instagram opens its own app, come back to this tab to finish.",
+    );
+    expect(appSwitchTip("facebook", true)).toBe(
+      "Tip: if Facebook opens its own app, come back to this tab to finish.",
+    );
+    expect(appSwitchTip("tiktok", true)).toBe(
+      "Tip: if TikTok opens its own app, come back to this tab to finish.",
+    );
+  });
+
+  it("says nothing on a computer, or for platforms without an app switch", () => {
+    for (const p of ["instagram", "facebook", "tiktok", "threads"]) {
+      expect(appSwitchTip(p, false)).toBeNull();
+    }
+    expect(appSwitchTip("linkedin", true)).toBeNull();
+    expect(appSwitchTip("myspace", true)).toBeNull();
   });
 
   it("knows an iPhone", () => {
@@ -53,5 +75,24 @@ describe("appSwitchTip", () => {
     ).toBe(true);
     expect(isIosAgent("Mozilla/5.0 (Linux; Android 14)")).toBe(false);
     expect(isIosAgent(null)).toBe(false);
+  });
+
+  it("knows a phone: iPhone, iPad and Android, not a computer", () => {
+    expect(
+      isPhoneAgent("Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) Version/18.1 Safari"),
+    ).toBe(true);
+    expect(isPhoneAgent("Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X)")).toBe(true);
+    expect(
+      isPhoneAgent(
+        "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36",
+      ),
+    ).toBe(true);
+    expect(
+      isPhoneAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0"),
+    ).toBe(false);
+    expect(
+      isPhoneAgent("Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 Safari"),
+    ).toBe(false);
+    expect(isPhoneAgent(null)).toBe(false);
   });
 });

@@ -41,7 +41,7 @@ export const ACCOUNTS_HREF = "/settings/accounts";
 /** Settings, Team with the invite form's Email focused. */
 export const INVITE_HREF = "/settings/team#invite-email";
 /** Automations with the follow-ups card switched on, its message ready to check. */
-export const FOLLOW_UPS_HREF = "/teach/automations?followups=on#follow-ups";
+export const FOLLOW_UPS_HREF = "/automations?followups=on#follow-ups";
 
 const TOPIC: Record<WorkerBeeTopic, string> = { faq: "questions", lead: "leads" };
 

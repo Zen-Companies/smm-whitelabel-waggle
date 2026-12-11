@@ -21,6 +21,8 @@ export { loadSetupConnected, loadSetupStrip } from "./setup-data";
 export { buildBusinessProfiles, buildProfileAfterConnect } from "./profile-run";
 // What customers wanted, in plain words (also the weekly check-up's "What people wanted", 26 Nov).
 export { setupTopic, TOPIC_LABEL } from "./topics";
+// The business type from the profile (Automations' Inbox suggestions, 10 Dec).
+export { kindFromProfile } from "./starter";
 export type { SetupTopic } from "./topics";
 // Card-first onboarding, after the card (approved 30 Nov).
 export { FreeMonthStarted } from "./free-month-started";
@@ -38,6 +40,10 @@ export { NewPlatformView } from "./new-platform-view";
 export { freeGate } from "./missed-visit";
 // The setup header (owner, 7 Dec): its way out and when the organization switcher shows.
 export { headerExit, showsOrgSwitcher } from "./header-exit";
+// The ways out of onboarding (owner, 10 Dec): Finish later and Go to my home.
+export { ExitLink } from "./exit-link";
+export { BackGuard } from "./back-guard";
+export { HeaderExitView } from "./header-exit-view";
 // Combined onboarding, part 4 (approved 5 Dec): a Free owner's Today is Walter's Free home.
 export { FreeTodayOr } from "./free-today";
 
@@ -53,3 +59,7 @@ export { areInLine } from "./dms-path";
 
 // Combined onboarding, part 3 (approved 5 Dec): lane 3, Get more engagement, and the Free home.
 export { EngagementPlanView, engagementCheckoutHref } from "./engagement-plan-view";
+// Set up with your AI (approved 30 Nov): the choice, connect your AI, live, review, paste.
+export { setUpWithAiAnyway } from "./actions";
+export { saveVoice } from "./ai-actions";
+export { VoiceCardTeach } from "./voice-teach";

@@ -27,7 +27,8 @@ import {
   grantReferralRewards,
   sendTrialReminders,
 } from "@/features/billing";
-import { sendQuietLeadFollowUps } from "@/features/automations";
+import { armPostWords, sendQuietLeadFollowUps } from "@/features/automations";
+import { syncAccountAutomations } from "@/features/automations/server";
 import { pruneCalls } from "@/features/mcp";
 import { purgeDueBrands } from "@/features/offboarding";
 import { sweepIdleOrgs } from "@/features/idle";
@@ -35,7 +36,15 @@ import { escalateClosingDmWindows } from "@/features/approvals";
 import { runWeeklyChecks, scheduleMondayChecks, sendWeeklyEmails } from "@/features/weekly";
 import { getProductionSteps, pollFacebookReviews, processDueItems } from "@/features/inbox";
 import { publishQueuedPosts, scheduleRepeats, settleMockPosts } from "@/features/publishing";
-import { embedPendingEntries, findFactsAfterConnect } from "@/features/knowledge-base";
+import {
+  dropOldGoogleDetails,
+  embedPendingEntries,
+  findFactsAfterConnect,
+  findListingsAfterConnect,
+  retryListingsWithNewInfo,
+  readPendingWebsites,
+  settleUnansweredListings,
+} from "@/features/knowledge-base";
 import {
   buildBusinessProfiles,
   buildProfileAfterConnect,
@@ -45,8 +54,10 @@ import {
 import { getClassifier } from "@/lib/classifier";
 import { createDeadline } from "@/lib/jobs";
 import { getLlmClientOrNull } from "@/lib/llm";
+import { getPlacesClient } from "@/lib/places";
 import { getSocialProvider, resolveSocialProviderMode } from "@/lib/social";
 import { getServiceClient } from "@/lib/supabase/service";
+import { getFetchDeps } from "@/lib/web-read";
 
 // Called every minute by pg_cron + pg_net with `Authorization: Bearer CRON_SECRET` (§7.2).
 // 60 s max so runs don't overlap; the deadline stops claiming at 45 s.
@@ -109,6 +120,15 @@ export async function POST(request: Request): Promise<Response> {
       shouldContinue: () => deadline.remainingMs() > 15_000,
     });
     if (resolveSocialProviderMode(process.env) === "mock") await settleMockPosts(db);
+    // Automations round 2 (9 Dec): a live post's own comment word becomes its Zernio automation.
+    const postWords = await armPostWords({
+      db,
+      social: getSocialProvider,
+      shouldContinue: () => deadline.remainingMs() > 15_000,
+    }).catch((e: unknown) => {
+      Sentry.captureException(e);
+      return { error: true };
+    });
     // Posts Round 5: each repeat whose planned post has gone out gets its next one.
     const repeats = await scheduleRepeats({
       db,
@@ -130,6 +150,16 @@ export async function POST(request: Request): Promise<Response> {
       db,
       social: getSocialProvider,
       shouldContinue: () => deadline.remainingMs() > 15_000,
+    });
+    // Teach redesign part 3 (decision 12): a disconnected account's automations stop; on
+    // reconnect the ones that were on go back on (the webhook only stored the status).
+    const accountAutomations = await syncAccountAutomations({
+      db,
+      social: getSocialProvider,
+      shouldContinue: () => deadline.remainingMs() > 15_000,
+    }).catch((e: unknown) => {
+      Sentry.captureException(e);
+      return { error: true };
     });
     // First connect (19 Nov): the 30-day catch-up of comments and DMs, a slice per run.
     const catchUp = await runCatchUps({
@@ -164,6 +194,54 @@ export async function POST(request: Request): Promise<Response> {
       social: getSocialProvider,
       shouldContinue: () => deadline.remainingMs() > 20_000,
     }).catch((e: unknown) => {
+      Sentry.captureException(e);
+      return { error: true };
+    });
+    // Know the business faster (10 Dec): first connects the kick missed get their Google search,
+    // websites waiting are read, and Google's details 30 days after a search are dropped.
+    // One per run (staging QA, 10 Dec): a search can take ~20 s; the kick at connect does the rest.
+    const listings = await findListingsAfterConnect(
+      {
+        db,
+        places: getPlacesClient(),
+        social: getSocialProvider,
+        shouldContinue: () => deadline.remainingMs() > 20_000,
+      },
+      { limit: 1 },
+    ).catch((e: unknown) => {
+      Sentry.captureException(e);
+      return { error: true };
+    });
+    // One more try (11 Dec): a search that found nothing or was skipped retries once, in the
+    // background, when the profiles or posts give new information within 14 days.
+    const listingRetries = await retryListingsWithNewInfo(
+      {
+        db,
+        places: getPlacesClient(),
+        social: getSocialProvider,
+        shouldContinue: () => deadline.remainingMs() > 25_000,
+      },
+      { limit: 1 },
+    ).catch((e: unknown) => {
+      Sentry.captureException(e);
+      return { error: true };
+    });
+    const websites = await readPendingWebsites({
+      db,
+      llm,
+      fetch: getFetchDeps(),
+      shouldContinue: () => deadline.remainingMs() > 25_000,
+    }).catch((e: unknown) => {
+      Sentry.captureException(e);
+      return { error: true };
+    });
+    // The reading screen waits for Google (11 Dec): an "Is this you?" left unanswered goes the
+    // background way (one strong match to Business info "to check"), no prompt.
+    const listingsSettled = await settleUnansweredListings(db).catch((e: unknown) => {
+      Sentry.captureException(e);
+      return { error: true };
+    });
+    const googleDropped = await dropOldGoogleDetails(db).catch((e: unknown) => {
       Sentry.captureException(e);
       return { error: true };
     });
@@ -399,6 +477,7 @@ export async function POST(request: Request): Promise<Response> {
     });
 
     return Response.json({
+      postWords,
       weeklyQueued,
       weekly,
       weeklyEmails,
@@ -428,11 +507,17 @@ export async function POST(request: Request): Promise<Response> {
       repeats,
       health,
       backfill,
+      accountAutomations,
       catchUp,
       catchUpFinish,
       connectProfiles,
       businessProfiles,
       foundFacts,
+      listings,
+      listingRetries,
+      listingsSettled,
+      websites,
+      googleDropped,
       reviews,
       analytics,
       mcpCallsPruned,

@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
+import { afterFactsChanged, factsBefore } from "@/features/automations/server";
 import { redraftAfterAnswerChange } from "@/features/catch-up";
 import { getTenantFor, NOT_ALLOWED } from "@/features/tenants";
 import { writeAudit } from "@/lib/audit";
@@ -76,6 +77,8 @@ export async function createKbEntry(_prev: KbFormState, formData: FormData): Pro
   const { suggestionId, ...entry } = parsed.data;
   const tenant = await getTenantFor("brand.settings");
   if (!tenant) return { error: NOT_ALLOWED };
+  // Teach redesign part 3 (decision 13): automations that send a fact follow it.
+  const facts = await factsBefore(getServiceClient(), tenant.id);
 
   // Through RLS: owners may insert title/content for their own tenant.
   const supabase = await createServerSupabase();
@@ -111,6 +114,7 @@ export async function createKbEntry(_prev: KbFormState, formData: FormData): Pro
   }
   embedLater(data.id);
   redraftLater(tenant.id, null, tenant.userId);
+  await afterFactsChanged(getServiceClient(), tenant, facts);
   revalidatePath("/teach/business-info");
   revalidatePath("/teach");
   // Open the new topic in the editor (design v2: one topic at a time).
@@ -306,6 +310,7 @@ export async function updateKbEntry(_prev: KbFormState, formData: FormData): Pro
   const { id, title, content } = parsed.data;
   const tenant = await getTenantFor("brand.settings");
   if (!tenant) return { error: NOT_ALLOWED };
+  const facts = await factsBefore(getServiceClient(), tenant.id);
 
   const supabase = await createServerSupabase();
   const { data, error } = await supabase
@@ -332,6 +337,7 @@ export async function updateKbEntry(_prev: KbFormState, formData: FormData): Pro
   // Unchanged text keeps its embedding; changed text was cleared by the T1 trigger.
   if (data[0].embedding === null) embedLater(id);
   redraftLater(tenant.id, id, tenant.userId);
+  await afterFactsChanged(getServiceClient(), tenant, facts);
   revalidatePath("/teach/business-info");
   revalidatePath("/teach");
   return { saved: true };
@@ -348,6 +354,7 @@ export async function deleteKbEntry(
   if (!parsed.success) return { error: "Couldn't save. Please try again." };
   const tenant = await getTenantFor("brand.settings");
   if (!tenant) return { error: NOT_ALLOWED };
+  const facts = await factsBefore(getServiceClient(), tenant.id);
   const supabase = await createServerSupabase();
   const { data, error } = await supabase
     .from("kb_entries")
@@ -355,7 +362,7 @@ export async function deleteKbEntry(
     .eq("id", parsed.data.id)
     .eq("tenant_id", tenant.id)
     .select(
-      "id, title, content, created_at, needs_check, found_kind, found_source, found_catch_up_id, checked_at, checked_by",
+      "id, title, content, created_at, needs_check, found_kind, found_source, found_catch_up_id, found_url, checked_at, checked_by",
     );
   if (error) return { error: "Couldn't save. Please try again." };
   const row = data?.[0];
@@ -371,6 +378,7 @@ export async function deleteKbEntry(
     details: { kbEntryId: row.id, topic: toDeletedTopic(row) },
   });
   redraftLater(tenant.id, row.id, tenant.userId);
+  await afterFactsChanged(getServiceClient(), tenant, facts);
   return { deleted: toDeletedTopic(row) };
 }
 
@@ -403,6 +411,7 @@ export async function restoreKbEntry(id: string): Promise<{ restored: true } | {
     return { error: "Couldn't save. Please try again." };
   }
   const t = saved.data;
+  const facts = await factsBefore(db, tenant.id);
   const { error } = await db.from("kb_entries").insert({
     id: t.id,
     tenant_id: tenant.id,
@@ -413,6 +422,7 @@ export async function restoreKbEntry(id: string): Promise<{ restored: true } | {
     found_kind: t.foundKind,
     found_source: t.foundSource,
     found_catch_up_id: t.foundCatchUpId,
+    found_url: t.foundUrl ?? null,
     checked_at: t.checkedAt,
     checked_by: t.checkedBy,
   });
@@ -430,6 +440,7 @@ export async function restoreKbEntry(id: string): Promise<{ restored: true } | {
     });
     embedLater(t.id);
     redraftLater(tenant.id, t.id, tenant.userId);
+    await afterFactsChanged(db, tenant, facts);
   }
   revalidatePath("/teach/business-info");
   revalidatePath("/teach");
@@ -447,12 +458,14 @@ export async function checkFoundFact(formData: FormData): Promise<void> {
   if (!parsed.success) return;
   const tenant = await getTenantFor("brand.settings");
   if (!tenant) return;
+  const facts = await factsBefore(getServiceClient(), tenant.id);
   await markFactChecked(getServiceClient(), {
     tenantId: tenant.id,
     kbEntryId: parsed.data.id,
     userId: tenant.userId,
     via: "check_button",
   });
+  await afterFactsChanged(getServiceClient(), tenant, facts);
   revalidatePath("/teach/business-info");
   revalidatePath("/teach");
 }

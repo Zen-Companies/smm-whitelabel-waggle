@@ -368,7 +368,9 @@ async function openPlanCheckout(
     ...(trialDays && opts.ui === "hosted"
       ? { custom_text: { submit: { message: FREE_MONTH_SUBMIT_TEXT } } }
       : {}),
-    allow_promotion_codes: false,
+    // Promo codes (owner, 11 Dec): made in Stripe (e.g. a 100% code for an outside QA team);
+    // Stripe's page shows its own box, ours a "Have a promo code?" field (checkout-page-form.tsx).
+    allow_promotion_codes: true,
     // Prices are in US dollars (Pricing Bible): no local-currency conversion at checkout.
     adaptive_pricing: { enabled: false },
     // "first": only a first-time checkout tells the ads (StartTrial / Subscribe) on return.

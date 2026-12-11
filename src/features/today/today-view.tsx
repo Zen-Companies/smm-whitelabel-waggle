@@ -48,6 +48,7 @@ import { quietPathEnabled } from "@/lib/flags/quiet-path";
 
 import { getCurrentTenant } from "@/features/tenants";
 
+import { AutomationsWeek } from "@/features/automations";
 import { WeekCard } from "@/features/weekly";
 
 import { platformLabel } from "@/lib/social/platforms";
@@ -439,6 +440,11 @@ export async function TodayView() {
             </div>
           )}
 
+          {/* Automations round 2 (approved 9 Dec): what automations did this week, under the
+              tiles, only when something did. Streams in; never holds Today up. */}
+          <Suspense fallback={null}>
+            <AutomationsWeek tenantId={tenant.id} profileId={tenant.zernioProfileId} />
+          </Suspense>
           <div className="flex flex-wrap items-start gap-6">
             <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-6">
               {quiet ? (

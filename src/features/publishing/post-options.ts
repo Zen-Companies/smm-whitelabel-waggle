@@ -46,6 +46,20 @@ const optionsSchema = z.object({
   /** Pinterest board (T64). */
   boardId: z.string().optional().catch(undefined),
   /**
+   * Automations round 2, part C (approved 9 Dec): "Comment a word to get the details by DM" on
+   * Instagram and Facebook. `armed`: the Zernio automation made for each account (by Zernio
+   * account id) once the post was live there, or "failed". Set by the server only (`withoutMedia`
+   * drops it from the browser's options); never sent to Zernio as a post field.
+   */
+  commentDm: z
+    .object({
+      word: z.string().min(1).max(30),
+      message: z.string().min(1).max(900),
+      armed: z.record(z.string(), z.string()).optional(),
+    })
+    .optional()
+    .catch(undefined),
+  /**
    * Posts Round 5: which files go when the platform takes fewer than the post has (Facebook's
    * "10 of 14 · Choose"), by their place in the post.
    */
@@ -180,12 +194,18 @@ export function targetExtras(
   return out;
 }
 
-/** The browser's options without any `media`: only the server sets a platform's own file. */
+/**
+ * The browser's options without any `media` or `commentDm`: only the server sets a platform's own
+ * file, and the post's comment word comes from its own fields (Automations round 2).
+ */
 export function withoutMedia(options: PostOptions): PostOptions {
   return Object.fromEntries(
     Object.entries(options).map(([platform, o]) => [
       platform,
-      o && Object.fromEntries(Object.entries(o).filter(([key]) => key !== "media")),
+      o &&
+        Object.fromEntries(
+          Object.entries(o).filter(([key]) => key !== "media" && key !== "commentDm"),
+        ),
     ]),
   );
 }

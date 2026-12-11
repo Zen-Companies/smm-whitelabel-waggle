@@ -42,10 +42,13 @@ export function ConversationPane({
   footer,
   newCount = 0,
   newSince = null,
+  notice,
 }: {
   entry: InboxEntry;
   thread: ThreadMessage[];
   footer: ReactNode;
+  /** Ignore a person (9 Dec): "You're ignoring …", one quiet line at the top (no card). */
+  notice?: ReactNode;
   /** Inbox by sender (26 Nov): the row's "N new", and when the viewer last opened it. */
   newCount?: number;
   newSince?: string | null;
@@ -84,6 +87,7 @@ export function ConversationPane({
         )}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
+        {notice}
         {entry.kind === "review" && entry.reviewRecommends !== null && (
           <p
             className={
@@ -231,7 +235,14 @@ const ago = (iso: string) => {
 };
 
 /** Right column of the card: who is this, what do they want, what has happened. */
-export function ContextPanel({ context }: { context: ConversationContext }) {
+export function ContextPanel({
+  context,
+  footer,
+}: {
+  context: ConversationContext;
+  /** Ignore a person (9 Dec): "Ignore this person", quiet, at the bottom. */
+  footer?: ReactNode;
+}) {
   const { customer, lead, activity } = context;
   return (
     <aside aria-label="About this customer" className="flex flex-col gap-6 text-[13px]">
@@ -303,6 +314,7 @@ export function ContextPanel({ context }: { context: ConversationContext }) {
           </ol>
         </section>
       )}
+      {footer}
     </aside>
   );
 }

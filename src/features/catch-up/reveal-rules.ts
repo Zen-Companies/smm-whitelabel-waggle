@@ -325,6 +325,11 @@ export function pickRevealDrafts(items: PulledItem[], now: Date, cap: number): s
 export const SORT_STALL_MS = 15 * 60 * 1000;
 /** Drafting has stalled (no LLM, the AI cap): the reveal is ready after this long anyway. */
 export const DRAFT_STALL_MS = 10 * 60 * 1000;
+/**
+ * Right after sorting, the drafts are being asked for (finish.ts claims sorted_at first): the read
+ * isn't called ready for this long, so the reading screen never moves on in that gap.
+ */
+export const PICK_GRACE_MS = 5_000;
 
 /** Whether the finishing pass may pick the drafts: nothing left to sort, or sorting stalled. */
 export function readyToPick(input: { unsorted: number; readAt: Date | null; now: Date }): boolean {
@@ -344,8 +349,12 @@ export function catchUpPhase(input: {
 }): CatchUpPhase {
   if (input.stage === "comments" || input.stage === "dms") return "reading";
   if (!input.sortedAt) return "sorting";
-  const stalled = input.now.getTime() - Date.parse(input.sortedAt) >= DRAFT_STALL_MS;
+  const since = input.now.getTime() - Date.parse(input.sortedAt);
+  const stalled = since >= DRAFT_STALL_MS;
   if (input.draftsPending > 0 && !stalled) return "drafting";
+  // Onboarding (11 Dec): the finish claims sorted_at before it asks for the drafts, so for a
+  // moment nothing is pending yet. A poll or a reload in that moment must not call it ready.
+  if (since < PICK_GRACE_MS) return "drafting";
   return "ready";
 }
 

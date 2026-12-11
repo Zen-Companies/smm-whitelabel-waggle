@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { PlatformMark } from "@/components/app/platform-mark";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { checkTelegram, startTelegram } from "./actions";
+import { TELEGRAM_BOT, telegramSteps } from "./telegram-steps";
 
 const POLL_MS = 4_000;
 
@@ -98,15 +99,12 @@ export function TelegramSetup() {
         </h3>
       </div>
       <ol className="text-ink-2 flex list-decimal flex-col gap-1 pl-5">
-        <li>Open your channel or group in Telegram.</li>
-        <li>
-          Add{" "}
-          <b className="text-ink font-semibold">
-            @{state.step === "waiting" ? state.botUsername : "LateScheduleBot"}
-          </b>{" "}
-          (shown as “Social Media Connector”) as an admin.
-        </li>
-        <li>Send it this code in the channel:</li>
+        {telegramSteps(
+          state.step === "waiting" ? state.botUsername : TELEGRAM_BOT,
+          state.step === "waiting" ? state.code : null,
+        ).map((line) => (
+          <li key={line}>{line}</li>
+        ))}
       </ol>
 
       {state.step === "loading" && <p className="text-ink-3">Getting a code…</p>}

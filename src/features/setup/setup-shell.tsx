@@ -22,7 +22,7 @@ export function SetupFrame({
   step: 1 | 2 | 3;
   done: readonly boolean[];
   children: ReactNode;
-  /** Finish later (into the app). Free has no dashboard (approved 2 Dec): off for Free. */
+  /** Finish later, one of the ways out of onboarding (Free too since 10 Dec). */
   wayOut?: boolean;
   /** Card-first (30 Nov): the honeycomb's filled cells on top (null: none, as on Free). */
   combs?: number | null;

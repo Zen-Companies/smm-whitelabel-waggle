@@ -53,7 +53,8 @@ describe("the waiting words", () => {
     expect(waitedTitle({ count: 1, days: 3 })).toBe("1 message has waited 3 days");
     expect(waitedTitle({ count: 2, days: 3 })).toBe("2 messages have waited up to 3 days");
     expect(waitedTitle({ count: 1, days: 0 })).toBe("1 message is waiting");
-    expect(startWithLabel(1)).toBe("Start with the 1 waiting →");
+    expect(startWithLabel(1)).toBe("Get on top of my DMs · 1 waiting →");
+    expect(startWithLabel(3)).toBe("Get on top of my DMs · 3 waiting →");
   });
 
   it("says whether the reply is ready", () => {

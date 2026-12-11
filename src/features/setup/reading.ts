@@ -8,6 +8,7 @@ import {
   stillCounting,
 } from "@/features/catch-up/first-connect-copy";
 import type { CatchUpProgress } from "@/features/catch-up/reveal-data";
+import type { PastReadsCount } from "@/features/catch-up/reread-rules";
 
 export interface SetupTile {
   key: string;
@@ -119,6 +120,23 @@ export function readingHealth(input: {
   return "ok";
 }
 
+/**
+ * Onboarding P3 (owner, 11 Dec): the numbers "Here's what Waggle found" shows. The screen switches
+ * the moment the live check (the 2-second poll) says the read is done, and that check carries the
+ * final numbers; the page's own copy may still be from before (its reload lands a moment later).
+ * So: the live check once it says done, until the page's copy is done too (then the page's, which
+ * is as new or newer). A different read (read again) always takes the page's.
+ */
+export function resultsProgress(
+  live: CatchUpProgress | null | undefined,
+  page: CatchUpProgress | null,
+): CatchUpProgress | null {
+  if (!live) return page;
+  if (!page) return live;
+  if (live.catchUpId !== page.catchUpId) return page;
+  return live.phase === "ready" && page.phase !== "ready" ? live : page;
+}
+
 /** "Writing replies · 2 of 5": the replies asked for and how many are written (or handed over). */
 export function writingLine(w: { done: number; of: number }): string {
   return `Writing replies · ${Math.min(w.done, w.of)} of ${w.of}`;
@@ -140,15 +158,22 @@ export type ReadState = "read" | "before" | "starting" | "none";
 /** Pure: where step 2's reading stands for the brand's readable account. */
 export function readStateOf(input: {
   hasCatchUp: boolean;
-  /** The brand's readable account, if any: whether it was read elsewhere, and when it connected. */
-  account: { readElsewhere: boolean; connectedAt: string } | null;
+  /**
+   * The brand's readable account, if any: how its earlier reads elsewhere count (pastReadsCount),
+   * and when it connected.
+   */
+  account: { pastReads: PastReadsCount; connectedAt: string } | null;
   now: Date;
 }): ReadState {
   if (input.hasCatchUp) return "read";
   const a = input.account;
   if (!a) return "none";
-  if (a.readElsewhere) return "before";
-  return input.now.getTime() - Date.parse(a.connectedAt) < STARTING_READ_MS ? "starting" : "none";
+  if (a.pastReads === "counted") return "before";
+  // A first read, or one that reads again on its own (the earlier read gave up or its business
+  // is gone): its catch-up is on its way, so setup shows the reading screen, not "already read".
+  if (input.now.getTime() - Date.parse(a.connectedAt) < STARTING_READ_MS) return "starting";
+  // Its own read never started: "already read" with the button that starts it now (kind auto).
+  return a.pastReads === "rereads" ? "before" : "none";
 }
 
 /** Onboarding fix 6: the "already read" screen's where, and the read-again choice. */

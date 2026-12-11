@@ -1,11 +1,13 @@
 import { CircleAlert } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import Link from "next/link";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { getCurrentTenant } from "@/features/tenants";
 import { getPlatformPause } from "@/lib/social/platform-pause";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import { connectAccount } from "./actions";
 import { reconnectBarCopy } from "./banner-copy";
+import { reconnectTarget } from "./reconnect-target";
 import { ReturnHere } from "./return-here";
 import { platformLabel } from "@/lib/social/platforms";
 
@@ -51,6 +53,7 @@ export async function AccountBanner() {
         .maybeSingle(),
     ]);
     const platform = platformLabel(down.platform);
+    const target = reconnectTarget(down.platform);
     const copy = reconnectBarCopy({
       platform,
       waiting: waiting ?? 0,
@@ -66,13 +69,20 @@ export async function AccountBanner() {
           <strong className="font-semibold">{copy.headline}</strong> {copy.detail}
           {down.username ? <span className="text-ink-3"> @{down.username}</span> : null}
         </p>
-        <form action={connectAccount}>
-          <input type="hidden" name="platform" value={down.platform} />
-          <ReturnHere />
-          <Button type="submit" variant="primary" className="min-h-[38px]">
+        {target.kind === "signin" ? (
+          <form action={connectAccount}>
+            <input type="hidden" name="platform" value={down.platform} />
+            <ReturnHere />
+            <Button type="submit" variant="primary" className="min-h-[38px]">
+              Reconnect {platform}
+            </Button>
+          </form>
+        ) : target.kind === "setup" ? (
+          // Bluesky, Telegram and LINE reconnect through their setup card in Settings → Accounts.
+          <Link href={target.href} className={`${buttonVariants({ variant: "primary" })} min-h-[38px]`}>
             Reconnect {platform}
-          </Button>
-        </form>
+          </Link>
+        ) : null}
       </div>
     );
   }

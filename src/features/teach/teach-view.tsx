@@ -1,10 +1,13 @@
 import Link from "next/link";
+import { ChevronRight, Zap } from "lucide-react";
+import { Suspense } from "react";
 import { ActionLink } from "@/components/app/action-link";
 import { SidePanel } from "@/components/app/side-panel";
 import { StateLabel } from "@/components/app/state-mark";
 import { TeachHeader } from "@/components/app/teach-header";
 import { buttonVariants } from "@/components/ui/button";
 import { AutonomyCard, PauseForm } from "@/features/approvals";
+import { loadAutomationsOn, onCountLabel } from "@/features/automations";
 import {
   answerQuestionAction,
   groupGaps,
@@ -15,6 +18,7 @@ import {
 import { can } from "@/features/orgs";
 import { ReadyLine } from "@/features/setup";
 import { getCurrentTenant } from "@/features/tenants";
+import { automationsHref } from "@/lib/routes";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { QuestionAnswers } from "./question-answers";
 import { repliesSummary, unansweredQuestions } from "./teach";
@@ -40,7 +44,11 @@ export async function TeachView({
   const supabase = await createServerSupabase();
   const [{ data: settings }, { data: entries }, { data: drafts }, gapRows, { data: modes }] =
     await Promise.all([
-      supabase.from("tenants").select("replies_paused").eq("id", tenant.id).single(),
+      supabase
+        .from("tenants")
+        .select("replies_paused, automations_paused")
+        .eq("id", tenant.id)
+        .single(),
       supabase
         .from("kb_entries")
         .select("id, title, content")
@@ -73,7 +81,9 @@ export async function TeachView({
       <TeachHeader>
         <ReadyLine />
       </TeachHeader>
-      {canEdit && <PauseForm paused={paused} />}
+      {canEdit && (
+        <PauseForm paused={paused} automationsPaused={settings?.automations_paused ?? false} />
+      )}
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_minmax(0,1fr)]">
         <QuestionAnswers questions={questions} answer={answerQuestionAction} canEdit={canEdit} />
@@ -152,8 +162,13 @@ export async function TeachView({
         <span className="text-ink-2 min-w-[200px] flex-1 text-sm">
           Type what a customer might say and see Waggle&apos;s reply. Nothing gets posted.
         </span>
-        <span className="action-link with-arrow">Open the Lab</span>
+        <span className="action-link with-arrow">Open Testing</span>
       </Link>
+
+      {/* Automations has its own page (board "RAutomationsPage", 11 Dec): one row here. */}
+      <Suspense fallback={<AutomationsRow on={null} />}>
+        <AutomationsRowLoaded tenantId={tenant.id} profileId={tenant.zernioProfileId} />
+      </Suspense>
 
       {replies && (
         <SidePanel label="How Waggle replies" closeHref="/teach">
@@ -161,5 +176,34 @@ export async function TeachView({
         </SidePanel>
       )}
     </main>
+  );
+}
+
+async function AutomationsRowLoaded({
+  tenantId,
+  profileId,
+}: {
+  tenantId: string;
+  profileId: string | null;
+}) {
+  return <AutomationsRow on={await loadAutomationsOn(tenantId, profileId)} />;
+}
+
+/** "Automations · 5 on ›": fixed messages, no AI, so they live on their own page. */
+function AutomationsRow({ on }: { on: number | null }) {
+  return (
+    <Link
+      href={automationsHref("mine")}
+      className="card hover:bg-subtle flex min-h-14 items-center gap-3 px-6 py-4 no-underline transition-colors duration-150"
+    >
+      <Zap className="text-ink-2 size-5 shrink-0" strokeWidth={1.75} aria-hidden />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <b className="text-ink font-semibold">
+          Automations{on !== null && on > 0 ? ` · ${onCountLabel(on)}` : ""}
+        </b>
+        <span className="text-ink-2 text-sm">Fixed messages you set up. No AI.</span>
+      </span>
+      <ChevronRight className="text-ink-3 size-5 shrink-0" aria-hidden />
+    </Link>
   );
 }

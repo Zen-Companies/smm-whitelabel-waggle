@@ -1,15 +1,11 @@
 "use client";
 
 import { ArrowDown, ArrowUp, X } from "lucide-react";
-import { SidePanel } from "@/components/app/side-panel";
-import { EmptySpot } from "@/components/app/empty-spot";
 import { useActionState, useState } from "react";
-import { PlatformMark } from "@/components/app/platform-mark";
 import { Button } from "@/components/ui/button";
 import { platformLabel } from "@/lib/social/platforms";
-import type { ChatFlow } from "@/lib/social/types";
-import { changeFlow, saveFlow, type AutomationFormState } from "./actions";
-import type { FlowStep } from "./chat-flow";
+import { saveFlow, type AutomationFormState } from "./actions";
+import { flowHasContact, stepsFor, type FlowStep } from "./chat-flow";
 import { chatLink, linkCode, pageHandle } from "./links";
 import type { AutomationAccount } from "./comment-dm-form";
 
@@ -26,95 +22,6 @@ const START: FlowStep[] = [
   { kind: "tag", tag: "booking" },
   { kind: "handoff", note: "Booking request" },
 ];
-
-/** Chat flows (T77b, design "Automations · chat flow"): list, on/off, delete, and New. */
-export function FlowsSection({
-  flows,
-  accounts,
-  canEdit,
-}: {
-  flows: ChatFlow[];
-  accounts: AutomationAccount[];
-  canEdit: boolean;
-}) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="flex flex-col gap-5">
-      {flows.length === 0 && <EmptySpot>No chat flows yet. A flow runs a short conversation on its own, then hands over to you.</EmptySpot>}
-      {flows.length > 0 && (
-        <ul className="card divide-line flex flex-col divide-y">
-          {flows.map((f) => (
-            <FlowRow key={f.id} f={f} canEdit={canEdit} />
-          ))}
-        </ul>
-      )}
-      {canEdit && !open && (
-        <Button type="button" variant="primary" className="self-start" onClick={() => setOpen(true)} disabled={!accounts.length}>
-          New chat flow
-        </Button>
-      )}
-      {canEdit && open && accounts.length > 0 && (
-        <SidePanel label="New chat flow" onClose={() => setOpen(false)}>
-          <p className="text-ink-2 text-sm">A short conversation that runs on its own, then hands over to you.</p>
-          <FlowForm accounts={accounts} onDone={() => setOpen(false)} />
-        </SidePanel>
-      )}
-      {!accounts.length && <p className="meta">Connect WhatsApp, Instagram, Facebook, Telegram, Bluesky or TikTok first.</p>}
-    </div>
-  );
-}
-
-function FlowRow({ f, canEdit }: { f: ChatFlow; canEdit: boolean }) {
-  const [state, act, pending] = useActionState<AutomationFormState, FormData>(changeFlow, {});
-  const [confirm, setConfirm] = useState(false);
-  const op = (value: string, label: string, danger = false) => (
-    <form action={act}>
-      <input type="hidden" name="id" value={f.id} />
-      <input type="hidden" name="op" value={value} />
-      <Button type="submit" variant="quiet" className={danger ? "text-danger" : undefined} disabled={pending}>
-        {label}
-      </Button>
-    </form>
-  );
-  return (
-    <li className="flex flex-wrap items-start gap-3 px-4 py-3.5">
-      <PlatformMark platform={f.platform} size={30} />
-      <span className="flex min-w-0 flex-1 flex-col">
-        <b className="font-semibold">{f.name}</b>
-        <span className="meta">
-          {platformLabel(f.platform)} · {f.started} started · {f.completed} finished
-        </span>
-        {state.error && (
-          <span role="alert" className="text-danger text-sm">
-            {state.error}
-          </span>
-        )}
-      </span>
-      <span
-        className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${f.status === "active" ? "bg-success-soft text-success" : "bg-subtle text-ink-2"}`}
-      >
-        {f.status === "active" ? "On" : f.status === "paused" ? "Paused" : "Draft"}
-      </span>
-      {canEdit && (
-        <span className="flex flex-wrap items-center gap-1">
-          {f.status === "active" ? op("off", "Pause") : op("on", "Turn on")}
-          {confirm ? (
-            <>
-              {op("delete", "Delete for good", true)}
-              <Button type="button" variant="quiet" onClick={() => setConfirm(false)}>
-                Keep
-              </Button>
-            </>
-          ) : (
-            <Button type="button" variant="quiet" onClick={() => setConfirm(true)}>
-              Delete
-            </Button>
-          )}
-        </span>
-      )}
-    </li>
-  );
-}
 
 /**
  * The chat flow form. `mode: "link"` (T77d) starts it from an ig.me / m.me link code instead of
@@ -138,10 +45,16 @@ export function FlowForm({
     {},
   );
   const [accountId, setAccountId] = useState(accounts[0]?.zernioId ?? "");
-  const [steps, setSteps] = useState<FlowStep[]>(START);
+  const [steps, setSteps] = useState<FlowStep[]>(() => stepsFor(accounts[0]?.platform, START));
   const [code, setCode] = useState("");
   const [page, setPage] = useState("");
   const account = accounts.find((a) => a.zernioId === accountId);
+  // TikTok flows have no contact: no Tag them, and no "starts again after a day".
+  const hasContact = flowHasContact(account?.platform);
+  const pickAccount = (id: string) => {
+    setAccountId(id);
+    setSteps((all) => stepsFor(accounts.find((a) => a.zernioId === id)?.platform, all));
+  };
   const update = (i: number, s: FlowStep) => setSteps((all) => all.map((x, j) => (j === i ? s : x)));
   const move = (i: number, by: number) =>
     setSteps((all) => {
@@ -183,7 +96,7 @@ export function FlowForm({
         <label htmlFor="flow-account" className="text-sm font-medium">
           Account
         </label>
-        <select id="flow-account" name="accountId" value={accountId} onChange={(e) => setAccountId(e.target.value)} className="field">
+        <select id="flow-account" name="accountId" value={accountId} onChange={(e) => pickAccount(e.target.value)} className="field">
           {accounts.map((a) => (
             <option key={a.zernioId} value={a.zernioId}>
               {platformLabel(a.platform)} @{a.username ?? "account"}
@@ -198,7 +111,7 @@ export function FlowForm({
             When someone sends
           </label>
           <input id="flow-words" name="keywords" placeholder="BOOK, reserve" className="field" />
-          <span className="meta">Words, separated by commas. Leave empty to start on any message. Starts again for the same person after a day at the earliest.</span>
+          <span className="meta">Words, separated by commas. Leave empty to start on any message.{hasContact && " Starts again for the same person after a day at the earliest."}</span>
         </div>
       ) : (
         <LinkFields account={account} code={code} setCode={setCode} page={page} setPage={setPage} error={err} />
@@ -239,7 +152,7 @@ export function FlowForm({
         ))}
       </ol>
       <div className="flex flex-wrap gap-2">
-        {(Object.keys(STEP_LABEL) as FlowStep["kind"][]).map((k) => (
+        {(Object.keys(STEP_LABEL) as FlowStep["kind"][]).filter((k) => hasContact || k !== "tag").map((k) => (
           <Button key={k} type="button" variant="secondary" onClick={() => add(k)}>
             + {STEP_LABEL[k]}
           </Button>

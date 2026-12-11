@@ -4,10 +4,12 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type {
+  AutomationTestDecision,
   AccountPost,
   FacebookPage,
   FacebookUserProfile,
   AccountCategory,
+  AccountProfile,
   AccountsHealthReport,
   AccountPicture,
   CreatePostInput,
@@ -61,10 +63,12 @@ import type {
   WorkflowGraph,
   CommentAutomationLogEntry,
 } from "./types";
+import { matchedKeyword } from "./keyword-match";
 import { platformLabel, platformOf } from "./platforms";
 import {
   DM_ACCESS_MISSING,
   EMPTY_ACCOUNT_CATEGORY,
+  EMPTY_ACCOUNT_PROFILE,
   postMediaOf,
   SocialProviderError,
 } from "./types";
@@ -1464,11 +1468,18 @@ export class MockSocialProvider implements SocialProvider {
     });
   }
 
-  async listContacts(input: { profileId: string; search?: string; tag?: string; skip?: number }) {
+  async listContacts(input: {
+    profileId: string;
+    search?: string;
+    tag?: string;
+    subscribed?: boolean;
+    skip?: number;
+  }) {
     this.seedDemoContacts(input.profileId);
     const all = [...this.contacts.values()]
       .filter((c) => c.profileId === input.profileId)
       .filter((c) => !input.tag || c.tags.includes(input.tag))
+      .filter((c) => input.subscribed === undefined || c.subscribed === input.subscribed)
       .filter((c) => !input.search || c.name.toLowerCase().includes(input.search.toLowerCase()))
       .reverse();
     const page = all.slice(input.skip ?? 0, (input.skip ?? 0) + 50).map((c) => {
@@ -1508,12 +1519,13 @@ export class MockSocialProvider implements SocialProvider {
     rows: { name: string; identifier?: string; email?: string; tags: string[] }[];
   }) {
     for (const r of input.rows) {
+      // Like Zernio: the bulk import takes no isSubscribed, and a new contact starts subscribed.
       await this.createContact({
         profileId: input.profileId,
         name: r.name,
         email: r.email,
         tags: r.tags,
-        subscribed: false,
+        subscribed: true,
         ...(input.accountId && r.identifier
           ? {
               channel: {
@@ -1668,11 +1680,18 @@ export class MockSocialProvider implements SocialProvider {
     this.automations.set(id, {
       id,
       profileId: input.profileId,
-      platform: "instagram",
-      postTitle: null,
+      // Mock account ids carry their platform ("mock_facebook_…"); anything else is Instagram.
+      platform:
+        ["facebook", "tiktok", "threads", "linkedin", "youtube"].find((p) =>
+          input.automation.accountId.includes(p),
+        ) ?? "instagram",
+      trigger: input.automation.trigger ?? "comment",
+      platformPostId: input.automation.platformPostId ?? null,
+      postTitle: input.automation.postTitle ?? null,
       dmMessage: input.automation.dmMessage ?? null,
       button: input.automation.button ?? null,
       commentReply: input.automation.commentReply ?? null,
+      dmMedia: input.automation.dmMedia ?? null,
       name: input.automation.name,
       accountId: input.automation.accountId,
       keywords: input.automation.keywords,
@@ -1696,11 +1715,18 @@ export class MockSocialProvider implements SocialProvider {
         ambiguous: false,
       });
     if (input.automation) {
+      // Like Zernio's update: what fires it and its post stay as created.
+      const { trigger, platformPostId, postTitle, dmMedia, ...rest } = input.automation;
+      void trigger;
+      void platformPostId;
+      void postTitle;
       Object.assign(a, {
-        ...input.automation,
+        ...rest,
         dmMessage: input.automation.dmMessage ?? null,
         button: input.automation.button ?? null,
         commentReply: input.automation.commentReply ?? null,
+        // Like Zernio's update: left out, the photo stays; null takes it off.
+        ...(dmMedia !== undefined ? { dmMedia } : {}),
       });
     }
     if (input.isActive !== undefined) a.isActive = input.isActive;
@@ -1710,12 +1736,44 @@ export class MockSocialProvider implements SocialProvider {
     this.automations.delete(input.id);
   }
 
+  /**
+   * The dry run (Zernio `POST /v1/automations/{id}/test`), in memory: the words as Waggle explains
+   * them, a story-mention automation never fires on a comment, and a paused one answers
+   * `wouldRun: false` with reason "paused" (as Zernio's docs say). Nothing is sent.
+   */
+  async testCommentAutomation(input: {
+    id: string;
+    text: string;
+    platformPostId?: string;
+  }): Promise<AutomationTestDecision> {
+    const a = this.automations.get(input.id);
+    if (!a)
+      throw new SocialProviderError("Zernio testCommentAutomation failed (404)", {
+        status: 404,
+        ambiguous: false,
+      });
+    if (a.trigger !== "comment") {
+      return { wouldRun: false, reason: "trigger_miss", matched: [], steps: 0 };
+    }
+    if (a.platformPostId && input.platformPostId !== a.platformPostId) {
+      return { wouldRun: false, reason: "other_post", matched: [], steps: 0 };
+    }
+    const word = matchedKeyword(input.text, a.keywords, a.matchMode);
+    if (word === null) return { wouldRun: false, reason: "keyword_miss", matched: [], steps: 0 };
+    const matched = word ? [word] : [];
+    const steps = (a.dmMessage ? 1 : 0) + (a.commentReply ? 1 : 0);
+    return a.isActive
+      ? { wouldRun: true, reason: null, matched, steps }
+      : { wouldRun: false, reason: "paused", matched, steps };
+  }
+
   /** No comments reach the mock, so nothing has been answered yet. */
   async listCommentAutomationLogs(): Promise<{
     entries: CommentAutomationLogEntry[];
     misses: number;
+    hasMore: boolean;
   }> {
-    return { entries: [], misses: 0 };
+    return { entries: [], misses: 0, hasMore: false };
   }
 
   /** Posting times per profile (T75); the mock works out the next slots in UTC. */
@@ -2045,6 +2103,15 @@ export class MockSocialProvider implements SocialProvider {
       };
     }
     return EMPTY_ACCOUNT_CATEGORY;
+  }
+
+  /** Every platform (11 Dec): a test sets an account's profile; otherwise the empty one. */
+  readonly accountProfiles = new Map<string, AccountProfile>();
+  accountProfileCalls = 0;
+
+  async getAccountProfile(input: { accountId: string; platform: string }): Promise<AccountProfile> {
+    this.accountProfileCalls++;
+    return this.accountProfiles.get(input.accountId) ?? EMPTY_ACCOUNT_PROFILE;
   }
 
   readonly reviews = new Map<string, ProviderReview[]>();

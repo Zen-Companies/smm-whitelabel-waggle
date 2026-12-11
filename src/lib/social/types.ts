@@ -186,6 +186,8 @@ export interface PostPlatformResult {
   /** Zernio's account id; missing on rows saved before 25 Nov. */
   accountId?: string | null;
   status: string;
+  /** The post's id on the platform, once published (from the post.published webhook). */
+  platformPostId?: string | null;
   url: string | null;
   error: string | null;
   /** Zernio's stable failure category (auth_expired, user_content, …). */
@@ -312,6 +314,36 @@ export const EMPTY_ACCOUNT_CATEGORY: AccountCategory = {
   bio: null,
   website: null,
   description: null,
+};
+
+/**
+ * A connected account's public profile on any platform (Know the business faster on every
+ * platform, 11 Dec): what the Google search at first connect and the website reader start from.
+ * Zernio's docs (checked 11 Dec) give, beyond the Facebook, Instagram and Google Business reads:
+ * - every platform: `displayName` from `GET /v1/accounts/{accountId}` (docs.zernio.com/accounts/get-account);
+ * - LinkedIn: `metadata.profileData.bio`, the organization's description (or a member's headline);
+ * - WhatsApp: `metadata.verifiedName` and `metadata.displayPhoneNumber`;
+ * - Google Business: `phoneNumbers.primaryPhone` and `websiteUri` from
+ *   `GET /v1/accounts/{accountId}/gmb-location-details?readMask=phoneNumbers,websiteUri`.
+ * No platform's docs give a structured city or address we can read after connect; TikTok,
+ * YouTube, Threads, X, Pinterest, Bluesky and Reddit give no bio or website at all.
+ * Any field may be null; failures give the empty profile (never thrown).
+ */
+export interface AccountProfile {
+  /** The platform's display name (page, organization, channel or account name). */
+  name: string | null;
+  /** Free text (LinkedIn's description or headline): cityFromText / phoneFromText read it. */
+  bio: string | null;
+  /** A structured phone (WhatsApp's number, Google Business's primary phone). */
+  phone: string | null;
+  website: string | null;
+}
+
+export const EMPTY_ACCOUNT_PROFILE: AccountProfile = {
+  name: null,
+  bio: null,
+  phone: null,
+  website: null,
 };
 
 /**
@@ -803,11 +835,22 @@ export interface ChatFlow {
   completed: number;
 }
 
+/**
+ * What fires a comment automation (Zernio `trigger`). `story_mention` (Instagram only) answers
+ * people who mention the account in their story: no keywords, no post (docs.zernio.com
+ * /comment-automations/create-comment-automation). Automations round 2 (9 Dec).
+ */
+export type CommentTrigger = "comment" | "live_comment" | "story_reply" | "story_mention";
+
 /** A comment-to-DM automation (T77a, `/v1/comment-automations`). */
 export interface CommentAutomation {
   id: string;
   name: string;
   platform: string;
+  /** What fires it; rows Zernio sent without one are comments. */
+  trigger: CommentTrigger;
+  /** The one post it answers on (`platformPostId`), or null for every post (account-wide). */
+  platformPostId: string | null;
   /** Zernio account id. */
   accountId: string;
   keywords: string[];
@@ -815,6 +858,12 @@ export interface CommentAutomation {
   dmMessage: string | null;
   button: { title: string; url: string } | null;
   commentReply: string | null;
+  /**
+   * A picture sent right after the DM text as a second message (Zernio `dmMedia`; Teach redesign
+   * part 3, decision 6b: the menu photo). Meta may refuse it until the commenter replies; the DM
+   * still counts as sent (docs.zernio.com /comment-automations/create-comment-automation).
+   */
+  dmMedia: CommentDmMedia | null;
   /** Only once per person (else every comment). */
   once: boolean;
   /** A specific post's title, or null for any post. */
@@ -826,12 +875,42 @@ export interface CommentAutomation {
 export interface CommentAutomationInput {
   name: string;
   accountId: string;
+  /** Create only (Automations round 2): what fires it; left out, a comment. */
+  trigger?: CommentTrigger;
+  /** Create only: the one post it answers on (its platform media id); left out, every post. */
+  platformPostId?: string;
+  /** Create only: a snippet of that post, shown by Zernio as the post's title. */
+  postTitle?: string;
   keywords: string[];
   matchMode: "exact" | "contains" | "word";
   dmMessage?: string;
   button?: { title: string; url: string };
   commentReply?: string;
+  /** Left out: kept as it is (an update); null: taken off (an update only). */
+  dmMedia?: CommentDmMedia | null;
   once: boolean;
+}
+
+/** Zernio's `CommentAutomationDmMedia`: a public URL Meta downloads the file from. */
+export interface CommentDmMedia {
+  type: "image";
+  url: string;
+}
+
+/**
+ * A dry run's answer (`POST /v1/automations/{automationId}/test`, docs "Test an automation on a
+ * sample event"): what the automation would do with one sample, decided by the code its live runs
+ * use. Nothing is claimed, sent or written. A paused or draft automation is tested as if it were
+ * live and answers `wouldRun: false` with its status ("paused", "draft") as `reason`.
+ */
+export interface AutomationTestDecision {
+  wouldRun: boolean;
+  /** keyword_miss, keyword_excluded, other_post, trigger_miss, paused, draft… ; null when it runs. */
+  reason: string | null;
+  /** What the sample met (a keyword, the trigger, a post), as Zernio words it. */
+  matched: string[];
+  /** How many steps it would take. */
+  steps: number;
 }
 
 /** One comment an automation answered, skipped or failed on (the owner sees it; never logged). */
@@ -840,6 +919,8 @@ export interface CommentAutomationLogEntry {
   who: string;
   status: "pending" | "sent" | "failed" | "skipped" | "gated";
   at: string | null;
+  /** Which door fired it (comment, story_mention, dm…); null on Zernio's older rows. */
+  source: string | null;
 }
 
 /** Which of Zernio's activity logs to read (`GET /v1/logs` `type`). */
@@ -1329,9 +1410,18 @@ export interface SocialProvider {
   /** Sends now, or at `at` (ISO). */
   startBroadcast(input: { id: string; at: string | null } & CallOptions): Promise<void>;
   cancelBroadcast(input: { id: string } & CallOptions): Promise<void>;
-  /** The brand's contacts, newest first, 50 a page (T78a). */
+  /**
+   * The brand's contacts, newest first, 50 a page (T78a). `subscribed` keeps only those who
+   * agreed to messages (true) or only those who didn't (false).
+   */
   listContacts(
-    input: { profileId: string; search?: string; tag?: string; skip?: number } & CallOptions,
+    input: {
+      profileId: string;
+      search?: string;
+      tag?: string;
+      subscribed?: boolean;
+      skip?: number;
+    } & CallOptions,
   ): Promise<{ contacts: Contact[]; total: number }>;
   /** One contact; with `channel`, reachable there (e.g. a WhatsApp number). */
   createContact(
@@ -1344,7 +1434,11 @@ export interface SocialProvider {
       channel?: { accountId: string; platform: string; identifier: string };
     } & CallOptions,
   ): Promise<{ id: string }>;
-  /** Up to 1,000 at once; with `accountId`, each row's `identifier` is its handle there. */
+  /**
+   * Up to 1,000 at once; with `accountId`, each row's `identifier` is its handle there. Zernio's
+   * bulk import has no `isSubscribed` and answers no ids: set it afterwards with `updateContact`,
+   * finding the rows by a tag they all carry.
+   */
   importContacts(
     input: {
       profileId: string;
@@ -1416,8 +1510,15 @@ export interface SocialProvider {
   deleteCommentAutomation(input: { id: string } & CallOptions): Promise<void>;
   /** The latest comments it acted on, newest first, and how many comments matched no keyword. */
   listCommentAutomationLogs(
-    input: { id: string; limit?: number } & CallOptions,
-  ): Promise<{ entries: CommentAutomationLogEntry[]; misses: number }>;
+    input: { id: string; limit?: number; skip?: number } & CallOptions,
+  ): Promise<{ entries: CommentAutomationLogEntry[]; misses: number; hasMore: boolean }>;
+  /**
+   * A dry run of a comment-to-DM automation on a sample comment (Teach redesign part 2, decision
+   * 16): `text` is the comment, `platformPostId` its post (left out: any post). Nothing is sent.
+   */
+  testCommentAutomation(
+    input: { id: string; text: string; platformPostId?: string } & CallOptions,
+  ): Promise<AutomationTestDecision>;
   /** The brand's default queue, or null when it has none yet (T75). */
   getQueue(input: { profileId: string } & CallOptions): Promise<PostingQueue | null>;
   /** Replaces the brand's default queue (creates it the first time). */
@@ -1535,6 +1636,17 @@ export interface SocialProvider {
       username?: string | null;
     } & CallOptions,
   ): Promise<AccountCategory>;
+  /**
+   * The account's public profile on any platform (AccountProfile). Never throws: failures give
+   * the empty profile, and setup goes on without it.
+   */
+  getAccountProfile(
+    input: {
+      accountId: string;
+      platform: string;
+      username?: string | null;
+    } & CallOptions,
+  ): Promise<AccountProfile>;
   /**
    * The account's public business info (decision 7). null when the platform has none we can
    * read: not Facebook or Instagram, or an Instagram account connected with Instagram Login

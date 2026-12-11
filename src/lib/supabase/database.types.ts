@@ -277,6 +277,58 @@ export type Database = {
           },
         ]
       }
+      automation_holds: {
+        Row: {
+          automation_id: string
+          created_at: string
+          fact: string | null
+          fact_value: string | null
+          id: string
+          kind: string
+          reason: string
+          social_account_id: string | null
+          tenant_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          automation_id: string
+          created_at?: string
+          fact?: string | null
+          fact_value?: string | null
+          id?: string
+          kind: string
+          reason: string
+          social_account_id?: string | null
+          tenant_id: string
+        }
+        Update: {
+          automation_id?: string
+          created_at?: string
+          fact?: string | null
+          fact_value?: string | null
+          id?: string
+          kind?: string
+          reason?: string
+          social_account_id?: string | null
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "automation_holds_social_account_id_fkey"
+            columns: ["social_account_id"]
+            isOneToOne: false
+            referencedRelation: "social_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "automation_holds_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       autonomy_settings: {
         Row: {
           category: string
@@ -399,6 +451,112 @@ export type Database = {
         }
         Relationships: []
       }
+      business_listings: {
+        Row: {
+          answered_at: string | null
+          answered_by: string | null
+          candidates: Json
+          catch_up_id: string | null
+          created_at: string
+          details_calls: number
+          google_until: string | null
+          pending_facts: string[]
+          place_id: string | null
+          search_city: string | null
+          search_name: string | null
+          search_phone: string | null
+          skip_reason: string | null
+          state: string
+          tenant_id: string
+          text_searches: number
+          updated_at: string
+          retried_at: string | null
+          retry_checked_at: string | null
+          waiting_posts_since: string | null
+          website_facts: number
+          website_from: string | null
+          website_link_in_bio: boolean
+          website_pages: number
+          website_read_at: string | null
+          website_state: string
+          website_url: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          answered_at?: string | null
+          answered_by?: string | null
+          candidates?: Json
+          catch_up_id?: string | null
+          created_at?: string
+          details_calls?: number
+          google_until?: string | null
+          pending_facts?: string[]
+          place_id?: string | null
+          search_city?: string | null
+          search_name?: string | null
+          search_phone?: string | null
+          skip_reason?: string | null
+          state?: string
+          tenant_id: string
+          text_searches?: number
+          updated_at?: string
+          retried_at?: string | null
+          retry_checked_at?: string | null
+          waiting_posts_since?: string | null
+          website_facts?: number
+          website_from?: string | null
+          website_link_in_bio?: boolean
+          website_pages?: number
+          website_read_at?: string | null
+          website_state?: string
+          website_url?: string | null
+        }
+        Update: {
+          answered_at?: string | null
+          answered_by?: string | null
+          candidates?: Json
+          catch_up_id?: string | null
+          created_at?: string
+          details_calls?: number
+          google_until?: string | null
+          pending_facts?: string[]
+          place_id?: string | null
+          search_city?: string | null
+          search_name?: string | null
+          search_phone?: string | null
+          skip_reason?: string | null
+          state?: string
+          tenant_id?: string
+          text_searches?: number
+          updated_at?: string
+          retried_at?: string | null
+          retry_checked_at?: string | null
+          waiting_posts_since?: string | null
+          website_facts?: number
+          website_from?: string | null
+          website_link_in_bio?: boolean
+          website_pages?: number
+          website_read_at?: string | null
+          website_state?: string
+          website_url?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "business_listings_catch_up_id_fkey"
+            columns: ["catch_up_id"]
+            isOneToOne: false
+            referencedRelation: "catch_ups"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "business_listings_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: true
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       business_requests: {
         Row: {
           business_name: string
@@ -466,6 +624,7 @@ export type Database = {
           own_posts_checked_at: string | null
           own_posts_count: number | null
           read_at: string | null
+          ready_at: string | null
           over_cap: number
           platform: string | null
           post_offset: number
@@ -517,6 +676,7 @@ export type Database = {
           own_posts_checked_at?: string | null
           own_posts_count?: number | null
           read_at?: string | null
+          ready_at?: string | null
           over_cap?: number
           platform?: string | null
           post_offset?: number
@@ -567,6 +727,7 @@ export type Database = {
           own_posts_checked_at?: string | null
           own_posts_count?: number | null
           read_at?: string | null
+          ready_at?: string | null
           over_cap?: number
           platform?: string | null
           post_offset?: number
@@ -728,6 +889,57 @@ export type Database = {
           },
           {
             foreignKeyName: "connect_attempts_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      connect_finish_links: {
+        Row: {
+          attempt_id: string | null
+          created_at: string
+          expires_at: string
+          id: string
+          platform: string
+          tenant_id: string
+          token_hash: string
+          used_at: string | null
+          user_id: string
+        }
+        Insert: {
+          attempt_id?: string | null
+          created_at?: string
+          expires_at: string
+          id?: string
+          platform: string
+          tenant_id: string
+          token_hash: string
+          used_at?: string | null
+          user_id: string
+        }
+        Update: {
+          attempt_id?: string | null
+          created_at?: string
+          expires_at?: string
+          id?: string
+          platform?: string
+          tenant_id?: string
+          token_hash?: string
+          used_at?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "connect_finish_links_attempt_id_fkey"
+            columns: ["attempt_id"]
+            isOneToOne: false
+            referencedRelation: "connect_attempts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "connect_finish_links_tenant_id_fkey"
             columns: ["tenant_id"]
             isOneToOne: false
             referencedRelation: "tenants"
@@ -1286,6 +1498,8 @@ export type Database = {
         Row: {
           automated: boolean
           automated_reason: string | null
+          ignored_at: string | null
+          ignored_by: string | null
           moved_by: string | null
           moved_to_for_you_at: string | null
           sender_key: string
@@ -1296,6 +1510,8 @@ export type Database = {
         Insert: {
           automated?: boolean
           automated_reason?: string | null
+          ignored_at?: string | null
+          ignored_by?: string | null
           moved_by?: string | null
           moved_to_for_you_at?: string | null
           sender_key: string
@@ -1306,6 +1522,8 @@ export type Database = {
         Update: {
           automated?: boolean
           automated_reason?: string | null
+          ignored_at?: string | null
+          ignored_by?: string | null
           moved_by?: string | null
           moved_to_for_you_at?: string | null
           sender_key?: string
@@ -1343,6 +1561,7 @@ export type Database = {
           created_at: string
           hidden_on_platform_at: string | null
           id: string
+          ignored_person: boolean
           kind: string
           last_error: string | null
           locked_at: string | null
@@ -1383,6 +1602,7 @@ export type Database = {
           created_at?: string
           hidden_on_platform_at?: string | null
           id?: string
+          ignored_person?: boolean
           kind: string
           last_error?: string | null
           locked_at?: string | null
@@ -1422,6 +1642,7 @@ export type Database = {
           created_at?: string
           hidden_on_platform_at?: string | null
           id?: string
+          ignored_person?: boolean
           kind?: string
           last_error?: string | null
           locked_at?: string | null
@@ -1524,6 +1745,7 @@ export type Database = {
           found_catch_up_id: string | null
           found_kind: string | null
           found_source: string | null
+          found_url: string | null
           id: string
           needs_check: boolean
           tenant_id: string
@@ -1540,6 +1762,7 @@ export type Database = {
           found_catch_up_id?: string | null
           found_kind?: string | null
           found_source?: string | null
+          found_url?: string | null
           id?: string
           needs_check?: boolean
           tenant_id: string
@@ -1555,6 +1778,7 @@ export type Database = {
           found_catch_up_id?: string | null
           found_kind?: string | null
           found_source?: string | null
+          found_url?: string | null
           id?: string
           needs_check?: boolean
           tenant_id?: string
@@ -3087,6 +3311,81 @@ export type Database = {
         }
         Relationships: []
       }
+      setup_items: {
+        Row: {
+          client_name: string | null
+          confirmed_at: string | null
+          confirmed_by: string | null
+          content: string
+          created_at: string
+          created_by: string | null
+          examples: Json | null
+          field: string | null
+          id: string
+          kb_entry_id: string | null
+          kind: string
+          price: string | null
+          source: string
+          status: string
+          tenant_id: string
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          client_name?: string | null
+          confirmed_at?: string | null
+          confirmed_by?: string | null
+          content?: string
+          created_at?: string
+          created_by?: string | null
+          examples?: Json | null
+          field?: string | null
+          id?: string
+          kb_entry_id?: string | null
+          kind: string
+          price?: string | null
+          source: string
+          status?: string
+          tenant_id: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          client_name?: string | null
+          confirmed_at?: string | null
+          confirmed_by?: string | null
+          content?: string
+          created_at?: string
+          created_by?: string | null
+          examples?: Json | null
+          field?: string | null
+          id?: string
+          kb_entry_id?: string | null
+          kind?: string
+          price?: string | null
+          source?: string
+          status?: string
+          tenant_id?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "setup_items_kb_entry_id_fkey"
+            columns: ["kb_entry_id"]
+            isOneToOne: false
+            referencedRelation: "kb_entries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "setup_items_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       setup_post_ideas: {
         Row: {
           best_hours: boolean
@@ -3250,6 +3549,8 @@ export type Database = {
       }
       social_accounts: {
         Row: {
+          automations_held: boolean
+          automations_sync_failed_at: string | null
           backfill_from: string | null
           created_at: string
           id: string
@@ -3268,6 +3569,8 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          automations_held?: boolean
+          automations_sync_failed_at?: string | null
           backfill_from?: string | null
           created_at?: string
           id?: string
@@ -3285,6 +3588,8 @@ export type Database = {
           zernio_account_id: string
         }
         Update: {
+          automations_held?: boolean
+          automations_sync_failed_at?: string | null
           backfill_from?: string | null
           created_at?: string
           id?: string
@@ -3390,6 +3695,7 @@ export type Database = {
           analytics_full_at: string | null
           analytics_synced_at: string | null
           auto_hide_spam: boolean
+          automations_paused: boolean
           business_profile: string
           business_profile_updated_at: string | null
           confidence_threshold: number
@@ -3400,6 +3706,7 @@ export type Database = {
           id: string
           is_test: boolean
           mcp_daily_send_cap: number | null
+          menu_photo_path: string | null
           name: string
           offboard_issue: string | null
           offboarded_at: string | null
@@ -3436,6 +3743,9 @@ export type Database = {
           stripe_customer_id: string | null
           subscription_status: string
           zernio_profile_id: string | null
+          ai_setup_reviewed_at: string | null
+          ai_setup_started_at: string | null
+          teach_way: string | null
         }
         ComputedFields: never
         Insert: {
@@ -3445,6 +3755,7 @@ export type Database = {
           analytics_full_at?: string | null
           analytics_synced_at?: string | null
           auto_hide_spam?: boolean
+          automations_paused?: boolean
           business_profile?: string
           business_profile_updated_at?: string | null
           confidence_threshold?: number
@@ -3455,6 +3766,7 @@ export type Database = {
           id?: string
           is_test?: boolean
           mcp_daily_send_cap?: number | null
+          menu_photo_path?: string | null
           name: string
           offboard_issue?: string | null
           offboarded_at?: string | null
@@ -3491,6 +3803,9 @@ export type Database = {
           stripe_customer_id?: string | null
           subscription_status?: string
           zernio_profile_id?: string | null
+          ai_setup_reviewed_at?: string | null
+          ai_setup_started_at?: string | null
+          teach_way?: string | null
         }
         Update: {
           accounts_reconciled_at?: string | null
@@ -3499,6 +3814,7 @@ export type Database = {
           analytics_full_at?: string | null
           analytics_synced_at?: string | null
           auto_hide_spam?: boolean
+          automations_paused?: boolean
           business_profile?: string
           business_profile_updated_at?: string | null
           confidence_threshold?: number
@@ -3509,6 +3825,7 @@ export type Database = {
           id?: string
           is_test?: boolean
           mcp_daily_send_cap?: number | null
+          menu_photo_path?: string | null
           name?: string
           offboard_issue?: string | null
           offboarded_at?: string | null
@@ -3545,6 +3862,9 @@ export type Database = {
           stripe_customer_id?: string | null
           subscription_status?: string
           zernio_profile_id?: string | null
+          ai_setup_reviewed_at?: string | null
+          ai_setup_started_at?: string | null
+          teach_way?: string | null
         }
         Relationships: [
           {
@@ -3736,6 +4056,38 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      voice_profiles: {
+        Row: {
+          examples: Json
+          tenant_id: string
+          tone: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          examples?: Json
+          tenant_id: string
+          tone: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          examples?: Json
+          tenant_id?: string
+          tone?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "voice_profiles_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: true
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       webhook_events: {
         Row: {

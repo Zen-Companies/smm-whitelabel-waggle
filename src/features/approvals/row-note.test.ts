@@ -95,6 +95,17 @@ describe("rowNote (Paper rule 4: what happens next, in plain words)", () => {
     expect(rowNote(entry({ status: "ignored" })).text).toBe("Ignored: looked like spam");
     expect(rowNote(entry({ status: "rejected" })).text).toBe("You chose not to reply");
   });
+
+  it("an ignored person's message says so in Hidden (9 Dec)", () => {
+    expect(rowNote(entry({ status: "ignored", ignoredPerson: true }))).toEqual({
+      tone: "none",
+      text: "Ignored person",
+    });
+    // Only once it's hidden: a message waiting on the owner reads as before.
+    expect(
+      rowNote(entry({ status: "awaiting_approval", ignoredPerson: true, draft: draft() })).text,
+    ).toBe("Reply ready to send");
+  });
 });
 
 describe("rowNote: spam comments (T40)", () => {

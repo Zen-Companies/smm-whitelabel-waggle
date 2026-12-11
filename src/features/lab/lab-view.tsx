@@ -137,7 +137,7 @@ export async function LabView({
 
   return (
     <div className="flex flex-col gap-5">
-      <nav aria-label="Lab sections" className="segmented self-start">
+      <nav aria-label="Testing sections" className="segmented self-start">
         {TABS.map((t) => (
           <Link
             key={t.key}

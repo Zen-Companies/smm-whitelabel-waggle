@@ -25,6 +25,8 @@ export interface FrameInput {
   /** The card's body, already HTML (use `paragraph` / `detailRows` / escapeHtml). */
   bodyHtml: string;
   button?: { href: string; label: string } | null;
+  /** A small line under the button ("The button works once…"); plain text. */
+  footnote?: string | null;
   /** Top right: the business the email is about; plain text. */
   businessName?: string | null;
   /** "You get this because you're …"; plain text, e.g. "an Owner of Harbour Bean Café". */
@@ -67,6 +69,9 @@ export function brandedEmail(input: FrameInput): string {
   const button = input.button
     ? `<div style="margin:4px 0 0">${honeyButton(input.button.href, input.button.label)}</div>`
     : "";
+  const footnote = input.footnote
+    ? `<p style="margin:16px 0 0;font-size:13px;line-height:1.5;color:${INK3}">${escapeHtml(input.footnote)}</p>`
+    : "";
   const change = input.settingsUrl
     ? ` <a href="${escapeHtml(input.settingsUrl)}" style="color:#7A4F00;font-weight:600;text-decoration:underline">Change what Waggle emails you</a>`
     : "";
@@ -85,7 +90,7 @@ export function brandedEmail(input: FrameInput): string {
 <div style="height:6px;line-height:6px;font-size:0;background:${HONEY};border-radius:16px 16px 0 0">&nbsp;</div>
 <div style="padding:26px 28px">${eyebrow}
 <h1 style="margin:0 0 12px;font-family:Outfit,Arial,Helvetica,sans-serif;font-weight:600;font-size:24px;line-height:1.25;color:${INK}">${escapeHtml(input.title)}</h1>
-${input.bodyHtml}${button}
+${input.bodyHtml}${button}${footnote}
 </div></td></tr>
 <tr><td style="padding:16px 4px 0;font-size:12px;line-height:1.6;color:${INK3}">You get this because you&#39;re ${escapeHtml(input.because)}.${change}<br>Waggle &middot; AI that runs your socials &middot; gowaggle.ai</td></tr>
 </table></td></tr></table></body></html>`;
@@ -96,6 +101,7 @@ export function brandedText(input: {
   title: string;
   lines: string[];
   button?: { href: string; label: string } | null;
+  footnote?: string | null;
   because: string;
   settingsUrl?: string | null;
 }): string {
@@ -104,6 +110,7 @@ export function brandedText(input: {
     "",
     ...input.lines,
     ...(input.button ? ["", `${input.button.label}: ${input.button.href}`] : []),
+    ...(input.footnote ? ["", input.footnote] : []),
     "",
     "--",
     `You get this because you're ${input.because}.`,

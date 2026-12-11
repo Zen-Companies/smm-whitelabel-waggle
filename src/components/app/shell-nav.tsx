@@ -7,6 +7,8 @@ import {
   Inbox,
   Newspaper,
   Settings,
+  Users,
+  Zap,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -15,13 +17,16 @@ import { cn } from "cn";
 import { isActive, shellTabs, tabLabel } from "./nav-items";
 
 // Combined onboarding, part 4 (decision 8, approved 5 Dec; QUIET_PATH_ENABLED): Walter's tabs.
-// A computer gets the sidebar with all six (his D1); a phone the bottom bar with five, Settings
-// under the avatar. The current tab carries Walter's honey mark.
+// A computer gets the sidebar with all eight (his D1, plus Automations and Contacts since 11 Dec);
+// a phone the bottom bar with five, Automations, Contacts and Settings under the avatar. The current tab carries
+// Walter's honey mark.
 
 const ICONS: Record<string, LucideIcon> = {
   "/today": House,
   "/inbox": Inbox,
+  "/contacts": Users,
   "/posts": Newspaper,
+  "/automations": Zap,
   "/insights": BarChart3,
   "/teach": BookOpen,
   "/settings": Settings,

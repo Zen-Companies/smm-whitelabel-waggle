@@ -73,13 +73,29 @@ export function parseFlowForm(
   return { ok: true, value: { name: name.slice(0, 100), platform, accountId, keywords, steps } };
 }
 
+/**
+ * TikTok (Zernio /products/automations/workflows, 11 Dec): a workflow there can only reply, inside
+ * TikTok's reply window, and has no contact, so `cooldownHours` is refused and contact steps
+ * (Tag them) can't run. Sending, waiting for the answer and handing over still work.
+ */
+export const flowHasContact = (platform: string | undefined): boolean => platform !== "tiktok";
+
+/** The steps a platform can run: no Tag them where a flow has no contact (TikTok). */
+export function stepsFor(platform: string | undefined, steps: FlowStep[]): FlowStep[] {
+  return flowHasContact(platform) ? steps : steps.filter((s) => s.kind !== "tag");
+}
+
 /** The straight-line workflow graph Zernio runs. */
 export function buildFlow(input: {
   keywords: string[];
   steps: FlowStep[];
+  /** The account's platform; TikTok drops what it refuses (see flowHasContact). */
+  platform?: string;
   /** T77d: start on this ig.me / m.me link code instead of words. */
   referral?: string;
 }): WorkflowGraph {
+  // Starts again for the same person after a day at the earliest, where there's a contact.
+  const cooldown = flowHasContact(input.platform) ? { cooldownHours: 24 } : {};
   const nodes: WorkflowGraph["nodes"] = [
     {
       id: "trigger",
@@ -88,20 +104,21 @@ export function buildFlow(input: {
         ? {
             triggerType: "referral",
             referral: { ref: input.referral, matchType: "exact" },
-            cooldownHours: 24,
+            ...cooldown,
           }
         : {
             triggerType: "inbound_message",
             keywords: input.keywords,
             matchType: input.keywords.length ? "contains" : "any",
-            cooldownHours: 24,
+            ...cooldown,
           },
     },
   ];
   const edges: WorkflowGraph["edges"] = [];
+  const steps = stepsFor(input.platform, input.steps);
   let prev = "trigger";
   let prevWait = false;
-  input.steps.forEach((s, i) => {
+  steps.forEach((s, i) => {
     const id = `s${i + 1}`;
     if (s.kind === "send") nodes.push({ id, type: "send_message", config: { messageType: "text", text: s.text } });
     if (s.kind === "wait") nodes.push({ id, type: "wait_for_reply", config: { timeoutMinutes: s.hours * 60, saveAs: s.saveAs } });
@@ -118,9 +135,9 @@ export function buildFlow(input: {
   });
   nodes.push({ id: "end", type: "end" });
   // A handoff ends the run itself; anything else flows on to the end.
-  const last = input.steps.at(-1);
+  const last = steps.at(-1);
   if (last && last.kind !== "handoff") {
-    const n = input.steps.length;
+    const n = steps.length;
     edges.push(
       prevWait
         ? { id: `e${n}`, source: prev, target: "end", sourceHandle: "reply" }

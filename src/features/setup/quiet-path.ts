@@ -5,6 +5,7 @@
 
 import { z } from "zod";
 import { PLATFORM_IDS, PLATFORMS } from "@/lib/social/platforms";
+import type { ListingHold } from "@/features/knowledge-base/listing-hold";
 
 export const READ_QUESTION_KEYS = ["want", "often", "reach"] as const;
 export type ReadQuestionKey = (typeof READ_QUESTION_KEYS)[number];
@@ -259,40 +260,39 @@ export function messagesOffShown(p: {
 
 // --- When the results show ---------------------------------------------------------------------
 
-/** Results wait until about this long after the read started (board, A). */
-export const RESULTS_WAIT_MS = 45_000;
-
 /**
- * "reading": the read is still going (the questions and live numbers show). "ready": the read is
- * done and the screen waits: "✓ Your read is ready · See what Waggle found" shows, also while
- * questions remain. "results": move on to the results.
+ * "reading": the read is still going (the questions and live numbers show). "holding": the read
+ * is done but the Google search is still on its way: the reading screen stays as it is (no new
+ * words) for at most LISTING_WAIT_MS. "ready": the read is done but a question is open, so the
+ * reading screen stays and says "Your results are ready". "results": move on to the results.
  */
-export type ResultsGate = "reading" | "ready" | "results";
+export type ResultsGate = "reading" | "holding" | "ready" | "results";
 
 /**
- * Pure: board "Reading screen: questions first" (approved 4 Dec). The read never waits for the
- * questions; the results never show before the read is done, nor while a chip answer is being
- * saved. Once the read is done the ready line and its button show at once (the owner may move on
- * any time). Answering all 3 moves on. An owner who tapped an answer is never moved on by itself:
- * they use the button. One who touched nothing moves on about 45 s after the read started (Waggle
- * guesses).
+ * Pure: onboarding PA (owner, 11 Dec): the questions belong to the reading screen, and the screen
+ * never swaps while one is open. The read never waits for the questions; once it's done, an open
+ * question ("Is this you?", the website question) holds the results until it's answered or put
+ * off with Not now. Nothing open: the results at once.
+ *
+ * The reading screen waits for the Google search (owner, 11 Dec): `listing` is the server's hold
+ * (listing-hold.ts, from the read's ready_at and the listing), the same for the page's render and
+ * the poll, so a reload picks the same screen. "asking" holds until the owner answers or puts it
+ * off in this visit (after a reload, it shows again); "pending" holds without a question.
  */
 export function resultsGate(input: {
   readDone: boolean;
-  /** ISO time the read started (the catch-up's created_at); null: not known (no wait). */
-  startedAt: string | null;
-  now: number;
-  answers: ReadAnswers;
-  /** A chip's answer is being saved right now. */
-  answering: boolean;
+  /** A question is showing on the reading screen right now. */
+  questionOpen: boolean;
+  /** The server's hold for the Google search; "go" when not given. */
+  listing?: ListingHold;
+  /** "Is this you?" was answered or put off (Not now) on this visit. */
+  questionPutOff?: boolean;
 }): ResultsGate {
   if (!input.readDone) return "reading";
-  if (input.answering) return "ready";
-  if (questionsOver(input.answers)) return "results";
-  if (questionsTouched(input.answers)) return "ready";
-  const started = input.startedAt ? Date.parse(input.startedAt) : Number.NaN;
-  const waited = Number.isNaN(started) || input.now - started >= RESULTS_WAIT_MS;
-  return waited ? "results" : "ready";
+  if (input.questionOpen) return "ready";
+  if (input.listing === "asking" && !input.questionPutOff) return "ready";
+  if (input.listing === "pending") return "holding";
+  return "results";
 }
 
 // --- "Your page is quiet": the words -----------------------------------------------------------

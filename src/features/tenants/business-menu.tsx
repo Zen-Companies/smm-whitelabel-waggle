@@ -10,10 +10,11 @@ import {
   Settings,
   Users,
   Wrench,
+  Zap,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import { cn } from "cn";
 import { switchOrg, type OrgSummary } from "@/features/orgs/client";
 import { switchBrand } from "./brand-actions";
@@ -54,6 +55,7 @@ export function BusinessMenu({
   signOut,
   planRow,
   contactsHref,
+  automations,
 }: {
   signedInAs: string;
   orgs: OrgSummary[];
@@ -68,13 +70,26 @@ export function BusinessMenu({
   /** Your plan, on top of the menu (approved 18 Nov). */
   planRow?: React.ReactNode;
   /**
-   * Combined onboarding, part 4 (QUIET_PATH_ENABLED): Walter's tabs have no Contacts tab, so it
-   * sits here, above Settings.
+   * Combined onboarding, part 4 (QUIET_PATH_ENABLED): on a phone (the sidebar has it on a computer
+   * since 11 Dec) Contacts sits here, above Settings.
    */
   contactsHref?: string;
+  /**
+   * Automations' own page (board "RAutomationsPage", 11 Dec): on a phone (the sidebar has it on a
+   * computer) a row above Contacts, "Automations · 5 on". The count is read when the menu opens.
+   */
+  automations?: { href: string; countOn?: () => Promise<number | null> };
 }) {
   const pathname = usePathname();
   const [pending, startTransition] = useTransition();
+  const [onCount, setOnCount] = useState<number | null>(null);
+  const readCount = (open: boolean) => {
+    if (!open || !automations?.countOn) return;
+    automations
+      .countOn()
+      .then((n) => setOnCount(n))
+      .catch(() => {});
+  };
   const current = brands.find((b) => b.id === currentId) ?? brands[0];
   if (!current) return null;
   const inOrg = brands.filter((b) => b.organizationId === currentOrgId);
@@ -96,7 +111,7 @@ export function BusinessMenu({
   };
 
   return (
-    <Menu.Root>
+    <Menu.Root onOpenChange={readCount}>
       <Menu.Trigger
         aria-label={`${current.name}, your account${othersWaiting ? ". Another business needs you" : ""}`}
         disabled={pending}
@@ -182,8 +197,17 @@ export function BusinessMenu({
             )}
 
             <Menu.Separator className="bg-line mx-1 my-1.5 h-px" />
+            {automations && (
+              <Menu.LinkItem href={automations.href} className={cn(ITEM, "md:hidden")}>
+                <Zap className="text-ink-2 size-[18px]" strokeWidth={1.75} aria-hidden />
+                <span className="flex-1">Automations</span>
+                {onCount !== null && onCount > 0 && (
+                  <span className="text-ink-3 text-xs">{onCount} on</span>
+                )}
+              </Menu.LinkItem>
+            )}
             {contactsHref && (
-              <Menu.LinkItem href={contactsHref} className={ITEM}>
+              <Menu.LinkItem href={contactsHref} className={cn(ITEM, "md:hidden")}>
                 <Users className="text-ink-2 size-[18px]" strokeWidth={1.75} aria-hidden />
                 Contacts
               </Menu.LinkItem>

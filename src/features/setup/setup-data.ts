@@ -12,6 +12,7 @@ import {
   CLOSED_STATUSES,
   loadCatchUpProgress,
   loadPastReads,
+  pastReadsCount,
   readWhere,
   readWhereLine,
   rereadDecision,
@@ -106,6 +107,10 @@ export interface SetupData {
   startingRead: boolean;
   /** The platform Waggle read ("Instagram"). */
   platform: string;
+  /** Its id ("instagram"), for its mark. */
+  platformId: string;
+  /** "@sunnyside" of the account being read (null: not known yet), for "… is connected". */
+  handle: string | null;
   missed: {
     /** Every locked DM conversation, spam included (23 Nov). */
     lostDms: number;
@@ -507,6 +512,13 @@ export async function loadSetupData(
     readAgain,
     startingRead: read.state === "starting",
     platform: platformLabel(progress?.platform ?? [...connectedPlatforms][0] ?? "instagram"),
+    platformId:
+      progress?.platform ?? read.account?.platform ?? [...connectedPlatforms][0] ?? "instagram",
+    handle: progress?.handle
+      ? `@${progress.handle.replace(/^@/, "")}`
+      : read.account?.username
+        ? `@${read.account.username.replace(/^@/, "")}`
+        : null,
     missed: {
       // Every locked DM counts, spam too (23 Nov: no card that shows then vanishes once Jev
       // labels a DM spam); the red band says how many looked like spam.
@@ -569,6 +581,8 @@ export async function loadSetupData(
 
 /** "from Instagram" / "from Facebook" for a fact found on the account. */
 function sourceWord(source: string | null): string {
+  if (source === "google_listing") return "from Google";
+  if (source === "website") return "from your website";
   return source === "facebook_page" ? "from Facebook" : "from Instagram";
 }
 
@@ -585,7 +599,9 @@ const isReadable = (platform: string) => hasLiveComments(platform) || pullsPastD
 /**
  * Where the brand's read stands (readStateOf), from catch-up history: a readable account counts
  * as read before only when a catch-up of the same real account (its account_key, or Zernio's
- * account id) belongs to another Waggle account row, in this brand or another. `past`: those
+ * account id) belongs to another Waggle account row, in this brand or another, and that read
+ * still stands (pastReadsCount: not when it gave up or its business is gone; then it reads again
+ * on its own, so it's "starting" like a first read). `past`: those
  * earlier reads (onboarding fix 6: where, when, and whether it may be read again).
  */
 async function readStateFor(
@@ -607,7 +623,7 @@ async function readStateFor(
     });
     const state = readStateOf({
       hasCatchUp: false,
-      account: { readElsewhere: past.length > 0, connectedAt: a.created_at },
+      account: { pastReads: pastReadsCount(past, input.now), connectedAt: a.created_at },
       now: input.now,
     });
     if (state === "before") return { state, account: a, past };

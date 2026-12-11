@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildFlow, FLOW_PLATFORMS, parseFlowForm } from "./chat-flow";
+import { buildFlow, FLOW_PLATFORMS, parseFlowForm, stepsFor } from "./chat-flow";
 
 describe("buildFlow", () => {
   it("chains the steps after a keyword trigger and ends the run", () => {
@@ -44,6 +44,44 @@ describe("buildFlow", () => {
     const flow = buildFlow({ keywords: [], steps: [{ kind: "send", text: "Hi!" }] });
     expect(flow.nodes[0].config).toMatchObject({ matchType: "any", keywords: [] });
     expect(flow.edges).toContainEqual({ id: "e1", source: "s1", target: "end" });
+  });
+});
+
+describe("buildFlow on TikTok (reply only, no contact)", () => {
+  const steps = [
+    { kind: "send", text: "For how many people?" },
+    { kind: "wait", hours: 24, saveAs: "answer" },
+    { kind: "tag", tag: "booking" },
+    { kind: "handoff", note: "Booking request" },
+  ] as const;
+
+  it("sends no cooldownHours, which TikTok refuses", () => {
+    const flow = buildFlow({ platform: "tiktok", keywords: ["BOOK"], steps: [...steps] });
+    expect(flow.nodes[0].config).toEqual({ triggerType: "inbound_message", keywords: ["BOOK"], matchType: "contains" });
+    expect(JSON.stringify(flow)).not.toContain("cooldownHours");
+  });
+
+  it("drops Tag them (needs a contact) and keeps send, wait and handoff", () => {
+    const flow = buildFlow({ platform: "tiktok", keywords: [], steps: [...steps] });
+    expect(flow.nodes.map((n) => n.type)).toEqual(["trigger", "send_message", "wait_for_reply", "handoff", "end"]);
+    expect(flow.edges).toEqual([
+      { id: "e0", source: "trigger", target: "s1" },
+      { id: "e1", source: "s1", target: "s2" },
+      { id: "e2", source: "s2", target: "s3", sourceHandle: "reply" },
+      { id: "e2t", source: "s2", target: "end", sourceHandle: "timeout" },
+    ]);
+    const ids = new Set(flow.nodes.map((n) => n.id));
+    for (const e of flow.edges) expect(ids.has(e.source) && ids.has(e.target)).toBe(true);
+  });
+
+  it("other platforms keep the cooldown and Tag them", () => {
+    for (const platform of ["instagram", "facebook", "whatsapp", "telegram", "bluesky"]) {
+      const flow = buildFlow({ platform, keywords: [], steps: [...steps] });
+      expect(flow.nodes[0].config).toMatchObject({ cooldownHours: 24 });
+      expect(flow.nodes.map((n) => n.type)).toContain("add_tag");
+    }
+    expect(stepsFor("tiktok", [...steps]).map((s) => s.kind)).toEqual(["send", "wait", "handoff"]);
+    expect(FLOW_PLATFORMS.has("tiktok")).toBe(true);
   });
 });
 

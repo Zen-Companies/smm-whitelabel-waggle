@@ -2,7 +2,6 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { UNDO_WINDOW_MS } from "@/features/approvals";
 import { loadReplyLimit, orgOnFree, planLimitsOn } from "@/features/billing";
-import { loadCatchUpProgress } from "@/features/catch-up";
 import { can } from "@/features/orgs";
 import { getCurrentTenant } from "@/features/tenants";
 import { loadTenantAiSpend } from "@/lib/llm/spend";
@@ -10,7 +9,7 @@ import { platformLabel } from "@/lib/social/platforms";
 import { getServiceClient } from "@/lib/supabase/service";
 import { loadAnswerQueue } from "./answer-queue";
 import { DmsAnswer, type KnownFact } from "./dms-answer";
-import { limitLine, nextPlatform, postsLine, teachLine } from "./dms-path";
+import { limitLine, nextPlatform } from "./dms-path";
 import { loadMorePlaces } from "./missed-view";
 import { loadWhatIKnow } from "./what-i-know";
 import { firstPostIsLive } from "./first-post-data";
@@ -39,12 +38,11 @@ export async function DmsAnswerView({
   }
   const db = getServiceClient();
   const now = new Date();
-  const [queue, places, onFree, know, progress, limitsOn, spend] = await Promise.all([
+  const [queue, places, onFree, know, limitsOn, spend] = await Promise.all([
     loadAnswerQueue(db, tenant.id, now),
     loadMorePlaces(db, tenant.id),
     orgOnFree(db, tenant.organizationId),
     loadWhatIKnow(db, tenant.id),
-    loadCatchUpProgress(db, tenant.id, now),
     planLimitsOn(db),
     loadTenantAiSpend(db, tenant.id, now).catch(() => null),
   ]);
@@ -77,8 +75,6 @@ export async function DmsAnswerView({
           : null,
         aiCapReached: spend?.level === "reached",
       })}
-      postsLine={postsLine(progress?.postsFound ?? null)}
-      teachLine={teachLine(queue.map((q) => q.text))}
       next={next ? { platform: next, label: platformLabel(next) } : null}
       others={places.more.filter((m) => m.platform !== next)}
       from={from}

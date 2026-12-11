@@ -5,6 +5,8 @@ import { getServiceClient } from "@/lib/supabase/service";
 import { loadFirstPostScreen } from "./first-post-data";
 import { FirstPostFlow, type SavedPostStart } from "./first-post-flow";
 import { savedPostDecision } from "./next-posts";
+import { resumeConnect } from "./first-post";
+import { ResumeConnect } from "./resume-connect";
 import { loadSavedPosts } from "./next-posts-data";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -16,10 +18,13 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export async function FirstPostPage({
   savedId = null,
   fresh = false,
+  connect = null,
 }: {
   savedId?: string | null;
   /** A new post after the first (?new=1). */
   fresh?: boolean;
+  /** Onboarding P10: back from the free month's checkout, the platform to connect now. */
+  connect?: string | null;
 }) {
   const tenant = await getTenantFor("posts.write");
   if (!tenant) redirect("/setup");
@@ -36,13 +41,21 @@ export async function FirstPostPage({
       used: savedPostDecision({ ...post, onFree: screen.noCard }) === "used",
     };
   }
+  const resume = resumeConnect({
+    connect,
+    noCard: screen.noCard,
+    connected: screen.connected,
+  });
   return (
-    <FirstPostFlow
-      key={saved?.id ?? (fresh ? "new" : "first")}
-      screen={screen}
-      saved={saved}
-      fresh={fresh && !saved}
-      connectAction={connectAccount}
-    />
+    <>
+      {resume && <ResumeConnect platform={resume} action={connectAccount} />}
+      <FirstPostFlow
+        key={saved?.id ?? (fresh ? "new" : "first")}
+        screen={screen}
+        saved={saved}
+        fresh={fresh && !saved}
+        connectAction={connectAccount}
+      />
+    </>
   );
 }

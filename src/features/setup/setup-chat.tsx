@@ -94,6 +94,7 @@ import {
 } from "./chat-parts";
 import { plural } from "./copy";
 import { AddressCard, AnswerCard, AnswerList, ContactCard, SyncCard } from "./fix-editors";
+import { ExitLink } from "./exit-link";
 import { HoursCard } from "./hours-card";
 import type { WaitingMessage } from "./setup-data";
 import { BUSINESS_KINDS, CUSTOM_KIND_MAX } from "./starter";
@@ -171,6 +172,12 @@ export interface SetupChatProps {
   /** People who wanted to buy or order and got no answer. */
   buyers: number;
   finished: boolean;
+  /**
+   * Setup finished but onboarding still open (a business finished under an older build, or one
+   * reopened): the end card's way into the app ends onboarding (staging QA, 10 Dec), so the
+   * onboarding gate doesn't send it back here.
+   */
+  onboardingOpen?: boolean;
   canSend: boolean;
 }
 
@@ -1212,10 +1219,20 @@ export function SetupChat(p: SetupChatProps) {
               {toSend.length} ready to send
             </span>
           )}
-          <Link href="/today" className={`${BTN_PRIMARY} no-underline`}>
-            Go to Today
-          </Link>
+          {p.onboardingOpen ? (
+            <ExitLink how="go_home" to="/today" className={BTN_PRIMARY}>
+              Go to Today
+            </ExitLink>
+          ) : (
+            <Link href="/today" className={`${BTN_PRIMARY} no-underline`}>
+              Go to Today
+            </Link>
+          )}
         </>
+      ) : p.onboardingOpen ? (
+        <ExitLink how="go_home" to={WELCOME_HREF} className={BTN_PRIMARY}>
+          {toSend.length > 0 ? `Go to my inbox · ${toSend.length} ready` : "Go to my inbox"}
+        </ExitLink>
       ) : (
         <Link href={WELCOME_HREF} className={`${BTN_PRIMARY} no-underline`}>
           {toSend.length > 0 ? `Go to my inbox · ${toSend.length} ready` : "Go to my inbox"}

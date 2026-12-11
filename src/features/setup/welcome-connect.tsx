@@ -8,6 +8,8 @@ import {
   connectAccount,
   ConnectAsk,
   ConnectTrouble,
+  finishStartedLine,
+  unfinishedBesideFinish,
   UnfinishedNote,
   type UnfinishedConnect,
 } from "@/features/accounts";
@@ -163,7 +165,7 @@ function ConnectTile({
     box,
     "hover:border-honey min-h-[68px] cursor-pointer transition-colors duration-150",
   );
-  // Instagram and Facebook: "Before you connect" first, in place (23 Nov).
+  // Instagram, Facebook and TikTok (9 Dec): "Before you connect" first, in place (23 Nov).
   if (BEFORE_CONNECT.has(id)) {
     return (
       <Link
@@ -202,7 +204,10 @@ export function WelcomeConnect({
   invites,
   email,
   switched = null,
+  finishing = null,
 }: {
+  /** "Finish on my computer" (9 Dec): opened from the emailed link for this platform. */
+  finishing?: string | null;
   /** Fix 8: "You're in Safari now. Connect Instagram.", once, after the one-time sign-in link. */
   switched?: string | null;
   /** Started the free month with a card: the honeycomb on top (card-first, 30 Nov). */
@@ -216,7 +221,7 @@ export function WelcomeConnect({
   statuses: PlatformStatuses;
   /** "See all N platforms" opened. */
   all: boolean;
-  /** "Before you connect" open for this platform (Instagram or Facebook). */
+  /** "Before you connect" open for this platform (Instagram, Facebook or TikTok). */
   before: string | null;
   problem: ConnectProblem | null;
   /** Inside Instagram's, Facebook's, Messenger's or TikTok's browser: the tiles that would fail
@@ -274,9 +279,12 @@ export function WelcomeConnect({
   // cancelled sign-in) shows the block card, never a Meta button that would fail here again.
   const metaProblemInApp = metaBlockedHere(problem, inApp);
   // Not for a platform that can't sign in here (Instagram or Facebook inside their own browser).
+  // Opened from "Finish on my computer" for this platform: the try is being finished here, so the
+  // computer's old "Didn't finish connecting?" note gives way to the finish line (9 Dec).
+  const notFinishing = unfinishedBesideFinish(unfinished, finishing);
   const retry =
-    unfinished && hasBrand && usableHere([unfinished.platform], inApp).length > 0
-      ? unfinished
+    notFinishing && hasBrand && usableHere([notFinishing.platform], inApp).length > 0
+      ? notFinishing
       : null;
   const retryNote = retry ? (
     <UnfinishedNote
@@ -398,12 +406,17 @@ export function WelcomeConnect({
             don't break the connect (the breakers get the card below, from the server). */}
         <InAppGuard where="connect" record={recordInAppSwitch} />
         {switched && !inApp && <SwitchedLine text={switched} />}
+        {finishing && finishing !== beforeOpen && !connected.includes(finishing) && (
+          <p role="status" className="banner">
+            {finishStartedLine(labelOf(finishing))}
+          </p>
+        )}
         {problem && problem.kind !== "free-full" && !metaProblemInApp && (
           <ConnectProblemBox
             problem={problem}
             hasBrand={hasBrand}
             finishHref={free ? "/catch-up" : "/today"}
-            ios={device === "ios"}
+            phone={device !== "other"}
           />
         )}
         {free && (free.full || problem?.kind === "free-full") ? (
@@ -424,7 +437,12 @@ export function WelcomeConnect({
           <>
             {tiles}
             <BeforeConnectSheet>
-              <BeforeConnect platform={beforeOpen} hasBrand={hasBrand} ios={device === "ios"} />
+              <BeforeConnect
+                platform={beforeOpen}
+                hasBrand={hasBrand}
+                phone={device !== "other"}
+                started={finishing === beforeOpen ? finishStartedLine(labelOf(beforeOpen)) : null}
+              />
             </BeforeConnectSheet>
           </>
         ) : (

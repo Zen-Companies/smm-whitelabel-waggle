@@ -36,6 +36,7 @@ export async function AppHeader({
   planMenu,
   needsYouStatuses,
   shell = false,
+  automationsOn,
 }: {
   bell?: React.ReactNode;
   /** Your plan chip, left of the account button (approved 18 Nov). */
@@ -49,6 +50,8 @@ export async function AppHeader({
    * the sidebar (AppSidebar), so the bar keeps the bell and the avatar.
    */
   shell?: boolean;
+  /** Automations' own page (11 Dec): its count for the phone's menu row, read when it opens. */
+  automationsOn?: () => Promise<number | null>;
 }) {
   const [tenant, user, brands, orgs] = await Promise.all([
     getCurrentTenant(),
@@ -73,6 +76,7 @@ export async function AppHeader({
       staffHref={firstStaffPage(staff.permissions)}
       signOut={signOut}
       contactsHref={shell ? "/contacts" : undefined}
+      automations={shell ? { href: "/automations", countOn: automationsOn } : undefined}
     />
   );
 

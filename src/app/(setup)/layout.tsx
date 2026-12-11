@@ -10,7 +10,7 @@ import { updateAutonomyMode, writeRepliesAfterUpgrade } from "@/features/approva
 import { AccessGate, BillingHost } from "@/features/billing";
 import { touchActivity } from "@/features/crm";
 import { Feedback, HelpButton } from "@/features/feedback";
-import { headerExit, showsOrgSwitcher } from "@/features/setup";
+import { HeaderExitView, showsOrgSwitcher } from "@/features/setup";
 import { can, listMyOrgs, loadPendingInvites, OrgMenu, PendingInvites } from "@/features/orgs";
 import { getOpenOrg, signOut } from "@/features/tenants";
 import { PATH_HEADER } from "@/lib/routes";
@@ -33,9 +33,7 @@ const HEADER_LINK =
  * sign-out icon: Sign out is in the app's account menu, and on Connect (where /today would bounce
  * back) a small "Sign out" link is the way out instead of Finish later. Fits 390px.
  */
-async function SetupHeader() {
-  const h = await headers();
-  const exit = headerExit(h.get(PATH_HEADER) ?? "");
+function SetupHeader() {
   return (
     <header className="border-line bg-surface border-b">
       <div className="mx-auto flex min-h-14 max-w-[1240px] items-center gap-2 px-4 sm:gap-4 md:px-8">
@@ -47,18 +45,7 @@ async function SetupHeader() {
         </Suspense>
         <div className="-mr-2 ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
           <HelpButton className={HEADER_LINK}>Need help?</HelpButton>
-          {exit === "finish-later" && (
-            <Link href="/today" className={HEADER_LINK}>
-              Finish later
-            </Link>
-          )}
-          {exit === "sign-out" && (
-            <form action={signOut}>
-              <button type="submit" className={HEADER_LINK}>
-                Sign out
-              </button>
-            </form>
-          )}
+          <HeaderExitView className={HEADER_LINK} signOut={signOut} />
         </div>
       </div>
     </header>

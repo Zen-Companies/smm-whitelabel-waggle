@@ -3,6 +3,7 @@ import { inboxRules, platformLabel } from "@/lib/social/platforms";
 import { retrieveKbEntries, type KbMatch } from "@/features/knowledge-base";
 import type { LlmClient } from "@/lib/llm/client";
 import type { ServiceClient } from "@/lib/supabase/service";
+import type { VoiceProfile } from "@/lib/voice/profile";
 import { groundingIssues, type GroundingIssue } from "./grounding";
 import {
   DRAFT_PROMPT_VERSION,
@@ -23,6 +24,9 @@ export function retrievalQuery(text: string, history: ThreadMessage[] = []): str
   const previous = history.filter((m) => m.from === "customer").slice(-1);
   return [...previous.map((m) => m.text), text].join("\n").trim();
 }
+
+/** The first prompt version that shows a comment's post caption (versions are dates). */
+const POST_PROMPT_SINCE: DraftPromptVersion = "2026-12-09.1";
 
 export interface GeneratedDraft {
   result: DraftResult;
@@ -97,6 +101,13 @@ export async function generateDraft(
     platform?: string;
     /** Booking requests with a connected calendar (T81d): the owner's busy times. */
     calendar?: CalendarContext | null;
+    /** The owner's confirmed voice (style only); never a source of facts. */
+    voice?: VoiceProfile | null;
+    /**
+     * A comment's post caption (Automations round 2, 9 Dec): the reply is about that post, and
+     * an amount in the owner's caption counts as grounded (rule 8).
+     */
+    postCaption?: string | null;
   },
 ): Promise<GeneratedDraft> {
   const prompts = DRAFT_PROMPTS[input.promptVersion ?? DRAFT_PROMPT_VERSION];
@@ -120,14 +131,18 @@ export async function generateDraft(
       history: input.history,
       platform: input.platform,
       calendar: input.calendar ?? null,
+      voice: input.voice ?? null,
+      postCaption: input.postCaption ?? null,
     }),
     signal: input.signal?.(),
   });
   const raw = toDraftResult(object);
   const result = garbledToOwner(raw);
 
-  // Rule 8: an amount or contact the facts don't contain goes to the owner, not out.
-  const issues = groundingIssues(result.reply, facts);
+  // Rule 8: an amount or contact the facts (or the owner's own post) don't contain goes to the
+  // owner, not out. Older prompt versions never saw the caption, so it counts only for this one.
+  const sawPost = (input.promptVersion ?? DRAFT_PROMPT_VERSION) >= POST_PROMPT_SINCE;
+  const issues = groundingIssues(result.reply, facts, sawPost ? input.postCaption : null);
   // Longer than the platform takes: the owner shortens it (it would be refused when sent).
   const max = input.platform ? inboxRules(input.platform).replyMax : null;
   const tooLong =

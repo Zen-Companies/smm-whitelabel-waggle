@@ -20,7 +20,7 @@ describe("draft prompt 2026-11-26.1 (one reply per conversation)", () => {
 
   it("is kept for the Lab, under the current version", () => {
     expect(DRAFT_PROMPTS).toHaveProperty("2026-11-26.1");
-    expect(DRAFT_PROMPT_VERSION).toBe("2026-12-02.1");
+    expect(DRAFT_PROMPT_VERSION).toBe("2026-12-09.2");
   });
 
   it("answers the waiting earlier messages in the same reply, facts still only from BUSINESS INFO", () => {

@@ -83,9 +83,9 @@ export function dmRowLine(w: WaitingFinding): string {
   return `${waitingTitle(w)} · ${w.replyReady ? "reply ready" : "Waggle is writing the reply"}`;
 }
 
-/** Q1's "Start with the 1 waiting →". */
+/** Q1's "Get on top of my DMs · 1 waiting →" (M5, owner, 11 Dec: the choice's own words). */
 export function startWithLabel(count: number): string {
-  return `Start with the ${count} waiting →`;
+  return `Get on top of my DMs · ${count} waiting →`;
 }
 
 /** B1's send button: "Send 1 reply" (the DMs path's own label for more). */

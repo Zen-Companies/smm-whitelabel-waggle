@@ -10,6 +10,7 @@ import {
   MAX_POSTS_READ,
   needsReply,
   pickRevealDrafts,
+  PICK_GRACE_MS,
   postLabel,
   questionTopic,
   quoteText,
@@ -259,7 +260,13 @@ describe("phase", () => {
     expect(catchUpPhase({ ...base, stage: "dms_again" })).toBe("sorting");
     expect(catchUpPhase(base)).toBe("sorting");
     expect(catchUpPhase({ ...base, sortedAt: hoursAgo(0), draftsPending: 3 })).toBe("drafting");
-    expect(catchUpPhase({ ...base, sortedAt: hoursAgo(0) })).toBe("ready");
+    expect(catchUpPhase({ ...base, sortedAt: hoursAgo(1) })).toBe("ready");
+  });
+  it("isn't ready in the moment between sorting and the drafts being asked for", () => {
+    const at = (ms: number) => new Date(NOW.getTime() - ms).toISOString();
+    expect(catchUpPhase({ ...base, sortedAt: at(0) })).toBe("drafting");
+    expect(catchUpPhase({ ...base, sortedAt: at(PICK_GRACE_MS - 1) })).toBe("drafting");
+    expect(catchUpPhase({ ...base, sortedAt: at(PICK_GRACE_MS) })).toBe("ready");
   });
   it("a stalled drafting step doesn't hold the reveal forever", () => {
     const sortedAt = new Date(NOW.getTime() - DRAFT_STALL_MS).toISOString();

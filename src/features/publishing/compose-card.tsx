@@ -10,6 +10,7 @@ import { businessPhone } from "./google-post";
 import { needsApproval } from "./approval";
 import { getServiceClient } from "@/lib/supabase/service";
 import { postsHandOnly } from "./hand-posting-server";
+import { nextPostWord } from "@/features/automations";
 
 /**
  * New post, Edit post and Duplicate in the big window (Posts Round 3, approved 25 Nov). `day`
@@ -65,10 +66,14 @@ export async function ComposeCard({
       .eq("status", "disconnected")
       .order("created_at"),
   ]);
-  const [queue, handOnly] = await Promise.all([
+  const [queue, handOnly, nextWord] = await Promise.all([
     loadQueue(tenant.zernioProfileId),
     // Combined onboarding, part 4 (decision 6): Free posts now, by hand, to its 1 account.
     postsHandOnly(getServiceClient(), tenant.organizationId),
+    // Automations round 2: "Comment WIN to enter", switched on in setup for the next post.
+    mode === "new" && !initial
+      ? nextPostWord(getServiceClient(), tenant.id).catch(() => null)
+      : Promise.resolve(null),
   ]);
   // Round 4: Google's Call now dials the business phone from Business info.
   const phone = (accounts ?? []).some((a) => a.platform === "googlebusiness")
@@ -113,6 +118,7 @@ export async function ComposeCard({
       businessPhone={phone}
       needsApproval={needsApproval(tenant.role)}
       handOnly={handOnly}
+      postWord={nextWord ? { on: true, ...nextWord } : null}
     />
   );
 }

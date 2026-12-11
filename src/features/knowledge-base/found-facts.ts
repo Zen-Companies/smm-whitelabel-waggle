@@ -16,12 +16,16 @@ export interface FoundEntry {
   content: string;
   kind: FoundKind;
   source: FoundSource;
+  /** The page it was on (website facts, 10 Dec). */
+  url?: string | null;
 }
 
 /** One numbered source the model reads: the profile text or one post caption. */
 export interface FoundSourceText {
   source: FoundSource;
   text: string;
+  /** A website page's address (website facts, 10 Dec). */
+  url?: string;
 }
 
 const DAYS: [string, string][] = [
@@ -108,8 +112,17 @@ export const foundFactsOutputSchema = z.object({
 });
 export type FoundFactsOutput = z.infer<typeof foundFactsOutputSchema>;
 
-export function foundFactsSystemPrompt(businessName: string): string {
-  return `You read what ${businessName} itself published on Instagram or Facebook (its profile and its post captions) and pick out facts a customer might ask about. You get numbered sources.
+/** What the model reads: the account (profile, captions) or the business's website pages. */
+const READS = {
+  account: "on Instagram or Facebook (its profile and its post captions)",
+  website: "on its own website or link-in-bio page (the page text, no pictures)",
+} as const;
+
+export function foundFactsSystemPrompt(
+  businessName: string,
+  reads: keyof typeof READS = "account",
+): string {
+  return `You read what ${businessName} itself published ${READS[reads]} and pick out facts a customer might ask about. You get numbered sources.
 
 Find only what a source states plainly:
 - "prices": an item or service and its price, exactly as written ("Iced latte", "₱180").
@@ -127,6 +140,8 @@ const SOURCE_LABEL: Record<FoundSource, string> = {
   facebook_page: "Facebook Page info",
   instagram_profile: "Instagram profile",
   post_caption: "post caption",
+  google_listing: "Google listing",
+  website: "website page",
 };
 
 export function foundFactsUserPrompt(sources: FoundSourceText[]): string {
@@ -151,11 +166,32 @@ function priceInQuote(price: string, quote: string): boolean {
   return wanted.length > 0 && wanted.every((n) => have.has(n));
 }
 
+const sameToken = (a: { kind: string; norm: string }, b: { kind: string; norm: string }) => {
+  if (a.kind !== b.kind) return false;
+  if (a.kind !== "phone") return a.norm === b.norm;
+  // A phone number written with or without its country code.
+  const n = Math.min(10, a.norm.length, b.norm.length);
+  return a.norm.slice(-n) === b.norm.slice(-n);
+};
+
+/**
+ * Every number, phone, email and link the fact states is in its quote (staging QA, 10 Dec, rule
+ * 8): a quote that's really on the page no longer vouches for a time or a number it doesn't say.
+ */
+export function detailsInQuote(text: string, quote: string): boolean {
+  const have = factTokens(quote);
+  return factTokens(text).every((t) => have.some((h) => sameToken(t, h)));
+}
+
+/** A website page's address on the entry; nothing for account sources. */
+const urlOf = (sources: FoundSourceText[], i: number) =>
+  sources[i]?.url ? { url: sources[i].url } : {};
+
 const clip = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
 
 /**
- * The model's answer as business info, keeping only facts whose quote is in the cited source
- * (rule 8: nothing invented). `has`: the platform already stated hours or contact (directFacts),
+ * The model's answer as business info, keeping only facts whose quote is in the cited source and
+ * states the fact's numbers and contact details (rule 8: nothing invented). `has`: the platform already stated hours or contact (directFacts),
  * which win over the model's reading.
  */
 export function toFoundEntries(
@@ -173,6 +209,7 @@ export function toFoundEntries(
       content: clip(prices.map((p) => `${p.item}: ${p.price}`).join("\n"), KB_CONTENT_MAX),
       kind: "price",
       source: sources[prices[0].from].source,
+      ...urlOf(sources, prices[0].from),
     });
   }
   const single: [keyof Pick<FoundFactsOutput, "hours" | "address" | "contact">, string, boolean][] =
@@ -184,20 +221,23 @@ export function toFoundEntries(
   for (const [key, title, skip] of single) {
     const fact = output[key];
     if (skip || !fact || !grounded(sources, fact.from, fact.quote)) continue;
+    if (!detailsInQuote(fact.text, fact.quote)) continue;
     out.push({
       title,
       content: clip(fact.text, KB_CONTENT_MAX),
       kind: key === "hours" ? "hours" : key,
       source: sources[fact.from].source,
+      ...urlOf(sources, fact.from),
     });
   }
   for (const a of output.answers) {
-    if (!grounded(sources, a.from, a.quote)) continue;
+    if (!grounded(sources, a.from, a.quote) || !detailsInQuote(a.answer, a.quote)) continue;
     out.push({
       title: clip(a.question, KB_TITLE_MAX),
       content: clip(a.answer, KB_CONTENT_MAX),
       kind: "answer",
       source: sources[a.from].source,
+      ...urlOf(sources, a.from),
     });
   }
   return out;

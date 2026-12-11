@@ -91,7 +91,8 @@ export function createMockLlmClient(deps: { usage: UsageRecorder }): LlmClient {
     });
   return {
     async generateObject<T>(input: GenerateObjectInput<T>) {
-      const object = sample(input.schema);
+      // A feature's own deterministic answer when it gives one, else the smallest valid sample.
+      const object = input.mock ? input.schema.parse(input.mock()) : sample(input.schema);
       await record(input, input.purpose);
       return { object, model: MOCK_MODEL };
     },

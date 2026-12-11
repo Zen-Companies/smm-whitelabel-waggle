@@ -16,8 +16,8 @@ describe("draft prompt 2026-12-02.1 (drafts for unclear messages and complaints)
     platform: "instagram",
   };
 
-  it("is the current version", () => {
-    expect(DRAFT_PROMPT_VERSION).toBe("2026-12-02.1");
+  it("is kept for the Lab, under the current version", () => {
+    expect(DRAFT_PROMPT_VERSION).toBe("2026-12-09.2");
   });
 
   it("adds the category rules, keeping every earlier rule", () => {

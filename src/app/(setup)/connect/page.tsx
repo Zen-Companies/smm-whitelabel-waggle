@@ -14,7 +14,14 @@ import { can, initialsOf, isOrgRole, respondToInvite, ROLE_LABEL } from "@/featu
 import { headers } from "next/headers";
 import { leaveSteps, parseHandoffPlatform, switchedLine } from "@/features/auth";
 import { platformLabel } from "@/lib/social/platforms";
-import { connectBanner, loadUnfinishedConnect, type UnfinishedConnect } from "@/features/accounts";
+import { quietPathEnabled } from "@/lib/flags/quiet-path";
+import {
+  connectBanner,
+  isFinishPlatform,
+  loadUnfinishedConnect,
+  reconcileOpenConnect,
+  type UnfinishedConnect,
+} from "@/features/accounts";
 import {
   freeAccountsFull,
   orgOnFree,
@@ -29,6 +36,7 @@ import {
   deviceOf,
   FreeMonthStarted,
   isInAppBrowser,
+  setUpWithAiAnyway,
   WelcomeConnect,
 } from "@/features/setup";
 import { AddBrandForm, getCurrentTenant, getOpenOrg } from "@/features/tenants";
@@ -153,6 +161,9 @@ async function Content({
   if (hasBrand) {
     const tenant = await getCurrentTenant();
     if (!can(tenant.role, "accounts.manage")) redirect("/today");
+    // Finished somewhere else (9 Dec): a try still open may have finished in the platform's app,
+    // another browser or on a computer; ask Zernio first so it shows as connected, not a retry.
+    await reconcileOpenConnect(tenant.id);
     const [{ data: accounts }, { data: t }] = await Promise.all([
       db.from("social_accounts").select("platform, status").eq("tenant_id", tenant.id),
       db.from("tenants").select("setup_done_at").eq("id", tenant.id).single(),
@@ -208,6 +219,9 @@ async function Content({
     const switchedText = switchedTo
       ? switchedLine(leaveSteps(device).browser, platformLabel(switchedTo))
       : null;
+    // "Finish on my computer" (9 Dec): opened from the emailed link.
+    const finishing = isFinishPlatform(params.finish) ? params.finish : null;
+    const invitesFirst = invites.length > 0 && params.invites !== "later" && !started;
     return (
       <>
         {keys && (
@@ -241,7 +255,19 @@ async function Content({
             />
           </Suspense>
         )}
-        {started ? (
+        {/* One purpose per screen (M1, owner, 11 Dec): team invites on their own screen before
+            Connect, with Not now on to Connect. */}
+        {invitesFirst ? (
+          <section className="flex flex-col gap-4">
+            <InviteList invites={invites} email={user.email} />
+            <Link
+              href="/connect?invites=later"
+              className="text-ink-2 hover:text-ink inline-flex min-h-11 items-center self-center text-sm font-medium underline"
+            >
+              Not now
+            </Link>
+          </section>
+        ) : started ? (
           <FreeMonthStarted
             instagram={statusOf(statuses, "instagram") === "available"}
             facebook={statusOf(statuses, "facebook") === "available"}
@@ -262,10 +288,23 @@ async function Content({
             inApp={inApp}
             device={device}
             unfinished={unfinished}
-            invites={<InviteList invites={invites} email={user.email} />}
+            invites={null}
             email={user.email}
             switched={switchedText}
+            finishing={finishing}
           />
+        )}
+        {/* Set up with your AI (approved 30 Nov): skipped or failed connecting, the choice still
+            shows; the AI does the basics and gets the real questions once an account connects.
+            Not on Walter's combined onboarding (QUIET_PATH_ENABLED), whose order stays as it is:
+            there the way in is Teach Waggle, Business info. */}
+        {!started && !invitesFirst && !quietPathEnabled() && (
+          <form action={setUpWithAiAnyway} className="text-ink-2 text-[13.5px]">
+            Can&apos;t connect right now?{" "}
+            <button type="submit" className="link-inline cursor-pointer">
+              Set up with your AI anyway
+            </button>
+          </form>
         )}
       </>
     );

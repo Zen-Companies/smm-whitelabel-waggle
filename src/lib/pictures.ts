@@ -29,6 +29,21 @@ export function checkPicture(file: { type: string; size: number }): PictureProbl
   return null;
 }
 
+/**
+ * What the bytes really are (staging QA, 10 Dec: the browser's file type is only what it says):
+ * PNG, JPEG or WebP by their first bytes, else null. Pure.
+ */
+export function sniffPictureType(
+  bytes: ArrayBuffer | Uint8Array,
+): (typeof PICTURE_TYPES)[number] | null {
+  const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  const at = (i: number, ...v: number[]) => v.every((x, k) => b[i + k] === x);
+  if (at(0, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return "image/png";
+  if (at(0, 0xff, 0xd8, 0xff)) return "image/jpeg";
+  if (at(0, 0x52, 0x49, 0x46, 0x46) && at(8, 0x57, 0x45, 0x42, 0x50)) return "image/webp";
+  return null;
+}
+
 export const PICTURE_ERRORS: Record<PictureProblem | "failed", string> = {
   empty: "Pick a picture first.",
   type: "Only PNG or JPG pictures.",

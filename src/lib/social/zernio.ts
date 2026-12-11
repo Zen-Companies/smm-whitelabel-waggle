@@ -15,6 +15,7 @@ import {
   SocialProviderError,
   EMPTY_ACCOUNT_CATEGORY,
   type AccountCategory,
+  type AccountProfile,
   type FacebookUserProfile,
   type TelegramConnectStatus,
   mediaKindOf,
@@ -69,6 +70,7 @@ import {
   type Contact,
   type Sequence,
   type SequenceStep,
+  type AutomationTestDecision,
   type CommentAutomation,
   type WorkflowGraph,
   type CommentAutomationInput,
@@ -333,6 +335,11 @@ const commentAutomationSchema = z.object({
   id: z.string().min(1),
   name: z.string().catch(""),
   platform: z.string().catch(""),
+  trigger: z
+    .enum(["comment", "live_comment", "story_reply", "story_mention"])
+    .nullish()
+    .catch(null),
+  platformPostId: z.string().nullish().catch(null),
   accountId: z.string().catch(""),
   keywords: z.array(z.string()).catch([]),
   matchMode: z.enum(["exact", "contains", "word"]).catch("contains"),
@@ -342,6 +349,7 @@ const commentAutomationSchema = z.object({
     .nullish()
     .catch(null),
   commentReply: z.string().nullish().catch(null),
+  dmMedia: z.object({ type: z.string(), url: z.string() }).nullish().catch(null),
   repeatPolicy: z.object({ mode: z.string() }).nullish().catch(null),
   postTitle: z.string().nullish().catch(null),
   isActive: z.boolean().catch(false),
@@ -355,6 +363,27 @@ const commentAutomationSchema = z.object({
     .nullish()
     .catch(null),
 });
+/** The dry run's answer (docs "Test an automation on a sample event", AutomationTestDecision). */
+const automationTestSchema = z.object({
+  decision: z.object({
+    wouldRun: z.boolean(),
+    reason: z.string().nullish(),
+    matched: z.array(z.unknown()).catch([]),
+    plannedSteps: z.array(z.unknown()).catch([]),
+  }),
+});
+
+/** One "matched" item as text: Zernio's docs don't fix its shape (a keyword, a post, a trigger). */
+function testItemText(item: unknown): string | null {
+  if (typeof item === "string") return item;
+  if (item && typeof item === "object") {
+    const o = item as Record<string, unknown>;
+    const value = o.value ?? o.keyword ?? o.label ?? o.type;
+    return typeof value === "string" ? value : null;
+  }
+  return null;
+}
+
 const commentAutomationsSchema = z.object({
   automations: z.array(commentAutomationSchema.nullable().catch(null)).catch([]),
 });
@@ -367,6 +396,7 @@ const commentAutomationLogsSchema = z.object({
           commenterName: z.string().nullish(),
           commenterUsername: z.string().nullish(),
           status: z.enum(["pending", "sent", "failed", "skipped", "gated"]).catch("pending"),
+          source: z.string().nullish().catch(null),
           createdAt: z.string().nullish(),
         })
         .nullable()
@@ -374,6 +404,7 @@ const commentAutomationLogsSchema = z.object({
     )
     .catch([]),
   misses: z.object({ total: z.number().optional() }).nullish().catch(null),
+  pagination: z.object({ hasMore: z.boolean().optional() }).nullish().catch(null),
 });
 const presignSchema = z.object({ uploadUrl: z.url(), publicUrl: z.url() });
 const replySchema = z.object({ data: z.object({ commentId: z.string().min(1) }) });
@@ -3268,6 +3299,7 @@ export class ZernioSocialProvider implements SocialProvider {
     profileId: string;
     search?: string;
     tag?: string;
+    subscribed?: boolean;
     skip?: number;
     signal?: AbortSignal;
   }): Promise<{ contacts: Contact[]; total: number }> {
@@ -3281,6 +3313,9 @@ export class ZernioSocialProvider implements SocialProvider {
             skip: input.skip ?? 0,
             ...(input.search ? { search: input.search } : {}),
             ...(input.tag ? { tag: input.tag } : {}),
+            ...(input.subscribed !== undefined
+              ? { isSubscribed: input.subscribed ? ("true" as const) : ("false" as const) }
+              : {}),
           },
         }),
       );
@@ -3608,6 +3643,8 @@ export class ZernioSocialProvider implements SocialProvider {
                   id: a.id,
                   name: a.name,
                   platform: a.platform,
+                  trigger: a.trigger ?? "comment",
+                  platformPostId: a.platformPostId || null,
                   accountId: a.accountId,
                   keywords: a.keywords,
                   matchMode: a.matchMode,
@@ -3617,6 +3654,11 @@ export class ZernioSocialProvider implements SocialProvider {
                     return b?.url ? { title: b.title, url: b.url } : null;
                   })(),
                   commentReply: a.commentReply ?? null,
+                  // Waggle only sends pictures (the menu photo); other kinds aren't shown.
+                  dmMedia:
+                    a.dmMedia?.type === "image" && a.dmMedia.url
+                      ? { type: "image", url: a.dmMedia.url }
+                      : null,
                   once: a.repeatPolicy?.mode !== "every_comment",
                   postTitle: a.postTitle ?? null,
                   isActive: a.isActive,
@@ -3646,9 +3688,16 @@ export class ZernioSocialProvider implements SocialProvider {
           body: {
             profileId: input.profileId,
             accountId: input.automation.accountId,
-            trigger: "comment",
+            trigger: input.automation.trigger ?? "comment",
+            // Automations round 2: one post, else every post (account-wide).
+            ...(input.automation.platformPostId
+              ? { platformPostId: input.automation.platformPostId }
+              : {}),
+            ...(input.automation.postTitle ? { postTitle: input.automation.postTitle } : {}),
             isActive: input.isActive,
             ...automationBody(input.automation),
+            // Part 3 (decision 6b): the menu photo, sent as a second message.
+            ...(input.automation.dmMedia ? { dmMedia: input.automation.dmMedia } : {}),
           },
         }),
       );
@@ -3674,11 +3723,49 @@ export class ZernioSocialProvider implements SocialProvider {
           path: { automationId: input.id },
           body: {
             ...(input.automation ? automationBody(input.automation) : {}),
+            // Left out: kept. null takes the photo off (the SDK's update type allows null).
+            ...(input.automation?.dmMedia !== undefined
+              ? { dmMedia: input.automation.dmMedia }
+              : {}),
             ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
           },
         }),
       );
     });
+  }
+
+  /**
+   * Teach redesign part 2 (decision 16): `POST /v1/automations/{automationId}/test`, a dry run
+   * ("Nothing is claimed, sent or written"). Comment to DM reads `event.text` and
+   * `event.platformPostId`. Not in the installed SDK yet, so a raw call.
+   */
+  async testCommentAutomation(input: {
+    id: string;
+    text: string;
+    platformPostId?: string;
+    signal?: AbortSignal;
+  }): Promise<AutomationTestDecision> {
+    const r = await this.raw(
+      "testCommentAutomation",
+      `/v1/automations/${encodeURIComponent(input.id)}/test`,
+      automationTestSchema,
+      {
+        method: "POST",
+        body: {
+          event: {
+            text: input.text,
+            ...(input.platformPostId ? { platformPostId: input.platformPostId } : {}),
+          },
+        },
+        signal: input.signal,
+      },
+    );
+    return {
+      wouldRun: r.decision.wouldRun,
+      reason: r.decision.reason ?? null,
+      matched: r.decision.matched.map(testItemText).filter((x): x is string => !!x),
+      steps: r.decision.plannedSteps.length,
+    };
   }
 
   async deleteCommentAutomation(input: { id: string; signal?: AbortSignal }): Promise<void> {
@@ -3689,13 +3776,18 @@ export class ZernioSocialProvider implements SocialProvider {
     });
   }
 
-  async listCommentAutomationLogs(input: { id: string; limit?: number; signal?: AbortSignal }) {
+  async listCommentAutomationLogs(input: {
+    id: string;
+    limit?: number;
+    skip?: number;
+    signal?: AbortSignal;
+  }) {
     return call("listCommentAutomationLogs", async (withFetch) => {
       const { data } = await this.zernio.commentautomations.listCommentAutomationLogs(
         withFetch({
           signal: input.signal,
           path: { automationId: input.id },
-          query: { limit: input.limit ?? 10 },
+          query: { limit: input.limit ?? 10, ...(input.skip ? { skip: input.skip } : {}) },
         }),
       );
       const parsed = parse(commentAutomationLogsSchema, data, "listCommentAutomationLogs");
@@ -3710,11 +3802,13 @@ export class ZernioSocialProvider implements SocialProvider {
                     : (l.commenterName ?? "Someone"),
                   status: l.status,
                   at: l.createdAt ?? null,
+                  source: l.source ?? null,
                 },
               ]
             : [],
         ),
         misses: parsed.misses?.total ?? 0,
+        hasMore: parsed.pagination?.hasMore ?? false,
       };
     });
   }
@@ -4099,6 +4193,75 @@ export class ZernioSocialProvider implements SocialProvider {
       });
     }
     return EMPTY_ACCOUNT_CATEGORY;
+  }
+
+  async getAccountProfile(input: {
+    accountId: string;
+    platform: string;
+    username?: string | null;
+    signal?: AbortSignal;
+  }): Promise<AccountProfile> {
+    const text = z
+      .string()
+      .nullish()
+      .catch(null)
+      .transform((v) => v?.trim() || null);
+    // Each read on its own: one failing keeps what the other found (setup goes on without it).
+    const [account, location] = await Promise.all([
+      // docs.zernio.com/accounts/get-account: `account` (ListedAccount): displayName; metadata
+      // is per platform (LinkedIn: profileData.bio; WhatsApp: verifiedName, displayPhoneNumber).
+      // The installed SDK has no getAccount yet, so this is a raw GET.
+      this.raw(
+        "getAccountProfile",
+        `/v1/accounts/${encodeURIComponent(input.accountId)}`,
+        z.object({
+          account: z.object({
+            displayName: text,
+            metadata: z
+              .object({
+                profileData: z.object({ bio: text }).nullish().catch(null),
+                verifiedName: text,
+                displayPhoneNumber: text,
+              })
+              .nullish()
+              .catch(null),
+          }),
+        }),
+        { method: "GET", signal: input.signal },
+      ).catch(() => null),
+      input.platform === "googlebusiness"
+        ? call("getAccountProfile", async (withFetch) => {
+            // docs.zernio.com/google-business/get-google-business-location-details
+            // (?readMask=phoneNumbers,websiteUri: phoneNumbers.primaryPhone, websiteUri).
+            const { data } = await this.zernio.gmblocationdetails.getGoogleBusinessLocationDetails(
+              withFetch({
+                signal: input.signal,
+                path: { accountId: input.accountId },
+                query: { readMask: "phoneNumbers,websiteUri" },
+              }),
+            );
+            return parse(
+              z.object({
+                phoneNumbers: z.object({ primaryPhone: text }).nullish().catch(null),
+                websiteUri: text,
+              }),
+              data,
+              "getAccountProfile",
+            );
+          }).catch(() => null)
+        : null,
+    ]);
+    const meta = account?.account.metadata;
+    const whatsapp = input.platform === "whatsapp";
+    return {
+      name: (whatsapp ? meta?.verifiedName : null) ?? account?.account.displayName ?? null,
+      bio: input.platform === "linkedin" ? (meta?.profileData?.bio ?? null) : null,
+      phone:
+        (whatsapp ? meta?.displayPhoneNumber : null) ??
+        location?.phoneNumbers?.primaryPhone ??
+        null,
+      website: location?.websiteUri ?? null,
+    };
   }
 
   async getBusinessProfile(input: {

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  BEFORE_CONNECT,
+  beforeConnectChecks,
   blockedDetails,
   chromeIntentUrl,
   plainPageUrl,
@@ -148,5 +150,30 @@ describe("blockedDetails", () => {
       browser_class: "in_app_tiktok",
       device: "android",
     });
+  });
+});
+
+describe("Before you connect (TikTok too, 9 Dec)", () => {
+  it("opens for Instagram, Facebook and TikTok only", () => {
+    expect([...BEFORE_CONNECT].sort()).toEqual(["facebook", "instagram", "tiktok"]);
+    expect(BEFORE_CONNECT.has("linkedin")).toBe(false);
+  });
+
+  it("TikTok: its needs line, which account to log in to, and the phone tip on a phone", () => {
+    expect(beforeConnectChecks("tiktok", "TikTok", true)).toEqual({
+      checks: [
+        "A business account for DMs (not EU or UK)",
+        "Log in to your business\u2019s TikTok, the one customers message",
+      ],
+      tip: "Tip: if TikTok opens its own app, come back to this tab to finish.",
+    });
+    expect(beforeConnectChecks("tiktok", "TikTok", false).tip).toBeNull();
+  });
+
+  it("Instagram keeps its checks", () => {
+    expect(beforeConnectChecks("instagram", "Instagram", false).checks).toEqual([
+      "A business or creator account, not personal",
+      "Log in to your business\u2019s Instagram, the one customers message",
+    ]);
   });
 });

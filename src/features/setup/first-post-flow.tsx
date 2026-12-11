@@ -21,8 +21,6 @@ import {
   copyPagePhotoAction,
   loadPagePhotos,
   postFirstPost,
-  saveFirstPostFact,
-  skipFirstPostFact,
   uploadFirstPostPhoto,
   writeFirstPostAction,
 } from "./first-post-actions";
@@ -31,7 +29,6 @@ import {
   CONSENT_LINE,
   destinationNames,
   EVERYWHERE_PLATFORMS,
-  factToAsk,
   firstStep,
   IDEA_MAX,
   mediaGate,
@@ -43,7 +40,6 @@ import {
   pickOneFile,
   postButtonLabel,
   stepBefore,
-  type FactAsk,
   type FirstPostStep,
   type MediaState,
   type PagePhoto,
@@ -54,7 +50,6 @@ import { postSavedPost, savedPostStatus } from "./next-posts-actions";
 import { SAVED_POST_USED } from "./next-posts";
 import type { WriteMode } from "./first-post-prompt";
 import {
-  FactCard,
   FlowFooter,
   OUTLINE,
   PostPreview,
@@ -195,18 +190,8 @@ export function FirstPostFlow({
   );
   // Walter's lane 3 look (part 3): the step bar and dots, for the first post in setup only.
   const lane3 = screen.combined && !saved && !fresh;
-  const [brandName, setBrandName] = useState(screen.brandName);
-  const [facts, setFacts] = useState({
-    namePending: screen.namePending,
-    kindKnown: screen.kindKnown,
-    hasPlace: screen.hasPlace,
-  });
-  const [done, setDone] = useState<FactAsk[]>([]);
+  const brandName = screen.brandName;
   const [idea, setIdea] = useState(saved?.title ?? "");
-  const [factValue, setFactValue] = useState("");
-  const [kind, setKind] = useState<string | null>(null);
-  const [kindWords, setKindWords] = useState("");
-  const [factError, setFactError] = useState<string | null>(null);
 
   const [drafts, setDrafts] = useState<IdeaDraft[] | null>(null);
   const [moreAsked, setMoreAsked] = useState(0);
@@ -249,7 +234,6 @@ export function FirstPostFlow({
   const showPagePhotos = pagePhotosShown(first?.platform, rule);
   const consentNeeded = needsConsentFor(platforms);
   const postLabel = postButtonLabel(platforms);
-  const ask = saved ? null : factToAsk({ idea, tag: screen.tag, ...facts, done });
   const title = `What’s new at ${brandName.trim() || "your business"} this week?`;
   const imageMax = imageMaxBytesFor(platforms, POST_IMAGE_MAX_BYTES);
   const imageMb = Math.round(imageMax / 100_000) / 10;
@@ -295,69 +279,6 @@ export function FirstPostFlow({
     }, POLL_MS);
     return () => clearInterval(timer);
   }, [step, live, saved]);
-
-  // --- Step 2: the missing fact -------------------------------------------------------------------
-
-  const settleFact = async (): Promise<boolean> => {
-    if (!ask) return true;
-    if (ask === "kind") {
-      if (!kind || (kind === "other" && !kindWords.trim())) {
-        await skipFirstPostFact({ ask });
-        setDone((d) => [...d, ask]);
-        return true;
-      }
-      const r = await saveFirstPostFact({ ask, kind, words: kindWords });
-      if (r.error) {
-        setFactError(r.error);
-        return false;
-      }
-      setFacts((f) => ({ ...f, kindKnown: true }));
-      return true;
-    }
-    const value = factValue.trim();
-    if (!value) {
-      await skipFirstPostFact({ ask });
-      setDone((d) => [...d, ask]);
-      return true;
-    }
-    const r =
-      ask === "name"
-        ? await saveFirstPostFact({ ask, name: value })
-        : await saveFirstPostFact({ ask, value });
-    if (r.error) {
-      setFactError(r.error);
-      return false;
-    }
-    if (ask === "name") {
-      setBrandName(value);
-      setFacts((f) => ({ ...f, namePending: false }));
-    } else setFacts((f) => ({ ...f, hasPlace: true }));
-    setFactValue("");
-    return true;
-  };
-
-  /** The fact settled, and no other one still needed (the kind after the name). */
-  const factsReady = async (): Promise<boolean> => {
-    if (!ask) return true;
-    if (!(await settleFact())) return false;
-    const still = factToAsk({
-      idea,
-      tag: screen.tag,
-      namePending: ask === "name" ? false : facts.namePending,
-      kindKnown: ask === "kind" ? true : facts.kindKnown,
-      hasPlace: ask === "place" ? true : facts.hasPlace,
-      done: [...done, ask],
-    });
-    return !still || still === ask;
-  };
-
-  const skipFact = () => {
-    if (!ask) return;
-    setFactError(null);
-    setFactValue("");
-    setDone((d) => [...d, ask]);
-    void skipFirstPostFact({ ask });
-  };
 
   // --- Step 2: Need an idea? ----------------------------------------------------------------------
 
@@ -532,7 +453,6 @@ export function FirstPostFlow({
    */
   const goOn = (draft: IdeaDraft | null, noMedia = false) =>
     start(async () => {
-      setFactError(null);
       setPhotoError(null);
       const gate = noMedia
         ? ({ ok: true } as const)
@@ -542,7 +462,6 @@ export function FirstPostFlow({
         return;
       }
       setGateLine(null);
-      if (!saved && !(await factsReady())) return;
       if (noMedia) {
         dropUpload();
         setPagePick(null);
@@ -719,21 +638,6 @@ export function FirstPostFlow({
                 disabled={working}
                 onUse={pickDraft}
                 onMore={() => void askIdeas(true)}
-              />
-            )}
-            {ask && (
-              <FactCard
-                key={ask}
-                ask={ask}
-                value={factValue}
-                onValue={setFactValue}
-                kind={kind}
-                kindWords={kindWords}
-                onKind={setKind}
-                onKindWords={setKindWords}
-                onSkip={skipFact}
-                saving={pending}
-                error={factError}
               />
             )}
           </>

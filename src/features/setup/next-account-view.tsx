@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { Check } from "lucide-react";
 import { cn } from "cn";
 import { PlatformMark } from "@/components/app/platform-mark";
@@ -12,13 +11,15 @@ import {
   loadOrgPlan,
   TRIAL,
 } from "@/features/billing";
+import { InAppGuard } from "@/features/auth";
 import { can } from "@/features/orgs";
-import { getCurrentTenant } from "@/features/tenants";
+import { getCurrentTenant, recordInAppSwitch } from "@/features/tenants";
 import { isPlatformId, platformLabel } from "@/lib/social/platforms";
 import { connectHint } from "@/lib/social/connect-hints";
 import { getServiceClient } from "@/lib/supabase/service";
 import { viewerTimeZone } from "@/lib/time/viewer-zone";
-import { nextPlatform, roomLine } from "./dms-path";
+import { CONNECTED_PATH, nextPlatform, roomLine } from "./dms-path";
+import { ExitLink } from "./exit-link";
 import { loadMorePlaces } from "./missed-view";
 import { PRIMARY, QUIET } from "./setup-frame";
 
@@ -27,8 +28,6 @@ import { PRIMARY, QUIET } from "./setup-frame";
 // started", then Connect your next account: the platform picked before paying (?connect=) is the
 // suggested one; each Connect opens the platform's sign-in and comes back to the waggle dance (10).
 
-/** Where each Connect comes back to: Walter's 10, the waggle dance, then Today. */
-export const CONNECTED_PATH = "/setup/connected";
 
 /** Used where a platform has no connect hint (connect-hints.ts says what's needed first). */
 const SUBLINE: Record<string, string> = {
@@ -148,6 +147,9 @@ export async function NextAccountView({
           )}
         </p>
       </div>
+      {/* Any app's browser (phone rescue, 9 Dec): the same warning as setup's first Connect and
+          Settings, before a Connect that would fail inside it. */}
+      {canConnect && <InAppGuard where="connect" record={recordInAppSwitch} />}
       {canConnect && rows.length > 0 && (
         <ul className="flex flex-col gap-2.5">
           {rows.map((p) => {
@@ -193,9 +195,10 @@ export async function NextAccountView({
         </p>
       )}
       <div className="border-line bg-page sticky bottom-0 z-10 -mx-4 mt-auto flex items-center justify-between gap-3 border-t px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))]">
-        <Link href="/today" className={cn(QUIET, "no-underline")}>
+        {/* A real way out (onboarding P5, 11 Dec); the free month has started, so it's Today. */}
+        <ExitLink how="go_home" to="/today" className={cn(QUIET, "no-underline")}>
           Skip for now
-        </Link>
+        </ExitLink>
         {canConnect && suggested && (
           <ConnectForm platform={suggested} className={cn(PRIMARY, "gap-2")}>
             <PlatformMark platform={suggested} size={18} />
