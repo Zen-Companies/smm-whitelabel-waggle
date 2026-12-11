@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useState, useSyncExternalStore, useTransition } from "react";
+import { Check } from "lucide-react";
+import { useEffect, useId, useState, useSyncExternalStore, useTransition } from "react";
 import { cn } from "cn";
 import { GoogleMapsCredit } from "@/components/app/google-maps-credit";
 import { Sheet } from "@/components/app/sheet";
@@ -22,6 +23,22 @@ import { PRIMARY, QUIET, SECONDARY } from "./setup-frame";
 // again after Not me, "Have a website or link in bio?" when the page lists none and Google found
 // nothing, and "What Waggle knows so far", which fills as each source is read. Answers happen in
 // place (no toasts); the read keeps going whatever the owner does.
+// Onboarding PA (owner, 11 Dec): the questions live on the reading screen only, every one has a
+// Not now, and one open when the read finishes keeps the screen ("Your results are ready") until
+// it's answered or put off; then the results.
+
+/** "✓ Your results are ready", over a question that's still open once the read is done. */
+function ReadyLine() {
+  return (
+    <p
+      role="status"
+      className="text-success inline-flex items-center gap-1.5 text-[13px] font-semibold"
+    >
+      <Check className="size-4" strokeWidth={2.4} aria-hidden />
+      Your results are ready
+    </p>
+  );
+}
 
 /** Looks at the clock once after mount (the server can't know the owner's day). */
 const afterMount = (onChange: () => void) => {
@@ -82,10 +99,14 @@ function ListingCard({
 
 function IsThisYou({
   view,
+  ready,
   onClose,
   onHold,
 }: {
   view: KnowFasterView;
+  /** The read is done: the results wait for this answer. */
+  ready: boolean;
+  /** Answered, Not now or closed: the box goes. */
   onClose: () => void;
   /** Keep this box open (Search again) while the page reloads without the question. */
   onHold: (hold: boolean) => void;
@@ -155,6 +176,7 @@ function IsThisYou({
           }}
         >
           <div className="flex flex-col gap-1 pr-8">
+            {ready && <ReadyLine />}
             <h2 id={titleId} className="font-display text-[20px] leading-tight font-semibold">
               Search Google again
             </h2>
@@ -187,6 +209,14 @@ function IsThisYou({
             </p>
           )}
           <div className="flex flex-col-reverse gap-1 sm:flex-row sm:items-center sm:justify-end sm:gap-2">
+            <button
+              type="button"
+              className={cn(QUIET, "justify-center")}
+              onClick={onClose}
+              disabled={pending}
+            >
+              Not now
+            </button>
             <button
               type="button"
               className={cn(QUIET, "justify-center")}
@@ -234,6 +264,7 @@ function IsThisYou({
     <Sheet labelledBy={titleId} onClose={onClose}>
       <div className="flex flex-col gap-3">
         <div className="flex flex-col gap-0.5 pr-8">
+          {ready && <ReadyLine />}
           <span className="text-ink-2 text-[12.5px] font-semibold">Found on Google Maps</span>
           <h2 id={titleId} className="font-display text-[20px] leading-tight font-semibold">
             Is this you?
@@ -277,16 +308,33 @@ function IsThisYou({
           >
             {pick ? "None of these" : "Not me"}
           </button>
+          <button
+            type="button"
+            className={cn(QUIET, "justify-center")}
+            onClick={onClose}
+            disabled={pending}
+          >
+            Not now
+          </button>
         </div>
-        <p className="text-ink-3 text-center text-[12.5px] sm:text-left">
-          The read keeps going while you choose.
-        </p>
+        {!ready && (
+          <p className="text-ink-3 text-center text-[12.5px] sm:text-left">
+            The read keeps going while you choose.
+          </p>
+        )}
       </div>
     </Sheet>
   );
 }
 
-function WebsiteQuestion({ pageWord }: { pageWord: string }) {
+function WebsiteQuestion({
+  pageWord,
+  onDone,
+}: {
+  pageWord: string;
+  /** Answered or Not now: the question goes (also once the read is done). */
+  onDone: () => void;
+}) {
   const router = useRouter();
   const inputId = useId();
   const [url, setUrl] = useState("");
@@ -297,11 +345,13 @@ function WebsiteQuestion({ pageWord }: { pageWord: string }) {
       setError(null);
       const r = await addWebsiteAction({ url }).catch(() => null);
       if (!r?.ok) return setError(r && !r.ok ? r.error : "Couldn't save. Try again.");
+      onDone();
       router.refresh();
     });
   const none = () =>
     start(async () => {
       await noWebsiteAction().catch(() => null);
+      onDone();
       router.refresh();
     });
   return (
@@ -353,12 +403,20 @@ function WebsiteQuestion({ pageWord }: { pageWord: string }) {
         >
           I don&apos;t have one
         </button>
+        <button
+          type="button"
+          className={cn(QUIET, "justify-center")}
+          onClick={onDone}
+          disabled={pending}
+        >
+          Not now
+        </button>
       </div>
     </form>
   );
 }
 
-function KnowsSoFar({ view }: { view: KnowFasterView }) {
+function KnowsSoFar({ view, ready }: { view: KnowFasterView; ready: boolean }) {
   const titleId = useId();
   return (
     <section
@@ -408,10 +466,12 @@ function KnowsSoFar({ view }: { view: KnowFasterView }) {
             Reading {view.readingWebsite}…
           </li>
         )}
-        <li className="text-ink-2 flex items-center gap-2.5 text-[13.5px]">
-          <Combs on={0} of={1} size={14} />
-          Reading your messages…
-        </li>
+        {!ready && (
+          <li className="text-ink-2 flex items-center gap-2.5 text-[13.5px]">
+            <Combs on={0} of={1} size={14} />
+            Reading your messages…
+          </li>
+        )}
       </ul>
       {view.rows.length > 0 && (
         <p className="text-ink-2 border-line border-t pt-2.5 text-[13px]">
@@ -424,14 +484,33 @@ function KnowsSoFar({ view }: { view: KnowFasterView }) {
 }
 
 /** The reading screen's part under the number tiles. Nothing while there's nothing to show. */
-export function KnowFasterPart({ view }: { view: KnowFasterView | null | undefined }) {
+export function KnowFasterPart({
+  view,
+  ready = false,
+  onOpen,
+}: {
+  view: KnowFasterView | null | undefined;
+  /** The read is done and the screen waits for an open question ("Your results are ready"). */
+  ready?: boolean;
+  /** Whether a question is showing, for the results gate (resultsGate). */
+  onOpen?: (open: boolean) => void;
+}) {
   const [closed, setClosed] = useState<string | null>(null);
   // After Not me the page no longer asks, but the box stays for Search again.
   const [held, setHeld] = useState<{ key: string; view: KnowFasterView } | null>(null);
-  if (!view) return null;
+  // The website question answered or put off (Not now): gone for this visit.
+  const [websiteDone, setWebsiteDone] = useState(false);
   // A new card (after Search again) opens the box again.
-  const askKey = view.ask?.cards.map((c) => c.placeId).join(",") ?? null;
-  const box = held ?? (view.ask && askKey && askKey !== closed ? { key: askKey, view } : null);
+  const askKey = view?.ask?.cards.map((c) => c.placeId).join(",") ?? null;
+  const box = held ?? (view?.ask && askKey && askKey !== closed ? { key: askKey, view } : null);
+  const website = !!view?.askWebsite && !websiteDone;
+  const open = !!box || website;
+  useEffect(() => {
+    onOpen?.(open);
+  }, [open, onOpen]);
+  // Off the reading screen: no question is open any more.
+  useEffect(() => () => onOpen?.(false), [onOpen]);
+  if (!view) return null;
   const showKnows = view.rows.length > 0 || !!view.readingWebsite || view.noListingLine;
   return (
     <>
@@ -439,6 +518,7 @@ export function KnowFasterPart({ view }: { view: KnowFasterView | null | undefin
         <IsThisYou
           key={box.key}
           view={box.view}
+          ready={ready}
           onHold={(hold) => setHeld(hold ? box : null)}
           onClose={() => {
             setHeld(null);
@@ -446,8 +526,8 @@ export function KnowFasterPart({ view }: { view: KnowFasterView | null | undefin
           }}
         />
       )}
-      {view.askWebsite && <WebsiteQuestion pageWord={view.pageWord} />}
-      {showKnows && <KnowsSoFar view={view} />}
+      {website && <WebsiteQuestion pageWord={view.pageWord} onDone={() => setWebsiteDone(true)} />}
+      {showKnows && <KnowsSoFar view={view} ready={ready} />}
     </>
   );
 }

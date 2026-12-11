@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { readAsks, type ReadMessage } from "./on-its-own";
+import type { AutomationSuggestion } from "@/features/automations/suggestions";
+import { hasSuggestions, readAsks, readSorted, type ReadMessage } from "./on-its-own";
 
 const m = (over: Partial<ReadMessage>): ReadMessage => ({
   text: "",
@@ -66,5 +67,39 @@ describe("readAsks per business type (round 3)", () => {
         "book",
       ).asks,
     ).toBe(2);
+  });
+});
+
+describe("readSorted (P2: loads once the read is sorted)", () => {
+  it("not while reading or sorting", () => {
+    expect(readSorted("reading")).toBe(false);
+    expect(readSorted("sorting")).toBe(false);
+  });
+  it("while writing replies and once ready (a read can go back from ready to drafting)", () => {
+    expect(readSorted("drafting")).toBe(true);
+    expect(readSorted("ready")).toBe(true);
+  });
+});
+
+describe("hasSuggestions (PB: skipped with nothing to switch on)", () => {
+  const s: AutomationSuggestion = {
+    kind: "story_thanks",
+    title: "Send the menu",
+    why: null,
+    message: "Here it is",
+    where: "Comments",
+    on: true,
+  };
+  it("none: skipped", () => {
+    expect(hasSuggestions(null)).toBe(false);
+    expect(hasSuggestions({ suggestions: [], price: null })).toBe(false);
+  });
+  it("the prices line alone: skipped", () => {
+    expect(hasSuggestions({ suggestions: [], price: { why: "3 people asked about prices" } })).toBe(
+      false,
+    );
+  });
+  it("one or more to switch on: shown", () => {
+    expect(hasSuggestions({ suggestions: [s], price: null })).toBe(true);
   });
 });

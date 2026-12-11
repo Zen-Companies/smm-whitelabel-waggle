@@ -262,3 +262,18 @@ export async function loadKnowFaster(
     skippedSocial,
   };
 }
+
+/**
+ * Onboarding P1 (11 Dec): a short mark of where the Google listing and the website stand, sent
+ * with the reading screen's 2-second poll, so the page fetches the questions again as soon as one
+ * of them moves (not on the 10-second reload). Null: no listing row yet.
+ */
+export async function loadKnowStamp(db: ServiceClient, tenantId: string): Promise<string | null> {
+  const { data, error } = await db
+    .from("business_listings")
+    .select("state, website_state, text_searches")
+    .eq("tenant_id", tenantId)
+    .maybeSingle();
+  if (error) throw new Error(`business_listings stamp lookup failed: ${error.message}`);
+  return data ? `${data.state}:${data.website_state}:${data.text_searches}` : null;
+}

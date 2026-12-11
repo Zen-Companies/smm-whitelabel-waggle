@@ -9,12 +9,13 @@ import {
 } from "@/features/automations";
 import type { SuggestionsScreen } from "@/features/automations/client";
 import type { ServiceClient } from "@/lib/supabase/service";
-import { readAsks } from "./on-its-own";
+import { hasSuggestions, readAsks, readSorted } from "./on-its-own";
 import { kindFromProfile } from "./starter";
 
 // Automations round 2 (approved 9 Dec): the data for "Waggle can do these on its own" after a
 // fresh read (round 3: the one-answer row follows the business type the app already knows; unknown
-// is "other"). Null when the owner already answered it, or nothing fits (the screen is skipped).
+// is "other"). Null when the owner already answered it, or nothing to switch on (the screen is
+// skipped).
 // Message text is only counted here, never logged or stored.
 
 export interface OnItsOwnData {
@@ -33,7 +34,8 @@ export async function loadOnItsOwn(
   input: { tenantId: string; progress: CatchUpProgress; businessName: string | null },
 ): Promise<OnItsOwnData | null> {
   const p = input.progress;
-  if (p.phase !== "ready") return null;
+  // P2: once sorted, not only "ready" (a read goes back to writing replies), so no flicker.
+  if (!readSorted(p.phase)) return null;
   if (await suggestionsDecided(db, input.tenantId)) return null;
   const [{ data: read }, { data: items }, { data: kb }, { data: tenant }] = await Promise.all([
     db
@@ -79,7 +81,8 @@ export async function loadOnItsOwn(
     answer: ownerAnswerFrom(kind, kb ?? []),
     businessName: input.businessName,
   });
-  if (!screen) return null;
+  // PB (owner, 11 Dec): nothing to switch on (the prices line alone): the screen is skipped.
+  if (!hasSuggestions(screen)) return null;
   return {
     screen,
     accountId: read.zernio_account_id,

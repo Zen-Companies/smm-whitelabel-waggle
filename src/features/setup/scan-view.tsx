@@ -59,12 +59,21 @@ export function ScanLoader({
   platform,
   handle,
   know,
+  ready = false,
+  onQuestion,
 }: {
   initial: CatchUpProgress;
   platform: string;
   handle: string;
   /** Know the business faster (10 Dec): Google, the website and what's found so far. */
   know?: KnowFasterView | null;
+  /**
+   * Onboarding PA (11 Dec): the read is done while a question is open; the screen stays and says
+   * "Your results are ready" until it's answered or put off.
+   */
+  ready?: boolean;
+  /** Whether a question is open (the results gate). */
+  onQuestion?: (open: boolean) => void;
 }) {
   const reading = useReading();
   const p = reading?.progress ?? initial;
@@ -77,56 +86,65 @@ export function ScanLoader({
   const pct = p.phase === "ready" ? 100 : phaseProgress(p.phase);
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-col items-center gap-3 pt-4 text-center" aria-live="polite">
-        <BeeLoading />
-        <h1 className="font-display text-[22px] leading-tight font-semibold md:text-[26px]">
-          Reading your last 30 days on {platform}
-        </h1>
-        <p key={line} className="part-in text-ink-2 text-[14px]">
-          {scanLine(line)}
-        </p>
-        <span
-          className="bg-line block h-1.5 w-[180px] overflow-hidden rounded-full"
-          role="progressbar"
-          aria-label="How far the read is"
-          aria-valuenow={pct}
-          aria-valuemin={0}
-          aria-valuemax={100}
-        >
-          <span
-            className="bg-honey block h-full transition-[width] duration-500 ease-out"
-            style={{ width: `${pct}%` }}
-          />
-        </span>
-        {health === "ok" ? (
-          <p className="text-ink-3 text-[13px]">
-            Usually under a minute. You can leave this screen.
+      {ready ? (
+        <div className="flex flex-col items-center gap-2 pt-4 text-center" aria-live="polite">
+          <Check className="text-success size-7" strokeWidth={2.4} aria-hidden />
+          <h1 className="font-display text-[22px] leading-tight font-semibold md:text-[26px]">
+            Your results are ready
+          </h1>
+        </div>
+      ) : (
+        <div className="flex flex-col items-center gap-3 pt-4 text-center" aria-live="polite">
+          <BeeLoading />
+          <h1 className="font-display text-[22px] leading-tight font-semibold md:text-[26px]">
+            Reading your last 30 days on {platform}
+          </h1>
+          <p key={line} className="part-in text-ink-2 text-[14px]">
+            {scanLine(line)}
           </p>
-        ) : (
-          <div
-            role="status"
-            className="border-line bg-surface flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-xl border px-3 py-2.5 text-[13px]"
+          <span
+            className="bg-line block h-1.5 w-[180px] overflow-hidden rounded-full"
+            role="progressbar"
+            aria-label="How far the read is"
+            aria-valuenow={pct}
+            aria-valuemin={0}
+            aria-valuemax={100}
           >
-            <span>
-              <b className="font-semibold">
-                {health === "offline"
-                  ? "Waggle can’t check how the reading is going"
-                  : "This is taking longer than usual"}
-              </b>{" "}
-              <span className="text-ink-2">
-                {health === "offline"
-                  ? "Your connection may have dropped. Nothing is lost."
-                  : "Waggle keeps reading in the background. You can leave this screen."}
+            <span
+              className="bg-honey block h-full transition-[width] duration-500 ease-out"
+              style={{ width: `${pct}%` }}
+            />
+          </span>
+          {health === "ok" ? (
+            <p className="text-ink-3 text-[13px]">
+              Usually under a minute. You can leave this screen.
+            </p>
+          ) : (
+            <div
+              role="status"
+              className="border-line bg-surface flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-xl border px-3 py-2.5 text-[13px]"
+            >
+              <span>
+                <b className="font-semibold">
+                  {health === "offline"
+                    ? "Waggle can’t check how the reading is going"
+                    : "This is taking longer than usual"}
+                </b>{" "}
+                <span className="text-ink-2">
+                  {health === "offline"
+                    ? "Your connection may have dropped. Nothing is lost."
+                    : "Waggle keeps reading in the background. You can leave this screen."}
+                </span>
               </span>
-            </span>
-            <button type="button" className={QUIET} onClick={() => reading?.checkAgain()}>
-              Check again
-            </button>
-          </div>
-        )}
-      </div>
+              <button type="button" className={QUIET} onClick={() => reading?.checkAgain()}>
+                Check again
+              </button>
+            </div>
+          )}
+        </div>
+      )}
       <ReadingTiles initial={p} />
-      <KnowFasterPart view={know} />
+      <KnowFasterPart view={know} ready={ready} onOpen={onQuestion} />
       <p className="text-ink-3 text-center text-[12.5px]">
         {handle} is connected. Not the right account?{" "}
         <Link href="/settings/accounts" className="link-inline">

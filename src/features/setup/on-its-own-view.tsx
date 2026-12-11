@@ -19,6 +19,8 @@ import { PRIMARY, QUIET, ScreenTitle } from "./setup-frame";
 // changed in place (Edit), and "Switch on N" makes them; "Not now" skips. The prices line is a ✓:
 // Waggle's replies already answer from the post asked on. No-card start: switching on needs the
 // free month (decision 4), said in place.
+// Onboarding PB (owner, 11 Dec): a clear intro ("Some replies can go out on their own"), the
+// buttons Switch on · Not now and where to find them later; skipped with nothing to switch on.
 
 export interface OnItsOwnProps {
   screen: SuggestionsScreen;
@@ -66,8 +68,8 @@ export function OnItsOwnView({ screen, accountId, trialHref, top, onDone }: OnIt
     <div className="mx-auto flex w-full max-w-[608px] flex-1 flex-col gap-4">
       {top}
       <ScreenTitle
-        title="Waggle can do these on its own"
-        sub="Picked from your last 30 days. Change or switch off any of them later in Teach Waggle."
+        title="Some replies can go out on their own"
+        sub="When someone comments a word like WIN or MENU, Waggle can message them right away, using only the words you choose. No AI involved."
       />
       <ul className="border-line bg-surface divide-line flex flex-col divide-y overflow-hidden rounded-xl border">
         {rows.map((r, i) => (
@@ -154,8 +156,8 @@ export function OnItsOwnView({ screen, accountId, trialHref, top, onDone }: OnIt
           {error}
         </p>
       )}
-      <div className="border-line bg-page sticky bottom-0 z-10 -mx-4 mt-auto flex items-center justify-end gap-3 border-t px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))]">
-        {rows.length > 0 && (
+      <div className="border-line bg-page sticky bottom-0 z-10 -mx-4 mt-auto flex flex-col gap-1.5 border-t px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))]">
+        <div className="flex items-center justify-end gap-3">
           <button
             type="button"
             className={QUIET}
@@ -164,15 +166,18 @@ export function OnItsOwnView({ screen, accountId, trialHref, top, onDone }: OnIt
           >
             Not now
           </button>
-        )}
-        <button
-          type="button"
-          className={cn(PRIMARY, "min-w-[140px]")}
-          disabled={pending}
-          onClick={() => decide(on.length ? "on" : "not_now")}
-        >
-          {on.length ? `Switch on ${on.length}` : "Continue"}
-        </button>
+          <button
+            type="button"
+            className={cn(PRIMARY, "min-w-[140px]")}
+            disabled={pending || on.length === 0}
+            onClick={() => decide("on")}
+          >
+            Switch on
+          </button>
+        </div>
+        <p className="text-ink-3 text-right text-[12.5px]">
+          You can set these up anytime in Teach Waggle → Automations.
+        </p>
       </div>
     </div>
   );

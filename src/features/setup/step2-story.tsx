@@ -39,7 +39,7 @@ import { AddPlatformButton, MoreAccounts } from "./more-accounts";
 import { TrustBadge } from "./trust-badge";
 import { WaggleHandles } from "./waggle-handles";
 import { PRIMARY, QUIET, ScreenButton, ScreenTitle } from "./setup-frame";
-import { messagesOffShown } from "./quiet-path";
+import { messagesOffShown, resultsGate } from "./quiet-path";
 import { MessagesOffView, MessagesReadingView } from "./messages-off";
 import { QuietView, type QuietScreen } from "./quiet-view";
 import type { OnItsOwnData } from "./on-its-own-data";
@@ -172,6 +172,10 @@ export function Step2Story(props: Step2StoryProps) {
 
   // Reduced motion keeps the loader (still) while reading, and skips it once read.
   const shown: Scene = reduced && !reading ? "results" : currentScene(scenes, state.at);
+  // Onboarding PA (owner, 11 Dec): a question open on the reading screen when the read finishes
+  // keeps the screen ("Your results are ready") until it's answered or put off with Not now.
+  const [questionOpen, setQuestionOpen] = useState(false);
+  const gate = resultsGate({ readDone: !reading, questionOpen });
   const running = shown !== "results" && !state.paused;
 
   useEffect(() => {
@@ -209,7 +213,7 @@ export function Step2Story(props: Step2StoryProps) {
 
   return (
     <div className="flex flex-1 flex-col gap-3.5">
-      {shown === "reading" && p ? (
+      {(shown === "reading" || gate === "ready") && p ? (
         // Walter's Scan (combined onboarding, 5 Dec): the step bar, the waggle-dance loader with
         // its rotating lines, and our number tiles counting up. One narrow column.
         <div className="mx-auto flex w-full max-w-[608px] flex-col gap-4">
@@ -219,6 +223,8 @@ export function Step2Story(props: Step2StoryProps) {
             platform={props.platform}
             handle={props.handle}
             know={props.know}
+            ready={gate === "ready"}
+            onQuestion={setQuestionOpen}
           />
         </div>
       ) : (

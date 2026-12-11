@@ -36,5 +36,5 @@ export type { SaveAnswerResult } from "./answers";
 export { dropOldGoogleDetails, findListingsAfterConnect, pendingGoogleFacts } from "./listing-run";
 export type { PendingGoogleFact } from "./listing-run";
 export { readPendingWebsites } from "./website-run";
-export { foundOnWords, loadKnowFaster, sourceLabel } from "./know-faster-data";
+export { foundOnWords, loadKnowFaster, loadKnowStamp, sourceLabel } from "./know-faster-data";
 export type { KnowFasterView, KnowRow, PlaceCard } from "./know-faster-data";
