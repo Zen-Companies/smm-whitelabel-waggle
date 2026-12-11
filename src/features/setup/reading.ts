@@ -119,6 +119,23 @@ export function readingHealth(input: {
   return "ok";
 }
 
+/**
+ * Onboarding P3 (owner, 11 Dec): the numbers "Here's what Waggle found" shows. The screen switches
+ * the moment the live check (the 2-second poll) says the read is done, and that check carries the
+ * final numbers; the page's own copy may still be from before (its reload lands a moment later).
+ * So: the live check once it says done, until the page's copy is done too (then the page's, which
+ * is as new or newer). A different read (read again) always takes the page's.
+ */
+export function resultsProgress(
+  live: CatchUpProgress | null | undefined,
+  page: CatchUpProgress | null,
+): CatchUpProgress | null {
+  if (!live) return page;
+  if (!page) return live;
+  if (live.catchUpId !== page.catchUpId) return page;
+  return live.phase === "ready" && page.phase !== "ready" ? live : page;
+}
+
 /** "Writing replies · 2 of 5": the replies asked for and how many are written (or handed over). */
 export function writingLine(w: { done: number; of: number }): string {
   return `Writing replies · ${Math.min(w.done, w.of)} of ${w.of}`;
