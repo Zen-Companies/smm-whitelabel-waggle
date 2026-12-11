@@ -106,7 +106,7 @@ export async function KbList({
   // Read with the service role after getCurrentTenant (members may read their own row anyway).
   const { data: listing } = await getServiceClient()
     .from("business_listings")
-    .select("state, candidates, pending_facts, answered_at")
+    .select("state, candidates, pending_facts, answered_at, updated_at")
     .eq("tenant_id", tenant.id)
     .maybeSingle();
   const google: PendingGoogleFact[] = listing ? pendingGoogleFacts(listing) : [];
@@ -117,7 +117,8 @@ export async function KbList({
   const toCheckCount = toCheck.length + google.length;
   const firstFound = [
     ...toCheck.map((e) => e.created_at),
-    ...(google.length && listing?.answered_at ? [listing.answered_at] : []),
+    // Found in the background (11 Dec): no answer, so when it was found.
+    ...(google.length && listing ? [listing.answered_at ?? listing.updated_at] : []),
   ].sort()[0];
   const usage = usageByEntry(drafts ?? []);
   const shown = matchTopics(entries, q);

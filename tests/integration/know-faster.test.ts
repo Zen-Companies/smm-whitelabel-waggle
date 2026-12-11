@@ -7,6 +7,7 @@ import {
   dropOldGoogleDetails,
   findListingsAfterConnect,
   pendingGoogleFacts,
+  retryListingsWithNewInfo,
   searchListingAgain,
   skipStaleSearches,
 } from "@/features/knowledge-base/listing-run";
@@ -850,5 +851,137 @@ describe("Google errors staff must fix (11 Dec)", () => {
     await findListingsAfterConnect(deps, { tenantId: c.tenantId });
     expect(sent).toHaveLength(2);
     expect(sent[1].idempotencyKey).toMatch(/^google-places-quota-/);
+  });
+});
+
+describe("One more try in the background (11 Dec)", () => {
+  /** A business whose first try was skipped (no city or phone), onboarding finished. */
+  async function skippedEarlier(name: string, over: Record<string, unknown> = {}) {
+    const b = await business(name, { about: "Boat trips daily" });
+    await db.from("business_listings").insert({
+      tenant_id: b.tenantId,
+      catch_up_id: b.catchUpId,
+      state: "skipped",
+      skip_reason: "online_only",
+      search_name: name,
+      ...over,
+    });
+    await db
+      .from("tenants")
+      .update({ onboarding_done_at: new Date().toISOString() })
+      .eq("id", b.tenantId);
+    return b;
+  }
+  const setAbout = async (tenantId: string, about: string) => {
+    const { data } = await db
+      .from("social_accounts")
+      .select("zernio_account_id")
+      .eq("tenant_id", tenantId)
+      .single();
+    const z = data!.zernio_account_id;
+    social.businessProfiles.set(z, { ...social.businessProfiles.get(z)!, about });
+    social.accountCategories.set(z, { ...social.accountCategories.get(z)!, bio: about });
+  };
+
+  it("nothing new: no Google call; a city in the bio later: one strong match, facts to check", async () => {
+    const places = new MockPlacesClient();
+    social.accountPosts = [];
+    const b = await skippedEarlier("Lapu Lapu Divers");
+    const deps = { db, places, social: () => social };
+    expect(await retryListingsWithNewInfo(deps, { tenantId: b.tenantId })).toEqual({
+      checked: 1,
+      retried: 0,
+    });
+    expect(places.searches).toEqual([]);
+    // Looked at again only after a few hours.
+    await setAbout(b.tenantId, "Dive trips daily\n📍 Cebu City");
+    expect(await retryListingsWithNewInfo(deps, { tenantId: b.tenantId })).toEqual({
+      checked: 0,
+      retried: 0,
+    });
+    const later = { ...deps, now: new Date(Date.now() + 7 * 60 * 60 * 1000) };
+    expect(await retryListingsWithNewInfo(later, { tenantId: b.tenantId })).toEqual({
+      checked: 1,
+      retried: 1,
+    });
+    // Name and city, no owner-area bias.
+    expect(places.searches).toEqual(["Lapu Lapu Divers, Cebu City"]);
+    expect(places.searchInputs[0].regionCode).toBeUndefined();
+    const row = await listing(b.tenantId);
+    expect(row).toMatchObject({
+      state: "confirmed",
+      place_id: null,
+      answered_at: null,
+      search_city: "Cebu City",
+      text_searches: 1,
+    });
+    expect(row.retried_at).not.toBeNull();
+    expect(row.google_until).not.toBeNull();
+    // Business info's "to check" shows them (From Google); nothing is a fact until checked.
+    expect(pendingGoogleFacts(row).map((f) => f.key)).toEqual(
+      expect.arrayContaining(["hours", "address", "phone"]),
+    );
+    const { count } = await db
+      .from("kb_entries")
+      .select("id", { count: "exact", head: true })
+      .eq("tenant_id", b.tenantId)
+      .eq("found_source", "google_listing");
+    expect(count).toBe(0);
+    // No "Is this you?" anywhere.
+    expect((await loadKnowFaster(db, b.tenantId, "instagram"))?.ask ?? null).toBeNull();
+    const audit = await actions(b.tenantId);
+    expect(audit.find((a) => a.action === "listing_retried")?.details).toMatchObject({
+      reasons: ["city"],
+      by: "name_city",
+      result: "found",
+      from: "skipped",
+    });
+    expect(JSON.stringify(audit)).not.toMatch(/Cebu|Lapu/);
+    // Once: never again.
+    await setAbout(b.tenantId, "📍 Mandaue City");
+    const muchLater = { ...deps, now: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000) };
+    expect(await retryListingsWithNewInfo(muchLater, { tenantId: b.tenantId })).toEqual({
+      checked: 0,
+      retried: 0,
+    });
+    expect(places.searches).toHaveLength(1);
+  });
+
+  it("a weaker match adds nothing", async () => {
+    const places = new MockPlacesClient();
+    social.accountPosts = [];
+    const b = await skippedEarlier("Coral Cove Kayaks");
+    await setAbout(b.tenantId, "📍 Cebu City");
+    places.results.set("Coral Cove Kayaks, Cebu City", ["weak"]);
+    const card = (await places.placeDetails(
+      (await new MockPlacesClient().textSearch({ query: "Coral Cove Kayaks, Cebu City" }))[0],
+    ))!;
+    places.details.set("weak", { ...card, placeId: "weak", name: "Blue Lagoon Resort" });
+    await retryListingsWithNewInfo({ db, places, social: () => social }, { tenantId: b.tenantId });
+    const row = await listing(b.tenantId);
+    expect(row).toMatchObject({ state: "not_found", candidates: [], pending_facts: [] });
+    expect(row.retried_at).not.toBeNull();
+    expect(pendingGoogleFacts(row)).toEqual([]);
+  });
+
+  it("not during setup, not after 14 days, not past the cap", async () => {
+    const places = new MockPlacesClient();
+    const deps = { db, places, social: () => social };
+    const inSetup = await business("Setup Still Bakery", { about: "📍 Cebu City" });
+    await db.from("business_listings").insert({
+      tenant_id: inSetup.tenantId,
+      state: "not_found",
+      search_name: "Setup Still Bakery",
+    });
+    const old = await skippedEarlier("Old Try Bakery", {
+      created_at: new Date(Date.now() - 15 * 24 * 60 * 60 * 1000).toISOString(),
+    });
+    await setAbout(old.tenantId, "📍 Cebu City");
+    const capped = await skippedEarlier("Capped Bakery", { text_searches: 2 });
+    await setAbout(capped.tenantId, "📍 Cebu City");
+    for (const t of [inSetup, old, capped]) {
+      await retryListingsWithNewInfo(deps, { tenantId: t.tenantId });
+    }
+    expect(places.searches).toEqual([]);
   });
 });

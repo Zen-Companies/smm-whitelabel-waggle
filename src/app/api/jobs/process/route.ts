@@ -41,6 +41,7 @@ import {
   embedPendingEntries,
   findFactsAfterConnect,
   findListingsAfterConnect,
+  retryListingsWithNewInfo,
   readPendingWebsites,
 } from "@/features/knowledge-base";
 import {
@@ -204,6 +205,20 @@ export async function POST(request: Request): Promise<Response> {
         places: getPlacesClient(),
         social: getSocialProvider,
         shouldContinue: () => deadline.remainingMs() > 20_000,
+      },
+      { limit: 1 },
+    ).catch((e: unknown) => {
+      Sentry.captureException(e);
+      return { error: true };
+    });
+    // One more try (11 Dec): a search that found nothing or was skipped retries once, in the
+    // background, when the profiles or posts give new information within 14 days.
+    const listingRetries = await retryListingsWithNewInfo(
+      {
+        db,
+        places: getPlacesClient(),
+        social: getSocialProvider,
+        shouldContinue: () => deadline.remainingMs() > 25_000,
       },
       { limit: 1 },
     ).catch((e: unknown) => {
@@ -492,6 +507,7 @@ export async function POST(request: Request): Promise<Response> {
       businessProfiles,
       foundFacts,
       listings,
+      listingRetries,
       websites,
       googleDropped,
       reviews,

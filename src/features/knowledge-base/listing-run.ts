@@ -12,6 +12,7 @@ import { KB_CONTENT_MAX, KB_TITLE_MAX } from "./limits";
 import { alertPlacesTrouble } from "./listing-alert";
 import { biasAudit, biasForSearch, pickSearchBias, type SearchBias } from "./listing-bias";
 import { cityFromCaptions, looksGenericName, nameFromTexts } from "./listing-captions";
+import { retryEligible, retryReasons, type RetryRow } from "./listing-retry";
 import {
   combineClues,
   googleFacts,
@@ -126,12 +127,17 @@ async function details(
   return deps.places.placeDetails(placeId);
 }
 
-type SearchResult = "asking" | "not_found" | "no_calls_left";
+type SearchResult = "asking" | "not_found" | "no_calls_left" | "found";
 
 interface SearchOptions {
   /** Name-only (no city or phone): judged by judgeNameOnly, never a list to pick from. */
   nameOnly?: boolean;
   bias?: SearchBias | null;
+  /**
+   * The one retry in the background (11 Dec): no question to the owner. One strong match is
+   * held as Google facts to check in Business info; anything else is not_found.
+   */
+  background?: boolean;
 }
 
 /**
@@ -158,7 +164,8 @@ async function runSearch(
     .select("text_searches, details_calls")
     .eq("tenant_id", tenantId)
     .maybeSingle();
-  const firstSearch = (used?.text_searches ?? 1) <= 1;
+  // The background retry keeps nothing back: Search again is only offered during setup.
+  const firstSearch = !opts.background && (used?.text_searches ?? 1) <= 1;
   const budget = detailsBudget(used?.details_calls ?? 0, firstSearch);
   const ids = (
     await deps.places.textSearch({
@@ -174,6 +181,23 @@ async function runSearch(
   }
   let show: PlaceDetails[];
   let plausible: number | undefined;
+  if (opts.background) {
+    const r = judge(want, seen);
+    const place = r.kind === "one" ? r.place : null;
+    const { error } = await db
+      .from("business_listings")
+      .update({
+        state: place ? "confirmed" : "not_found",
+        skip_reason: null,
+        candidates: asJson(place ? [place] : []),
+        pending_facts: place ? googleFacts(place).map((f) => f.key) : [],
+        google_until: place ? new Date(now.getTime() + GOOGLE_HOLD_MS).toISOString() : null,
+        updated_at: now.toISOString(),
+      })
+      .eq("tenant_id", tenantId);
+    if (error) throw new Error(`saving the Google retry failed: ${error.message}`);
+    return { result: place ? "found" : "not_found" };
+  }
   if (opts.nameOnly && want.name) {
     const r = judgeNameOnly(want.name, seen);
     show = r.kind === "one" ? [r.place] : [];
@@ -703,6 +727,166 @@ async function searchAtConnect(deps: ListingDeps, row: CatchUpRow, now: Date): P
       ...(plausible !== undefined ? { plausible } : {}),
     },
   });
+}
+
+// ---- one more try, in the background (owner, 11 Dec) --------------------------------------------
+
+const RETRY_COLUMNS =
+  "tenant_id, catch_up_id, state, skip_reason, created_at, retried_at, retry_checked_at, text_searches, details_calls, search_name, search_city, search_phone";
+
+/**
+ * The job: a first try that ended skipped (no_query, online_only) or not_found tries once more
+ * when new information shows up within 14 days of it (listing-retry.ts), after onboarding only
+ * (during setup the owner has Search again). Each business is looked at every few hours at most
+ * (profile and post reads, no Google call); a retry is claimed by retried_at, so it happens once.
+ * Audited with why it retried. No question to the owner: one strong match goes to Business info
+ * as Google facts to check (state confirmed with no answer and no place id), nothing else does.
+ */
+export async function retryListingsWithNewInfo(
+  deps: ListingDeps,
+  opts: { tenantId?: string; limit?: number } = {},
+): Promise<{ checked: number; retried: number }> {
+  const { db } = deps;
+  const now = deps.now ?? new Date();
+  const limit = opts.limit ?? 2;
+  if (!deps.places) return { checked: 0, retried: 0 };
+  let query = db
+    .from("business_listings")
+    .select(`${RETRY_COLUMNS}, tenants!inner (name, name_pending, onboarding_done_at)`)
+    .in("state", ["not_found", "skipped"])
+    .is("retried_at", null)
+    .not("tenants.onboarding_done_at", "is", null)
+    .gte("created_at", new Date(now.getTime() - 14 * 24 * 60 * 60 * 1000).toISOString())
+    .order("retry_checked_at", { ascending: true, nullsFirst: true })
+    .limit(20);
+  if (opts.tenantId) query = query.eq("tenant_id", opts.tenantId);
+  const { data, error } = await query;
+  if (error) throw new Error(`listing retry lookup failed: ${error.message}`);
+  const caps = { searches: SEARCHES_MAX, details: DETAILS_MAX };
+  let checked = 0;
+  let retried = 0;
+  for (const row of data ?? []) {
+    if (checked >= limit) break;
+    if (deps.shouldContinue && !deps.shouldContinue()) break;
+    if (!retryEligible(row as RetryRow, now, caps)) continue;
+    // Claimed by its last check time, so two runs don't look at the same business.
+    let claim = db
+      .from("business_listings")
+      .update({ retry_checked_at: now.toISOString() })
+      .eq("tenant_id", row.tenant_id)
+      .is("retried_at", null);
+    claim = row.retry_checked_at
+      ? claim.eq("retry_checked_at", row.retry_checked_at)
+      : claim.is("retry_checked_at", null);
+    const { data: claimed } = await claim.select("tenant_id");
+    if (!claimed?.length) continue;
+    checked += 1;
+    try {
+      if (await retryOne(deps, row, now)) retried += 1;
+    } catch (err) {
+      Sentry.captureException(err, { extra: { tenantId: row.tenant_id, step: "listing_retry" } });
+      await alertPlacesTrouble(deps, err);
+    }
+  }
+  return { checked, retried };
+}
+
+interface RetryDbRow {
+  tenant_id: string;
+  catch_up_id: string | null;
+  state: string;
+  search_name: string | null;
+  search_city: string | null;
+  search_phone: string | null;
+  tenants: { name: string; name_pending: boolean } | null;
+}
+
+/** One business: what the profiles and posts say now; one retry if something is new. */
+async function retryOne(deps: ListingDeps, l: RetryDbRow, now: Date): Promise<boolean> {
+  const { db } = deps;
+  const tenantId = l.tenant_id;
+  const { data: read } = l.catch_up_id
+    ? await db.from("catch_ups").select(CATCH_UP_COLUMNS).eq("id", l.catch_up_id).maybeSingle()
+    : { data: null };
+  const row: CatchUpRow = read
+    ? { ...toCatchUpRow(read), postsReady: true }
+    : {
+        id: "",
+        tenant_id: tenantId,
+        zernio_account_id: null,
+        platform: null,
+        handle: null,
+        postsReady: true,
+      };
+  const accounts = await accountsToRead(db, row);
+  const sources = await Promise.all(accounts.map((a) => readClues(deps.social(), a)));
+  const clues = combineClues(sources);
+  if (looksCreator(clues.category)) return false;
+  const handle = row.handle?.replace(/^@/, "") ?? null;
+  const tenant = l.tenants;
+  let name = (tenant && !tenant.name_pending ? tenant.name : null) ?? clues.name;
+  if (looksGenericName(name, handle)) name = nameFromTexts(sources.map((s) => s.text)) ?? name;
+  const want: ListingWant = { name, city: clues.city, phone: clues.phone };
+  let cityFrom: "profile" | "caption_text" | "hashtag" = "profile";
+  if (!want.city && !want.phone) {
+    const [captions, owner] = await Promise.all([readCaptions(deps, row), ownerArea(db, tenantId)]);
+    if (looksGenericName(want.name, handle)) want.name = nameFromTexts(captions) ?? want.name;
+    const found = cityFromCaptions(captions, { country: owner.regionCode });
+    if (found) {
+      want.city = found.city;
+      cityFrom = found.from;
+    }
+  }
+  const before: ListingWant = { name: l.search_name, city: l.search_city, phone: l.search_phone };
+  const reasons = retryReasons(before, want, handle);
+  if (!reasons.length) return false;
+  const query = listingQuery(want);
+  if (!query) return false;
+  const { data: claimed } = await db
+    .from("business_listings")
+    .update({
+      retried_at: now.toISOString(),
+      search_name: want.name?.slice(0, 120) ?? null,
+      search_city: want.city?.slice(0, 80) ?? null,
+      search_phone: want.phone?.slice(0, 40) ?? null,
+      updated_at: now.toISOString(),
+    })
+    .eq("tenant_id", tenantId)
+    .is("retried_at", null)
+    .eq("state", l.state)
+    .select("tenant_id");
+  if (!claimed?.length) return false;
+  const by = want.city ? "name_city" : "name_phone";
+  let result: SearchResult;
+  try {
+    // Name and city or phone: no owner-area bias (biasForSearch).
+    result = (await runSearch(deps, tenantId, want, query, now, { background: true })).result;
+  } catch (err) {
+    await db
+      .from("business_listings")
+      .update({ state: "not_found", skip_reason: null, candidates: [], google_until: null })
+      .eq("tenant_id", tenantId);
+    await writeAudit(db, {
+      tenantId,
+      action: "listing_retried",
+      actor: "system",
+      details: { reasons, by, result: "failed", from: l.state },
+    });
+    throw err;
+  }
+  await writeAudit(db, {
+    tenantId,
+    action: "listing_retried",
+    actor: "system",
+    details: {
+      reasons,
+      by,
+      result,
+      from: l.state,
+      ...(cityFrom !== "profile" ? { cityFrom } : {}),
+    },
+  });
+  return true;
 }
 
 // ---- the owner's answers ------------------------------------------------------------------------
