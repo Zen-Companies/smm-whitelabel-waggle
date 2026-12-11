@@ -2,7 +2,8 @@ import { CircleAlert, CircleCheck } from "lucide-react";
 import { headers } from "next/headers";
 import { IllustratedEmpty } from "@/components/app/illustrated-empty";
 import { PlatformMark } from "@/components/app/platform-mark";
-import { Button } from "@/components/ui/button";
+import Link from "next/link";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { blockedPlatforms, breakerApp, deviceOf, InAppCard, InAppGuard } from "@/features/auth";
 import { can } from "@/features/orgs";
 import { getCurrentTenant, ReadOnlyNote, recordInAppSwitch } from "@/features/tenants";
@@ -14,6 +15,7 @@ import { createServerSupabase } from "@/lib/supabase/server";
 import { accountLines } from "./account-lines";
 import { connectAccount } from "./actions";
 import { DisconnectAccount } from "./disconnect-account";
+import { reconnectTarget } from "./reconnect-target";
 import { BlueskySetup } from "./bluesky-setup";
 import { TelegramSetup } from "./telegram-setup";
 import { WhatsAppSetup } from "./whatsapp-setup";
@@ -205,14 +207,23 @@ export async function AccountsCard({
                 </span>
                 {mayConnect && (
                   <span className="flex flex-wrap items-center gap-2">
-                    {account.status !== "active" && (
-                      <form action={connectAccount}>
-                        <input type="hidden" name="platform" value={account.platform} />
-                        <Button type="submit" variant="primary">
-                          Reconnect
-                        </Button>
-                      </form>
-                    )}
+                    {account.status !== "active" &&
+                      (() => {
+                        // Bluesky, Telegram and LINE reconnect through their setup card.
+                        const target = reconnectTarget(account.platform);
+                        return target.kind === "signin" ? (
+                          <form action={connectAccount}>
+                            <input type="hidden" name="platform" value={account.platform} />
+                            <Button type="submit" variant="primary">
+                              Reconnect
+                            </Button>
+                          </form>
+                        ) : target.kind === "setup" ? (
+                          <Link href={target.href} className={buttonVariants({ variant: "primary" })}>
+                            Reconnect
+                          </Link>
+                        ) : null;
+                      })()}
                     <DisconnectAccount
                       id={account.id}
                       label={`${name(account.platform)}${handleOf(account.username)}`}
