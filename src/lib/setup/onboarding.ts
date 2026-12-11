@@ -35,6 +35,22 @@ export function exitHome(to: unknown): string {
   return typeof to === "string" && EXIT_HOMES.includes(to) ? to : "/today";
 }
 
+/**
+ * Onboarding P5 (owner, 11 Dec): where every way out of onboarding lands first for a business
+ * without a card: onboarding's own plan screen (one focused offer, Start my free month, and Not
+ * now to Today), never the app's /plan page.
+ */
+export const EXIT_PLAN_FROM = "exit";
+export const EXIT_PLAN_PATH = `/connect-more?from=${EXIT_PLAN_FROM}`;
+
+/**
+ * Pure: where a way out lands. Without a card, the exit plan screen first (unless the way out is
+ * on a plan screen already: `offer` false); with a card, straight to the home it names.
+ */
+export function exitLanding(input: { noCard: boolean; offer: boolean; to: unknown }): string {
+  return input.noCard && input.offer ? EXIT_PLAN_PATH : exitHome(input.to);
+}
+
 const under = (p: string, base: string) => p === base || p.startsWith(`${base}/`);
 
 function pathOf(url: string | null | undefined): string | null {

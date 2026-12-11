@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { LOADING_WORDS, PageLoading } from "@/components/app/page-loading";
 import { CheckoutPageView, parseCheckoutPage } from "@/features/billing";
 import { can } from "@/features/orgs";
-import { nextPostsSummary, waitingSummary } from "@/features/setup";
+import { ExitLink, nextPostsSummary, waitingSummary } from "@/features/setup";
 import { getCurrentTenant } from "@/features/tenants";
 import { quietPathEnabled } from "@/lib/flags/quiet-path";
 import { recordScreen } from "@/lib/journey";
@@ -38,6 +38,17 @@ async function Body({ searchParams }: { searchParams: SearchParams }) {
       businessName={tenant.name || null}
       waiting={waiting}
       posts={posts}
+      notNow={
+        // Onboarding P5 (owner, 11 Dec): a real way out, straight to Today (the offer is here).
+        <ExitLink
+          how="go_home"
+          to="/today"
+          offer={false}
+          className="text-ink-2 hover:text-ink inline-flex min-h-11 items-center self-center text-sm font-medium underline"
+        >
+          Not now, stay on Free
+        </ExitLink>
+      }
     />
   );
 }

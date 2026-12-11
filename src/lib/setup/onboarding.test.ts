@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { exitHome, isOnboardingExit, onboardingGate, reopensOnboarding } from "./onboarding";
+import {
+  EXIT_PLAN_PATH,
+  exitHome,
+  exitLanding,
+  isOnboardingExit,
+  onboardingGate,
+  reopensOnboarding,
+} from "./onboarding";
 
 const base = { enabled: true, done: false };
 
@@ -85,5 +92,25 @@ describe("reopensOnboarding (onboarding audit, 10 Dec)", () => {
     expect(reopensOnboarding("finish_later", true)).toBe(false);
     expect(reopensOnboarding("go_home", true)).toBe(false);
     expect(reopensOnboarding("left", true)).toBe(false);
+  });
+});
+
+describe("exitLanding (onboarding P5, 11 Dec)", () => {
+  it("without a card, every way out goes to onboarding's plan screen first", () => {
+    expect(exitLanding({ noCard: true, offer: true, to: "/today" })).toBe(EXIT_PLAN_PATH);
+    expect(exitLanding({ noCard: true, offer: true, to: "/catch-up" })).toBe(EXIT_PLAN_PATH);
+    expect(EXIT_PLAN_PATH).toBe("/connect-more?from=exit");
+  });
+
+  it("with a card, straight to the home it names", () => {
+    expect(exitLanding({ noCard: false, offer: true, to: "/today" })).toBe("/today");
+    expect(exitLanding({ noCard: false, offer: true, to: "/inbox?welcome=1" })).toBe(
+      "/inbox?welcome=1",
+    );
+    expect(exitLanding({ noCard: false, offer: true, to: "//evil.example" })).toBe("/today");
+  });
+
+  it("a way out on a plan screen already (Not now, stay on Free) never offers it again", () => {
+    expect(exitLanding({ noCard: true, offer: false, to: "/today" })).toBe("/today");
   });
 });

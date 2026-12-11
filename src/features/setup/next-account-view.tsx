@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { Check } from "lucide-react";
 import { cn } from "cn";
 import { PlatformMark } from "@/components/app/platform-mark";
@@ -20,6 +19,7 @@ import { connectHint } from "@/lib/social/connect-hints";
 import { getServiceClient } from "@/lib/supabase/service";
 import { viewerTimeZone } from "@/lib/time/viewer-zone";
 import { nextPlatform, roomLine } from "./dms-path";
+import { ExitLink } from "./exit-link";
 import { loadMorePlaces } from "./missed-view";
 import { PRIMARY, QUIET } from "./setup-frame";
 
@@ -197,9 +197,10 @@ export async function NextAccountView({
         </p>
       )}
       <div className="border-line bg-page sticky bottom-0 z-10 -mx-4 mt-auto flex items-center justify-between gap-3 border-t px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))]">
-        <Link href="/today" className={cn(QUIET, "no-underline")}>
+        {/* A real way out (onboarding P5, 11 Dec); the free month has started, so it's Today. */}
+        <ExitLink how="go_home" to="/today" className={cn(QUIET, "no-underline")}>
           Skip for now
-        </Link>
+        </ExitLink>
         {canConnect && suggested && (
           <ConnectForm platform={suggested} className={cn(PRIMARY, "gap-2")}>
             <PlatformMark platform={suggested} size={18} />

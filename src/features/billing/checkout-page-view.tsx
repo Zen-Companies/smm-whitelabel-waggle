@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type React from "react";
 import { Lock } from "lucide-react";
 import { BeeBody } from "@/components/app/bee";
 import { Mark } from "@/components/app/brand";
@@ -36,10 +37,16 @@ export async function CheckoutPageView({
   businessName,
   waiting,
   posts = null,
+  notNow = null,
 }: {
   orgId: string;
   page: CheckoutPageParams;
   businessName: string | null;
+  /**
+   * Onboarding P5 (11 Dec): the onboarding checkout's "Not now, stay on Free" as a real way out of
+   * onboarding (setup's form, passed in by the page). Null: the plain link to Free's home.
+   */
+  notNow?: React.ReactNode;
   /** What "What you missed" has waiting, on the platform connected first (null: nothing known). */
   waiting: { count: number; platform: string } | null;
   /**
@@ -82,6 +89,7 @@ export async function CheckoutPageView({
         monthlyUsd={plan.monthlyUsd}
         days={days}
         label={startTrialLabel(days)}
+        notNow={notNow}
       />
     );
   }
@@ -223,9 +231,11 @@ function WalterCheckout({
   monthlyUsd,
   days,
   label,
+  notNow,
 }: {
   orgId: string;
   page: CheckoutPageParams;
+  notNow: React.ReactNode;
   /** Lane 3 (part 3, Q8): the saved posts this free month schedules. */
   posts: { count: number; days: string } | null;
   planName: string;
@@ -315,12 +325,14 @@ function WalterCheckout({
       <p className="text-ink-3 m-0 text-center text-[12px]">
         We check your card with a $1 hold, released right away. Prepaid cards aren&apos;t accepted.
       </p>
-      <Link
-        href="/catch-up"
-        className="text-ink-2 hover:text-ink inline-flex min-h-11 items-center self-center text-sm font-medium underline"
-      >
-        Not now, stay on Free
-      </Link>
+      {notNow ?? (
+        <Link
+          href="/catch-up"
+          className="text-ink-2 hover:text-ink inline-flex min-h-11 items-center self-center text-sm font-medium underline"
+        >
+          Not now, stay on Free
+        </Link>
+      )}
     </main>
   );
 }

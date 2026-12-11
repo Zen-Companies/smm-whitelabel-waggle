@@ -16,6 +16,7 @@ import {
 } from "./next-posts-actions";
 import type { NextPostsScreen, SavedPostView } from "./next-posts-data";
 import { offerHeadline } from "./next-posts-offer";
+import { ExitLink } from "./exit-link";
 import { PRIMARY, QUIET } from "./setup-frame";
 import { Lane3Top } from "./onboarding-steps";
 
@@ -205,9 +206,10 @@ export function NextPostsFlow({ screen }: { screen: NextPostsScreen }) {
       {error && <ProblemBox>{error}</ProblemBox>}
       <FlowFooter
         back={
-          <Link href="/today" className={`${QUIET} no-underline`}>
+          // A real way out (onboarding P5, 11 Dec), not a plain link the gate sent back.
+          <ExitLink how="go_home" to="/today" className={`${QUIET} no-underline`}>
             Not now
-          </Link>
+          </ExitLink>
         }
       >
         {open.length > 0 && (

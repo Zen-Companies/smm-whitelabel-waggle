@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ExitLink } from "./exit-link";
 import { redirect } from "next/navigation";
 import { Check } from "lucide-react";
 import { cn } from "cn";
@@ -213,10 +214,11 @@ export async function ScheduledView({
         <>
           <p className="m-0 text-[14px]">Connect Instagram and your next posts go there too.</p>
           <div className="flex flex-wrap items-center gap-3">
-            <Link href="/today" className={cn(QUIET, "no-underline")}>
+            {/* Real ways out (onboarding P5, 11 Dec), not plain links the gate sent back. */}
+            <ExitLink how="go_home" to="/today" className={cn(QUIET, "no-underline")}>
               <span className="hidden sm:inline">Go to Today</span>
               <span className="sm:hidden">Today</span>
-            </Link>
+            </ExitLink>
             <form action={connectAccount}>
               <input type="hidden" name="platform" value="instagram" />
               <input type="hidden" name="back" value="/today" />
@@ -228,9 +230,9 @@ export async function ScheduledView({
         </>
       ) : (
         <div>
-          <Link href="/today" className={cn(PRIMARY, "no-underline")}>
+          <ExitLink how="go_home" to="/today" className={cn(PRIMARY, "no-underline")}>
             Go to Today
-          </Link>
+          </ExitLink>
         </div>
       )}
     </Shell>

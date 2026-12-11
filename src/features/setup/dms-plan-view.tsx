@@ -12,6 +12,7 @@ import type { PaidPlanId } from "@/features/billing";
 import { isPlatformId, platformLabel } from "@/lib/social/platforms";
 import { getServiceClient } from "@/lib/supabase/service";
 import { DMS_PLAN_FROM, nextPlatform, onFreeChip, planTitle } from "./dms-path";
+import { ExitLink } from "./exit-link";
 import { loadMorePlaces } from "./missed-view";
 import { PRIMARY, SECONDARY } from "./setup-frame";
 
@@ -221,12 +222,15 @@ export async function DmsPlanView({
         <b className="text-honey-text text-[14px] font-semibold">Talk to us</b>
         <ChevronRight className="text-ink-3 -ml-1.5 size-4 shrink-0" aria-hidden />
       </Link>
-      <Link
-        href="/catch-up"
+      {/* A real way out (onboarding P5, 11 Dec), straight to Today: the offer is right here. */}
+      <ExitLink
+        how="go_home"
+        to="/today"
+        offer={false}
         className="text-ink-2 hover:text-ink inline-flex min-h-11 items-center self-center text-sm font-medium underline"
       >
         Not now, stay on Free
-      </Link>
+      </ExitLink>
     </div>
   );
 }
