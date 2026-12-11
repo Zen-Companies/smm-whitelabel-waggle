@@ -18,7 +18,7 @@ import { isPlatformId, platformLabel } from "@/lib/social/platforms";
 import { connectHint } from "@/lib/social/connect-hints";
 import { getServiceClient } from "@/lib/supabase/service";
 import { viewerTimeZone } from "@/lib/time/viewer-zone";
-import { nextPlatform, roomLine } from "./dms-path";
+import { CONNECTED_PATH, nextPlatform, roomLine } from "./dms-path";
 import { ExitLink } from "./exit-link";
 import { loadMorePlaces } from "./missed-view";
 import { PRIMARY, QUIET } from "./setup-frame";
@@ -28,8 +28,6 @@ import { PRIMARY, QUIET } from "./setup-frame";
 // started", then Connect your next account: the platform picked before paying (?connect=) is the
 // suggested one; each Connect opens the platform's sign-in and comes back to the waggle dance (10).
 
-/** Where each Connect comes back to: Walter's 10, the waggle dance, then Today. */
-export const CONNECTED_PATH = "/setup/connected";
 
 /** Used where a platform has no connect hint (connect-hints.ts says what's needed first). */
 const SUBLINE: Record<string, string> = {

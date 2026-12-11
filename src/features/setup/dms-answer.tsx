@@ -32,6 +32,10 @@ import {
 } from "./dms-path";
 import { Confetti, OnboardingSteps } from "./onboarding-steps";
 import { ExitLink } from "./exit-link";
+import { ConnectSubmit } from "./connect-pending";
+// Straight to the server action module, not the accounts barrel (it re-exports server-only code).
+import { connectAccount } from "@/features/accounts/actions";
+import { CONNECTED_PATH } from "./dms-path";
 import {
   LANE3_SECOND,
   LANE3_THIRD,
@@ -279,6 +283,7 @@ export function DmsAnswer({
         platform={platform}
         next={next}
         others={others}
+        noCard={onFree}
         onKeep={() => setScreen({ at: "list" })}
       />
     );
@@ -956,24 +961,66 @@ function Sending({
 }
 
 /** Walter's 7: what was sent, the setup checklist, the next fixes and the next account. */
+/**
+ * Onboarding P8 (owner, 11 Dec): with a card, adding a platform goes straight to connecting it
+ * (its sign-in, then the waggle dance); without one, the plan offer first, as before.
+ */
+function AddPlace({
+  p,
+  noCard,
+  label,
+  className,
+  children,
+}: {
+  p: { platform: string; label: string } | null;
+  noCard: boolean;
+  label?: string;
+  className: string;
+  children: React.ReactNode;
+}) {
+  if (!noCard && p) {
+    return (
+      <form action={connectAccount} className="contents">
+        <input type="hidden" name="platform" value={p.platform} />
+        <input type="hidden" name="back" value={CONNECTED_PATH} />
+        <ConnectSubmit platform={p.label} className={cn(className, "cursor-pointer")}>
+          {label ? <span className="sr-only">{label}</span> : null}
+          {children}
+        </ConnectSubmit>
+      </form>
+    );
+  }
+  const href = !noCard
+    ? "/settings/accounts"
+    : p
+      ? `/connect-more?from=dms&connect=${encodeURIComponent(p.platform)}`
+      : "/connect-more?from=dms";
+  return (
+    <Link href={href} aria-label={label} className={className}>
+      {children}
+    </Link>
+  );
+}
+
 function Done({
   sent,
   left,
   platform,
   next,
   others,
+  noCard,
   onKeep,
 }: {
   sent: number;
   left: number;
   platform: string;
+  /** Onboarding P8: with a card, "Add {Platform} next" connects it straight away. */
+  noCard: boolean;
   next: { platform: string; label: string } | null;
   others: { platform: string; label: string }[];
   onKeep: () => void;
 }) {
   const copy = doneCopy(sent, left);
-  const add = (p: string | null) =>
-    p ? `/connect-more?from=dms&connect=${encodeURIComponent(p)}` : "/connect-more?from=dms";
   return (
     <div className="mx-auto flex w-full max-w-[608px] flex-1 flex-col gap-4">
       <div className="relative flex flex-col items-center gap-2 pt-2 text-center">
@@ -1027,22 +1074,23 @@ function Done({
         <div className="flex flex-wrap items-center justify-center gap-2">
           <span className="text-ink-3 text-[12.5px]">or pick another</span>
           {others.slice(0, 4).map((o) => (
-            <Link
+            <AddPlace
               key={o.platform}
-              href={add(o.platform)}
-              aria-label={`Add ${o.label}`}
+              p={o}
+              noCard={noCard}
+              label={`Add ${o.label}`}
               className="border-line bg-surface hover:border-honey inline-flex size-11 items-center justify-center rounded-xl border"
             >
               <PlatformMark platform={o.platform} size={22} />
-            </Link>
+            </AddPlace>
           ))}
         </div>
       )}
       <div className="border-line bg-page sticky bottom-0 z-10 -mx-4 mt-auto flex flex-col items-stretch gap-2 border-t px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))] sm:static sm:mx-0 sm:border-t-0 sm:px-0 sm:pb-0">
-        <Link href={add(next?.platform ?? null)} className={cn(PRIMARY, "gap-2 no-underline")}>
+        <AddPlace p={next} noCard={noCard} className={cn(PRIMARY, "gap-2 no-underline")}>
           {next && <PlatformMark platform={next.platform} size={20} />}
           {next ? `Add ${next.label} next` : "Add your next account"}
-        </Link>
+        </AddPlace>
         {/* Onboarding P7: a quiet way out (without a card, onboarding's plan screen first). */}
         <ExitLink
           how="finish_later"

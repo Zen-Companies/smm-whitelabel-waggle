@@ -5,6 +5,8 @@ import { editorFor } from "./answer-editor";
 
 /** Where "Answer these N now" opens: Walter's 6, Answer them. */
 export const ANSWER_HREF = "/setup/answer";
+/** Where a next account's Connect comes back to: Walter's 10, the waggle dance, then Today. */
+export const CONNECTED_PATH = "/setup/connected";
 /** The plan page's ?from= for Walter's 8, worded for adding accounts. */
 export const DMS_PLAN_FROM = "dms";
 
