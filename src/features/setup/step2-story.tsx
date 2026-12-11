@@ -302,7 +302,6 @@ function Results({
         <OnItsOwnView
           screen={props.onItsOwn.screen}
           accountId={props.onItsOwn.accountId}
-          trialHref={props.onItsOwn.trialHref}
           top={<ScanTop platformId={p.platform} platform={props.platform} />}
           onDone={setDecided}
         />

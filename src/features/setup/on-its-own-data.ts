@@ -1,5 +1,4 @@
 import "server-only";
-import { checkoutPageHref } from "@/features/billing";
 import type { CatchUpProgress } from "@/features/catch-up/reveal-data";
 import {
   oneAnswerKind,
@@ -22,8 +21,6 @@ export interface OnItsOwnData {
   screen: SuggestionsScreen;
   /** The Zernio account the read was of. */
   accountId: string;
-  /** No-card start: the free month's checkout, back to setup. */
-  trialHref: string;
 }
 
 /** Messages of the read looked at, at most. */
@@ -83,14 +80,5 @@ export async function loadOnItsOwn(
   });
   // PB (owner, 11 Dec): nothing to switch on (the prices line alone): the screen is skipped.
   if (!hasSuggestions(screen)) return null;
-  return {
-    screen,
-    accountId: read.zernio_account_id,
-    trialHref: checkoutPageHref({
-      plan: "solo",
-      interval: "month",
-      returnTo: "/setup?",
-      cancelPath: "/setup",
-    }),
-  };
+  return { screen, accountId: read.zernio_account_id };
 }

@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useState, useTransition } from "react";
 import { Check } from "lucide-react";
 import { cn } from "cn";
@@ -26,8 +25,6 @@ export interface OnItsOwnProps {
   screen: SuggestionsScreen;
   /** The Zernio account the read was of. */
   accountId: string;
-  /** The free month's checkout, coming back to setup (no-card start). */
-  trialHref: string;
   /** The step bar and "<platform> connected" on top. */
   top?: React.ReactNode;
   /** Decided: how many were switched on (0 for Not now). */
@@ -36,13 +33,12 @@ export interface OnItsOwnProps {
 
 type Row = AutomationSuggestion & { editing: boolean };
 
-export function OnItsOwnView({ screen, accountId, trialHref, top, onDone }: OnItsOwnProps) {
+export function OnItsOwnView({ screen, accountId, top, onDone }: OnItsOwnProps) {
   const [rows, setRows] = useState<Row[]>(() =>
     screen.suggestions.map((s) => ({ ...s, editing: false })),
   );
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const [needsTrial, setNeedsTrial] = useState(false);
   const on = rows.filter((r) => r.on && r.message.trim());
   const change = (i: number, patch: Partial<Row>) =>
     setRows((list) => list.map((r, j) => (j === i ? { ...r, ...patch } : r)));
@@ -60,8 +56,9 @@ export function OnItsOwnView({ screen, accountId, trialHref, top, onDone }: OnIt
         onDone(r.on);
         return;
       }
-      if ("needsTrial" in r && r.needsTrial) setNeedsTrial(true);
-      else setError(("error" in r && r.error) || "Couldn't save. Try again.");
+      // M3 (owner, 11 Dec): no free-month offer here (only on the plan screens); the screen only
+      // shows to businesses with a card, so this is the plain failure.
+      setError(("error" in r && r.error) || "Couldn't save. Try again.");
     });
 
   return (
@@ -143,14 +140,6 @@ export function OnItsOwnView({ screen, accountId, trialHref, top, onDone }: OnIt
           </li>
         )}
       </ul>
-      {needsTrial && (
-        <p role="status" className="text-ink-2 text-[13.5px]">
-          Switching these on comes with your free month.{" "}
-          <Link href={trialHref} className="action-link">
-            Start your free month
-          </Link>
-        </p>
-      )}
       {error && (
         <p role="alert" className="text-danger text-sm">
           {error}
