@@ -133,8 +133,9 @@ export function FreeFullCard({
         {n(soloAccounts)}.
       </p>
       {/* The plan picker (board "The Free flow", screen 8), not a pop-up over setup. */}
+      {/* M1 (owner, 11 Dec): the Solo offer is onboarding's plan screen (S31), not this one. */}
       <Link
-        href="/connect-more"
+        href="/connect-more?from=dms"
         scroll={false}
         className={buttonVariants({ variant: "secondary" })}
       >
