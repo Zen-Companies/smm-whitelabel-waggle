@@ -315,4 +315,24 @@ describe("name-only (11 Dec): exactly one strong match", () => {
       plausible: 0,
     });
   });
+
+  it("a permanently closed listing is never offered; a temporarily closed one is (11 Dec)", () => {
+    const closed = {
+      ...at("Zen Marine Charters", "old"),
+      businessStatus: "CLOSED_PERMANENTLY" as const,
+    };
+    const open = at("Zen Marine Charters", "new");
+    expect(judgeNameOnly("Zen Marine Charters", [closed])).toEqual({ kind: "none", plausible: 0 });
+    // The closed one doesn't count as a second plausible listing either.
+    expect(judgeNameOnly("Zen Marine Charters", [closed, open])).toMatchObject({
+      kind: "one",
+      place: { placeId: "new" },
+    });
+    const want = { name: "Sunny Side Bakery", city: "Cebu", phone: null };
+    expect(judge(want, [place({ businessStatus: "CLOSED_PERMANENTLY" })])).toEqual({
+      kind: "none",
+    });
+    expect(judge(want, [place({ businessStatus: "CLOSED_TEMPORARILY" })]).kind).toBe("one");
+    expect(judge(want, [place({ businessStatus: "OPERATIONAL" })]).kind).toBe("one");
+  });
 });

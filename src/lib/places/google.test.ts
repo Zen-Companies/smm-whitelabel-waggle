@@ -123,6 +123,16 @@ describe("Place Details (New)", () => {
     await expect(client.placeDetails("a/../b")).rejects.toThrow();
     expect(fetch).toHaveBeenCalledTimes(1);
   });
+  it("businessStatus: asked for, read, and an unknown value is none (11 Dec)", () => {
+    expect(DETAILS_FIELD_MASK.split(",")).toContain("businessStatus");
+    expect(
+      toPlaceDetails({ ...google, businessStatus: "CLOSED_PERMANENTLY" })?.businessStatus,
+    ).toBe("CLOSED_PERMANENTLY");
+    expect(
+      toPlaceDetails({ ...google, businessStatus: "SOMETHING_NEW" })?.businessStatus,
+    ).toBeNull();
+    expect(toPlaceDetails(google)?.businessStatus).toBeNull();
+  });
   it("drops a website that isn't http(s), and a place with no name", () => {
     expect(toPlaceDetails({ ...google, websiteUri: "javascript:alert(1)" })?.website).toBeNull();
     expect(toPlaceDetails({ id: "ChIJa" })).toBeNull();

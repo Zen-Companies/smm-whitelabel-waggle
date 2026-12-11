@@ -136,9 +136,15 @@ export function goodMatch(want: ListingWant, place: PlaceDetails): boolean {
   );
 }
 
+/**
+ * A listing Waggle may offer (11 Dec): not one Google marks permanently closed. A temporarily
+ * closed one is still the business (its address and phone are right), so it stays.
+ */
+export const offerable = (place: PlaceDetails) => place.businessStatus !== "CLOSED_PERMANENTLY";
+
 /** Decision 5 for the listings a search found (best first). */
 export function judge(want: ListingWant, places: PlaceDetails[]): Judgement {
-  const good = places.filter((p) => goodMatch(want, p)).slice(0, PICK_MAX);
+  const good = places.filter((p) => offerable(p) && goodMatch(want, p)).slice(0, PICK_MAX);
   if (good.length === 1) return { kind: "one", place: good[0] };
   if (good.length > 1) return { kind: "pick", places: good };
   return { kind: "none" };
@@ -168,9 +174,9 @@ export type NameOnlyJudgement =
  * listings ask nothing (no list to pick from without a city).
  */
 export function judgeNameOnly(name: string, places: PlaceDetails[]): NameOnlyJudgement {
-  const plausible = places.filter(
-    (p) => nameMatches(name, p.name) || strongNameMatch(name, p.name),
-  );
+  const plausible = places
+    .filter(offerable)
+    .filter((p) => nameMatches(name, p.name) || strongNameMatch(name, p.name));
   const strong = plausible.filter((p) => strongNameMatch(name, p.name));
   if (strong.length === 1 && plausible.length === 1) {
     return { kind: "one", place: strong[0], plausible: 1 };

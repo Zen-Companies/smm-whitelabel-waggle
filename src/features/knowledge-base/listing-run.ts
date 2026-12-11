@@ -72,6 +72,7 @@ export const placeSchema = z.object({
   delivery: z.boolean().nullable(),
   summary: z.string().max(500).nullable(),
   hours: z.array(z.string().max(200)).max(7),
+  businessStatus: z.enum(["OPERATIONAL", "CLOSED_TEMPORARILY", "CLOSED_PERMANENTLY"]).nullish(),
 });
 
 export function storedPlaces(json: unknown): PlaceDetails[] {

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { PlacesError, type PlaceDetails, type PlacesClient } from "./types";
+import { PlacesError, type BusinessStatus, type PlaceDetails, type PlacesClient } from "./types";
 
 // Google Places API (New), read 10 Dec:
 // - Text Search (New): POST https://places.googleapis.com/v1/places:searchText, body
@@ -17,7 +17,11 @@ import { PlacesError, type PlaceDetails, type PlacesClient } from "./types";
 
 const BASE = "https://places.googleapis.com/v1";
 const TIMEOUT_MS = 5_000;
-/** Only the fields the board's card and Business info use (Enterprise + Atmosphere tier). */
+/**
+ * Only the fields the board's card and Business info use (Enterprise + Atmosphere tier). A call
+ * is billed at its highest field's tier (developers.google.com/maps/documentation/places/
+ * web-service/data-fields, read 11 Dec), so businessStatus (Pro) costs nothing more.
+ */
 export const DETAILS_FIELD_MASK = [
   "id",
   "displayName",
@@ -32,6 +36,7 @@ export const DETAILS_FIELD_MASK = [
   "takeout",
   "delivery",
   "editorialSummary",
+  "businessStatus",
 ].join(",");
 /** How many ids one search asks for: Waggle details 2 at most anyway. */
 export const SEARCH_PAGE_SIZE = 5;
@@ -78,7 +83,15 @@ const detailsSchema = z.object({
   takeout: z.boolean().optional(),
   delivery: z.boolean().optional(),
   editorialSummary: localized.optional(),
+  // An unknown status reads as none, never as a parse failure.
+  businessStatus: z.string().max(40).optional(),
 });
+
+const STATUSES = new Set<BusinessStatus>([
+  "OPERATIONAL",
+  "CLOSED_TEMPORARILY",
+  "CLOSED_PERMANENTLY",
+]);
 
 type Fetch = typeof fetch;
 
@@ -104,6 +117,9 @@ export function toPlaceDetails(json: unknown): PlaceDetails | null {
     delivery: d.delivery ?? null,
     summary: d.editorialSummary?.text?.trim() || null,
     hours: d.regularOpeningHours?.weekdayDescriptions ?? [],
+    businessStatus: STATUSES.has(d.businessStatus as BusinessStatus)
+      ? (d.businessStatus as BusinessStatus)
+      : null,
   };
 }
 
