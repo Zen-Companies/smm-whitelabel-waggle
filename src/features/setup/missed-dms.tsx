@@ -185,7 +185,8 @@ export function MissedDms({
             {answerNowLabel(n.answerable)}
           </Link>
         )}
-        <Link href={planHref()} className={SECONDARY}>
+        {/* Onboarding P9: the plan page's ← Back comes back here (?back=setup). */}
+        <Link href={onFree ? `${planHref()}&back=setup` : planHref()} className={SECONDARY}>
           Skip, add another account
         </Link>
         <p className="text-success flex items-center justify-center gap-1.5 text-[12px] font-medium">

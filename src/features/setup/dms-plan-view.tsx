@@ -11,7 +11,14 @@ import {
 import type { PaidPlanId } from "@/features/billing";
 import { isPlatformId, platformLabel } from "@/lib/social/platforms";
 import { getServiceClient } from "@/lib/supabase/service";
-import { DMS_PLAN_FROM, nextPlatform, onFreeChip, planTitle } from "./dms-path";
+import {
+  DMS_PLAN_FROM,
+  dmsPlanBack,
+  dmsPlanBackParam,
+  nextPlatform,
+  onFreeChip,
+  planTitle,
+} from "./dms-path";
 import { ExitLink } from "./exit-link";
 import { loadMorePlaces } from "./missed-view";
 import { PRIMARY, SECONDARY } from "./setup-frame";
@@ -28,6 +35,7 @@ function checkoutHref(
   plan: PaidPlanId,
   connect: string | null,
   lane: "dms" | "posts" = "dms",
+  backParam = "",
 ): string {
   const q = connect ? `?connect=${encodeURIComponent(connect)}&` : "?";
   // Lane 3's "See Team and Business plans" (HIG pass, 7 Dec): the same page, its own way back.
@@ -44,7 +52,7 @@ function checkoutHref(
     plan,
     interval: "month",
     returnTo: `${NEXT_ACCOUNT_PATH}${q}`,
-    cancelPath: `/connect-more?from=${DMS_PLAN_FROM}${connect ? `&connect=${encodeURIComponent(connect)}` : ""}&checkout=cancelled`,
+    cancelPath: `/connect-more?from=${DMS_PLAN_FROM}${connect ? `&connect=${encodeURIComponent(connect)}` : ""}${backParam}&checkout=cancelled`,
     from: "dms",
   });
 }
@@ -57,6 +65,7 @@ export async function DmsPlanView({
   talk,
   cancelled,
   lane = "dms",
+  cameFrom = null,
 }: {
   tenantId: string;
   businessName: string;
@@ -68,6 +77,8 @@ export async function DmsPlanView({
   cancelled: boolean;
   /** "posts": lane 3's full plan page (its checkout returns, back link and heading). */
   lane?: "dms" | "posts";
+  /** Onboarding P9: ?back= (where ← Back goes on the DMs path). */
+  cameFrom?: string | null;
 }) {
   const db = getServiceClient();
   const [plans, places] = await Promise.all([loadPlans(db), loadMorePlaces(db, tenantId)]);
@@ -80,10 +91,11 @@ export async function DmsPlanView({
   // Shown as Team (its id stays "business").
   const team = plans.business;
   const posts = lane === "posts";
-  const soloHref = checkoutHref("solo", connect, lane);
+  const backParam = posts ? "" : dmsPlanBackParam(cameFrom);
+  const soloHref = checkoutHref("solo", connect, lane, backParam);
   const back = posts
     ? `/connect-more?from=${NEXT_POSTS_FROM}&all=1`
-    : `/connect-more?from=${DMS_PLAN_FROM}${connect ? `&connect=${connect}` : ""}`;
+    : `/connect-more?from=${DMS_PLAN_FROM}${connect ? `&connect=${connect}` : ""}${backParam}`;
   if (talk) {
     return (
       <TalkToUs
@@ -96,12 +108,12 @@ export async function DmsPlanView({
     );
   }
   const teamHref = checkoutAllowed(team)
-    ? checkoutHref("business", connect, lane)
+    ? checkoutHref("business", connect, lane, backParam)
     : `${back}&talk=1`;
   return (
     <div className="mx-auto flex w-full max-w-[520px] flex-col gap-4">
       <Link
-        href={posts ? `/connect-more?from=${NEXT_POSTS_FROM}` : "/setup/answer"}
+        href={posts ? `/connect-more?from=${NEXT_POSTS_FROM}` : dmsPlanBack(cameFrom)}
         className="text-ink-2 hover:text-ink inline-flex min-h-11 items-center self-start text-sm font-medium"
       >
         ← Back

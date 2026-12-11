@@ -71,6 +71,7 @@ async function Body({ searchParams }: { searchParams: SearchParams }) {
         connect={typeof params.connect === "string" ? params.connect : null}
         talk={params.talk === "1"}
         cancelled={params.checkout === "cancelled"}
+        cameFrom={typeof params.back === "string" ? params.back : null}
       />
     );
   }

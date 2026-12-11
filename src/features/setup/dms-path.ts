@@ -7,6 +7,17 @@ import { editorFor } from "./answer-editor";
 export const ANSWER_HREF = "/setup/answer";
 /** Where a next account's Connect comes back to: Walter's 10, the waggle dance, then Today. */
 export const CONNECTED_PATH = "/setup/connected";
+/**
+ * Onboarding P9 (owner, 11 Dec): the DMs plan page's ← Back goes where the owner came from.
+ * "Skip, add another account" on What you missed (S21) says ?back=setup; everything else (N
+ * replies sent, S29) came from the answer screen, which shows the replies as sent (the Back
+ * rule's exception 3: never the send screen as unsent).
+ */
+export function dmsPlanBack(back: unknown): "/setup" | "/setup/answer" {
+  return back === "setup" ? "/setup" : "/setup/answer";
+}
+/** The ?back= the DMs plan page keeps through its own links (Talk to us, a cancelled card). */
+export const dmsPlanBackParam = (back: unknown): string => (back === "setup" ? "&back=setup" : "");
 /** The plan page's ?from= for Walter's 8, worded for adding accounts. */
 export const DMS_PLAN_FROM = "dms";
 

@@ -43,3 +43,19 @@ export function quietCancelPath(back: unknown): string | null {
   const q = url.searchParams.toString();
   return q ? `${url.pathname}?${q}` : url.pathname;
 }
+
+/**
+ * Onboarding P9, the Back rule's exception 1 (owner, 11 Dec): after paying, Back never reopens
+ * the payment. Pure: where onboarding's checkout sends an organization whose plan is already
+ * live: the screen before the plan offer it came from (the answer screen on the DMs path, the
+ * next posts on the engagement path, Today after a way out), or the page the checkout was opened
+ * from when that isn't a plan page (the first post's "+ Add").
+ */
+export function paidCheckoutBack(cancelPath: string): string {
+  const url = new URL(cancelPath, "http://waggle.local");
+  if (url.pathname !== "/connect-more") return quietCancelPath(cancelPath) ?? "/today";
+  const from = url.searchParams.get("from");
+  if (from === "dms") return url.searchParams.get("back") === "setup" ? "/setup" : "/setup/answer";
+  if (from === NEXT_POSTS_FROM) return "/setup/next-posts";
+  return "/today";
+}

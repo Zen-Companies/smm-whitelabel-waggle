@@ -42,6 +42,7 @@ export { freeGate } from "./missed-visit";
 export { headerExit, showsOrgSwitcher } from "./header-exit";
 // The ways out of onboarding (owner, 10 Dec): Finish later and Go to my home.
 export { ExitLink } from "./exit-link";
+export { BackGuard } from "./back-guard";
 export { HeaderExitView } from "./header-exit-view";
 // Combined onboarding, part 4 (approved 5 Dec): a Free owner's Today is Walter's Free home.
 export { FreeTodayOr } from "./free-today";

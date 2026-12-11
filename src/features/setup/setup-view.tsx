@@ -26,6 +26,7 @@ import { SetupChat } from "./setup-chat";
 import { flowFactsOf, loadSetupData } from "./setup-data";
 import { ReadingProvider } from "./reading-part";
 import { StartingScan } from "./scan-view";
+import { BackGuard } from "./back-guard";
 import { Step2Story } from "./step2-story";
 import { SetupFrame } from "./setup-shell";
 import { PlatformMark } from "@/components/app/platform-mark";
@@ -266,6 +267,8 @@ export async function SetupView({
             platform={d.platform}
             handle={d.handle ?? d.platform}
           />
+          {/* The Back rule's exceptions 2 and 5: no Back into the platform's sign-in. */}
+          <BackGuard to="/connect" />
         </SetupFrame>
       );
     }
@@ -296,6 +299,9 @@ export async function SetupView({
         wide={onFree && can(tenant.role, "replies.approve") && !read.quiet}
         combs={cardFirst ? combsFilled("reading") : null}
       >
+        {/* The Back rule's exceptions 2 and 5 (onboarding P9): after connecting, the browser's
+            Back never reopens the platform's sign-in; it goes to Connect. */}
+        {!inApp && <BackGuard to="/connect" />}
         {/* Around the story: the reading goes on whichever scene shows. */}
         <ReadingProvider initial={p} days={d.strip}>
           <Step2Story
