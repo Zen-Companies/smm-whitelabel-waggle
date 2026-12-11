@@ -18,6 +18,19 @@ const CONCURRENCY = 4;
 const MAX_TRIES = 3;
 const MAX_WAIT_SECONDS = 30;
 
+/** How many tags a row shows before "+N" (contacts list, 11 Dec). */
+export const ROW_TAG_LIMIT = 3;
+
+/**
+ * The tags a contact's row shows (pure): not "not-subscribed" (the row's status says it) and not
+ * an import's own tag (it's removed a few seconds after the import); the first `ROW_TAG_LIMIT`,
+ * and how many more there are.
+ */
+export function visibleTags(tags: string[]): { shown: string[]; more: number } {
+  const kept = tags.filter((t) => t !== NOT_SUBSCRIBED_TAG && !t.startsWith(IMPORT_TAG_PREFIX));
+  return { shown: kept.slice(0, ROW_TAG_LIMIT), more: Math.max(0, kept.length - ROW_TAG_LIMIT) };
+}
+
 /** A tag no other import has, e.g. `waggle-import-20261211t0930-k3f9` (pure with `rand`). */
 export function importTag(now = new Date(), rand: () => number = Math.random): string {
   const stamp = now

@@ -1,10 +1,12 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { PlatformMark } from "@/components/app/platform-mark";
 import { Button } from "@/components/ui/button";
 import type { Contact } from "@/lib/social/types";
 import { addContact, importContacts, updateContact, type ContactFormState } from "./actions";
+import { visibleTags } from "./import-consent";
 
 /** Add one person, or import a CSV (T78a). */
 export function ContactsActions({ hasWhatsApp }: { hasWhatsApp: boolean }) {
@@ -85,6 +87,14 @@ function AddForm({ hasWhatsApp, onDone }: { hasWhatsApp: boolean; onDone: () => 
 
 function ImportForm({ hasWhatsApp }: { hasWhatsApp: boolean }) {
   const [state, action, pending] = useActionState<ContactFormState, FormData>(importContacts, {});
+  const router = useRouter();
+  // Who gets messages is set a few seconds after the import answers (import-consent.ts): read the
+  // list again then, so the rows don't keep showing Zernio's first answer.
+  useEffect(() => {
+    if (!state.imported) return;
+    const timers = [6_000, 20_000].map((ms) => setTimeout(() => router.refresh(), ms));
+    return () => timers.forEach(clearTimeout);
+  }, [state.savedAt, state.imported, router]);
   return (
     <form action={action} className="card flex flex-col gap-3 p-5">
       <h2 className="section-title">Import a CSV</h2>
@@ -135,46 +145,72 @@ function ImportForm({ hasWhatsApp }: { hasWhatsApp: boolean }) {
   );
 }
 
-/** One person: where they can be reached, tags, and whether they agreed to messages. */
+/** The first letters of a name, for the row's circle ("QA Consent One" → "QO"). */
+function initials(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return "";
+  const first = words[0][0] ?? "";
+  const last = words.length > 1 ? (words[words.length - 1][0] ?? "") : "";
+  return (first + last).toUpperCase();
+}
+
+/**
+ * One person: where they can be reached, tags, and whether they agreed to messages. Rows line up
+ * (HIG pass, 11 Dec): the status and its button keep one width on the right; a phone puts them
+ * under the name.
+ */
 export function ContactRow({ c, canEdit }: { c: Contact; canEdit: boolean }) {
   const [state, act, pending] = useActionState<ContactFormState, FormData>(updateContact, {});
+  const tags = visibleTags(c.tags);
   return (
-    <li className="flex flex-wrap items-center gap-3 px-4 py-3">
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
       {c.platform ? (
-        <PlatformMark platform={c.platform} size={26} />
+        <PlatformMark platform={c.platform} size={32} />
       ) : (
-        <span aria-hidden className="bg-subtle size-[26px] rounded-full" />
-      )}
-      <span className="flex min-w-[200px] flex-1 flex-col">
-        <b className="font-semibold">{c.name || "No name"}</b>
-        <span className="meta truncate">
-          {[c.identifier, c.email].filter(Boolean).join(" · ") || "No way to message yet"}
-        </span>
-      </span>
-      {c.tags.length > 0 && (
-        <span className="flex flex-wrap gap-1">
-          {c.tags.map((t) => (
-            <span key={t} className="bg-subtle text-ink-2 rounded-full px-2 py-0.5 text-xs">
-              {t}
-            </span>
-          ))}
+        <span
+          aria-hidden
+          className="bg-subtle text-ink-2 grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold"
+        >
+          {initials(c.name)}
         </span>
       )}
-      <span
-        className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${c.subscribed ? "bg-success-soft text-success" : "bg-subtle text-ink-3"}`}
-      >
-        {c.subscribed ? "Gets messages" : "Not subscribed"}
+      <span className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
+        <span className="flex min-w-0 flex-1 flex-col">
+          <b className="truncate font-semibold">{c.name || "No name"}</b>
+          <span className="meta truncate">
+            {[c.identifier, c.email].filter(Boolean).join(" · ") || "No way to message yet"}
+          </span>
+        </span>
+        {(tags.shown.length > 0 || tags.more > 0) && (
+          <span className="flex flex-wrap gap-1 sm:justify-end">
+            {tags.shown.map((t) => (
+              <span key={t} className="bg-subtle text-ink-2 rounded-full px-2 py-0.5 text-xs">
+                {t}
+              </span>
+            ))}
+            {tags.more > 0 && (
+              <span className="text-ink-3 px-1 py-0.5 text-xs">+{tags.more}</span>
+            )}
+          </span>
+        )}
       </span>
-      {canEdit && (
-        <form action={act}>
-          <input type="hidden" name="id" value={c.id} />
-          <input type="hidden" name="name" value={c.name} />
-          <input type="hidden" name="subscribed" value={c.subscribed ? "no" : "yes"} />
-          <Button type="submit" variant="quiet" disabled={pending}>
-            {c.subscribed ? "Stop messages" : "They agreed"}
-          </Button>
-        </form>
-      )}
+      <span className="flex w-full items-center justify-end gap-2 pl-11 sm:w-auto sm:pl-0">
+        <span
+          className={`min-w-[7.5rem] rounded-full px-2.5 py-0.5 text-center text-xs font-semibold ${c.subscribed ? "bg-success-soft text-success" : "bg-subtle text-ink-3"}`}
+        >
+          {c.subscribed ? "Gets messages" : "Not subscribed"}
+        </span>
+        {canEdit && (
+          <form action={act}>
+            <input type="hidden" name="id" value={c.id} />
+            <input type="hidden" name="name" value={c.name} />
+            <input type="hidden" name="subscribed" value={c.subscribed ? "no" : "yes"} />
+            <Button type="submit" variant="quiet" disabled={pending} className="min-w-[8.5rem]">
+              {c.subscribed ? "Stop messages" : "They agreed"}
+            </Button>
+          </form>
+        )}
+      </span>
       {state.error && (
         <span role="alert" className="text-danger w-full text-sm">
           {state.error}

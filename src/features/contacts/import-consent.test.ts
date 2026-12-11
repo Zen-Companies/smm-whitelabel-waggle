@@ -9,6 +9,7 @@ import {
   settleImportConsent,
   unsubscribeNotSubscribedTagged,
   updateEach,
+  visibleTags,
 } from "./import-consent";
 
 const PROFILE = "profile_consent";
@@ -167,5 +168,16 @@ describe("unsubscribeNotSubscribedTagged (cleanup)", () => {
       updated: 0,
       failed: 0,
     });
+  });
+});
+
+describe("visibleTags", () => {
+  it("leaves out not-subscribed and an import's own tag", () => {
+    expect(
+      visibleTags(["qa-test", "vip", "not-subscribed", "waggle-import-20261211t1335-9s1q"]),
+    ).toEqual({ shown: ["qa-test", "vip"], more: 0 });
+  });
+  it("shows three and counts the rest", () => {
+    expect(visibleTags(["a", "b", "c", "d", "e"])).toEqual({ shown: ["a", "b", "c"], more: 2 });
   });
 });
