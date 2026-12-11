@@ -46,27 +46,50 @@ describe("cityFromHashtag", () => {
 });
 
 describe("cityFromCaptions", () => {
-  it("an address line in a caption gives the city", () => {
+  it("address lines in two captions give the city", () => {
     expect(
       cityFromCaptions([
         "Sunset cruise tonight 🌅",
         "Charters daily. 123 Harbor Rd, Miami, Florida 32550",
+        "📍 Miami, FL",
       ]),
     ).toEqual({ city: "Miami", from: "caption_text" });
   });
 
-  it("city hashtags count, in the owner's country", () => {
+  it("one caption is not enough (a trip post isn't home, 11 Dec)", () => {
+    expect(cityFromCaptions(["Charters daily. 123 Harbor Rd, Miami, Florida 32550"])).toBeNull();
+    expect(cityFromCaptions(["Great day out #miami #miamibeach #miami"])).toBeNull();
+  });
+
+  it("city hashtags count once per caption, in the owner's country", () => {
     expect(cityFromCaptions(["Great day out #miami #boatlife", "#miamibeach vibes"])).toEqual({
       city: "Miami",
       from: "hashtag",
     });
-    expect(cityFromCaptions(["Great day #london"], { country: "US" })).toBeNull();
-    expect(cityFromCaptions(["Great day #london"], { country: "GB" })?.city).toBe("London");
+    expect(cityFromCaptions(["Great day #london", "#london again"], { country: "US" })).toBeNull();
+    expect(cityFromCaptions(["Great day #london", "#london again"], { country: "GB" })?.city).toBe(
+      "London",
+    );
   });
 
-  it("a stated city beats hashtags; a tie between cities gives nothing", () => {
-    expect(cityFromCaptions(["#orlando trip", "📍 Tampa"])?.city).toBe("Tampa");
-    expect(cityFromCaptions(["#miami", "#orlando"])).toBeNull();
+  it("a caption that states and tags the same city counts once", () => {
+    expect(cityFromCaptions(["📍 Miami\n#miami"])).toBeNull();
+    expect(cityFromCaptions(["📍 Miami\n#miami", "#miami sunsets"])).toEqual({
+      city: "Miami",
+      from: "caption_text",
+    });
+  });
+
+  it("stated cities first; trips outnumbered; a tie gives nothing", () => {
+    expect(
+      cityFromCaptions(["#orlando trip", "#orlando again", "📍 Tampa", "📍 Tampa"])?.city,
+    ).toBe("Tampa");
+    // Our weekend in Paris, once; home twice.
+    expect(
+      cityFromCaptions(["📍 Paris, our weekend away", "📍 Miami", "Back home 📍 Miami"])?.city,
+    ).toBe("Miami");
+    expect(cityFromCaptions(["#miami", "#orlando", "#miami", "#orlando"])).toBeNull();
+    expect(cityFromCaptions(["📍 Tampa", "📍 Miami"])).toBeNull();
   });
 
   it("false friends: a song, a TV show, a plain mention", () => {

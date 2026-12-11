@@ -687,6 +687,8 @@ describe("Every platform (11 Dec): profiles read through Zernio reach a search",
         post("Sunset cruise tonight with Zen Marine Charters 🌅 #boatlife", 0),
         post("Book now! 123 Harbor Rd, Miami, Florida 32550", 1),
         post("Welcome to Miami 🎶", 2),
+        // Two captions must agree on the city (11 Dec).
+        post("Sunrise trips daily 📍 Miami, FL", 3),
       ];
       const deps = { db, places, social: () => social };
       await findListingsAfterConnect(deps, { tenantId: b.tenantId });
@@ -786,7 +788,7 @@ describe("Every platform (11 Dec): profiles read through Zernio reach a search",
       const places = new MockPlacesClient();
       const b = await brandOn("Lagoon Paddle Co", "tiktok", { name: "Lagoon Paddle Co" });
       await ownerIn(b, "US", "America/New_York");
-      social.accountPosts = [post("📍 Tampa", 0)];
+      social.accountPosts = [post("📍 Tampa", 0), post("Paddle tours daily 📍 Tampa", 1)];
       await findListingsAfterConnect(
         { db, places, social: () => social },
         { tenantId: b.tenantId },
