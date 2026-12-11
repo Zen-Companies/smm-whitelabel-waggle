@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useEffectEvent, useRef, useState, useTransition } from "react";
-import { Check, ChevronRight, X } from "lucide-react";
+import { Check, X } from "lucide-react";
 import { cn } from "cn";
 import { BeeBody } from "@/components/app/bee";
 import { PlatformMark } from "@/components/app/platform-mark";
@@ -31,7 +31,14 @@ import {
   sendLabel,
 } from "./dms-path";
 import { Confetti, OnboardingSteps } from "./onboarding-steps";
-import { LANE3_SECOND, LANE3_THIRD, SEND_ONE, waitedTitle, waitingFinding } from "./engagement-path";
+import { ExitLink } from "./exit-link";
+import {
+  LANE3_SECOND,
+  LANE3_THIRD,
+  SEND_ONE,
+  waitedTitle,
+  waitingFinding,
+} from "./engagement-path";
 import { PRIMARY, QUIET, SECONDARY } from "./setup-frame";
 
 // Combined onboarding, part 2 (approved 5 Dec, board RCombinedFlow1): Walter's 6 "Answer them",
@@ -78,8 +85,6 @@ export function DmsAnswer({
   undoMs,
   facts: initialFacts,
   limitNote,
-  postsLine,
-  teachLine,
   next,
   others,
   from = "dms",
@@ -93,10 +98,6 @@ export function DmsAnswer({
   facts: KnownFact[];
   /** The reply limit or AI budget, said in place; null: fine. */
   limitNote: string | null;
-  /** "Only 2 posts in 30 days" (null: unknown). */
-  postsLine: string | null;
-  /** "3 people asked about price · 1 about hours" (null: none). */
-  teachLine: string | null;
   /** The platform to add next ("instagram"), with its name. */
   next: { platform: string; label: string } | null;
   /** Other places to add, for the logo buttons on 7. */
@@ -276,8 +277,6 @@ export function DmsAnswer({
         sent={sentTotal}
         left={open.length}
         platform={platform}
-        postsLine={postsLine}
-        teachLine={teachLine}
         next={next}
         others={others}
         onKeep={() => setScreen({ at: "list" })}
@@ -961,8 +960,6 @@ function Done({
   sent,
   left,
   platform,
-  postsLine,
-  teachLine,
   next,
   others,
   onKeep,
@@ -970,8 +967,6 @@ function Done({
   sent: number;
   left: number;
   platform: string;
-  postsLine: string | null;
-  teachLine: string | null;
   next: { platform: string; label: string } | null;
   others: { platform: string; label: string }[];
   onKeep: () => void;
@@ -1013,15 +1008,9 @@ function Done({
         <Row done>Account created</Row>
         <Row done>{platform} connected</Row>
         {sent > 0 && <Row done>{answeredLine(sent)}</Row>}
+        {/* Onboarding P7 (owner, 11 Dec): one next step. "Write a post" and "Teach" are gone
+            (the Teach row only bounced back here). */}
         <Row current>Add your next account</Row>
-        <LinkRow href="/setup/first-post" action="Write a post">
-          <b className="text-[14px] font-semibold">Next fix: more engagement</b>
-          {postsLine && <span className="text-ink-2 text-[12.5px]">{postsLine}</span>}
-        </LinkRow>
-        <LinkRow href="/teach/business-info" action="Teach">
-          <b className="text-[14px] font-semibold">Next fix: teach Waggle your prices and hours</b>
-          {teachLine && <span className="text-ink-2 text-[12.5px]">{teachLine}</span>}
-        </LinkRow>
       </ul>
       {next && (
         <div className="border-honey-border bg-honey-tint flex items-start gap-3 rounded-2xl border p-4">
@@ -1054,6 +1043,14 @@ function Done({
           {next && <PlatformMark platform={next.platform} size={20} />}
           {next ? `Add ${next.label} next` : "Add your next account"}
         </Link>
+        {/* Onboarding P7: a quiet way out (without a card, onboarding's plan screen first). */}
+        <ExitLink
+          how="finish_later"
+          to="/today"
+          className={cn(QUIET, "justify-center self-center")}
+        >
+          Finish later
+        </ExitLink>
       </div>
     </div>
   );
@@ -1083,34 +1080,6 @@ function Row({
         <span aria-hidden className="border-honey size-5 shrink-0 rounded-full border-2" />
       )}
       {children}
-    </li>
-  );
-}
-
-/** A row of the grouped list that opens a page: its words, a quiet action and a chevron. */
-function LinkRow({
-  href,
-  action,
-  children,
-}: {
-  href: string;
-  action: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <li>
-      <Link
-        href={href}
-        className="hover:bg-subtle text-ink flex min-h-11 items-center gap-3 px-3.5 py-3 no-underline"
-      >
-        <span
-          aria-hidden
-          className="border-line-strong size-5 shrink-0 rounded-full border-[1.5px]"
-        />
-        <span className="flex min-w-0 flex-1 flex-col">{children}</span>
-        <span className="text-honey-text shrink-0 text-[13px] font-semibold">{action}</span>
-        <ChevronRight className="text-ink-3 -ml-1.5 size-4 shrink-0" aria-hidden />
-      </Link>
     </li>
   );
 }
