@@ -4,7 +4,10 @@ import { cn } from "cn";
 import { PlatformMark } from "@/components/app/platform-mark";
 import { checkoutPageHref, loadPlans, NEXT_POSTS_FROM } from "@/features/billing";
 import { getServiceClient } from "@/lib/supabase/service";
+import { EXIT_PLAN_PATH } from "@/lib/setup/onboarding";
 import { nextPlatform } from "./dms-path";
+import { NEXT_ACCOUNT_PATH } from "./dms-plan-view";
+import { ExitLink } from "./exit-link";
 import { loadMorePlaces } from "./missed-view";
 import { PRIMARY } from "./setup-frame";
 
@@ -30,13 +33,34 @@ export function engagementCheckoutHref(connect: string | null): string {
 /** How many platform marks the row shows before "+N more". */
 const ROW = 5;
 
+/**
+ * Onboarding P5 (owner, 11 Dec): the exit plan screen's checkout. After the card: Connect your
+ * next account (9b); backing out comes back to the exit plan screen.
+ */
+export function exitCheckoutHref(connect: string | null): string {
+  const q = connect ? `?connect=${encodeURIComponent(connect)}&` : "?";
+  return checkoutPageHref({
+    plan: "solo",
+    interval: "month",
+    returnTo: `${NEXT_ACCOUNT_PATH}${q}`,
+    cancelPath: `${EXIT_PLAN_PATH}&checkout=cancelled`,
+    from: "dms",
+  });
+}
+
 export async function EngagementPlanView({
   tenantId,
   cancelled,
+  exit = false,
 }: {
   tenantId: string;
   /** Back from the checkout without a card. */
   cancelled: boolean;
+  /**
+   * Onboarding P5 (owner, 11 Dec): every way out of onboarding without a card lands here first.
+   * One focused offer and Not now to Today: no Back (onboarding has ended), no other plans.
+   */
+  exit?: boolean;
 }) {
   const db = getServiceClient();
   const [plans, places] = await Promise.all([loadPlans(db), loadMorePlaces(db, tenantId)]);
@@ -49,12 +73,14 @@ export async function EngagementPlanView({
   const more = total - row.length;
   return (
     <div className="mx-auto flex w-full max-w-[520px] flex-col gap-4">
-      <Link
-        href="/setup/next-posts"
-        className="text-ink-2 hover:text-ink inline-flex min-h-11 items-center self-start text-sm font-medium"
-      >
-        ← Back to your posts
-      </Link>
+      {!exit && (
+        <Link
+          href="/setup/next-posts"
+          className="text-ink-2 hover:text-ink inline-flex min-h-11 items-center self-start text-sm font-medium"
+        >
+          ← Back to your posts
+        </Link>
+      )}
       <div className="flex flex-col gap-1">
         <h1 className="font-display text-[26px] leading-tight font-semibold">
           Post everywhere and plan your month
@@ -120,26 +146,41 @@ export async function EngagementPlanView({
           ))}
         </ul>
         <Link
-          href={engagementCheckoutHref(connect)}
+          href={exit ? exitCheckoutHref(connect) : engagementCheckoutHref(connect)}
           className={cn(PRIMARY, "min-h-12 no-underline")}
         >
           Start my free month
         </Link>
         <p className="text-ink-3 text-center text-[12.5px]">Your card isn&apos;t charged today.</p>
       </section>
-      <Link
-        href={`/connect-more?from=${NEXT_POSTS_FROM}&all=1`}
-        className="text-ink-2 hover:text-ink inline-flex min-h-11 items-center self-center text-sm font-medium underline"
-      >
-        See Team and Business plans
-      </Link>
-      {/* Same way out as the DMs path's plan page (HIG pass, 7 Dec): never stuck on a sell. */}
-      <Link
-        href="/catch-up"
-        className="text-ink-2 hover:text-ink -mt-2 inline-flex min-h-11 items-center self-center text-sm font-medium underline"
-      >
-        Not now, stay on Free
-      </Link>
+      {exit ? (
+        // Onboarding has ended already (the way out that opened this): Not now is Today.
+        <Link
+          href="/today"
+          className="text-ink-2 hover:text-ink inline-flex min-h-11 items-center self-center text-sm font-medium underline"
+        >
+          Not now
+        </Link>
+      ) : (
+        <>
+          <Link
+            href={`/connect-more?from=${NEXT_POSTS_FROM}&all=1`}
+            className="text-ink-2 hover:text-ink inline-flex min-h-11 items-center self-center text-sm font-medium underline"
+          >
+            See Team and Business plans
+          </Link>
+          {/* Same way out as the DMs path's plan page (HIG pass, 7 Dec): never stuck on a sell.
+              A real way out (onboarding P5, 11 Dec), straight to Today: the offer is right here. */}
+          <ExitLink
+            how="go_home"
+            to="/today"
+            offer={false}
+            className="text-ink-2 hover:text-ink -mt-2 inline-flex min-h-11 items-center self-center text-sm font-medium underline"
+          >
+            Not now, stay on Free
+          </ExitLink>
+        </>
+      )}
     </div>
   );
 }

@@ -20,6 +20,7 @@ import {
   mediaRule,
   pagePhotos,
   pickOneFile,
+  resumeConnect,
   stepBefore,
 } from "./first-post";
 
@@ -268,5 +269,23 @@ describe("+ Add from the preview (owner's feedback 4 Dec)", () => {
     const { addPlaceHref } = await import("./first-post");
     expect(addPlaceHref("tiktok", true)).toBe("/connect-more?from=first-post&connect=tiktok");
     expect(addPlaceHref("tiktok", false)).toBe("/settings/accounts");
+  });
+});
+
+describe("resumeConnect (onboarding P10)", () => {
+  it("carries on connecting the platform picked before the card", () => {
+    expect(resumeConnect({ connect: "instagram", noCard: false, connected: ["facebook"] })).toBe(
+      "instagram",
+    );
+  });
+  it("not before the card is in, nor one connected already, nor anything else", () => {
+    expect(
+      resumeConnect({ connect: "instagram", noCard: true, connected: ["facebook"] }),
+    ).toBeNull();
+    expect(
+      resumeConnect({ connect: "facebook", noCard: false, connected: ["facebook"] }),
+    ).toBeNull();
+    expect(resumeConnect({ connect: "myspace", noCard: false, connected: [] })).toBeNull();
+    expect(resumeConnect({ connect: null, noCard: false, connected: [] })).toBeNull();
   });
 });

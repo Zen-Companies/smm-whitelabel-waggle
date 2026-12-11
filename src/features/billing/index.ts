@@ -121,7 +121,7 @@ export { loadSignupMode, signupModeNow } from "./signup-mode";
 export { CheckoutPageView } from "./checkout-page-view";
 export { CHECKOUT_PAGE, parseCheckoutPage } from "./checkout-page-link";
 // Quiet accounts, part 3 (4 Dec): the plan page opened from setup's 3 saved posts.
-export { NEXT_POSTS_FROM } from "./checkout-return";
+export { NEXT_POSTS_FROM, paidCheckoutBack } from "./checkout-return";
 export { orgOnPaidPlan } from "./usage";
 
 // Combined onboarding, part 2 (approved 5 Dec): Walter's plan page words and Talk to us.

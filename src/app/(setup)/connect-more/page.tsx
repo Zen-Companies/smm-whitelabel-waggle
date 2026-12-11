@@ -14,6 +14,7 @@ import { getCurrentTenant } from "@/features/tenants";
 import { parseStartParam } from "@/lib/checkout-link";
 import { quietPathEnabled } from "@/lib/flags/quiet-path";
 import { recordScreen } from "@/lib/journey";
+import { EXIT_PLAN_FROM } from "@/lib/setup/onboarding";
 import { getCurrentUser } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/service";
 
@@ -70,7 +71,22 @@ async function Body({ searchParams }: { searchParams: SearchParams }) {
         connect={typeof params.connect === "string" ? params.connect : null}
         talk={params.talk === "1"}
         cancelled={params.checkout === "cancelled"}
+        cameFrom={typeof params.back === "string" ? params.back : null}
       />
+    );
+  }
+  // Onboarding P5 (owner, 11 Dec): every way out of onboarding without a card lands here first:
+  // one focused offer and Not now to Today (never the app's /plan page).
+  if (quietPathEnabled() && params.from === EXIT_PLAN_FROM) {
+    await recordScreen(getServiceClient(), {
+      userId: tenant.userId,
+      screen: "plan",
+      part: "exit",
+      organizationId: tenant.organizationId,
+      tenantId: tenant.id,
+    });
+    return (
+      <EngagementPlanView tenantId={tenant.id} cancelled={params.checkout === "cancelled"} exit />
     );
   }
   const aiLead = params.why === "ai";

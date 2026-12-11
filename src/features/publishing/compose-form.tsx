@@ -998,9 +998,10 @@ function ComposeFields({
                   setDirty(true);
                 }}
               />
-              {/* Automations round 2 (P1): a word on this post, Instagram and Facebook only (Free
-                  posts by hand, so no automation can be tied to its post). */}
-              {!handOnly && pickedPlatforms.some((p) => POST_WORD_PLATFORMS.has(p)) && (
+              {/* Automations round 2 (P1): a word on this post, Instagram and Facebook only. On
+                  every plan (owner, 11 Dec, M3): a Free post goes out now through Waggle too, so
+                  its word is armed once it's live, like any other. */}
+              {pickedPlatforms.some((p) => POST_WORD_PLATFORMS.has(p)) && (
                 <PostWordField
                   caption={text}
                   start={wordStart}

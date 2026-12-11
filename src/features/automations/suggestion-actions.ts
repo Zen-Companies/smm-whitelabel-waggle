@@ -3,7 +3,6 @@
 import * as Sentry from "@sentry/nextjs";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { orgOnFree } from "@/features/billing";
 import { getTenantFor } from "@/features/tenants";
 import { writeAudit } from "@/lib/audit";
 import { getSocialProvider } from "@/lib/social";
@@ -15,8 +14,8 @@ import { wordTakenBy, wordTakenLine } from "./word-clash";
 
 // Automations round 2 (approved 9 Dec): "Switch on N" makes each switched-on suggestion a Zernio
 // comment automation on the read's account (through SocialProvider, rule 1); "Not now" only
-// remembers the answer. Owner and admin only, like every automation. No-card start (decision 4):
-// the suggestions show, but switching them on needs the free month.
+// remembers the answer. Owner and admin only, like every automation. On every plan (owner, 11 Dec,
+// M3): a business without a card switches them on too; Zernio charges nothing for automations.
 
 const inputSchema = z.object({
   decision: z.enum(["on", "not_now"]),
@@ -26,7 +25,7 @@ const inputSchema = z.object({
 });
 
 export type SuggestionsResult =
-  { ok: true; on: number } | { ok: false; needsTrial?: boolean; error?: string };
+  { ok: true; on: number } | { ok: false; error?: string };
 
 const UNAVAILABLE = "Some couldn't be switched on right now. Try again in a moment.";
 
@@ -53,9 +52,6 @@ export async function decideSuggestionsAction(input: unknown): Promise<Suggestio
     return { ok: true, on: 0 };
   }
 
-  if (await orgOnFree(db, tenant.organizationId).catch(() => false)) {
-    return { ok: false, needsTrial: true };
-  }
   if (!tenant.zernioProfileId) return { ok: false, error: "Connect an account first." };
   const { data: account } = await db
     .from("social_accounts")

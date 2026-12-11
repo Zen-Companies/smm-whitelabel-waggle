@@ -9,11 +9,13 @@ import { BeeLoading } from "@/components/app/bee";
 import { PlatformMark } from "@/components/app/platform-mark";
 // Straight to the pure modules, not the catch-up barrel (it re-exports server-only code).
 import { phaseProgress } from "@/features/catch-up/first-connect-copy";
+import { POLL_MS } from "@/features/catch-up/progress-schema";
 import type { CatchUpProgress } from "@/features/catch-up/reveal-data";
 import type { KnowFasterView } from "@/features/knowledge-base/know-faster-data";
 import { KnowFasterPart } from "./know-faster";
 import { OnboardingSteps } from "./onboarding-steps";
 import { ReadingTiles, useReading } from "./reading-part";
+import { STARTING_READ_MS } from "./reading";
 import { PRIMARY, QUIET } from "./setup-frame";
 import {
   choiceCopy,
@@ -53,6 +55,16 @@ export function ScanTop({
   );
 }
 
+/** When the reading screen first showed in this tab (S11 or S13), for the rotating line. */
+let scanStartedAt: number | null = null;
+
+/** Which rotating line shows now: 0 on the server and the first mount, then by the clock. */
+function scanLineNow(): number {
+  if (typeof window === "undefined") return 0;
+  scanStartedAt ??= Date.now();
+  return Math.floor((Date.now() - scanStartedAt) / SCAN_LINE_MS);
+}
+
 /** The loader while Waggle reads, its numbers live from the ReadingProvider around step 2. */
 export function ScanLoader({
   initial,
@@ -61,6 +73,7 @@ export function ScanLoader({
   know,
   ready = false,
   onQuestion,
+  starting = false,
 }: {
   initial: CatchUpProgress;
   platform: string;
@@ -74,16 +87,20 @@ export function ScanLoader({
   ready?: boolean;
   /** Whether a question is open (the results gate). */
   onQuestion?: (open: boolean) => void;
+  /** Connected, the read not started yet (S11): the same screen, the bar at 0%. */
+  starting?: boolean;
 }) {
   const reading = useReading();
   const p = reading?.progress ?? initial;
   const health = reading?.health ?? "ok";
-  const [line, setLine] = useState(0);
+  // Onboarding P4: the rotating line goes on where it was when S11 becomes S13 (no jump back to
+  // the first line); the first mount starts the clock, so the server's render matches.
+  const [line, setLine] = useState(scanLineNow);
   useEffect(() => {
-    const id = setInterval(() => setLine((i) => i + 1), SCAN_LINE_MS);
+    const id = setInterval(() => setLine(scanLineNow()), SCAN_LINE_MS);
     return () => clearInterval(id);
   }, []);
-  const pct = p.phase === "ready" ? 100 : phaseProgress(p.phase);
+  const pct = starting ? 0 : p.phase === "ready" ? 100 : phaseProgress(p.phase);
   return (
     <div className="flex flex-col gap-5">
       {ready ? (
@@ -115,11 +132,9 @@ export function ScanLoader({
               style={{ width: `${pct}%` }}
             />
           </span>
-          {health === "ok" ? (
-            <p className="text-ink-3 text-[13px]">
-              Usually under a minute. You can leave this screen.
-            </p>
-          ) : (
+          {/* Onboarding P4 (owner, 11 Dec): no time promise and no invitation to leave; the
+              rotating line and the bar say it's moving. */}
+          {health !== "ok" && (
             <div
               role="status"
               className="border-line bg-surface flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-xl border px-3 py-2.5 text-[13px]"
@@ -133,7 +148,7 @@ export function ScanLoader({
                 <span className="text-ink-2">
                   {health === "offline"
                     ? "Your connection may have dropped. Nothing is lost."
-                    : "Waggle keeps reading in the background. You can leave this screen."}
+                    : "Waggle keeps reading in the background. You can keep going."}
                 </span>
               </span>
               <button type="button" className={QUIET} onClick={() => reading?.checkAgain()}>
@@ -151,6 +166,51 @@ export function ScanLoader({
           Switch
         </Link>
       </p>
+    </div>
+  );
+}
+
+/**
+ * Onboarding P4 (owner, 11 Dec): the moment between the account's connect and its read starting
+ * (S11) is the reading screen itself (S13), the bar at 0% and the tiles at 0, so nothing visibly
+ * swaps when the read starts. It fetches the page again every 2 s until the read shows up, and
+ * stops after a couple of minutes (the server then stops calling it "starting").
+ */
+export function StartingScan({
+  platformId,
+  platform,
+  handle,
+}: {
+  platformId: string;
+  platform: string;
+  handle: string;
+}) {
+  const router = useRouter();
+  useEffect(() => {
+    const id = setInterval(() => router.refresh(), POLL_MS);
+    const stop = setTimeout(() => clearInterval(id), STARTING_READ_MS);
+    return () => {
+      clearInterval(id);
+      clearTimeout(stop);
+    };
+  }, [router]);
+  const zero: CatchUpProgress = {
+    catchUpId: "",
+    phase: "reading",
+    platform: platformId,
+    handle: null,
+    commentsFound: 0,
+    messagesFound: 0,
+    waiting: 0,
+    capped: false,
+    dmAccessMissing: false,
+  };
+  return (
+    <div className="flex flex-1 flex-col gap-3.5">
+      <div className="mx-auto flex w-full max-w-[608px] flex-col gap-4">
+        <ScanTop platformId={platformId} platform={platform} />
+        <ScanLoader initial={zero} platform={platform} handle={handle} starting />
+      </div>
     </div>
   );
 }

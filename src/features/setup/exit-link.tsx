@@ -9,12 +9,18 @@ import { leaveOnboarding } from "./exit-actions";
 export function ExitLink({
   how,
   to,
+  offer = true,
   className,
   children,
 }: {
   how: OnboardingExit;
   /** The home it opens: /today, or /catch-up on Free. */
   to: string;
+  /**
+   * Onboarding P5 (11 Dec): without a card, onboarding's plan screen opens first. False on a plan
+   * screen already ("Not now, stay on Free"), so the offer isn't made twice.
+   */
+  offer?: boolean;
   className?: string;
   children: ReactNode;
 }) {
@@ -22,6 +28,7 @@ export function ExitLink({
     <form action={leaveOnboarding} className="contents">
       <input type="hidden" name="how" value={how} />
       <input type="hidden" name="to" value={to} />
+      <input type="hidden" name="offer" value={offer ? "1" : "0"} />
       <button type="submit" className={`cursor-pointer ${className ?? ""}`}>
         {children}
       </button>

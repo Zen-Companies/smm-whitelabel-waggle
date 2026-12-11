@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { SetupLoading } from "@/components/app/setup-loading";
-import { ConnectedView } from "@/features/setup";
+import { BackGuard, ConnectedView } from "@/features/setup";
 import { quietPathEnabled } from "@/lib/flags/quiet-path";
 
 export const metadata = { title: "Getting Today ready" };
@@ -29,6 +29,9 @@ export default function ConnectedPage(props: { searchParams: SearchParams }) {
       <Suspense fallback={<SetupLoading />}>
         <Body searchParams={props.searchParams} />
       </Suspense>
+      {/* The Back rule's exception 2 (onboarding P9, 11 Dec): Back never reopens the platform's
+          sign-in; it goes to Connect your next account. */}
+      <BackGuard to="/setup/next-account" />
     </main>
   );
 }

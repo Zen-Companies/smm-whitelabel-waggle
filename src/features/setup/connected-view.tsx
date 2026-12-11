@@ -7,6 +7,7 @@ import { getCurrentTenant } from "@/features/tenants";
 import { isPlatformId, platformLabel } from "@/lib/social/platforms";
 import { getServiceClient } from "@/lib/supabase/service";
 import { ConnectedDance } from "./connected-dance";
+import { ExitLink } from "./exit-link";
 import { PRIMARY, QUIET } from "./setup-frame";
 
 // Combined onboarding, part 2 (approved 5 Dec): /setup/connected, where 9b's Connect comes back
@@ -39,9 +40,9 @@ export async function ConnectedView({
           >
             Try again
           </Link>
-          <Link href="/today" className={cn(QUIET, "no-underline")}>
+          <ExitLink how="go_home" to="/today" className={cn(QUIET, "no-underline")}>
             Skip for now
-          </Link>
+          </ExitLink>
         </div>
       </div>
     );

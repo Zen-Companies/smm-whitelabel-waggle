@@ -106,6 +106,10 @@ export interface SetupData {
   startingRead: boolean;
   /** The platform Waggle read ("Instagram"). */
   platform: string;
+  /** Its id ("instagram"), for its mark. */
+  platformId: string;
+  /** "@sunnyside" of the account being read (null: not known yet), for "… is connected". */
+  handle: string | null;
   missed: {
     /** Every locked DM conversation, spam included (23 Nov). */
     lostDms: number;
@@ -507,6 +511,13 @@ export async function loadSetupData(
     readAgain,
     startingRead: read.state === "starting",
     platform: platformLabel(progress?.platform ?? [...connectedPlatforms][0] ?? "instagram"),
+    platformId:
+      progress?.platform ?? read.account?.platform ?? [...connectedPlatforms][0] ?? "instagram",
+    handle: progress?.handle
+      ? `@${progress.handle.replace(/^@/, "")}`
+      : read.account?.username
+        ? `@${read.account.username.replace(/^@/, "")}`
+        : null,
     missed: {
       // Every locked DM counts, spam too (23 Nov: no card that shows then vanishes once Jev
       // labels a DM spam); the red band says how many looked like spam.

@@ -1,11 +1,11 @@
 "use client";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cn } from "cn";
 import { BeeLoading } from "@/components/app/bee";
 import { danceLines } from "./dms-path";
+import { leaveOnboarding } from "./exit-actions";
+import { ExitLink } from "./exit-link";
 import { RefreshEvery } from "./refresh-every";
 import { PRIMARY } from "./setup-frame";
 
@@ -28,17 +28,18 @@ export function ConnectedDance({ label, connected }: { label: string; connected:
   const done = connected && step >= lines.length;
   // Owner, 7 Dec: once it's ready, on to Today by itself (no tap needed). Open Today shows only if
   // that hasn't happened a few seconds later.
-  const router = useRouter();
+  // A real way out (onboarding P5, 11 Dec): the same form as Go to my home, sent by itself.
+  const exit = useRef<HTMLFormElement>(null);
   const [stalled, setStalled] = useState(false);
   useEffect(() => {
     if (!done) return;
-    const go = window.setTimeout(() => router.replace("/today"), 700);
+    const go = window.setTimeout(() => exit.current?.requestSubmit(), 700);
     const late = window.setTimeout(() => setStalled(true), 4_000);
     return () => {
       window.clearTimeout(go);
       window.clearTimeout(late);
     };
-  }, [done, router]);
+  }, [done]);
   const pct = connected ? Math.min(100, Math.round(((at + (done ? 1 : 0)) / 3) * 100)) : 15;
   return (
     <div className="mx-auto flex w-full max-w-[420px] flex-1 flex-col items-center justify-center gap-4 py-10 text-center">
@@ -49,9 +50,9 @@ export function ConnectedDance({ label, connected }: { label: string; connected:
           slow={
             <p className="text-ink-2 text-[13.5px]">
               Still connecting. It shows on Today once it&apos;s in.{" "}
-              <Link href="/today" className="link-inline">
+              <ExitLink how="go_home" to="/today" className="link-inline">
                 Open Today
-              </Link>
+              </ExitLink>
             </p>
           }
         />
@@ -76,14 +77,18 @@ export function ConnectedDance({ label, connected }: { label: string; connected:
           style={{ width: `${pct}%` }}
         />
       </span>
-      <Link
-        href="/today"
-        className={cn(PRIMARY, "mt-2 no-underline transition-opacity", !stalled && "invisible")}
-        aria-hidden={!stalled}
-        tabIndex={stalled ? 0 : -1}
-      >
-        Open Today
-      </Link>
+      <form ref={exit} action={leaveOnboarding}>
+        <input type="hidden" name="how" value="go_home" />
+        <input type="hidden" name="to" value="/today" />
+        <button
+          type="submit"
+          className={cn(PRIMARY, "mt-2 transition-opacity", !stalled && "invisible")}
+          aria-hidden={!stalled}
+          tabIndex={stalled ? 0 : -1}
+        >
+          Open Today
+        </button>
+      </form>
     </div>
   );
 }

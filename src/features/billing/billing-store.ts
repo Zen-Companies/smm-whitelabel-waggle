@@ -3,6 +3,7 @@ import "server-only";
 import type Stripe from "stripe";
 import { writeAudit } from "@/lib/audit";
 import { recordJourney } from "@/lib/journey";
+import { markFreeMonthOnboardingDone } from "@/lib/setup/onboarding";
 import {
   cancelUndoneKey,
   lifecycleEvents,
@@ -302,6 +303,9 @@ export async function applyStripeEvent(db: ServiceClient, event: Stripe.Event): 
       // Give a month, get a month (GHL campaign, 24 Nov): the first plan's trial starts with the
       // friend's month or banked months, so those months are applied now (referral_rewarded).
       if (lifecycle.some((e) => e.event === "trial_started")) {
+        // Onboarding P6 (owner, 11 Dec): the free month started, so onboarding is finished, like
+        // the first win (the return from Checkout does it too, whichever lands first).
+        await markFreeMonthOnboardingDone(db, { organizationId: orgId, userId: null });
         await queueQuietly(() =>
           queueReferralMonthsApplied(db, {
             orgId,

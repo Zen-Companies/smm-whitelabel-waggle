@@ -5,6 +5,8 @@ import {
   areInLine,
   danceLines,
   defaultTicked,
+  dmsPlanBack,
+  dmsPlanBackParam,
   readyOf,
   closesIn,
   doneCopy,
@@ -198,5 +200,17 @@ describe("readyOf", () => {
     expect(readyOf(0, 5)).toBe("0 of 5 ready");
     expect(readyOf(4, 3)).toBe("3 of 3 ready");
     expect(readyOf(0, 1)).toBeNull();
+  });
+});
+
+describe("dmsPlanBack (onboarding P9, the Back rule)", () => {
+  it("goes back to What you missed when it came from its Skip", () => {
+    expect(dmsPlanBack("setup")).toBe("/setup");
+    expect(dmsPlanBackParam("setup")).toBe("&back=setup");
+  });
+  it("otherwise to the answer screen, replies shown as sent (exception 3)", () => {
+    expect(dmsPlanBack(null)).toBe("/setup/answer");
+    expect(dmsPlanBack("https://evil.example")).toBe("/setup/answer");
+    expect(dmsPlanBackParam(undefined)).toBe("");
   });
 });

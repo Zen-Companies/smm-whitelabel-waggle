@@ -33,7 +33,7 @@ import { ExitLink } from "./exit-link";
 import { MarkMissedSeen } from "./missed-seen";
 import { MissedDms } from "./missed-dms";
 import { ReadAgainCard } from "./read-again";
-import type { ReadAgain } from "./reading";
+import { resultsProgress, type ReadAgain } from "./reading";
 import { BeeDivider } from "./bee-divider";
 import { AddPlatformButton, MoreAccounts } from "./more-accounts";
 import { TrustBadge } from "./trust-badge";
@@ -267,7 +267,9 @@ function Results({
   const [skippedReread, setSkippedReread] = useState(false);
   // Automations round 2: answered here (how many were switched on), before the refresh.
   const [decided, setDecided] = useState<number | null>(null);
-  const p = props.progress;
+  // Onboarding P3: the numbers from the same "done" check that switched the screen, never the
+  // page's older copy for a moment.
+  const p = resultsProgress(useReading()?.progress, props.progress);
   // Onboarding fix 4: Instagram kept the messages private: not "quiet" on comments alone. The
   // third result of the scan (combined onboarding, 5 Dec), under the step bar.
   if (!props.readBefore && p && messagesOffShown(p)) {
@@ -300,7 +302,6 @@ function Results({
         <OnItsOwnView
           screen={props.onItsOwn.screen}
           accountId={props.onItsOwn.accountId}
-          trialHref={props.onItsOwn.trialHref}
           top={<ScanTop platformId={p.platform} platform={props.platform} />}
           onDone={setDecided}
         />

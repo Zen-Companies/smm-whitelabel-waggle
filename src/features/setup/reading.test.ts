@@ -8,6 +8,7 @@ import {
   statAccent,
   readStateOf,
   readTiles,
+  resultsProgress,
   STARTING_READ_MS,
   writingLine,
 } from "./reading";
@@ -163,5 +164,33 @@ describe("statAccent", () => {
     expect(
       statAccent(readingTiles(progress({ postsFound: null, phase: "ready", waiting: 3 }))),
     ).toBe("waiting");
+  });
+});
+
+describe("resultsProgress (onboarding P3)", () => {
+  const page = progress({ phase: "drafting", waiting: 2, messagesFound: 9 });
+  const done = progress({ phase: "ready", waiting: 4, messagesFound: 12 });
+
+  it("draws the live check's final numbers while the page's copy is from before", () => {
+    expect(resultsProgress(done, page)).toBe(done);
+  });
+
+  it("takes the page's copy once it is done too (as new or newer)", () => {
+    const pageDone = progress({ phase: "ready", waiting: 3 });
+    expect(resultsProgress(done, pageDone)).toBe(pageDone);
+  });
+
+  it("takes the page's copy while the live check isn't done", () => {
+    expect(resultsProgress(progress({ phase: "sorting" }), page)).toBe(page);
+  });
+
+  it("never mixes two reads", () => {
+    expect(resultsProgress({ ...done, catchUpId: "c2" }, page)).toBe(page);
+  });
+
+  it("works with only one of them", () => {
+    expect(resultsProgress(null, page)).toBe(page);
+    expect(resultsProgress(done, null)).toBe(done);
+    expect(resultsProgress(undefined, null)).toBeNull();
   });
 });

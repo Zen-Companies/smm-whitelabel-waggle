@@ -22,11 +22,10 @@ import { DayStripView } from "./day-strip-view";
 import {
   readingHealth,
   readingTiles,
-  STARTING_READ_MS,
   statAccent,
   type ReadingHealth,
 } from "./reading";
-import { QUIET, ScreenTitle, StatRow } from "./setup-frame";
+import { QUIET, StatRow } from "./setup-frame";
 
 const PROGRESS_URL = "/api/catch-up/progress";
 const STRIP_URL = "/api/setup/strip";
@@ -255,47 +254,5 @@ export function ReadingTiles({
       label="What Waggle found"
       compact={compact}
     />
-  );
-}
-
-/**
- * Step 2 in the moment between the account's connect and its read starting (the webhook saves the
- * account, then starts the catch-up): shows reading, and fetches the page again every 2 s until
- * the read shows up (then the story opens with its reading scene). Stops after a couple of minutes
- * (the server then stops calling it "starting").
- */
-export function StartingRead({
-  handle,
-  days,
-  now,
-}: {
-  handle: string;
-  days: StripDay[];
-  /** ISO time the page was rendered. */
-  now: string;
-}) {
-  const router = useRouter();
-  useEffect(() => {
-    const id = setInterval(() => router.refresh(), POLL_MS);
-    const stop = setTimeout(() => clearInterval(id), STARTING_READ_MS);
-    return () => {
-      clearInterval(id);
-      clearTimeout(stop);
-    };
-  }, [router]);
-  return (
-    <>
-      <ScreenTitle title="Reading your last 30 days…" sub="About two minutes." />
-      <div className="flex flex-col gap-3" role="status" aria-live="polite">
-        <p className="text-ink-2 text-[13.5px]">
-          {handle} is connected. Not the right account?{" "}
-          <Link href="/settings/accounts" className="link-inline">
-            Switch
-          </Link>
-        </p>
-        <DayStripView days={days} now={now} progress={0} />
-        <span className="text-ink-3 text-[12.5px]">Starting to read…</span>
-      </div>
-    </>
   );
 }
