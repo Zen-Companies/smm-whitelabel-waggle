@@ -24,7 +24,8 @@ import { firstNameOf } from "./copy";
 import { nextScreen, openScreen, setupEntry, stepsDone } from "./flow";
 import { SetupChat } from "./setup-chat";
 import { flowFactsOf, loadSetupData } from "./setup-data";
-import { ReadingProvider, StartingRead } from "./reading-part";
+import { ReadingProvider } from "./reading-part";
+import { StartingScan } from "./scan-view";
 import { Step2Story } from "./step2-story";
 import { SetupFrame } from "./setup-shell";
 import { PlatformMark } from "@/components/app/platform-mark";
@@ -250,10 +251,21 @@ export async function SetupView({
     const p = d.progress;
     const handle = p?.handle ? `@${p.handle.replace(/^@/, "")}` : d.platform;
     // Connected moments ago, its read on its way: show reading and look again until it starts.
+    // Onboarding P4 (owner, 11 Dec): it is the reading screen (S13) itself, in the same frame, so
+    // nothing visibly swaps when the read starts.
     if (!p && d.startingRead) {
       return (
-        <SetupFrame step={2} done={done} combs={cardFirst ? combsFilled("reading") : null}>
-          <StartingRead handle={d.platform} days={d.strip} now={now.toISOString()} />
+        <SetupFrame
+          step={2}
+          done={done}
+          wide={onFree && can(tenant.role, "replies.approve")}
+          combs={cardFirst ? combsFilled("reading") : null}
+        >
+          <StartingScan
+            platformId={d.platformId}
+            platform={d.platform}
+            handle={d.handle ?? d.platform}
+          />
         </SetupFrame>
       );
     }
