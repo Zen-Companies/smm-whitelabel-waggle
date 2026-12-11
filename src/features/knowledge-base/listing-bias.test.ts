@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { countryFromPhone, pickSearchBias, zoneOf } from "./listing-bias";
+import {
+  biasAudit,
+  biasForSearch,
+  countryFromPhone,
+  pickSearchBias,
+  zoneOf,
+} from "./listing-bias";
 
 describe("countryFromPhone", () => {
   it("a calling code only one of Waggle's countries has", () => {
@@ -54,5 +60,54 @@ describe("pickSearchBias", () => {
     expect(pickSearchBias({ phoneCountry: "usa", phone: null, timezone: null }).regionCode).toBe(
       null,
     );
+  });
+});
+
+describe("biasForSearch", () => {
+  // The staging case (11 Dec): a Philippine owner phone, a business in Miami.
+  const owner = pickSearchBias({ phoneCountry: "PH", phone: "+639175550142", timezone: null });
+  const usOwner = pickSearchBias({
+    phoneCountry: "US",
+    phone: "+13055550142",
+    timezone: "America/New_York",
+  });
+
+  it("a search with a city sends no owner region or area", () => {
+    expect(biasForSearch("name_city", owner)).toBeNull();
+    expect(biasForSearch("name_city", usOwner)).toBeNull();
+  });
+
+  it("a search by the business's phone sends none either", () => {
+    expect(biasForSearch("name_phone", owner)).toBeNull();
+  });
+
+  it("a name-only search keeps the owner's area", () => {
+    expect(biasForSearch("name_only", owner)).toEqual({
+      regionCode: "PH",
+      locationBias: null,
+      from: "phone",
+    });
+    expect(biasForSearch("name_only", usOwner)?.locationBias).toHaveProperty("rectangle");
+  });
+
+  it("no owner country: nothing to send", () => {
+    expect(
+      biasForSearch("name_only", { regionCode: null, locationBias: null, from: null }),
+    ).toBeNull();
+    expect(biasForSearch("name_only", null)).toBeNull();
+  });
+});
+
+describe("biasAudit", () => {
+  it("null region and source when no bias was sent", () => {
+    expect(biasAudit(null)).toEqual({ region: null, regionFrom: null, area: false });
+  });
+
+  it("the region, its source and whether an area went with it", () => {
+    expect(
+      biasAudit(
+        pickSearchBias({ phoneCountry: "US", phone: null, timezone: "America/New_York" }),
+      ),
+    ).toEqual({ region: "US", regionFrom: "phone", area: true });
   });
 });

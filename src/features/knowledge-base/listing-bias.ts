@@ -117,3 +117,31 @@ export function pickSearchBias(input: {
     from: fromPhone ? "phone" : zone ? "timezone" : null,
   };
 }
+
+/**
+ * Pure: the bias a search sends (staging, 11 Dec). Only a name-only search is steered to the
+ * owner's area. A search with a city ("Zen Marine Charters, Miami") carries the place in the
+ * query: the owner's phone or time zone country would pull it to the wrong country when the owner
+ * lives elsewhere (a Philippine phone, a business in Florida). A search by the business's own
+ * phone sends no bias either: the number is in the query.
+ */
+export function biasForSearch(
+  by: "name_city" | "name_phone" | "name_only",
+  ownerArea: SearchBias | null,
+): SearchBias | null {
+  if (by !== "name_only" || !ownerArea?.regionCode) return null;
+  return ownerArea;
+}
+
+/** Pure: what the audit row says about the bias sent; null when none was. */
+export function biasAudit(bias: SearchBias | null): {
+  region: string | null;
+  regionFrom: SearchBias["from"];
+  area: boolean;
+} {
+  return {
+    region: bias?.regionCode ?? null,
+    regionFrom: bias?.regionCode ? bias.from : null,
+    area: !!bias?.locationBias,
+  };
+}

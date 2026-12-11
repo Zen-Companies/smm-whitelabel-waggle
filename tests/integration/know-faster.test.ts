@@ -681,7 +681,8 @@ describe("Every platform (11 Dec): profiles read through Zernio reach a search",
       );
       // Instagram Login: Zernio's business discovery gives nothing; only the display name.
       social.accountCategories.set(b.zernio, { ...EMPTY_ACCOUNT_CATEGORY, name: "Test Page" });
-      await ownerIn(b, "US", "Asia/Manila");
+      // The staging case (11 Dec): the owner's phone is Philippine, the business is in Florida.
+      await ownerIn(b, "PH", "Asia/Manila");
       social.accountPosts = [
         post("Sunset cruise tonight with Zen Marine Charters 🌅 #boatlife", 0),
         post("Book now! 123 Harbor Rd, Miami, Florida 32550", 1),
@@ -702,7 +703,9 @@ describe("Every platform (11 Dec): profiles read through Zernio reach a search",
       await postsRead(b.catchUpId);
       await findListingsAfterConnect(deps, { tenantId: b.tenantId });
       expect(places.searches).toEqual(["Zen Marine Charters, Miami"]);
-      expect(places.searchInputs[0].regionCode).toBe("US");
+      // The city is the place: the owner's phone country doesn't steer the search.
+      expect(places.searchInputs[0].regionCode).toBeUndefined();
+      expect(places.searchInputs[0].locationBias).toBeUndefined();
       const row = await listing(b.tenantId);
       expect(row).toMatchObject({
         state: "asking",
@@ -717,7 +720,9 @@ describe("Every platform (11 Dec): profiles read through Zernio reach a search",
         by: "name_city",
         nameFrom: "captions",
         cityFrom: "caption_text",
-        region: "US",
+        region: null,
+        regionFrom: null,
+        area: false,
       });
       // Never caption text in the audit.
       expect(JSON.stringify(audit)).not.toMatch(/Harbor|Sunset|Welcome/);

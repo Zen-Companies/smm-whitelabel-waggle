@@ -8,7 +8,7 @@ import type { ServiceClient } from "@/lib/supabase/service";
 import { checkUrl } from "@/lib/web-read/url-guard";
 import { isSocialSite } from "@/lib/web-read/read-site";
 import { KB_CONTENT_MAX, KB_TITLE_MAX } from "./limits";
-import { pickSearchBias, type SearchBias } from "./listing-bias";
+import { biasAudit, biasForSearch, pickSearchBias, type SearchBias } from "./listing-bias";
 import { cityFromCaptions, looksGenericName, nameFromTexts } from "./listing-captions";
 import {
   combineClues,
@@ -624,7 +624,7 @@ async function searchAtConnect(deps: ListingDeps, row: CatchUpRow, now: Date): P
 
   let by: "name_city" | "name_phone" | "name_only" = want.city ? "name_city" : "name_phone";
   let cityFrom: "profile" | "caption_text" | "hashtag" = "profile";
-  let bias: SearchBias | null = null;
+  let area: SearchBias | null = null;
   if (!want.city && !want.phone) {
     // No bio to go on (Instagram Login, TikTok, YouTube…): the captions, once the read has them.
     if (!row.postsReady) {
@@ -644,8 +644,8 @@ async function searchAtConnect(deps: ListingDeps, row: CatchUpRow, now: Date): P
       }
       return;
     }
-    const [captions, area] = await Promise.all([readCaptions(deps, row), ownerArea(db, tenantId)]);
-    bias = area;
+    const [captions, owner] = await Promise.all([readCaptions(deps, row), ownerArea(db, tenantId)]);
+    area = owner;
     if (looksGenericName(want.name, handle)) {
       const better = nameFromTexts(captions);
       if (better) {
@@ -653,7 +653,7 @@ async function searchAtConnect(deps: ListingDeps, row: CatchUpRow, now: Date): P
         nameFrom = "captions";
       }
     }
-    const found = cityFromCaptions(captions, { country: area.regionCode });
+    const found = cityFromCaptions(captions, { country: owner.regionCode });
     if (found) {
       want.city = found.city;
       cityFrom = found.from;
@@ -668,8 +668,10 @@ async function searchAtConnect(deps: ListingDeps, row: CatchUpRow, now: Date): P
       return skip(found ? "no_query" : "online_only", extra);
     }
     // Name only: biased to the owner's country, or not searched at all.
-    if (!found && !area.regionCode) return skip("online_only", { ...extra, bias: null });
+    if (!found && !owner.regionCode) return skip("online_only", { ...extra, bias: null });
   }
+  // The owner's area steers only a name-only search; a city or the business's phone is the place.
+  const bias = biasForSearch(by, area);
   const query = by === "name_only" ? want.name?.trim() || null : listingQuery(want);
   if (!query) return skip("no_query");
   const { result, plausible } = await runSearch(deps, tenantId, want, query, now, {
@@ -686,9 +688,7 @@ async function searchAtConnect(deps: ListingDeps, row: CatchUpRow, now: Date): P
       by,
       ...(nameFrom !== "profile" ? { nameFrom } : {}),
       ...(cityFrom !== "profile" ? { cityFrom } : {}),
-      ...(bias
-        ? { region: bias.regionCode, regionFrom: bias.from, area: !!bias.locationBias }
-        : {}),
+      ...biasAudit(bias),
       ...(plausible !== undefined ? { plausible } : {}),
     },
   });
