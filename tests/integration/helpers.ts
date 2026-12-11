@@ -52,6 +52,7 @@ export function fakeZernio() {
     listFacebookAccounts: notImplemented,
     getBusinessProfile: notImplemented,
     getAccountCategory: notImplemented,
+    getAccountProfile: notImplemented,
     connectBluesky: notImplemented,
     presignMedia: notImplemented,
     listPinterestBoards: notImplemented,

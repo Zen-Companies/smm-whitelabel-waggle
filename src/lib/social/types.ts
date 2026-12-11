@@ -317,6 +317,36 @@ export const EMPTY_ACCOUNT_CATEGORY: AccountCategory = {
 };
 
 /**
+ * A connected account's public profile on any platform (Know the business faster on every
+ * platform, 11 Dec): what the Google search at first connect and the website reader start from.
+ * Zernio's docs (checked 11 Dec) give, beyond the Facebook, Instagram and Google Business reads:
+ * - every platform: `displayName` from `GET /v1/accounts/{accountId}` (docs.zernio.com/accounts/get-account);
+ * - LinkedIn: `metadata.profileData.bio`, the organization's description (or a member's headline);
+ * - WhatsApp: `metadata.verifiedName` and `metadata.displayPhoneNumber`;
+ * - Google Business: `phoneNumbers.primaryPhone` and `websiteUri` from
+ *   `GET /v1/accounts/{accountId}/gmb-location-details?readMask=phoneNumbers,websiteUri`.
+ * No platform's docs give a structured city or address we can read after connect; TikTok,
+ * YouTube, Threads, X, Pinterest, Bluesky and Reddit give no bio or website at all.
+ * Any field may be null; failures give the empty profile (never thrown).
+ */
+export interface AccountProfile {
+  /** The platform's display name (page, organization, channel or account name). */
+  name: string | null;
+  /** Free text (LinkedIn's description or headline): cityFromText / phoneFromText read it. */
+  bio: string | null;
+  /** A structured phone (WhatsApp's number, Google Business's primary phone). */
+  phone: string | null;
+  website: string | null;
+}
+
+export const EMPTY_ACCOUNT_PROFILE: AccountProfile = {
+  name: null,
+  bio: null,
+  phone: null,
+  website: null,
+};
+
+/**
  * A connected account's public business info (found facts, decision 7, 20 Nov). Facebook:
  * `GET /v1/accounts/{accountId}/facebook-page-info` (docs.zernio.com/account-settings/get-facebook-page-info).
  * Instagram: `GET /v1/accounts/{accountId}/instagram/business-discovery?username=` on the
@@ -1593,6 +1623,17 @@ export interface SocialProvider {
       username?: string | null;
     } & CallOptions,
   ): Promise<AccountCategory>;
+  /**
+   * The account's public profile on any platform (AccountProfile). Never throws: failures give
+   * the empty profile, and setup goes on without it.
+   */
+  getAccountProfile(
+    input: {
+      accountId: string;
+      platform: string;
+      username?: string | null;
+    } & CallOptions,
+  ): Promise<AccountProfile>;
   /**
    * The account's public business info (decision 7). null when the platform has none we can
    * read: not Facebook or Instagram, or an Instagram account connected with Instagram Login

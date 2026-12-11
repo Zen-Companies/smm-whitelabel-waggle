@@ -95,8 +95,11 @@ export function judge(want: ListingWant, places: PlaceDetails[]): Judgement {
   return { kind: "none" };
 }
 
+// Creator-style categories on every platform (11 Dec): Facebook and Instagram's own, YouTube's
+// and TikTok's creator types (Gaming, People & Blogs, vlogger, streamer) and LinkedIn's online-only
+// industries (Online Audio and Video Media, Internet Publishing, Internet Marketplace Platforms).
 const CREATOR =
-  /\b(digital creator|creator|content creator|artist|blogger|personal blog|influencer|public figure|musician|band|writer|author|gamer|video creator|gaming video creator|podcast|e-?commerce website|online store|website|education website)\b/i;
+  /\b(digital creator|creator|content creator|artist|blogger|personal blog|influencer|public figure|musician|band|writer|author|gamer|gaming|video creator|gaming video creator|podcast|podcaster|vlogg?er|vlog|youtuber|tiktoker|streamer|people (?:&|and) blogs|online audio and video media|internet publishing|internet marketplace platforms?|e-?commerce website|online store|website|education website)\b/i;
 
 /** Decision 6: no Google search. */
 export function looksOnlineOnly(input: {
@@ -106,6 +109,54 @@ export function looksOnlineOnly(input: {
 }): boolean {
   if (input.category && CREATOR.test(input.category)) return true;
   return !input.city && !input.phone;
+}
+
+/**
+ * What one connected account's profile says (every platform, 11 Dec): its own name, its free
+ * text (bio, about, headline, description), and the structured phone, website and category when
+ * the platform gives them. Any of it may be null. No platform gives Zernio a structured city
+ * (docs, 11 Dec): the city is always read from the text.
+ */
+export interface ProfileClues {
+  name: string | null;
+  text: string | null;
+  phone: string | null;
+  website: string | null;
+  category: string | null;
+}
+
+export interface CombinedClues {
+  name: string | null;
+  city: string | null;
+  phone: string | null;
+  /** The first website (callers keep only one Waggle may read). */
+  websites: string[];
+  /** One creator-style category only when every category the accounts give is one. */
+  category: string | null;
+}
+
+/**
+ * Several accounts connected before the search: combined, first account first (the one whose
+ * connect started it). A structured phone beats one read from a bio; one platform's empty answer
+ * never wipes another's. Pure.
+ */
+export function combineClues(sources: ProfileClues[]): CombinedClues {
+  const first = <T>(pick: (s: ProfileClues) => T | null): T | null => {
+    for (const s of sources) {
+      const v = pick(s);
+      if (v !== null && v !== undefined && v !== "") return v;
+    }
+    return null;
+  };
+  const categories = sources.flatMap((s) => (s.category?.trim() ? [s.category.trim()] : []));
+  const real = categories.find((c) => !CREATOR.test(c));
+  return {
+    name: first((s) => s.name?.trim() || null),
+    city: first((s) => cityFromText(s.text)),
+    phone: first((s) => s.phone?.trim() || null) ?? first((s) => phoneFromText(s.text)),
+    websites: sources.flatMap((s) => (s.website?.trim() ? [s.website.trim()] : [])),
+    category: real ?? categories[0] ?? null,
+  };
 }
 
 /** The search: "<name>, <city>", else "<name> <phone>". null: nothing to search with. */

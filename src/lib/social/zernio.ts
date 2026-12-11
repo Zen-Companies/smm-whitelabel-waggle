@@ -15,6 +15,7 @@ import {
   SocialProviderError,
   EMPTY_ACCOUNT_CATEGORY,
   type AccountCategory,
+  type AccountProfile,
   type FacebookUserProfile,
   type TelegramConnectStatus,
   mediaKindOf,
@@ -4188,6 +4189,75 @@ export class ZernioSocialProvider implements SocialProvider {
       });
     }
     return EMPTY_ACCOUNT_CATEGORY;
+  }
+
+  async getAccountProfile(input: {
+    accountId: string;
+    platform: string;
+    username?: string | null;
+    signal?: AbortSignal;
+  }): Promise<AccountProfile> {
+    const text = z
+      .string()
+      .nullish()
+      .catch(null)
+      .transform((v) => v?.trim() || null);
+    // Each read on its own: one failing keeps what the other found (setup goes on without it).
+    const [account, location] = await Promise.all([
+      // docs.zernio.com/accounts/get-account: `account` (ListedAccount): displayName; metadata
+      // is per platform (LinkedIn: profileData.bio; WhatsApp: verifiedName, displayPhoneNumber).
+      // The installed SDK has no getAccount yet, so this is a raw GET.
+      this.raw(
+        "getAccountProfile",
+        `/v1/accounts/${encodeURIComponent(input.accountId)}`,
+        z.object({
+          account: z.object({
+            displayName: text,
+            metadata: z
+              .object({
+                profileData: z.object({ bio: text }).nullish().catch(null),
+                verifiedName: text,
+                displayPhoneNumber: text,
+              })
+              .nullish()
+              .catch(null),
+          }),
+        }),
+        { method: "GET", signal: input.signal },
+      ).catch(() => null),
+      input.platform === "googlebusiness"
+        ? call("getAccountProfile", async (withFetch) => {
+            // docs.zernio.com/google-business/get-google-business-location-details
+            // (?readMask=phoneNumbers,websiteUri: phoneNumbers.primaryPhone, websiteUri).
+            const { data } = await this.zernio.gmblocationdetails.getGoogleBusinessLocationDetails(
+              withFetch({
+                signal: input.signal,
+                path: { accountId: input.accountId },
+                query: { readMask: "phoneNumbers,websiteUri" },
+              }),
+            );
+            return parse(
+              z.object({
+                phoneNumbers: z.object({ primaryPhone: text }).nullish().catch(null),
+                websiteUri: text,
+              }),
+              data,
+              "getAccountProfile",
+            );
+          }).catch(() => null)
+        : null,
+    ]);
+    const meta = account?.account.metadata;
+    const whatsapp = input.platform === "whatsapp";
+    return {
+      name: (whatsapp ? meta?.verifiedName : null) ?? account?.account.displayName ?? null,
+      bio: input.platform === "linkedin" ? (meta?.profileData?.bio ?? null) : null,
+      phone:
+        (whatsapp ? meta?.displayPhoneNumber : null) ??
+        location?.phoneNumbers?.primaryPhone ??
+        null,
+      website: location?.websiteUri ?? null,
+    };
   }
 
   async getBusinessProfile(input: {
