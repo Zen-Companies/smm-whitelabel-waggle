@@ -7,10 +7,10 @@
 /**
  * The video (vertical, 30 s, Jason's own voice), its first frame and its captions. Remade 11 Dec
  * from the cap-and-hoodie photo with the owner's new script (HeyGen Avatar 6 Pro, ElevenLabs voice),
- * ending on the Waggle bee sting from the ads.
+ * ending on the Waggle bee sting from the ads, with the ad chime as the loop closes.
  */
 export const FOUNDER_HELLO = {
-  src: "https://vkwstnnrqxcbiafyjkfc.supabase.co/storage/v1/object/public/welcome-videos/welcome-c-kula-end.mp4",
+  src: "https://vkwstnnrqxcbiafyjkfc.supabase.co/storage/v1/object/public/welcome-videos/welcome-c-kula-ding.mp4",
   poster: "/welcome/jason-hello-cap.jpg",
   captions: "/welcome/jason-hello-cap.en.vtt",
   length: "0:30",
