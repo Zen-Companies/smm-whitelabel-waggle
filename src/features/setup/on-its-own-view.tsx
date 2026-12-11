@@ -56,8 +56,7 @@ export function OnItsOwnView({ screen, accountId, top, onDone }: OnItsOwnProps) 
         onDone(r.on);
         return;
       }
-      // M3 (owner, 11 Dec): no free-month offer here (only on the plan screens); the screen only
-      // shows to businesses with a card, so this is the plain failure.
+      // M3 (owner, 11 Dec): automations are on every plan, so no free-month offer here.
       setError(("error" in r && r.error) || "Couldn't save. Try again.");
     });
 

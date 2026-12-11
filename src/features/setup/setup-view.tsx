@@ -470,21 +470,19 @@ async function quietRead(
     if (p.phase === "reading") return { quiet: null, choice };
     // Automations round 2 (approved 9 Dec): shown after the choice, on both paths. A failure only
     // skips the screen.
-    // M3 (owner, 11 Dec): without a card nothing here can be switched on, and the free month is
-    // offered only on the plan screens (S31, S35), so the screen is skipped.
-    const onItsOwn =
-      enabled && !input.onFree
-        ? await loadOnItsOwn(db, {
-            tenantId: input.tenantId,
-            progress: p,
-            businessName: d.namePending ? null : d.brandName,
-          }).catch((err: unknown) => {
-            Sentry.captureException(err, {
-              extra: { tenantId: input.tenantId, step: "on_its_own" },
-            });
-            return null;
-          })
-        : null;
+    // M3 (owner, 11 Dec): on every plan, a business without a card too (automations are free).
+    const onItsOwn = enabled
+      ? await loadOnItsOwn(db, {
+          tenantId: input.tenantId,
+          progress: p,
+          businessName: d.namePending ? null : d.brandName,
+        }).catch((err: unknown) => {
+          Sentry.captureException(err, {
+            extra: { tenantId: input.tenantId, step: "on_its_own" },
+          });
+          return null;
+        })
+      : null;
     const messages = p.commentsFound + p.messagesFound;
     const postsFound = p.postsFound ?? null;
     const path = await ensureReadPath(
