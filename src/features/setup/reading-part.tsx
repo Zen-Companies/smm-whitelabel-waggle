@@ -33,6 +33,8 @@ const STRIP_URL = "/api/setup/strip";
 /** While reading, the page's parts 2 and 3 are fetched again this often (they fill in live). */
 const REFRESH_MS = 10_000;
 const count = z.number().int().min(0);
+/** Onboarding P1: where the Google listing and website stand, sent with the poll. */
+const knowStampSchema = z.object({ knowStamp: z.string().max(200).nullable() });
 const stripSchema = z.object({
   days: z.array(z.object({ dms: count, comments: count, noReply: count })).length(STRIP_DAYS),
 });
@@ -80,12 +82,25 @@ export function ReadingProvider({
     let lastChangeAt = Date.now();
     let lastSeen = "";
     let lastRefresh = Date.now();
+    let lastStamp: string | null | undefined;
     const id = setInterval(async () => {
       try {
         const res = await fetch(PROGRESS_URL, { cache: "no-store" });
         if (!res.ok) throw new Error(String(res.status));
-        const next = parseProgress(await res.json());
+        const body: unknown = await res.json();
+        const next = parseProgress(body);
         failures = 0;
+        // Onboarding P1 (11 Dec): the Google or website step moved ("Is this you?" or the website
+        // question is ready, or answered): the page fetches its questions again at once.
+        const stamp = knowStampSchema.safeParse(body);
+        if (stamp.success) {
+          const changed = lastStamp !== undefined && stamp.data.knowStamp !== lastStamp;
+          lastStamp = stamp.data.knowStamp;
+          if (changed) {
+            lastRefresh = Date.now();
+            router.refresh();
+          }
+        }
         if (next && next.catchUpId === catchUpId) {
           const seen = JSON.stringify(next);
           if (seen !== lastSeen) {

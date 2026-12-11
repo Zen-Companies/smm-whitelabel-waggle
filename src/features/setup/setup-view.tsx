@@ -267,8 +267,10 @@ export async function SetupView({
         now,
         onFree,
       }),
-      // Know the business faster (10 Dec): only while reading; it never blocks the page.
-      p && p.phase !== "ready"
+      // Know the business faster (10 Dec); it never blocks the page. Also once the read is done
+      // (onboarding PA, 11 Dec): a question still open keeps the reading screen, and its answer
+      // (Search again's new card, the website) must show. Only the reading screen shows it.
+      p
         ? loadKnowFaster(db, tenant.id, p.platform).catch((e: unknown) => {
             Sentry.captureException(e, { extra: { tenantId: tenant.id, step: "know_faster" } });
             return null;
