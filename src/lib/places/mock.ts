@@ -1,4 +1,4 @@
-import type { PlaceDetails, PlacesClient } from "./types";
+import type { PlaceDetails, PlacesClient, TextSearchInput } from "./types";
 
 // PLACES_MODE=mock (default under Vitest): no Google calls (rule 14). The search answers with a
 // listing built from the query itself ("<name>, <city>"), so a local run with any business shows
@@ -39,14 +39,18 @@ function fromQuery(placeId: string, query: string, other: boolean): PlaceDetails
 
 export class MockPlacesClient implements PlacesClient {
   searches: string[] = [];
+  /** Every search as asked (query, region and area), in order. */
+  searchInputs: TextSearchInput[] = [];
   detailsCalls: string[] = [];
   /** Tests: query → ids. */
   readonly results = new Map<string, string[]>();
   /** Tests: id → details. */
   readonly details = new Map<string, PlaceDetails | null>();
 
-  async textSearch({ query }: { query: string }): Promise<string[]> {
+  async textSearch(input: TextSearchInput): Promise<string[]> {
+    const { query } = input;
     this.searches.push(query);
+    this.searchInputs.push(input);
     const set = this.results.get(query);
     if (set) return set;
     if (/nowhere/i.test(query)) return [];

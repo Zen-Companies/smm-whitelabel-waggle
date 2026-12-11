@@ -8,12 +8,14 @@ import {
   factWords,
   googleFacts,
   judge,
+  judgeNameOnly,
   kindLine,
   listingQuery,
   looksOnlineOnly,
   nameMatches,
   phoneFromText,
   phoneMatches,
+  strongNameMatch,
   todayLine,
 } from "./listing-match";
 
@@ -199,5 +201,60 @@ describe("what a listing adds", () => {
     expect(todayLine(place().hours, 0)).toBe("Closed today");
     expect(todayLine(place().hours, 3)).toBeNull();
     expect(kindLine(place())).toBe("Bakery · ★ 4.7 (212 reviews)");
+  });
+});
+
+describe("name-only (11 Dec): exactly one strong match", () => {
+  const at = (name: string, placeId = name): PlaceDetails => ({
+    placeId,
+    name,
+    address: "1 Harbor Rd, Miami, FL 33139, USA",
+    phone: null,
+    website: null,
+    types: [],
+    rating: null,
+    ratingCount: null,
+    dineIn: null,
+    takeout: null,
+    delivery: null,
+    summary: null,
+    hours: [],
+  });
+
+  it("strongNameMatch: the same name, or ours inside with one word more", () => {
+    expect(strongNameMatch("Zen Marine Charters", "Zen Marine Charters")).toBe(true);
+    expect(strongNameMatch("Zen Marine Charters", "Zen Marine Charters LLC")).toBe(true);
+    expect(strongNameMatch("Zen Marine Charters", "ZenMarine Charters")).toBe(true);
+    expect(strongNameMatch("Zen Marine Charters", "Zen Marine Charters & Fishing Tours")).toBe(
+      false,
+    );
+    expect(strongNameMatch("Zen Marine", "Zen Marine Charters")).toBe(true);
+    expect(strongNameMatch("Zen", "Zen Spa")).toBe(false);
+    expect(strongNameMatch("Zen Marine Charters", "Blue Fin Charters")).toBe(false);
+  });
+
+  it("one strong match and nothing else close: ask", () => {
+    const r = judgeNameOnly("Zen Marine Charters", [
+      at("Zen Marine Charters"),
+      at("Miami Boat Rentals"),
+    ]);
+    expect(r.kind).toBe("one");
+  });
+
+  it("two plausible listings, or none strong: ask nothing", () => {
+    expect(
+      judgeNameOnly("Zen Marine Charters", [
+        at("Zen Marine Charters", "a"),
+        at("Zen Marine Charters", "b"),
+      ]),
+    ).toEqual({ kind: "none", plausible: 2 });
+    expect(
+      judgeNameOnly("Zen Marine Charters", [at("Zen Marine Charters"), at("Zen Marine Charter Co")])
+        .kind,
+    ).toBe("none");
+    expect(judgeNameOnly("Zen Marine Charters", [at("Blue Fin Grill")])).toEqual({
+      kind: "none",
+      plausible: 0,
+    });
   });
 });

@@ -20,7 +20,12 @@ import {
 import type { LlmClient } from "@/lib/llm/client";
 import { MockPlacesClient } from "@/lib/places/mock";
 import { MockSocialProvider } from "@/lib/social/mock";
-import { EMPTY_ACCOUNT_PROFILE, type AccountProfile } from "@/lib/social/types";
+import {
+  EMPTY_ACCOUNT_CATEGORY,
+  EMPTY_ACCOUNT_PROFILE,
+  type AccountPost,
+  type AccountProfile,
+} from "@/lib/social/types";
 import { mockFetchDeps } from "@/lib/web-read/mock";
 import { anonClient, serviceClient, uniqueEmail } from "./helpers";
 
@@ -524,17 +529,29 @@ describe("Every platform (11 Dec): profiles read through Zernio reach a search",
       .select("id")
       .eq("zernio_account_id", zernio)
       .single();
-    const { error } = await db.from("catch_ups").insert({
-      tenant_id: tenantId,
-      social_account_id: account!.id,
-      zernio_account_id: zernio,
-      platform,
-      account_key: `${platform}:@${randomUUID().slice(0, 8)}`,
-      handle: "brand",
-    });
+    const { data: cu, error } = await db
+      .from("catch_ups")
+      .insert({
+        tenant_id: tenantId,
+        social_account_id: account!.id,
+        zernio_account_id: zernio,
+        platform,
+        account_key: `${platform}:@${randomUUID().slice(0, 8)}`,
+        handle: "brand",
+      })
+      .select("id")
+      .single();
     if (error) throw error;
-    return { tenantId, userId };
+    return { tenantId, userId, zernio, catchUpId: cu!.id };
   }
+
+  /** The read has listed the account's own posts (Quiet accounts). */
+  const postsRead = async (catchUpId: string) => {
+    await db
+      .from("catch_ups")
+      .update({ own_posts_checked_at: new Date().toISOString() })
+      .eq("id", catchUpId);
+  };
 
   async function addAccount(tenantId: string, platform: string, profile: Partial<AccountProfile>) {
     const zernio = `mock_${platform}_${randomUUID().slice(0, 8)}`;
@@ -566,10 +583,17 @@ describe("Every platform (11 Dec): profiles read through Zernio reach a search",
     const places = new MockPlacesClient();
     const b = await brandOn("Lola's Kakanin", "tiktok", { name: "lolaskakanin" });
     await findListingsAfterConnect({ db, places, social: () => social }, { tenantId: b.tenantId });
+    // No bio (11 Dec): it waits for the read's posts first.
+    expect(await listing(b.tenantId)).toMatchObject({ state: "searching" });
+    expect((await listing(b.tenantId)).waiting_posts_since).not.toBeNull();
+    await postsRead(b.catchUpId);
+    // No captions with a city, and nothing known about where the owner is: no search.
+    await findListingsAfterConnect({ db, places, social: () => social }, { tenantId: b.tenantId });
     expect(places.searches).toEqual([]);
     expect(await listing(b.tenantId)).toMatchObject({
       state: "skipped",
       skip_reason: "online_only",
+      waiting_posts_since: null,
     });
   });
 
@@ -607,11 +631,167 @@ describe("Every platform (11 Dec): profiles read through Zernio reach a search",
   it("nothing to match on: still online-only, no search", async () => {
     const places = new MockPlacesClient();
     const b = await brandOn("Plain Brand", "pinterest", { name: "Plain Brand" });
+    await postsRead(b.catchUpId);
     await findListingsAfterConnect({ db, places, social: () => social }, { tenantId: b.tenantId });
     expect(places.searches).toEqual([]);
     expect(await listing(b.tenantId)).toMatchObject({
       state: "skipped",
       skip_reason: "online_only",
+    });
+  });
+
+  const post = (message: string, i: number): AccountPost => ({
+    id: `post_${i}`,
+    message,
+    createdTime: new Date(Date.now() - i * 86_400_000).toISOString(),
+    permalink: null,
+    picture: null,
+    mediaType: "IMAGE",
+    commentCount: 0,
+    likeCount: 3,
+  });
+
+  /** Where the owner is: their phone country and the device's time zone at connect. */
+  async function ownerIn(b: { tenantId: string; userId: string }, country: string, tz: string) {
+    await db.from("user_contact").insert({
+      user_id: b.userId,
+      phone: country === "US" ? "+13055550142" : "+639175550142",
+      country,
+    });
+    await db.from("connect_attempts").insert({
+      tenant_id: b.tenantId,
+      user_id: b.userId,
+      platform: "instagram",
+      client: { timezone: tz },
+    });
+  }
+
+  describe("No bio (11 Dec): captions and a name-only search near the owner", () => {
+    afterAll(() => {
+      social.accountPosts = [];
+    });
+
+    it("Instagram Login, a generic name: the captions give the name and the city", async () => {
+      const places = new MockPlacesClient();
+      const b = await brandOn(
+        "Test Page",
+        "instagram",
+        { name: "Test Page" },
+        { namePending: true },
+      );
+      // Instagram Login: Zernio's business discovery gives nothing; only the display name.
+      social.accountCategories.set(b.zernio, { ...EMPTY_ACCOUNT_CATEGORY, name: "Test Page" });
+      await ownerIn(b, "US", "Asia/Manila");
+      social.accountPosts = [
+        post("Sunset cruise tonight with Zen Marine Charters 🌅 #boatlife", 0),
+        post("Book now! 123 Harbor Rd, Miami, Florida 32550", 1),
+        post("Welcome to Miami 🎶", 2),
+      ];
+      const deps = { db, places, social: () => social };
+      await findListingsAfterConnect(deps, { tenantId: b.tenantId });
+      // At connect the read has no posts yet: it waits, no search.
+      expect(places.searches).toEqual([]);
+      expect(await listing(b.tenantId)).toMatchObject({ state: "searching" });
+      expect((await actions(b.tenantId)).map((a) => a.action)).toContain("listing_waiting_posts");
+      // Not stale while it waits.
+      expect(
+        await skipStaleSearches(db, new Date(Date.now() + 11 * 60_000)),
+      ).toBeGreaterThanOrEqual(0);
+      expect(await listing(b.tenantId)).toMatchObject({ state: "searching" });
+
+      await postsRead(b.catchUpId);
+      await findListingsAfterConnect(deps, { tenantId: b.tenantId });
+      expect(places.searches).toEqual(["Zen Marine Charters, Miami"]);
+      expect(places.searchInputs[0].regionCode).toBe("US");
+      const row = await listing(b.tenantId);
+      expect(row).toMatchObject({
+        state: "asking",
+        search_name: "Zen Marine Charters",
+        search_city: "Miami",
+        waiting_posts_since: null,
+        text_searches: 1,
+      });
+      const audit = await actions(b.tenantId);
+      expect(audit.find((a) => a.action === "listing_searched")?.details).toMatchObject({
+        result: "asking",
+        by: "name_city",
+        nameFrom: "captions",
+        cityFrom: "caption_text",
+        region: "US",
+      });
+      // Never caption text in the audit.
+      expect(JSON.stringify(audit)).not.toMatch(/Harbor|Sunset|Welcome/);
+      // Once: another pass does nothing.
+      await findListingsAfterConnect(deps, { tenantId: b.tenantId });
+      expect(places.searches).toHaveLength(1);
+    });
+
+    it("name only, one strong match near the owner: asks", async () => {
+      const places = new MockPlacesClient();
+      const b = await brandOn("Blue Fin Tours", "tiktok", { name: "bluefintours" });
+      await ownerIn(b, "US", "America/New_York");
+      social.accountPosts = [post("What a day on the water!", 0)];
+      places.results.set("Blue Fin Tours", ["one_a", "one_b"]);
+      const card = (await new MockPlacesClient().placeDetails(
+        (await new MockPlacesClient().textSearch({ query: "Blue Fin Tours, Miami" }))[0],
+      ))!;
+      places.details.set("one_a", { ...card, placeId: "one_a", name: "Blue Fin Tours" });
+      places.details.set("one_b", { ...card, placeId: "one_b", name: "Harbor Kayak Rentals" });
+      await postsRead(b.catchUpId);
+      await findListingsAfterConnect(
+        { db, places, social: () => social },
+        { tenantId: b.tenantId },
+      );
+      expect(places.searches).toEqual(["Blue Fin Tours"]);
+      expect(places.searchInputs[0].regionCode).toBe("US");
+      expect(places.searchInputs[0].locationBias).toHaveProperty("rectangle");
+      const row = await listing(b.tenantId);
+      expect(row.state).toBe("asking");
+      expect((row.candidates as { placeId: string }[]).map((c) => c.placeId)).toEqual(["one_a"]);
+      expect(
+        (await actions(b.tenantId)).find((a) => a.action === "listing_searched")?.details,
+      ).toMatchObject({ by: "name_only", result: "asking", plausible: 1, regionFrom: "phone" });
+    });
+
+    it("name only, two plausible listings: asks nothing", async () => {
+      const places = new MockPlacesClient();
+      const b = await brandOn("Coral Reef Charters", "youtube", { name: "Coral Reef Charters" });
+      await ownerIn(b, "US", "America/New_York");
+      social.accountPosts = [];
+      places.results.set("Coral Reef Charters", ["two_a", "two_b"]);
+      const card = (await new MockPlacesClient().placeDetails(
+        (await new MockPlacesClient().textSearch({ query: "Coral Reef Charters, Miami" }))[0],
+      ))!;
+      places.details.set("two_a", { ...card, placeId: "two_a", name: "Coral Reef Charters" });
+      places.details.set("two_b", { ...card, placeId: "two_b", name: "Coral Reef Charters" });
+      await postsRead(b.catchUpId);
+      await findListingsAfterConnect(
+        { db, places, social: () => social },
+        { tenantId: b.tenantId },
+      );
+      expect(places.searches).toEqual(["Coral Reef Charters"]);
+      const row = await listing(b.tenantId);
+      expect(row).toMatchObject({ state: "not_found", candidates: [], google_until: null });
+      expect(
+        (await actions(b.tenantId)).find((a) => a.action === "listing_searched")?.details,
+      ).toMatchObject({ by: "name_only", result: "not_found", plausible: 2 });
+    });
+
+    it("a read that never lists its posts: the search goes on after the wait", async () => {
+      const places = new MockPlacesClient();
+      const b = await brandOn("Lagoon Paddle Co", "tiktok", { name: "Lagoon Paddle Co" });
+      await ownerIn(b, "US", "America/New_York");
+      social.accountPosts = [post("📍 Tampa", 0)];
+      await findListingsAfterConnect(
+        { db, places, social: () => social },
+        { tenantId: b.tenantId },
+      );
+      expect(places.searches).toEqual([]);
+      await findListingsAfterConnect(
+        { db, places, social: () => social, now: new Date(Date.now() + 16 * 60_000) },
+        { tenantId: b.tenantId },
+      );
+      expect(places.searches).toEqual(["Lagoon Paddle Co, Tampa"]);
     });
   });
 });

@@ -470,6 +470,7 @@ export type Database = {
           tenant_id: string
           text_searches: number
           updated_at: string
+          waiting_posts_since: string | null
           website_facts: number
           website_from: string | null
           website_link_in_bio: boolean
@@ -497,6 +498,7 @@ export type Database = {
           tenant_id: string
           text_searches?: number
           updated_at?: string
+          waiting_posts_since?: string | null
           website_facts?: number
           website_from?: string | null
           website_link_in_bio?: boolean
@@ -523,6 +525,7 @@ export type Database = {
           tenant_id?: string
           text_searches?: number
           updated_at?: string
+          waiting_posts_since?: string | null
           website_facts?: number
           website_from?: string | null
           website_link_in_bio?: boolean

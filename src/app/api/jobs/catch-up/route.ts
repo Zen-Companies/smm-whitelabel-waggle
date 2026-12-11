@@ -112,6 +112,19 @@ export async function POST(request: Request): Promise<Response> {
         },
         tenantId,
       );
+      // No bio (11 Dec): a Google search waiting for the read's posts goes now that the slice has
+      // listed them, while the owner is still on the reading screen (nothing waits: no call).
+      await findListingsAfterConnect(
+        {
+          db: getServiceClient(),
+          places: getPlacesClient(),
+          social: getSocialProvider,
+          shouldContinue: () => deadline.remainingMs() > 20_000,
+        },
+        { tenantId, limit: 1 },
+      ).catch((e: unknown) =>
+        Sentry.captureException(e, { extra: { tenantId, step: "know_faster_posts" } }),
+      );
       if (phase && phase !== "ready") kickCatchUp(tenantId, hop + 1);
     } catch (error) {
       // Our own error text only, never customer text (CLAUDE.md rule 10).
