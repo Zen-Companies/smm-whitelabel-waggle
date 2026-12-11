@@ -1,4 +1,9 @@
-import { asksFor, type OneAnswerKind } from "@/features/automations/suggestions";
+import {
+  asksFor,
+  type OneAnswerKind,
+  type SuggestionsScreen,
+} from "@/features/automations/suggestions";
+import type { CatchUpPhase } from "@/features/catch-up/reveal-data";
 import { setupTopic } from "./topics";
 
 // Automations round 2 (approved 9 Dec): what the read's messages say for "Waggle can do these on
@@ -36,4 +41,21 @@ export function readAsks(
     }
   }
   return { asks: asked.size, priceAsks: price.size, pricePosts: posts.size };
+}
+
+/**
+ * Pure (onboarding P2, 11 Dec): the screen's data loads once the read is sorted, not only while
+ * it's "ready": a read can go back from ready to writing replies (finish.ts), and the screen
+ * mustn't disappear and come back with it.
+ */
+export function readSorted(phase: CatchUpPhase): boolean {
+  return phase === "drafting" || phase === "ready";
+}
+
+/**
+ * Pure (onboarding PB, owner 11 Dec): the screen shows only with something to switch on. The
+ * prices line alone (nothing to switch) skips it.
+ */
+export function hasSuggestions(screen: SuggestionsScreen | null): screen is SuggestionsScreen {
+  return !!screen && screen.suggestions.length > 0;
 }
