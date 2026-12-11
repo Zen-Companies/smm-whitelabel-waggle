@@ -123,6 +123,10 @@ const HANDOFF_BUTTON = {
   link: "Set up a link or QR code",
 } as const;
 
+/** A goal card: the same height, padding and alignment for every goal (HIG pass, 11 Dec). */
+const GOAL_CARD =
+  "border-line bg-surface hover:bg-subtle text-ink flex min-h-14 w-full items-center gap-3 rounded-xl border px-4 py-2 text-left text-sm no-underline transition-colors duration-150 aria-disabled:pointer-events-none aria-disabled:opacity-60 disabled:opacity-60";
+
 const row =
   "border-line bg-surface hover:bg-subtle flex min-h-11 w-full items-center gap-2 rounded-xl border px-3 py-2 text-left text-sm disabled:opacity-60";
 
@@ -678,23 +682,25 @@ function Intro({
         )}
         <div className="flex flex-col gap-2">
           <p className="meta">Or pick a goal</p>
-          <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {/* HIG pass (11 Dec): one even grid. Every goal is a 56px row with the same padding,
+              its title centred, the Team chip trailing on the same line; "What else can you set
+              up?" is the grid's last, full-width row. One column on a phone, two from 640px. */}
+          <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {GOALS.map((g) => {
               const inner = (
                 <>
-                  <b className="font-semibold">{g.title}</b>
-                  {g.team && <Chip className="bg-ink text-surface self-start">Team</Chip>}
+                  <span className="min-w-0 flex-1 font-semibold">{g.title}</span>
+                  {g.team && <Chip className="bg-ink text-surface shrink-0">Team</Chip>}
+                  <ChevronRight className="text-ink-3 size-4 shrink-0" aria-hidden />
                 </>
               );
-              const cls =
-                "border-line bg-surface hover:bg-subtle flex h-full min-h-16 w-full flex-col items-start gap-1 rounded-xl border p-3 text-left text-sm aria-disabled:pointer-events-none aria-disabled:opacity-60 disabled:opacity-60";
               return (
-                <li key={g.key}>
+                <li key={g.key} className="flex">
                   {"href" in g.opens ? (
                     <Link
                       href={g.opens.href}
                       aria-disabled={!p.canEdit || undefined}
-                      className={cls}
+                      className={GOAL_CARD}
                     >
                       {inner}
                     </Link>
@@ -703,7 +709,7 @@ function Intro({
                       type="button"
                       disabled={!p.canEdit}
                       onClick={() => onGoal(g.key, g.title)}
-                      className={cls}
+                      className={GOAL_CARD}
                     >
                       {inner}
                     </button>
@@ -711,16 +717,19 @@ function Intro({
                 </li>
               );
             })}
+            {p.canEdit && (
+              <li className="flex sm:col-span-2">
+                <button
+                  type="button"
+                  onClick={onWhat}
+                  className={`${GOAL_CARD} text-ink-2 border-dashed font-medium`}
+                >
+                  <span className="min-w-0 flex-1">What else can you set up?</span>
+                  <ChevronRight className="text-ink-3 size-4 shrink-0" aria-hidden />
+                </button>
+              </li>
+            )}
           </ul>
-          {p.canEdit && (
-            <button
-              type="button"
-              onClick={onWhat}
-              className="border-line hover:bg-subtle min-h-11 self-start rounded-full border px-4 text-sm"
-            >
-              What else can you set up?
-            </button>
-          )}
         </div>
       </div>
     </div>

@@ -270,7 +270,7 @@ export function AutomationsScreen(p: AutomationsScreenProps) {
 
   return (
     <div className="flex flex-col gap-5">
-      <header className="flex flex-wrap items-start gap-x-6 gap-y-3">
+      <header className="flex min-w-0 flex-wrap items-start gap-x-6 gap-y-3">
         <div className="flex min-w-0 flex-[1_1_320px] flex-col gap-1">
           <h1 className="page-title">Automations</h1>
           <p className="text-ink-2">{AUTOMATIONS_LINE}</p>
@@ -280,7 +280,12 @@ export function AutomationsScreen(p: AutomationsScreenProps) {
       </header>
       {view !== "new" && (
         <div className="flex flex-wrap items-center gap-3">
-          <div className="segmented w-full lg:w-auto" role="tablist" aria-label="Automations">
+          {/* HIG segmented control: equal segments, one fixed width on a computer. */}
+          <div
+            className="segmented w-full sm:w-[360px] sm:shrink-0"
+            role="tablist"
+            aria-label="Automations"
+          >
             {(["chat", "mine"] as const).map((v) => (
               <button
                 key={v}
@@ -289,7 +294,7 @@ export function AutomationsScreen(p: AutomationsScreenProps) {
                 aria-selected={view === v}
                 data-active={view === v || undefined}
                 onClick={() => go(v)}
-                className="flex-1 justify-center lg:flex-none"
+                className="min-w-0 flex-1 basis-0 justify-center"
               >
                 {v === "chat" ? "Chat" : `My automations · ${counts.all}`}
               </button>
@@ -342,7 +347,9 @@ export function AutomationsScreen(p: AutomationsScreenProps) {
           </Button>
         </section>
       ) : (
-        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+        // HIG pass (11 Dec): the chat takes what's left, the side panel a fixed 300px from 1280px (340px from 1536px)
+        // (below that the segmented control is the way to My automations), so nothing clips.
+        <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_300px] 2xl:grid-cols-[minmax(0,1fr)_340px]">
           <AutomationsChat
             firstName={p.firstName}
             suggestions={p.suggestions}
@@ -356,12 +363,15 @@ export function AutomationsScreen(p: AutomationsScreenProps) {
             onBuild={() => go("new")}
             onSeeMine={() => go("mine")}
           />
-          <section className="card hidden flex-col gap-1 p-5 lg:flex" aria-labelledby="side-title">
+          <section
+            className="card hidden min-w-0 flex-col gap-1 p-5 xl:flex"
+            aria-labelledby="side-title"
+          >
             <div className="flex items-center gap-3">
               <h2 id="side-title" className="section-title flex-1">
                 My automations
               </h2>
-              <button type="button" onClick={() => go("mine")} className="action-link">
+              <button type="button" onClick={() => go("mine")} className="action-link min-h-11">
                 See all
               </button>
             </div>
