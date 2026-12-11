@@ -10,7 +10,13 @@ import type { ServiceClient } from "@/lib/supabase/service";
 // the owner back into setup. (Before 10 Dec a visit from a setup page's link counted as leaving,
 // "left".)
 
-export type OnboardingDoneHow = "first_win" | "finish_later" | "go_home" | "setup_done";
+export type OnboardingDoneHow =
+  | "first_win"
+  | "finish_later"
+  | "go_home"
+  | "setup_done"
+  // Onboarding P6 (owner, 11 Dec): starting the free month ends it too, like the first win.
+  | "free_month";
 
 /** The owner's own ways out of onboarding (the first win is reached, not chosen). */
 export const ONBOARDING_EXITS = ["finish_later", "go_home"] as const;
@@ -96,4 +102,27 @@ export async function markOnboardingDone(
     details: { how: input.how },
   });
   return true;
+}
+
+/**
+ * Onboarding P6 (owner, 11 Dec): the free month started, so every business of the organization
+ * still in onboarding is through it ("free_month"), each audited once. Returns how many it marked.
+ */
+export async function markFreeMonthOnboardingDone(
+  db: ServiceClient,
+  input: { organizationId: string; userId: string | null },
+): Promise<number> {
+  const { data, error } = await db
+    .from("tenants")
+    .select("id")
+    .eq("organization_id", input.organizationId)
+    .is("onboarding_done_at", null);
+  if (error) throw new Error(`onboarding lookup failed: ${error.message}`);
+  let marked = 0;
+  for (const t of data ?? []) {
+    if (await markOnboardingDone(db, { tenantId: t.id, how: "free_month", userId: input.userId })) {
+      marked += 1;
+    }
+  }
+  return marked;
 }

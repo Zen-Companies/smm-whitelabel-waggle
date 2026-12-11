@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
-import { markOnboardingDone, onboardingGate, reopensOnboarding } from "@/lib/setup/onboarding";
+import {
+  markFreeMonthOnboardingDone,
+  markOnboardingDone,
+  onboardingGate,
+  reopensOnboarding,
+} from "@/lib/setup/onboarding";
 import { serviceClient } from "./helpers";
 
 // Only 3 things end onboarding (owner, 10 Dec), against local Supabase: Finish later and Go to my
@@ -8,6 +13,7 @@ import { serviceClient } from "./helpers";
 // back to setup; a pick on setup's choice after a way out reopens it.
 const db = serviceClient();
 const tenantIds: string[] = [];
+const orgIds: string[] = [];
 
 async function newBusiness(): Promise<string> {
   const id = randomUUID();
@@ -28,6 +34,7 @@ async function doneOf(tenantId: string) {
 
 afterAll(async () => {
   for (const id of tenantIds) await db.from("tenants").delete().eq("id", id);
+  for (const id of orgIds) await db.from("organizations").delete().eq("id", id);
 });
 
 describe("the ways out of onboarding", () => {
@@ -86,5 +93,25 @@ describe("the ways out of onboarding", () => {
       .update({ onboarding_done_at: new Date().toISOString(), onboarding_done_how: "visited" })
       .eq("id", tenantId);
     expect(error?.code).toBe("23514");
+  });
+
+  it("starting the free month ends onboarding for the organization's businesses still in it (P6)", async () => {
+    const orgId = randomUUID();
+    const { error } = await db.from("organizations").insert({ id: orgId, name: "P6 test" });
+    if (error) throw new Error(error.message);
+    orgIds.push(orgId);
+    const inIt = await newBusiness();
+    const through = await newBusiness();
+    await db.from("tenants").update({ organization_id: orgId }).in("id", [inIt, through]);
+    await markOnboardingDone(db, { tenantId: through, how: "first_win", userId: null });
+
+    expect(await markFreeMonthOnboardingDone(db, { organizationId: orgId, userId: null })).toBe(1);
+    expect((await doneOf(inIt))?.onboarding_done_how).toBe("free_month");
+    // The one already through keeps how it ended; a second call (the webhook after the return)
+    // changes nothing.
+    expect((await doneOf(through))?.onboarding_done_how).toBe("first_win");
+    expect(await markFreeMonthOnboardingDone(db, { organizationId: orgId, userId: null })).toBe(0);
+    // Never reopened by a pick, like the first win.
+    expect(reopensOnboarding("free_month")).toBe(false);
   });
 });

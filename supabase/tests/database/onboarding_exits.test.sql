@@ -2,7 +2,7 @@
 -- nothing else is accepted. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(5);
+select plan(6);
 
 insert into public.tenants (id, name) values ('e1000000-0000-4000-8000-000000000001', 'Tenant E');
 
@@ -25,6 +25,11 @@ select lives_ok(
   $$ update public.tenants set onboarding_done_how = 'left'
      where id = 'e1000000-0000-4000-8000-000000000001' $$,
   'rows written before 10 Dec (left) stay valid'
+);
+select lives_ok(
+  $$ update public.tenants set onboarding_done_how = 'free_month'
+     where id = 'e1000000-0000-4000-8000-000000000001' $$,
+  'starting the free month is stored (onboarding P6, 11 Dec)'
 );
 select throws_ok(
   $$ update public.tenants set onboarding_done_how = 'clicked_a_link'
