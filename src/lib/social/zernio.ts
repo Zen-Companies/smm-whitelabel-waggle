@@ -2,6 +2,29 @@ import Zernio, { RateLimitError, ZernioApiError } from "@zernio/node";
 import { z } from "zod";
 import { bodyOf, variableCount } from "./whatsapp-templates";
 import {
+  attributeMetadataSchema,
+  attributesFromZernio,
+  attributesToZernio,
+  attributeValuesSchema,
+  bookLinksFromZernio,
+  hoursToZernio,
+  listingFromZernio,
+  locationDetailsSchema,
+  mediaIdOf,
+  mediaListSchema,
+  photosFromZernio,
+  placeActionsSchema,
+  serviceFromZernio,
+  serviceItemSchema,
+  serviceToZernio,
+  specialHoursToZernio,
+  type BookType,
+  type HoursPeriod,
+  type ListingService,
+  type PhotoCategory,
+  type SpecialDay,
+} from "./google-listing";
+import {
   toBestTimes,
   toDashboard,
   toDemographics,
@@ -4507,6 +4530,220 @@ export class ZernioSocialProvider implements SocialProvider {
         Object.entries(parsed.metrics ?? {}).map(([k, v]) => [k, v?.total ?? 0]),
       );
     });
+  }
+
+  // ---------- Google listing edits (T88; mapping in google-listing.ts) ----------
+
+  async getGoogleListing(input: { accountId: string; signal?: AbortSignal }) {
+    return call("getGoogleListing", async (withFetch) => {
+      // docs.zernio.com/platforms/google-business/business-profile#location-details
+      const { data } = await this.zernio.gmblocationdetails.getGoogleBusinessLocationDetails(
+        withFetch({
+          signal: input.signal,
+          path: { accountId: input.accountId },
+          query: { readMask: "title,categories,regularHours,specialHours,serviceItems" },
+        }),
+      );
+      return listingFromZernio(parse(locationDetailsSchema, data, "getGoogleListing"));
+    });
+  }
+
+  async updateGoogleHours(input: {
+    accountId: string;
+    hours?: HoursPeriod[];
+    specialHours?: SpecialDay[];
+    signal?: AbortSignal;
+  }) {
+    const mask = [
+      ...(input.hours ? ["regularHours"] : []),
+      ...(input.specialHours ? ["specialHours"] : []),
+    ];
+    if (!mask.length) return;
+    await call("updateGoogleHours", async (withFetch) => {
+      await this.zernio.gmblocationdetails.updateGoogleBusinessLocationDetails(
+        withFetch({
+          signal: input.signal,
+          path: { accountId: input.accountId },
+          body: {
+            updateMask: mask.join(","),
+            ...(input.hours ? { regularHours: hoursToZernio(input.hours) } : {}),
+            ...(input.specialHours
+              ? { specialHours: specialHoursToZernio(input.specialHours) }
+              : {}),
+          },
+        }),
+      );
+    });
+  }
+
+  async replaceGoogleServices(input: {
+    accountId: string;
+    services: ListingService[];
+    signal?: AbortSignal;
+  }) {
+    return call("replaceGoogleServices", async (withFetch) => {
+      // docs.zernio.com/platforms/google-business/services: the PUT replaces every service.
+      const { data } = await this.zernio.gmbservices.updateGoogleBusinessServices(
+        withFetch({
+          signal: input.signal,
+          path: { accountId: input.accountId },
+          body: { serviceItems: input.services.map(serviceToZernio) },
+        }),
+      );
+      const parsed = parse(
+        z.object({ services: z.array(serviceItemSchema).nullish().catch(null) }),
+        data,
+        "replaceGoogleServices",
+      );
+      return (parsed.services ?? []).flatMap((s) => serviceFromZernio(s) ?? []);
+    });
+  }
+
+  async listGooglePhotos(input: { accountId: string; signal?: AbortSignal }) {
+    return call("listGooglePhotos", async (withFetch) => {
+      const { data } = await this.zernio.gmbmedia.listGoogleBusinessMedia(
+        withFetch({
+          signal: input.signal,
+          path: { accountId: input.accountId },
+          query: { pageSize: 100 },
+        }),
+      );
+      return photosFromZernio(parse(mediaListSchema, data, "listGooglePhotos"));
+    });
+  }
+
+  async addGooglePhoto(input: {
+    accountId: string;
+    url: string;
+    category: PhotoCategory;
+    description?: string | null;
+    signal?: AbortSignal;
+  }) {
+    return call("addGooglePhoto", async (withFetch) => {
+      const { data } = await this.zernio.gmbmedia.createGoogleBusinessMedia(
+        withFetch({
+          signal: input.signal,
+          path: { accountId: input.accountId },
+          body: {
+            sourceUrl: input.url,
+            mediaFormat: "PHOTO",
+            category: input.category,
+            ...(input.description ? { description: input.description } : {}),
+          },
+        }),
+      );
+      const parsed = parse(z.object({ name: z.string().nullish() }), data, "addGooglePhoto");
+      return { id: parsed.name ? mediaIdOf(parsed.name) : null };
+    });
+  }
+
+  async deleteGooglePhoto(input: { accountId: string; photoId: string; signal?: AbortSignal }) {
+    // VERIFY on a test listing: the v1 delete's `mediaId` is taken to be the last part of the
+    // media name (the v2 route is /media/{mediaId}). A photo already gone is fine.
+    await ignoreGone(
+      call("deleteGooglePhoto", async (withFetch) => {
+        await this.zernio.gmbmedia.deleteGoogleBusinessMedia(
+          withFetch({
+            signal: input.signal,
+            path: { accountId: input.accountId },
+            query: { mediaId: input.photoId },
+          }),
+        );
+      }),
+    );
+  }
+
+  async getGoogleAttributes(input: { accountId: string; signal?: AbortSignal }) {
+    return call("getGoogleAttributes", async (withFetch) => {
+      const [meta, values] = await Promise.all([
+        this.zernio.gmbattributes.getGmbAttributeMetadata(
+          withFetch({ signal: input.signal, path: { accountId: input.accountId } }),
+        ),
+        this.zernio.gmbattributes.getGoogleBusinessAttributes(
+          withFetch({ signal: input.signal, path: { accountId: input.accountId } }),
+        ),
+      ]);
+      return attributesFromZernio(
+        parse(attributeMetadataSchema, meta.data, "getGoogleAttributes"),
+        parse(attributeValuesSchema, values.data, "getGoogleAttributes"),
+      );
+    });
+  }
+
+  async updateGoogleAttributes(input: {
+    accountId: string;
+    values: { id: string; value: boolean }[];
+    signal?: AbortSignal;
+  }) {
+    if (!input.values.length) return;
+    await call("updateGoogleAttributes", async (withFetch) => {
+      await this.zernio.gmbattributes.updateGoogleBusinessAttributes(
+        withFetch({
+          signal: input.signal,
+          path: { accountId: input.accountId },
+          body: attributesToZernio(input.values),
+        }),
+      );
+    });
+  }
+
+  async listGoogleBookLinks(input: { accountId: string; signal?: AbortSignal }) {
+    return call("listGoogleBookLinks", async (withFetch) => {
+      const { data } = await this.zernio.gmbplaceactions.listGoogleBusinessPlaceActions(
+        withFetch({ signal: input.signal, path: { accountId: input.accountId } }),
+      );
+      return bookLinksFromZernio(parse(placeActionsSchema, data, "listGoogleBookLinks"));
+    });
+  }
+
+  async setGoogleBookLink(input: {
+    accountId: string;
+    url: string;
+    type: BookType;
+    name?: string;
+    signal?: AbortSignal;
+  }) {
+    return call("setGoogleBookLink", async (withFetch) => {
+      const linkSchema = z.object({
+        name: z.string(),
+        uri: z.string(),
+        placeActionType: z.string(),
+      });
+      if (input.name) {
+        const { data } = await this.zernio.gmbplaceactions.updateGoogleBusinessPlaceAction(
+          withFetch({
+            signal: input.signal,
+            path: { accountId: input.accountId },
+            body: { name: input.name, uri: input.url, placeActionType: input.type },
+          }),
+        );
+        const l = parse(linkSchema, data, "setGoogleBookLink");
+        return { name: l.name, url: l.uri, type: l.placeActionType };
+      }
+      const { data } = await this.zernio.gmbplaceactions.createGoogleBusinessPlaceAction(
+        withFetch({
+          signal: input.signal,
+          path: { accountId: input.accountId },
+          body: { uri: input.url, placeActionType: input.type },
+        }),
+      );
+      const l = parse(linkSchema, data, "setGoogleBookLink");
+      return { name: l.name, url: l.uri, type: l.placeActionType };
+    });
+  }
+
+  async deleteGoogleBookLink(input: { accountId: string; name: string; signal?: AbortSignal }) {
+    await ignoreGone(
+      call("deleteGoogleBookLink", async (withFetch) => {
+        await this.zernio.gmbplaceactions.deleteGoogleBusinessPlaceAction(
+          withFetch({
+            signal: input.signal,
+            path: { accountId: input.accountId },
+            query: { name: input.name },
+          }),
+        );
+      }),
+    );
   }
 
   async getOnlineFollowers(input: { accountId: string; signal?: AbortSignal }) {

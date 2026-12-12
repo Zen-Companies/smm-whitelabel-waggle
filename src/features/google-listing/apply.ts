@@ -1,0 +1,141 @@
+import { writeAudit } from "@/lib/audit";
+import type { SocialProvider } from "@/lib/social/types";
+import type { ServiceClient } from "@/lib/supabase/service";
+import {
+  bookLinkOf,
+  describeChange,
+  problemsWith,
+  type ListingChange,
+  type ListingNow,
+} from "./edits";
+
+// Google listing edits (T88): reading the listing, and sending one confirmed change to Google
+// through SocialProvider (rule 1) with an audit row (rule 11). Used by Settings → Google listing
+// and by the AI-assistant tools (features/mcp/tools/google-listing.ts).
+
+export interface GoogleAccount {
+  /** social_accounts.id */
+  id: string;
+  zernioAccountId: string;
+  username: string | null;
+}
+
+/** The brand's connected Google Business Profile accounts (usually one). */
+export async function googleAccounts(
+  db: ServiceClient,
+  tenantId: string,
+): Promise<GoogleAccount[]> {
+  const { data } = await db
+    .from("social_accounts")
+    .select("id, zernio_account_id, username")
+    .eq("tenant_id", tenantId)
+    .eq("platform", "googlebusiness")
+    .eq("status", "active")
+    .order("created_at");
+  return (data ?? []).map((a) => ({
+    id: a.id,
+    zernioAccountId: a.zernio_account_id,
+    username: a.username,
+  }));
+}
+
+/** Everything a change needs to describe and check itself. Reads only. */
+export async function loadListingNow(
+  social: SocialProvider,
+  accountId: string,
+  signal?: AbortSignal,
+): Promise<ListingNow> {
+  const [listing, photos, attributes, links] = await Promise.all([
+    social.getGoogleListing({ accountId, signal }),
+    social.listGooglePhotos({ accountId, signal }).catch(() => []),
+    social.getGoogleAttributes({ accountId, signal }).catch(() => []),
+    social.listGoogleBookLinks({ accountId, signal }).catch(() => []),
+  ]);
+  return { listing, photos, attributes, links };
+}
+
+export type ApplyResult =
+  | { ok: true; lines: string[] }
+  | { ok: false; error: "nothing_to_change" | "invalid"; problems: string[] };
+
+/**
+ * Sends one change the owner confirmed. Checks it again against the listing as it is now (the
+ * listing may have changed in Google since the preview), then writes, then audits.
+ */
+export async function applyListingChange(
+  deps: { db: ServiceClient; social: SocialProvider },
+  input: {
+    tenantId: string;
+    account: GoogleAccount;
+    change: ListingChange;
+    actor: string;
+    via?: Record<string, string | null>;
+    signal?: AbortSignal;
+  },
+): Promise<ApplyResult> {
+  const { social } = deps;
+  const accountId = input.account.zernioAccountId;
+  const now = await loadListingNow(social, accountId, input.signal);
+  const problems = problemsWith(input.change, now);
+  if (problems.length) return { ok: false, error: "invalid", problems };
+  const lines = describeChange(input.change, now);
+  if (!lines.length) return { ok: false, error: "nothing_to_change", problems: [] };
+
+  const c = input.change;
+  const signal = input.signal;
+  switch (c.kind) {
+    case "hours":
+      await social.updateGoogleHours({ accountId, hours: c.hours, signal });
+      break;
+    case "special_hours":
+      await social.updateGoogleHours({ accountId, specialHours: c.specialHours, signal });
+      break;
+    case "services":
+      await social.replaceGoogleServices({ accountId, services: c.services, signal });
+      break;
+    case "photo_add":
+      await social.addGooglePhoto({
+        accountId,
+        url: c.url,
+        category: c.category,
+        description: c.description,
+        signal,
+      });
+      break;
+    case "photo_remove":
+      await social.deleteGooglePhoto({ accountId, photoId: c.photoId, signal });
+      break;
+    case "attributes":
+      await social.updateGoogleAttributes({ accountId, values: c.values, signal });
+      break;
+    case "book_link": {
+      const current = bookLinkOf(now.links);
+      if (!c.url) {
+        if (current) await social.deleteGoogleBookLink({ accountId, name: current.name, signal });
+      } else {
+        await social.setGoogleBookLink({
+          accountId,
+          url: c.url,
+          type: c.type,
+          ...(current ? { name: current.name } : {}),
+          signal,
+        });
+      }
+      break;
+    }
+  }
+
+  await writeAudit(deps.db, {
+    tenantId: input.tenantId,
+    action: "google_listing_changed",
+    actor: input.actor,
+    details: {
+      accountId: input.account.id,
+      part: c.kind,
+      // The owner's own listing (hours, service names): not customer text (rule 10).
+      changes: lines,
+      ...(input.via ? { via: input.via } : {}),
+    },
+  });
+  return { ok: true, lines };
+}
