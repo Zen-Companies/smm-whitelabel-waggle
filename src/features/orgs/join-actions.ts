@@ -7,6 +7,7 @@ import { createServerSupabase, getCurrentUser } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import { acceptInviteAndOpen } from "./join";
 import { ensurePersonalOrg, setOrgCookie } from "./server";
+import { PASSWORD_MIN } from "./password-min";
 import { hashInviteToken } from "./team";
 
 const tokenSchema = z.string().regex(/^[A-Za-z0-9_-]{20,100}$/);
@@ -50,7 +51,7 @@ export type JoinSignUpState = { error?: string; message?: string; fullName?: str
 const signUpSchema = z.object({
   token: tokenSchema,
   fullName: z.string().trim().min(1, "Enter your name").max(100, "Keep it under 100 characters"),
-  password: z.string().min(10, "Use at least 10 characters"),
+  password: z.string().min(PASSWORD_MIN, `Use at least ${PASSWORD_MIN} characters`),
 });
 
 /**
