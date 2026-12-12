@@ -1,5 +1,16 @@
 import { createHash } from "node:crypto";
 import { mockSampleInbox } from "./mock-sample";
+import type {
+  BookLink,
+  BookType,
+  GoogleListing,
+  HoursPeriod,
+  ListingAttribute,
+  ListingPhoto,
+  ListingService,
+  PhotoCategory,
+  SpecialDay,
+} from "./google-listing";
 import { mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -1883,6 +1894,155 @@ export class MockSocialProvider implements SocialProvider {
   }
 
   /** Steady demo numbers for Google Business Profile (T76). */
+  // ---------- Google listing edits (T88): an in-memory listing per account ----------
+  readonly googleListings = new Map<
+    string,
+    {
+      listing: GoogleListing;
+      photos: ListingPhoto[];
+      attributes: ListingAttribute[];
+      links: BookLink[];
+    }
+  >();
+
+  private googleOf(accountId: string) {
+    let g = this.googleListings.get(accountId);
+    if (!g) {
+      g = {
+        listing: {
+          name: "Harbour Bean Café",
+          verified: true,
+          mapsUrl: "https://maps.google.com/?cid=1",
+          reviewUrl: "https://g.page/r/mock/review",
+          category: { id: "categories/gcid:cafe", label: "Cafe" },
+          hours: ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"].map((day) => ({
+            day: day as HoursPeriod["day"],
+            open: "08:00",
+            close: "17:00",
+          })),
+          specialHours: [],
+          services: [
+            {
+              kind: "free",
+              category: "categories/gcid:cafe",
+              name: "Catering",
+              description: null,
+              price: null,
+            },
+          ],
+        },
+        photos: [],
+        attributes: [
+          {
+            id: "has_wheelchair_accessible_entrance",
+            label: "Wheelchair accessible entrance",
+            group: "Accessibility",
+            value: null,
+          },
+          {
+            id: "has_onsite_services",
+            label: "Onsite services",
+            group: "Service options",
+            value: true,
+          },
+          {
+            id: "has_online_appointments",
+            label: "Online appointments",
+            group: "Service options",
+            value: null,
+          },
+        ],
+        links: [],
+      };
+      this.googleListings.set(accountId, g);
+    }
+    return g;
+  }
+
+  async getGoogleListing(input: { accountId: string }) {
+    return structuredClone(this.googleOf(input.accountId).listing);
+  }
+
+  async updateGoogleHours(input: {
+    accountId: string;
+    hours?: HoursPeriod[];
+    specialHours?: SpecialDay[];
+  }) {
+    const g = this.googleOf(input.accountId);
+    if (input.hours) g.listing.hours = structuredClone(input.hours);
+    if (input.specialHours) g.listing.specialHours = structuredClone(input.specialHours);
+  }
+
+  async replaceGoogleServices(input: { accountId: string; services: ListingService[] }) {
+    this.googleOf(input.accountId).listing.services = structuredClone(input.services);
+    return structuredClone(input.services);
+  }
+
+  async listGooglePhotos(input: { accountId: string }) {
+    return structuredClone(this.googleOf(input.accountId).photos);
+  }
+
+  async addGooglePhoto(input: {
+    accountId: string;
+    url: string;
+    category: PhotoCategory;
+    description?: string | null;
+  }) {
+    const g = this.googleOf(input.accountId);
+    const id = idFrom("mock_media", `${input.accountId}:${input.url}:${g.photos.length}`);
+    g.photos.push({
+      id,
+      url: input.url,
+      thumbnailUrl: input.url,
+      category: input.category,
+      description: input.description ?? null,
+      createdAt: new Date().toISOString(),
+    });
+    return { id };
+  }
+
+  async deleteGooglePhoto(input: { accountId: string; photoId: string }) {
+    const g = this.googleOf(input.accountId);
+    g.photos = g.photos.filter((p) => p.id !== input.photoId);
+  }
+
+  async getGoogleAttributes(input: { accountId: string }) {
+    return structuredClone(this.googleOf(input.accountId).attributes);
+  }
+
+  async updateGoogleAttributes(input: {
+    accountId: string;
+    values: { id: string; value: boolean }[];
+  }) {
+    const g = this.googleOf(input.accountId);
+    for (const v of input.values) {
+      const a = g.attributes.find((x) => x.id === v.id);
+      if (a) a.value = v.value;
+    }
+  }
+
+  async listGoogleBookLinks(input: { accountId: string }) {
+    return structuredClone(this.googleOf(input.accountId).links);
+  }
+
+  async setGoogleBookLink(input: {
+    accountId: string;
+    url: string;
+    type: BookType;
+    name?: string;
+  }) {
+    const g = this.googleOf(input.accountId);
+    const name = input.name ?? `locations/mock/placeActionLinks/${g.links.length + 1}`;
+    const link = { name, url: input.url, type: input.type };
+    g.links = [...g.links.filter((l) => l.name !== name), link];
+    return link;
+  }
+
+  async deleteGoogleBookLink(input: { accountId: string; name: string }) {
+    const g = this.googleOf(input.accountId);
+    g.links = g.links.filter((l) => l.name !== input.name);
+  }
+
   async getGoogleBusinessPerformance(input: {
     accountId: string;
     fromDate: string;

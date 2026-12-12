@@ -6,12 +6,14 @@ import type { Json } from "@/lib/supabase/database.types";
 
 export type CallKind = "read" | "act" | "send";
 
-/** Tools that put something in front of customers: replies, posts and changes to posts. */
+/** Tools that put something in front of customers: replies, posts, changes to posts and the Google listing. */
 export const SEND_TOOLS = [
   "approve_reply",
   "write_reply",
   "create_post",
   "apply_post_change",
+  // T88: a change customers see on the Google listing.
+  "apply_listing_change",
 ] as const;
 
 export function kindOf(tool: { name: string; access: "read" | "act" }): CallKind {
