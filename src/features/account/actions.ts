@@ -15,7 +15,7 @@ import { phoneNext } from "./phone-next";
 // Settings → Account (design v3 "Sign-in and account", AuthAccount): one login's own details.
 // Everything acts on the signed-in user only; nothing here takes a user id from the form.
 
-const PASSWORD_MIN = 10;
+const PASSWORD_MIN = 8;
 export type AccountState = { error?: string; saved?: number; message?: string };
 
 const done = (): AccountState => {
