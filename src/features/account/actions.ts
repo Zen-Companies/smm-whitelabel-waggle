@@ -15,7 +15,7 @@ import { phoneNext } from "./phone-next";
 // Settings → Account (design v3 "Sign-in and account", AuthAccount): one login's own details.
 // Everything acts on the signed-in user only; nothing here takes a user id from the form.
 
-const PASSWORD_MIN = 10;
+const PASSWORD_MIN = 8;
 export type AccountState = { error?: string; saved?: number; message?: string };
 
 const done = (): AccountState => {
@@ -53,9 +53,14 @@ export async function savePhoneAfterSignup(
   const user = await getCurrentUser();
   const { country, phone, smsConsent } = phoneFrom(formData);
   if (!phone.ok) return { error: phone.error };
+  // The two lookups side by side, not one after the other (owner, 11 Dec: saving felt slow).
+  const [orgId, business] = await Promise.all([
+    firstOrgId(user.id),
+    hasBusiness(getServiceClient(), user.id),
+  ]);
   await saveUserPhone(getServiceClient(), {
     userId: user.id,
-    orgId: await firstOrgId(user.id),
+    orgId,
     phone: phone.e164,
     country,
     smsConsent,
@@ -64,7 +69,7 @@ export async function savePhoneAfterSignup(
     source: user.app_metadata?.provider === "google" ? "after_google" : "signup",
   });
   // No business yet: Connect, not an app page that would bounce there (onboarding audit, 10 Dec).
-  redirect(phoneNext(formData.get("next"), await hasBusiness(getServiceClient(), user.id)));
+  redirect(phoneNext(formData.get("next"), business));
 }
 
 /** Profile → Mobile number and texting (approved 2 Dec): each change goes to HighLevel. */

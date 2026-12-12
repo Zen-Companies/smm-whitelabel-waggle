@@ -13,6 +13,9 @@ export { sendResultsEmails } from "./results-email-send";
 export { nextPostsSummary } from "./next-posts-data";
 export { ReadyLine } from "./ready-line";
 export { WelcomeConnect } from "./welcome-connect";
+// A hello from Jason, the founder (owner, 11 Dec), at the top of Connect.
+export { FounderHelloCard } from "./founder-hello-card";
+export { FOUNDER_HELLO_COOKIE, showsFounderHello } from "./founder-hello";
 export { SetupStepper } from "./setup-frame";
 export { connectProblem, isInAppBrowser } from "./first-connect";
 export { deviceOf } from "./connect-help";

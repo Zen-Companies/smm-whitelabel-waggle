@@ -11,7 +11,7 @@ import {
   SiteAnalytics,
 } from "@/features/ad-tracking";
 import { can, initialsOf, isOrgRole, respondToInvite, ROLE_LABEL } from "@/features/orgs";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { leaveSteps, parseHandoffPlatform, switchedLine } from "@/features/auth";
 import { platformLabel } from "@/lib/social/platforms";
 import { quietPathEnabled } from "@/lib/flags/quiet-path";
@@ -34,9 +34,12 @@ import {
   BusinessNameFirst,
   connectProblem,
   deviceOf,
+  FounderHelloCard,
+  FOUNDER_HELLO_COOKIE,
   FreeMonthStarted,
   isInAppBrowser,
   setUpWithAiAnyway,
+  showsFounderHello,
   WelcomeConnect,
 } from "@/features/setup";
 import { AddBrandForm, getCurrentTenant, getOpenOrg } from "@/features/tenants";
@@ -203,7 +206,7 @@ async function Content({
       !hasBrand && invites.length === 0 && isNewRegistration(user.created_at, new Date())
         ? matchKeys(user.id, user.email)
         : null;
-    const h = await headers();
+    const [h, jar] = await Promise.all([headers(), cookies()]);
     const banner = connectBanner(params);
     const [statuses, free] = await Promise.all([
       loadPlatformStatuses(db),
@@ -222,6 +225,16 @@ async function Content({
     // "Finish on my computer" (9 Dec): opened from the emailed link.
     const finishing = isFinishPlatform(params.finish) ? params.finish : null;
     const invitesFirst = invites.length > 0 && params.invites !== "later" && !started;
+    // A hello from Jason (owner, 11 Dec): after sign-up and after Start my free month, above
+    // Connect, never in its way. Hidden for good once closed or watched on this browser. Not on
+    // the way out to Stripe's checkout (a plan picked on the site): it shows on the way back.
+    const founderHello =
+      !(start && !hasBrand) &&
+      showsFounderHello({
+        role: org.role,
+        invitesFirst,
+        hidden: jar.has(FOUNDER_HELLO_COOKIE),
+      });
     return (
       <>
         {keys && (
@@ -254,6 +267,11 @@ async function Content({
               start={start}
             />
           </Suspense>
+        )}
+        {founderHello && (
+          <div className="mx-auto w-full max-w-[560px]">
+            <FounderHelloCard />
+          </div>
         )}
         {/* One purpose per screen (M1, owner, 11 Dec): team invites on their own screen before
             Connect, with Not now on to Connect. */}

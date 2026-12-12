@@ -5,6 +5,7 @@ import { useActionState } from "react";
 import { Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { signUpAndJoin, type JoinSignUpState } from "./join-actions";
+import { PASSWORD_MIN } from "./password-min";
 
 /** "Create your login to join" (design OrgInviteJoin): the invited email is shown, locked. */
 export function JoinSignUpForm({ token, email }: { token: string; email: string }) {
@@ -64,12 +65,12 @@ export function JoinSignUpForm({ token, email }: { token: string; email: string 
           name="password"
           type="password"
           required
-          minLength={10}
+          minLength={PASSWORD_MIN}
           autoComplete="new-password"
           aria-invalid={state.error ? true : undefined}
           className="field"
         />
-        <span className="meta">At least 10 characters.</span>
+        <span className="meta">At least {PASSWORD_MIN} characters.</span>
       </div>
       {state.error && (
         <p role="alert" className="text-danger text-sm">

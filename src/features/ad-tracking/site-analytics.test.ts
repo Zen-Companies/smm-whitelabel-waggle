@@ -35,7 +35,7 @@ describe("analyticsPageUrl", () => {
 describe("authErrorType", () => {
   it.each([
     ["The passwords don't match", "password_mismatch"],
-    ["Use at least 10 characters", "password_short"],
+    ["Use at least 8 characters", "password_short"],
     ["Enter a valid email", "email_invalid"],
     ["User already registered", "email_taken"],
     ["Wrong email or password.", "wrong_password"],
