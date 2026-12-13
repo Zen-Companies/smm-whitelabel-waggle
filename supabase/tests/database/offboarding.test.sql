@@ -53,6 +53,8 @@ select is(
        'automation_holds',
        -- deleted by the tenants_forget_purged_business_listings trigger (Know faster, 10 Dec)
        'business_listings',
+       -- deleted by the tenants_forget_purged_listing_previews trigger (Google listing edits, 12 Dec)
+       'listing_change_previews',
        -- kept: costs and the audit trail
        'ai_usage', 'audit_log',
        -- kept: feedback stays with the person (its tenant_id is set null if the brand row goes)
