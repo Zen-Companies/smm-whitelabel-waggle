@@ -52,6 +52,8 @@ Order: safety rails first (they help usage at cost for every platform, not only 
 
 ### A. Safety rails (no change customers see)
 
+_A1–A3 built 13 Dec on branch `usage-at-cost-rails` (not merged)._
+
 - **A1. Final usage charge when a paid plan ends.** `customer.subscription.deleted` after the free month queues `kind: "final"` for the period since the last invoice. It's charged on its own invoice, like `trial_end` (`billing-store.ts`, `usage-charges.ts`). Tests: webhook mapping, and no double charge with the last renewal.
 - **A2. Missed invoices get their own invoice.** A row found `missed` becomes `kind: "catch_up"` on a separate invoice, charged to the card on file. It's idempotent per row, like the existing items.
 - **A3. Monthly usage invoices for yearly plans.** A monthly job queues `kind: "monthly"` for organizations billed yearly. Only then can yearly plans get Phone (D1).

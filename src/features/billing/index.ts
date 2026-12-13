@@ -74,7 +74,7 @@ export type { BillingRecord } from "./billing-store";
 export { YourPlanSection } from "./your-plan-view";
 export type { YourPlanOrg } from "./your-plan-view";
 export { ReplyLimitNotice } from "./reply-limit-notice";
-export { chargeUsageAtCost } from "./usage-charges";
+export { chargeUsageAtCost, queueYearlyMonths } from "./usage-charges";
 export { TrialConversionTag } from "./trial-tag";
 export { sendTrialReminders } from "./trial-reminder-send";
 export { checkPendingFreeMonthCards } from "./card-check";
