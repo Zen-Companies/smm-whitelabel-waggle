@@ -1,4 +1,4 @@
-# Phone, self-serve: plan (12 Dec 2026, not built)
+# Phone, self-serve: plan (12 Dec 2026, decided 13 Dec, not built)
 
 **Where we are:** Phone (a business number, calls, voicemail, texting and the AI receptionist, task T82) is built but only shows for brands a staff member switches on (`src/lib/flags/brand-switch.ts`). On 12 Dec Jason asked whether its costs reach each brand's bill, so a paying customer could turn Phone on in their own Settings. The answer (`docs/zernio-coverage.md`, "Phone") is **partly**. This plan closes the gaps, then replaces the staff switch with a plan rule. Nothing here is built. Each step lists what it changes.
 
@@ -22,7 +22,19 @@
 5. **Cancelling Waggle leaves the number running.** Its rent and texting fees keep costing us.
 6. **One brand can block everyone.** Number purchases are paid from our Zernio account, so an empty balance blocks every brand.
 
-## Decisions for Jason
+## Decided (Jason, 13 Dec 2026)
+
+Jason took the recommended answer for D1–D6. D7 is still his to do.
+
+- **D1:** Solo, Team and Business can turn Phone on, including the free month. Yearly plans wait for A3. Free never gets it.
+- **D2:** owners get emails at $25, $50 and $100 a month, plus a monthly limit per brand that they can raise (default $50). At the limit, outbound texts stop and calls go to voicemail. This changes the Pricing Bible's "no limit" for Phone; the Bible gets its row in B3, when Phone opens to customers.
+- **D3:** texting registration fees pass through at cost, per brand.
+- **D4:** number rent is charged on the next renewal, like all usage. The final charge on cancel (A1) closes the gap.
+- **D5:** we absorb Zernio's tax.
+- **D6:** the number is released 14 days after the plan ends, with an email 7 days before.
+- **D7:** open. Jason funds our Zernio account (card with auto-recharge, or a prepaid balance) before C2.
+
+## Decisions as asked (12 Dec)
 
 | # | Question | Options | Recommended |
 |---|---|---|---|
