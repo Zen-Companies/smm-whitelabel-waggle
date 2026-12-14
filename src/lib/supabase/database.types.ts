@@ -3970,6 +3970,32 @@ export type Database = {
           },
         ]
       }
+      usage_charged_through: {
+        Row: {
+          through: string
+          tenant_id: string
+          updated_at: string
+        }
+        Insert: {
+          through: string
+          tenant_id: string
+          updated_at?: string
+        }
+        Update: {
+          through?: string
+          tenant_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "usage_charged_through_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: true
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       usage_charges: {
         Row: {
           amount_cents: number | null
