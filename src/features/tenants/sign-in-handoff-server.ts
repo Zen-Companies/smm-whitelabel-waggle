@@ -9,6 +9,12 @@ import {
   parseHandoffPlatform,
   type HandoffPlatform,
 } from "@/features/auth";
+
+/** Connect return links one login may make in an hour (14 Dec). */
+const CONNECT_BACK_PER_HOUR = 20;
+
+/** What a one-time sign-in link is for (14 Dec): each route redeems only its own. */
+export type HandoffPurpose = "switch" | "connect_back";
 import type { ServiceClient } from "@/lib/supabase/service";
 
 // Onboarding Fix 8 (approved 4 Dec): the server half of the one-time sign-in link (pure rules in
@@ -46,16 +52,26 @@ export async function makeSignInHandoff(
     organizationId: string | null;
     platform: HandoffPlatform;
     now: Date;
+    /** 'connect_back' (14 Dec): made at a Continue tap, used only by /auth/connect-back. */
+    purpose?: HandoffPurpose;
+    /** How long it works (default HANDOFF_TTL_MS; the connect's return: 15 minutes). */
+    ttlMs?: number;
   },
 ): Promise<MakeHandoffResult> {
+  const purpose = input.purpose ?? "switch";
   const since = new Date(input.now.getTime() - HANDOFF_WINDOW_MS).toISOString();
+  // Counted per purpose: connect taps never use up the in-app card's links.
   const { count, error: countError } = await db
     .from("sign_in_handoffs")
     .select("token_hash", { count: "exact", head: true })
     .eq("user_id", input.userId)
+    .eq("purpose", purpose)
     .gte("created_at", since);
   if (countError) throw new Error(`sign-in link count failed: ${countError.message}`);
-  if (!mayMakeHandoff(count ?? 0)) return { ok: false, reason: "limit" };
+  // A connect makes one per Continue tap (some taps only open the note first): a higher cap.
+  const allowed =
+    purpose === "connect_back" ? (count ?? 0) < CONNECT_BACK_PER_HOUR : mayMakeHandoff(count ?? 0);
+  if (!allowed) return { ok: false, reason: "limit" };
 
   const token = randomBytes(32).toString("base64url");
   const { error } = await db.from("sign_in_handoffs").insert({
@@ -63,12 +79,14 @@ export async function makeSignInHandoff(
     user_id: input.userId,
     organization_id: input.organizationId,
     platform: input.platform,
+    purpose,
     created_at: input.now.toISOString(),
-    expires_at: new Date(input.now.getTime() + HANDOFF_TTL_MS).toISOString(),
+    expires_at: new Date(input.now.getTime() + (input.ttlMs ?? HANDOFF_TTL_MS)).toISOString(),
   });
   if (error) throw new Error(`sign-in link save failed: ${error.message}`);
   await audit(db, input.organizationId, "signin_handoff_created", input.userId, {
     platform: input.platform,
+    purpose,
   });
   return { ok: true, token };
 }
@@ -81,12 +99,14 @@ export async function redeemSignInHandoff(
   db: ServiceClient,
   token: unknown,
   now: Date,
+  purpose: HandoffPurpose = "switch",
 ): Promise<{ userId: string; platform: HandoffPlatform } | null> {
   if (!isHandoffToken(token)) return null;
   const { data, error } = await db
     .from("sign_in_handoffs")
     .update({ used_at: now.toISOString() })
     .eq("token_hash", hashHandoffToken(token))
+    .eq("purpose", purpose)
     .is("used_at", null)
     .gt("expires_at", now.toISOString())
     .select("user_id, organization_id, platform, expires_at, used_at")
@@ -97,6 +117,41 @@ export async function redeemSignInHandoff(
   if (!handoffUsable({ expires_at: data.expires_at, used_at: null }, now)) return null;
   const platform = parseHandoffPlatform(data.platform);
   if (!platform) return null;
-  await audit(db, data.organization_id, "signin_handoff_used", data.user_id, { platform });
+  await audit(db, data.organization_id, "signin_handoff_used", data.user_id, { platform, purpose });
   return { userId: data.user_id, platform };
+}
+
+/**
+ * Reads a link without using it (14 Dec, the connect's return): whose it is, when it was made and
+ * for which platform, or null (unknown, used, expired, another purpose).
+ */
+export async function peekSignInHandoff(
+  db: ServiceClient,
+  token: unknown,
+  now: Date,
+  purpose: HandoffPurpose,
+): Promise<{
+  userId: string;
+  organizationId: string | null;
+  platform: HandoffPlatform;
+  createdAt: string;
+} | null> {
+  if (!isHandoffToken(token)) return null;
+  const { data, error } = await db
+    .from("sign_in_handoffs")
+    .select("user_id, organization_id, platform, created_at")
+    .eq("token_hash", hashHandoffToken(token))
+    .eq("purpose", purpose)
+    .is("used_at", null)
+    .gt("expires_at", now.toISOString())
+    .maybeSingle();
+  if (error) throw new Error(`sign-in link read failed: ${error.message}`);
+  const platform = data ? parseHandoffPlatform(data.platform) : null;
+  if (!data || !platform) return null;
+  return {
+    userId: data.user_id,
+    organizationId: data.organization_id,
+    platform,
+    createdAt: data.created_at,
+  };
 }

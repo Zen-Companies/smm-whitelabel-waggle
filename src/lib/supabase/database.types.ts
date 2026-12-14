@@ -790,6 +790,7 @@ export type Database = {
           plan: string | null
           platform: string
           platform_error: string | null
+          return_via: string | null
           returned_at: string | null
           stage: string | null
           started_at: string
@@ -828,6 +829,7 @@ export type Database = {
           plan?: string | null
           platform: string
           platform_error?: string | null
+          return_via?: string | null
           returned_at?: string | null
           stage?: string | null
           started_at?: string
@@ -865,6 +867,7 @@ export type Database = {
           plan?: string | null
           platform?: string
           platform_error?: string | null
+          return_via?: string | null
           returned_at?: string | null
           stage?: string | null
           started_at?: string
@@ -3508,6 +3511,7 @@ export type Database = {
           expires_at: string
           organization_id: string | null
           platform: string
+          purpose: string
           token_hash: string
           used_at: string | null
           user_id: string
@@ -3517,6 +3521,7 @@ export type Database = {
           expires_at: string
           organization_id?: string | null
           platform: string
+          purpose?: string
           token_hash: string
           used_at?: string | null
           user_id: string
@@ -3526,6 +3531,7 @@ export type Database = {
           expires_at?: string
           organization_id?: string | null
           platform?: string
+          purpose?: string
           token_hash?: string
           used_at?: string | null
           user_id?: string
