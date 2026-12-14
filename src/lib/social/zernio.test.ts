@@ -2544,3 +2544,142 @@ describe("ZernioSocialProvider.listLogs (staff connect trace)", () => {
     ).rejects.toBeInstanceOf(SocialProviderError);
   });
 });
+
+describe("Google listing edits (T88)", () => {
+  it("getGoogleListing reads hours, holiday hours, services and category", async () => {
+    respond = () =>
+      json({
+        title: "Ace",
+        location: { isVerified: true },
+        regularHours: {
+          periods: [
+            { openDay: "MONDAY", openTime: "08:00", closeDay: "MONDAY", closeTime: "17:00" },
+          ],
+        },
+      });
+    const l = await provider.getGoogleListing({ accountId: "acc_g" });
+    expect(l.hours).toEqual([{ day: "MONDAY", open: "08:00", close: "17:00" }]);
+    expect(captured[0].url.pathname).toBe("/api/v1/accounts/acc_g/gmb-location-details");
+    expect(captured[0].url.searchParams.get("readMask")).toBe(
+      "title,categories,regularHours,specialHours,serviceItems",
+    );
+  });
+
+  it("updateGoogleHours sends only the parts it changes in updateMask", async () => {
+    respond = () => json({ success: true });
+    await provider.updateGoogleHours({
+      accountId: "acc_g",
+      specialHours: [{ date: "2026-12-25", closed: true, open: null, close: null }],
+    });
+    expect(captured[0].method).toBe("PUT");
+    expect(captured[0].body).toEqual({
+      updateMask: "specialHours",
+      specialHours: {
+        specialHourPeriods: [
+          {
+            startDate: { year: 2026, month: 12, day: 25 },
+            endDate: { year: 2026, month: 12, day: 25 },
+            closed: true,
+          },
+        ],
+      },
+    });
+    await provider.updateGoogleHours({ accountId: "acc_g" });
+    expect(captured).toHaveLength(1);
+  });
+
+  it("replaceGoogleServices PUTs the whole list", async () => {
+    respond = () => json({ success: true, services: [] });
+    await provider.replaceGoogleServices({
+      accountId: "acc_g",
+      services: [
+        {
+          kind: "free",
+          category: "categories/gcid:plumber",
+          name: "Pipe repair",
+          description: null,
+          price: { currency: "USD", amount: 150 },
+        },
+      ],
+    });
+    expect(captured[0].method).toBe("PUT");
+    expect(captured[0].url.pathname).toBe("/api/v1/accounts/acc_g/gmb-services");
+    expect(captured[0].body).toEqual({
+      serviceItems: [
+        {
+          freeFormServiceItem: {
+            category: "categories/gcid:plumber",
+            label: { displayName: "Pipe repair" },
+          },
+          price: { currencyCode: "USD", units: "150" },
+        },
+      ],
+    });
+  });
+
+  it("photos: add from a public URL, delete by media id (a photo already gone is fine)", async () => {
+    respond = () => json({ success: true, name: "accounts/1/locations/2/media/m9" });
+    await expect(
+      provider.addGooglePhoto({
+        accountId: "acc_g",
+        url: "https://cdn.x/a.jpg",
+        category: "AT_WORK",
+      }),
+    ).resolves.toEqual({ id: "m9" });
+    expect(captured[0].body).toEqual({
+      sourceUrl: "https://cdn.x/a.jpg",
+      mediaFormat: "PHOTO",
+      category: "AT_WORK",
+    });
+
+    respond = () => json({ error: "not found" }, 404);
+    await expect(
+      provider.deleteGooglePhoto({ accountId: "acc_g", photoId: "m9" }),
+    ).resolves.toBeUndefined();
+    expect(captured[1].method).toBe("DELETE");
+    expect(captured[1].url.searchParams.get("mediaId")).toBe("m9");
+  });
+
+  it("setGoogleBookLink creates, or updates the link it's given", async () => {
+    respond = () =>
+      json({
+        success: true,
+        name: "locations/2/placeActionLinks/5",
+        uri: "https://b.x",
+        placeActionType: "APPOINTMENT",
+      });
+    await expect(
+      provider.setGoogleBookLink({ accountId: "acc_g", url: "https://b.x", type: "APPOINTMENT" }),
+    ).resolves.toEqual({
+      name: "locations/2/placeActionLinks/5",
+      url: "https://b.x",
+      type: "APPOINTMENT",
+    });
+    expect(captured[0].method).toBe("POST");
+    await provider.setGoogleBookLink({
+      accountId: "acc_g",
+      url: "https://b.x",
+      type: "APPOINTMENT",
+      name: "locations/2/placeActionLinks/5",
+    });
+    expect(captured[1].method).toBe("PATCH");
+    expect(captured[1].body).toEqual({
+      name: "locations/2/placeActionLinks/5",
+      uri: "https://b.x",
+      placeActionType: "APPOINTMENT",
+    });
+  });
+
+  it("updateGoogleAttributes sends values with the attribute mask", async () => {
+    respond = () => json({ success: true });
+    await provider.updateGoogleAttributes({
+      accountId: "acc_g",
+      values: [{ id: "has_onsite_services", value: true }],
+    });
+    expect(captured[0].url.pathname).toBe("/api/v1/accounts/acc_g/gmb-attributes");
+    expect(captured[0].body).toEqual({
+      attributes: [{ name: "has_onsite_services", valueType: "BOOL", values: [true] }],
+      attributeMask: "has_onsite_services",
+    });
+  });
+});

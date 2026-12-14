@@ -1996,6 +1996,46 @@ export type Database = {
           },
         ]
       }
+      listing_change_previews: {
+        Row: {
+          change: Json
+          client_id: string
+          created_at: string
+          created_by: string
+          expires_at: string
+          id: string
+          social_account_id: string
+          summary: string[]
+          tenant_id: string
+          used_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          change: Json
+          client_id: string
+          created_at?: string
+          created_by: string
+          expires_at: string
+          id?: string
+          social_account_id: string
+          summary: string[]
+          tenant_id: string
+          used_at?: string | null
+        }
+        Update: {
+          change?: Json
+          client_id?: string
+          created_at?: string
+          created_by?: string
+          expires_at?: string
+          id?: string
+          social_account_id?: string
+          summary?: string[]
+          tenant_id?: string
+          used_at?: string | null
+        }
+        Relationships: []
+      }
       mcp_calls: {
         Row: {
           args: Json
