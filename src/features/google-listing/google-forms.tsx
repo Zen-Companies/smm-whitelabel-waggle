@@ -1,7 +1,10 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { MenuSelect } from "@/components/ui/menu-select";
+import { Switch } from "@/components/app/switch";
+import { cn } from "cn";
 import {
   PHOTO_CATEGORIES,
   WEEKDAYS,
@@ -125,33 +128,30 @@ function DayRow({
 }) {
   const [closed, setClosed] = useState(!first);
   return (
-    <div className="flex flex-wrap items-center gap-3 text-sm">
+    <div className="flex min-h-11 flex-wrap items-center gap-3 text-sm">
       <span className="w-24 font-medium">{DAY_LABEL[day]}</span>
-      <label className="flex items-center gap-1.5">
-        <input
-          type="checkbox"
-          name={`closed-${day}`}
-          checked={closed}
-          onChange={(e) => setClosed(e.target.checked)}
-        />
-        Closed
-      </label>
-      {!closed && (
+      <OpenSwitch
+        name={`closed-${day}`}
+        closed={closed}
+        onToggle={() => setClosed((c) => !c)}
+        label={`Open on ${DAY_LABEL[day]}`}
+      />
+      {closed ? (
+        <span className="text-ink-3">Closed</span>
+      ) : (
         <>
-          <input
-            type="time"
-            className="field w-32"
+          <TimeField
             name={`open-${day}`}
-            defaultValue={first?.open ?? "09:00"}
-            aria-label={`${DAY_LABEL[day]} opens`}
+            initial={first?.open ?? "09:00"}
+            label={`${DAY_LABEL[day]} opens at`}
           />
-          <span>to</span>
-          <input
-            type="time"
-            className="field w-32"
+          <span aria-hidden className="text-ink-3">
+            –
+          </span>
+          <TimeField
             name={`close-${day}`}
-            defaultValue={first?.close === "24:00" ? "00:00" : (first?.close ?? "17:00")}
-            aria-label={`${DAY_LABEL[day]} closes`}
+            initial={first?.close === "24:00" ? "00:00" : (first?.close ?? "17:00")}
+            label={`${DAY_LABEL[day]} closes at`}
           />
           {split && (
             <span className="meta">Google has a second opening this day; saving keeps one.</span>
@@ -182,54 +182,176 @@ export function HolidayForm({ accountId, days }: { accountId: string; days: Spec
 
 function HolidayRow({ i, day }: { i: number; day?: SpecialDay }) {
   const [closed, setClosed] = useState(day ? day.closed : true);
+  const [removed, setRemoved] = useState(false);
   return (
-    <div className="flex flex-wrap items-center gap-3 text-sm">
+    <div className="flex min-h-11 flex-wrap items-center gap-3 text-sm">
       <input type="hidden" name={`row-${i}`} value="1" />
-      <input
-        type="date"
-        className="field w-44"
-        name={`date-${i}`}
-        defaultValue={day?.date}
-        aria-label="Date"
-      />
-      <label className="flex items-center gap-1.5">
+      <div className={cn("flex flex-wrap items-center gap-3", removed && "opacity-40")}>
         <input
-          type="checkbox"
-          name={`closed-${i}`}
-          checked={closed}
-          onChange={(e) => setClosed(e.target.checked)}
+          type="date"
+          className="field w-44"
+          name={`date-${i}`}
+          defaultValue={day?.date}
+          aria-label="Date"
+          disabled={removed}
         />
-        Closed
-      </label>
-      {!closed && (
-        <>
-          <input
-            type="time"
-            className="field w-32"
-            name={`open-${i}`}
-            defaultValue={day?.open ?? "10:00"}
-            aria-label="Opens"
-          />
-          <span>to</span>
-          <input
-            type="time"
-            className="field w-32"
-            name={`close-${i}`}
-            defaultValue={day?.close ?? "14:00"}
-            aria-label="Closes"
-          />
-        </>
-      )}
-      {day && (
-        <label className="text-ink-2 flex items-center gap-1.5">
-          <input type="checkbox" name={`remove-${i}`} /> Remove
-        </label>
-      )}
+        <OpenSwitch
+          name={`closed-${i}`}
+          closed={closed}
+          onToggle={() => setClosed((c) => !c)}
+          label="Open that day"
+          disabled={removed}
+        />
+        {closed ? (
+          <span className="text-ink-3">Closed</span>
+        ) : (
+          <>
+            <TimeField name={`open-${i}`} initial={day?.open ?? "10:00"} label="Opens at" />
+            <span aria-hidden className="text-ink-3">
+              –
+            </span>
+            <TimeField name={`close-${i}`} initial={day?.close ?? "14:00"} label="Closes at" />
+          </>
+        )}
+      </div>
+      {day && <RemoveToggle name={`remove-${i}`} removed={removed} onToggle={setRemoved} />}
     </div>
   );
 }
 
 const priceText = (s: ListingService) => (s.price ? String(s.price.amount) : "");
+
+function ServiceRow({ i, service: s }: { i: number; service: ListingService }) {
+  const [removed, setRemoved] = useState(false);
+  return (
+    <div className="flex min-h-11 flex-wrap items-center gap-2 text-sm">
+      <input type="hidden" name={`row-${i}`} value="1" />
+      <div className={cn("flex flex-wrap items-center gap-2", removed && "opacity-40")}>
+        {s.kind === "structured" ? (
+          <>
+            <input type="hidden" name={`type-${i}`} value={s.serviceTypeId} />
+            <span className={cn("w-64 font-medium", removed && "line-through")}>
+              {serviceTypeLabel(s.serviceTypeId)}
+            </span>
+          </>
+        ) : (
+          <>
+            <input
+              className="field w-64"
+              name={`name-${i}`}
+              defaultValue={s.name}
+              maxLength={140}
+              aria-label="Service"
+              readOnly={removed}
+            />
+            <input
+              className="field w-72"
+              name={`description-${i}`}
+              defaultValue={s.description ?? ""}
+              maxLength={300}
+              placeholder="Description (optional)"
+              aria-label="Description"
+              readOnly={removed}
+            />
+          </>
+        )}
+        <input
+          className="field w-28"
+          name={`price-${i}`}
+          defaultValue={priceText(s)}
+          placeholder="Price"
+          inputMode="decimal"
+          aria-label="Price"
+          readOnly={removed}
+        />
+      </div>
+      <RemoveToggle name={`remove-${i}`} removed={removed} onToggle={setRemoved} />
+    </div>
+  );
+}
+
+/** Open or closed, as the setup week editor (design v3 "Switches"): on = open. `closed-…` is
+ * "on" when closed, the form shape the parser reads. */
+function OpenSwitch({
+  name,
+  closed,
+  onToggle,
+  label,
+  disabled,
+}: {
+  name: string;
+  closed: boolean;
+  onToggle: () => void;
+  label: string;
+  disabled?: boolean;
+}) {
+  return (
+    <>
+      {closed && <input type="hidden" name={name} value="on" />}
+      <Switch type="button" on={!closed} label={label} onClick={onToggle} disabled={disabled} />
+    </>
+  );
+}
+
+/** Pure: "09:00" → minutes; "24:00" or junk → 0 (midnight). */
+function minutesOf(hhmm: string): number {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm);
+  return m ? (Number(m[1]) * 60 + Number(m[2])) % (24 * 60) : 0;
+}
+const hhmmOf = (m: number) =>
+  `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+/** As a clock shows it: "9:00 AM", "12:30 PM" (as the setup week editor). */
+function clockLabel(m: number): string {
+  const h = Math.floor(m / 60) % 24;
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${String(m % 60).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+}
+const HALF_HOURS = Array.from({ length: 48 }, (_, i) => ({
+  value: i * 30,
+  label: clockLabel(i * 30),
+}));
+
+/** A time in Waggle's own dropdown, every half hour (never the browser's time box, 2 Dec);
+ * a time Google has off the half hour stays in the list. Posts HH:MM. */
+function TimeField({ name, initial, label }: { name: string; initial: string; label: string }) {
+  const [value, setValue] = useState(() => minutesOf(initial));
+  const options =
+    value % 30 === 0
+      ? HALF_HOURS
+      : [...HALF_HOURS, { value, label: clockLabel(value) }].sort((a, b) => a.value - b.value);
+  return (
+    <>
+      <input type="hidden" name={name} value={hhmmOf(value)} />
+      <MenuSelect
+        value={value}
+        options={options}
+        onChange={setValue}
+        label={label}
+        className="w-[6.5rem] tabular-nums"
+      />
+    </>
+  );
+}
+
+/** A quiet "Remove" (no checkbox, design.md §4): the row dims, and "Undo" brings it back. */
+function RemoveToggle({
+  name,
+  removed,
+  onToggle,
+}: {
+  name: string;
+  removed: boolean;
+  onToggle: (removed: boolean) => void;
+}) {
+  return (
+    <>
+      {removed && <input type="hidden" name={name} value="on" />}
+      <Button type="button" variant="quiet" onClick={() => onToggle(!removed)}>
+        {removed ? "Undo" : "Remove"}
+      </Button>
+    </>
+  );
+}
 
 export function ServicesForm({
   accountId,
@@ -246,44 +368,7 @@ export function ServicesForm({
       </p>
       <div className="grid gap-3">
         {services.map((s, i) => (
-          <div key={i} className="flex flex-wrap items-center gap-2 text-sm">
-            <input type="hidden" name={`row-${i}`} value="1" />
-            {s.kind === "structured" ? (
-              <>
-                <input type="hidden" name={`type-${i}`} value={s.serviceTypeId} />
-                <span className="w-64 font-medium">{serviceTypeLabel(s.serviceTypeId)}</span>
-              </>
-            ) : (
-              <>
-                <input
-                  className="field w-64"
-                  name={`name-${i}`}
-                  defaultValue={s.name}
-                  maxLength={140}
-                  aria-label="Service"
-                />
-                <input
-                  className="field w-72"
-                  name={`description-${i}`}
-                  defaultValue={s.description ?? ""}
-                  maxLength={300}
-                  placeholder="Description (optional)"
-                  aria-label="Description"
-                />
-              </>
-            )}
-            <input
-              className="field w-28"
-              name={`price-${i}`}
-              defaultValue={priceText(s)}
-              placeholder="Price"
-              inputMode="decimal"
-              aria-label="Price"
-            />
-            <label className="text-ink-2 flex items-center gap-1.5">
-              <input type="checkbox" name={`remove-${i}`} /> Remove
-            </label>
-          </div>
+          <ServiceRow key={i} i={i} service={s} />
         ))}
         {Array.from({ length: extra }, (_, k) => {
           const i = services.length + k;
@@ -335,23 +420,40 @@ export function AttributesForm({
     <ListingEdit accountId={accountId} part="attributes">
       <div className="grid gap-2 sm:grid-cols-2">
         {attributes.map((a) => (
-          <label key={a.id} className="flex items-center justify-between gap-3 text-sm">
-            <span>{a.label}</span>
-            <select
-              className="field w-28"
-              name={`attr-${a.id}`}
-              defaultValue={a.value === null ? "" : a.value ? "yes" : "no"}
-            >
-              <option value="">Not set</option>
-              <option value="yes">Yes</option>
-              <option value="no">No</option>
-            </select>
-          </label>
+          <AttributeField key={a.id} attribute={a} />
         ))}
       </div>
     </ListingEdit>
   );
 }
+
+const ATTRIBUTE_OPTIONS = [
+  { value: "", label: "Not set" },
+  { value: "yes", label: "Yes" },
+  { value: "no", label: "No" },
+] as const;
+
+/** One yes/no fact, in Waggle's own dropdown; the hidden input carries it in the form. */
+function AttributeField({ attribute }: { attribute: ListingAttribute }) {
+  const [value, setValue] = useState<"" | "yes" | "no">(
+    attribute.value === null ? "" : attribute.value ? "yes" : "no",
+  );
+  return (
+    <div className="flex items-center justify-between gap-3 text-sm">
+      <span>{attribute.label}</span>
+      <input type="hidden" name={`attr-${attribute.id}`} value={value} />
+      <MenuSelect
+        value={value}
+        options={ATTRIBUTE_OPTIONS}
+        onChange={setValue}
+        label={attribute.label}
+        className="w-28"
+      />
+    </div>
+  );
+}
+
+const PHOTO_OPTIONS = PHOTO_CATEGORIES.map((c) => ({ value: c, label: PHOTO_LABEL[c] }));
 
 export function BookForm({ accountId, url }: { accountId: string; url: string | null }) {
   return (
@@ -375,10 +477,14 @@ export function AddPhotoForm({ accountId }: { accountId: string }) {
   const [url, setUrl] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [fileName, setFileName] = useState<string | null>(null);
+  const [category, setCategory] = useState<(typeof PHOTO_CATEGORIES)[number]>("AT_WORK");
+  const input = useRef<HTMLInputElement>(null);
   async function pick(file: File | undefined) {
     setProblem(null);
     setUrl("");
     if (!file) return;
+    setFileName(file.name);
     setBusy(true);
     const signed = await preparePhotoUpload({ type: file.type as "image/jpeg", size: file.size });
     if ("error" in signed) {
@@ -399,23 +505,34 @@ export function AddPhotoForm({ accountId }: { accountId: string }) {
       <input type="hidden" name="url" value={url} />
       <div className="flex flex-wrap items-center gap-3 text-sm">
         <input
+          ref={input}
           type="file"
           accept="image/jpeg,image/png"
-          onChange={(e) => pick(e.target.files?.[0])}
-          aria-label="Photo"
+          className="sr-only"
+          tabIndex={-1}
+          aria-hidden
+          onChange={(e) => {
+            pick(e.target.files?.[0]);
+            e.target.value = "";
+          }}
         />
-        <select
-          className="field w-40"
-          name="category"
-          defaultValue="AT_WORK"
-          aria-label="Where it shows"
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={busy}
+          onClick={() => input.current?.click()}
         >
-          {PHOTO_CATEGORIES.map((c) => (
-            <option key={c} value={c}>
-              {PHOTO_LABEL[c]}
-            </option>
-          ))}
-        </select>
+          {fileName ? "Choose another photo" : "Choose a photo"}
+        </Button>
+        {fileName && <span className="meta max-w-48 truncate">{fileName}</span>}
+        <input type="hidden" name="category" value={category} />
+        <MenuSelect
+          value={category}
+          options={PHOTO_OPTIONS}
+          onChange={setCategory}
+          label="Where it shows"
+          className="w-40"
+        />
         <input
           className="field w-64"
           name="description"
