@@ -3,9 +3,16 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ cookies: vi.fn(), headers: vi.fn() }));
 vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }));
+const later: Array<() => Promise<void>> = [];
+vi.mock("next/server", () => ({ after: (fn: () => Promise<void>) => later.push(fn) }));
+const trackConversion = vi.fn(async () => {});
+vi.mock("@/lib/social", () => ({ getSocialProvider: () => ({ trackConversion }) }));
+
+import { cookies, headers } from "next/headers";
 
 import {
   buildServerConversion,
+  sendServerConversion,
   clientIp,
   cookieValue,
   visitorOptsOut,
@@ -109,5 +116,26 @@ describe("helpers", () => {
   it("treats Global Privacy Control as an opt-out", () => {
     expect(visitorOptsOut({ cookieHeader: "", gpc: "1" })).toBe(true);
     expect(visitorOptsOut({ cookieHeader: "", gpc: null })).toBe(false);
+  });
+});
+
+describe("sendServerConversion (review fix, 15 Dec)", () => {
+  it("reads the visitor now and sends after the response, never holding it up", async () => {
+    vi.mocked(headers).mockResolvedValue(
+      new Headers({ host: "app.gowaggle.ai", "user-agent": "UA" }) as never,
+    );
+    vi.mocked(cookies).mockResolvedValue({ getAll: () => [] } as never);
+    vi.stubEnv("ZERNIO_CONVERSIONS_PROFILE_ID", "prof_1");
+    await sendServerConversion({
+      event: "CompleteRegistration",
+      key: "user-1",
+      userId: "user-1",
+      email: "a@b.co",
+    });
+    expect(trackConversion).not.toHaveBeenCalled();
+    expect(later).toHaveLength(1);
+    await later[0]!();
+    expect(trackConversion).toHaveBeenCalledTimes(1);
+    vi.unstubAllEnvs();
   });
 });

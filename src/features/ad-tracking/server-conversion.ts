@@ -1,5 +1,6 @@
 import "server-only";
 import { cookies, headers } from "next/headers";
+import { after } from "next/server";
 import * as Sentry from "@sentry/nextjs";
 import { getSocialProvider, type ServerConversion } from "@/lib/social";
 import { conversionEventId, cookieOptsOut, LIVE_HOSTS, type ConversionEvent } from "./tags";
@@ -115,16 +116,24 @@ export function buildServerConversion(
   };
 }
 
-/** A conversion call never holds a signup or a checkout up for longer than this. */
+/** The longest a conversion call may take (it runs after the response). */
 const SEND_TIMEOUT_MS = 4_000;
 
 /**
- * Sends one conversion from the server, in the visitor's own request (it reads their cookies and
- * headers). Never throws: a failed send is reported and the signup or checkout carries on.
+ * Sends one conversion from the server. The visitor's cookies and headers are read now, in their
+ * own request; the call to Zernio runs after the response (`after`), so a slow or failing send
+ * never holds a signup, a checkout or the page after Stripe up (review fix, 15 Dec). Never throws:
+ * a failed send is reported and the signup or checkout carries on.
  */
 export async function sendServerConversion(
   input: Omit<ServerConversionInput, "now">,
 ): Promise<void> {
+  const report = (error: unknown) =>
+    // Ids only, never the email (rule 10).
+    Sentry.captureException(error, {
+      tags: { area: "ad-tracking", event: input.event },
+      extra: { key: input.key },
+    });
   try {
     const [h, jar] = await Promise.all([headers(), cookies()]);
     const conversion = buildServerConversion(
@@ -145,15 +154,17 @@ export async function sendServerConversion(
       },
     );
     if (!conversion) return;
-    await getSocialProvider().trackConversion({
-      ...conversion,
-      signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+    after(async () => {
+      try {
+        await getSocialProvider().trackConversion({
+          ...conversion,
+          signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+        });
+      } catch (error) {
+        report(error);
+      }
     });
   } catch (error) {
-    // Ids only, never the email (rule 10).
-    Sentry.captureException(error, {
-      tags: { area: "ad-tracking", event: input.event },
-      extra: { key: input.key },
-    });
+    report(error);
   }
 }
