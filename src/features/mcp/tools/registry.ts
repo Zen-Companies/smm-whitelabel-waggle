@@ -1,5 +1,6 @@
 import { CONTENT_TOOLS } from "./content";
 import type { McpTool } from "./define";
+import { GOOGLE_LISTING_TOOLS } from "./google-listing";
 import { INBOX_TOOLS } from "./inbox";
 import { POST_CHANGE_TOOLS } from "./post-changes";
 import { POSTING_TOOLS } from "./posting";
@@ -18,6 +19,7 @@ export const TOOLS: readonly McpTool[] = [
   ...TEACH_LEAD_TOOLS,
   ...WEEK_TOOLS,
   ...SETUP_TOOLS,
+  ...GOOGLE_LISTING_TOOLS,
 ];
 
 export const toolByName = (name: string) => TOOLS.find((t) => t.name === name);
