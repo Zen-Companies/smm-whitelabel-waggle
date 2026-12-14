@@ -1,8 +1,7 @@
 import * as Sentry from "@sentry/nextjs";
 import { NextResponse, type NextRequest } from "next/server";
 import { HANDOFF_FAILED_PATH, handoffLanding } from "@/features/auth";
-import { setupTenantForUser, redeemSignInHandoff } from "@/features/tenants";
-import { createServerSupabase } from "@/lib/supabase/server";
+import { redeemSignInHandoff, signInAsUser } from "@/features/tenants";
 import { getServiceClient } from "@/lib/supabase/service";
 import { siteUrl } from "../site-url";
 
@@ -22,26 +21,7 @@ export async function GET(request: NextRequest) {
       new Date(),
     );
     if (!handoff) return failed();
-
-    const { data: found } = await db.auth.admin.getUserById(handoff.userId);
-    const email = found.user?.email;
-    if (!email) return failed();
-    const { data: link, error: linkError } = await db.auth.admin.generateLink({
-      type: "magiclink",
-      email,
-    });
-    if (linkError || !link.properties?.hashed_token) return failed();
-
-    const supabase = await createServerSupabase();
-    const { data, error } = await supabase.auth.verifyOtp({
-      token_hash: link.properties.hashed_token,
-      type: "magiclink",
-    });
-    if (error || !data.user || data.user.id !== handoff.userId) {
-      await supabase.auth.signOut();
-      return failed();
-    }
-    await setupTenantForUser(data.user);
+    if (!(await signInAsUser(db, handoff.userId))) return failed();
     return NextResponse.redirect(siteUrl(request, handoffLanding(handoff.platform)));
   } catch (e) {
     Sentry.captureException(e, { extra: { step: "signin_handoff" } });

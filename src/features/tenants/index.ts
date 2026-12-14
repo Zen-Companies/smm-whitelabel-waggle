@@ -34,4 +34,10 @@ export {
   sendFirstAlertUnconfirmed,
 } from "./email-confirm";
 export { prefillEmail } from "./existing-login";
-export { makeSignInHandoff, redeemSignInHandoff } from "./sign-in-handoff-server";
+export {
+  makeSignInHandoff,
+  peekSignInHandoff,
+  redeemSignInHandoff,
+} from "./sign-in-handoff-server";
+export type { HandoffPurpose } from "./sign-in-handoff-server";
+export { signInAsUser } from "./sign-in-as";

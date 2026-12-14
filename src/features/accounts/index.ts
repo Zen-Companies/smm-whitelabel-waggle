@@ -91,3 +91,14 @@ export {
 } from "./facebook-page-server";
 export { connectFacebookPage } from "./facebook-page-actions";
 export { FacebookPagePicker } from "./facebook-page-picker";
+// Back from Instagram on a phone (approved 14 Dec): the return page that works signed out.
+export {
+  backPlatform,
+  backSucceeded,
+  CONNECT_BACK_PATH,
+  forwardHref,
+  safeBackTarget,
+  signedInVia,
+} from "./connect-back";
+export { accountArrived, recordReturnVia } from "./connect-back-store";
+export { ConnectBackView } from "./connect-back-view";
