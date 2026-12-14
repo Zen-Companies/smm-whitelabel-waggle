@@ -78,10 +78,12 @@ import {
   type ProviderLog,
   type ProviderLogType,
   type ProviderUsage,
+  type ServerConversion,
   type SocialPlatform,
   type SocialProvider,
   type TargetExtras,
   type IntegrationKind,
+  type CallOptions,
 } from "./types";
 import { conversationsAccessIssue, conversationsMetaSchema } from "./dm-access";
 import { connectBranding } from "./whitelabel";
@@ -4935,6 +4937,19 @@ export class ZernioSocialProvider implements SocialProvider {
         );
       }),
     );
+  }
+
+  async trackConversion(input: ServerConversion & CallOptions): Promise<void> {
+    const { signal, profileId, testCode, ...event } = input;
+    await this.raw("trackConversion", "/v1/events", z.unknown(), {
+      method: "POST",
+      body: {
+        profileId,
+        ...(testCode ? { testCode } : {}),
+        events: [{ ...event, actionSource: "web" }],
+      },
+      signal,
+    });
   }
 
   async ping(): Promise<void> {

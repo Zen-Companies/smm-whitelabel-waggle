@@ -192,6 +192,7 @@ export function fakeZernio() {
     getUsageByProfile: notImplemented,
     disconnectAccount: notImplemented,
     deleteProfile: notImplemented,
+    trackConversion: notImplemented,
   };
   return {
     provider,

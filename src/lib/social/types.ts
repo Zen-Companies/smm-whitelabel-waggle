@@ -1850,6 +1850,12 @@ export interface SocialProvider {
   ): Promise<ProviderConversation[]>;
   /** `GET /v1/usage?range=cycle&groupBy=profile`; null where usage isn't available (mock). */
   getUsageByProfile(input?: CallOptions): Promise<ProviderUsage | null>;
+  /**
+   * One conversion for the ad platforms, sent from the server (14 Dec): Zernio forwards it to the
+   * destinations linked on the profile (Meta's Conversions API for Waggle's own ads). Email and
+   * ids go in plain text; Zernio hashes them before they leave it.
+   */
+  trackConversion(input: ServerConversion & CallOptions): Promise<void>;
   /** A cheap read (list one profile). Throws like any call; used to see whether a pause ended. */
   ping(): Promise<void>;
 }
@@ -1859,6 +1865,28 @@ export interface ProviderErrorInfo {
   body: string | null;
   helpUrl: string | null;
   steps: string[];
+}
+
+/** A conversion sent server to server (docs.zernio.com: POST /v1/events). */
+export interface ServerConversion {
+  profileId: string;
+  eventName: "CompleteRegistration" | "StartTrial" | "Subscribe";
+  /** The same id the browser tag sends, so the ad platform counts the conversion once. */
+  eventId: string;
+  /** Unix seconds. */
+  eventTime: number;
+  sourceUrl: string;
+  value?: number;
+  currency?: string;
+  user: {
+    email?: string;
+    externalId: string;
+    ipAddress?: string;
+    userAgent?: string;
+    clickIds?: { fbc?: string; fbp?: string; ttclid?: string; ttp?: string };
+  };
+  /** A platform test code: the event shows under the platform's test events and isn't counted. */
+  testCode?: string;
 }
 
 export class SocialProviderError extends Error {
