@@ -75,9 +75,19 @@ describe("buildServerConversion", () => {
   });
 
   it("sends nothing off the live app", () => {
-    for (const host of ["staging.gowaggle.ai", "localhost:3000", null]) {
+    for (const host of ["hive-723mp4.gowaggle.ai", "localhost:3000", null]) {
       expect(buildServerConversion(signup, { ...live, host }, env)).toBeNull();
     }
+  });
+
+  it("off the live app (staging), sends only with a test code, so nothing is counted", () => {
+    const staging = { ...live, host: "hive-723mp4.gowaggle.ai" };
+    expect(
+      buildServerConversion(signup, staging, { profileId: "prof_1", testCode: "TEST123" }),
+    ).toMatchObject({ testCode: "TEST123", sourceUrl: "https://hive-723mp4.gowaggle.ai/signup" });
+    expect(
+      buildServerConversion(signup, { ...staging, host: null }, { ...env, testCode: "TEST123" }),
+    ).toBeNull();
   });
 
   it("sends nothing for a visitor who opted out", () => {

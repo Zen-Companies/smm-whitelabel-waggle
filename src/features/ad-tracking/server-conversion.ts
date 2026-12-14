@@ -69,7 +69,7 @@ export interface ServerConversionInput {
 
 /**
  * Pure: the conversion to send, or null when it must not be sent (no profile configured, not the
- * live app, or the visitor opted out).
+ * live app without a test code, or the visitor opted out).
  */
 export function buildServerConversion(
   input: ServerConversionInput,
@@ -79,7 +79,10 @@ export function buildServerConversion(
   const profileId = env.profileId?.trim();
   if (!profileId) return null;
   const host = req.host?.split(":")[0]?.toLowerCase() ?? "";
-  if (!LIVE_HOSTS.includes(host)) return null;
+  const testCode = env.testCode?.trim();
+  // Off the live app (staging) only with a test code (15 Dec): the ad platform shows a test event
+  // under Test events and never counts it, so staging can be checked without adding sign-ups.
+  if (!host || (!LIVE_HOSTS.includes(host) && !testCode)) return null;
   if (visitorOptsOut(req)) return null;
   const clickIds = Object.fromEntries(
     (
@@ -112,7 +115,7 @@ export function buildServerConversion(
       ...(userAgent ? { userAgent } : {}),
       ...(Object.keys(clickIds).length ? { clickIds } : {}),
     },
-    ...(env.testCode?.trim() ? { testCode: env.testCode.trim() } : {}),
+    ...(testCode ? { testCode } : {}),
   };
 }
 
