@@ -3,7 +3,20 @@ import { getSocialProvider } from "@/lib/social";
 import { getServiceClient } from "@/lib/supabase/service";
 import { storedTrialDays } from "./plans";
 import { usageParts, usageWindow, usd, type UsagePart } from "./usage-at-cost";
+import { currentYearlyMonth } from "./usage-windows";
 import type { BillingRecord } from "./billing-store";
+
+/**
+ * A yearly plan's usage is charged every month (T89 A3; owner, 14 Dec): the card shows this month
+ * and when it's charged, not the whole year. Null for anything else.
+ */
+function yearlyMonth(bill: BillingRecord, now: Date): { start: Date; end: Date } | null {
+  if (bill.status === "trialing" || bill.billing_interval !== "year" || !bill.current_period_end) {
+    return null;
+  }
+  const m = currentYearlyMonth(new Date(bill.current_period_end), now);
+  return m ? { start: new Date(m.start * 1000), end: new Date(m.end * 1000) } : null;
+}
 
 /** The start of the cycle Stripe is in now: the trial's first day, else a month or year back. */
 function cycleStart(bill: BillingRecord): Date | null {
@@ -24,9 +37,10 @@ function cycleStart(bill: BillingRecord): Date | null {
  * report on each visit; shown only when there's something to show.
  */
 export async function UsageAtCostCard({ orgId, bill }: { orgId: string; bill: BillingRecord }) {
-  const start = cycleStart(bill);
-  if (!start) return null;
   const now = new Date();
+  const month = yearlyMonth(bill, now);
+  const start = month?.start ?? cycleStart(bill);
+  if (!start) return null;
   const db = getServiceClient();
   const { data: tenants } = await db
     .from("tenants")
@@ -51,7 +65,11 @@ export async function UsageAtCostCard({ orgId, bill }: { orgId: string; bill: Bi
   }
   if (!rows.length && !unavailable) return null;
   const total = rows.reduce((n, r) => n + r.cents, 0);
-  const due = bill.status === "trialing" ? bill.trial_ends_at : bill.current_period_end;
+  const due = month
+    ? month.end.toISOString()
+    : bill.status === "trialing"
+      ? bill.trial_ends_at
+      : bill.current_period_end;
   const dueText = due
     ? new Date(due).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })
     : null;
@@ -74,7 +92,9 @@ export async function UsageAtCostCard({ orgId, bill }: { orgId: string; bill: Bi
           )}
           <div className="border-line contents font-semibold">
             <dt className="border-line border-t pt-1.5">
-              This billing cycle so far{dueText ? `, charged ${dueText} with your plan` : ""}
+              {month
+                ? `This month so far${dueText ? `, charged ${dueText}` : ""}`
+                : `This billing cycle so far${dueText ? `, charged ${dueText} with your plan` : ""}`}
             </dt>
             <dd className="border-line border-t pt-1.5">{usd(total)}</dd>
           </div>

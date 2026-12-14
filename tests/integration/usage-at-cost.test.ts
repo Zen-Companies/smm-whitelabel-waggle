@@ -15,9 +15,16 @@ const tenantIds: string[] = [];
 let orgId: string;
 const customer = `cus_test_${Date.now()}`;
 
-type Item = { invoice: string; amount: number; description: string; key: string };
+type Item = {
+  invoice: string;
+  amount: number;
+  description: string;
+  key: string;
+  metadata: Record<string, string>;
+};
 
-function fakeStripe(status: "draft" | "open") {
+function fakeStripe(status: "draft" | "open", opts: { failItems?: number } = {}) {
+  let failItems = opts.failItems ?? 0;
   const items: Item[] = [];
   const seen = new Set<string>();
   const own = new Map<string, { id: string; status: string; description: string }>();
@@ -41,15 +48,30 @@ function fakeStripe(status: "draft" | "open") {
     },
     invoiceItems: {
       create: async (
-        body: { invoice: string; amount: number; description: string },
+        body: {
+          invoice: string;
+          amount: number;
+          description: string;
+          metadata: Record<string, string>;
+        },
         opts: { idempotencyKey: string },
       ) => {
+        if (failItems > 0) {
+          failItems--;
+          throw new Error("stripe is down");
+        }
         if (!seen.has(opts.idempotencyKey)) {
           seen.add(opts.idempotencyKey);
           items.push({ ...body, key: opts.idempotencyKey });
         }
         return { id: `ii_${items.length}` };
       },
+      list: async () => ({
+        data: items.map((i) => ({
+          invoice: i.invoice,
+          metadata: (i as unknown as { metadata: Record<string, string> }).metadata,
+        })),
+      }),
     },
   } as unknown as Stripe;
   return { stripe, items, own, paid };
@@ -185,7 +207,7 @@ const subscriptionDeleted = (over: Record<string, unknown>) =>
   }) as unknown as Stripe.Event;
 
 describe("usage at cost when a paid plan ends (T89 A1)", () => {
-  it("charges the last period up to the cancel on its own invoice", async () => {
+  it("charges everything since the last charge, up to the cancel, on its own invoice", async () => {
     await applyStripeEvent(
       db,
       subscriptionDeleted({ ended_at: Math.floor(Date.UTC(2027, 1, 20) / 1000) }),
@@ -205,14 +227,18 @@ describe("usage at cost when a paid plan ends (T89 A1)", () => {
     const r = await chargeUsageAtCost({ db, stripe, social: () => social });
     expect(r.added).toBe(1);
     expect(items[0]).toMatchObject({ amount: 450 });
+    // Charged through Jan 11 (the finalized renewal); nothing charged Jan 12 – Feb 11 (no renewal
+    // in this test), so the final charge covers it too, up to the day before it ended at midnight.
+    expect(items[0]!.description).toContain("Jan 12 – Feb 19");
     expect([...own.values()][0]!.description).toBe("Usage at cost since your last bill");
     expect(paid).toHaveLength(1);
   });
 });
 
 describe("usage at cost every month on a yearly plan (T89 A3)", () => {
-  it("charges finished months, then the renewal only for what's left", async () => {
+  it("charges the latest month with everything since the last charge, then the renewal", async () => {
     await db.from("usage_charges").delete().eq("organization_id", orgId);
+    await db.from("usage_charged_through").delete().in("tenant_id", tenantIds);
     await db
       .from("org_billing")
       .update({
@@ -221,16 +247,19 @@ describe("usage at cost every month on a yearly plan (T89 A3)", () => {
         current_period_end: "2027-06-01T00:00:00Z",
       })
       .eq("organization_id", orgId);
-    expect(await queueYearlyMonths(db, new Date("2026-08-15T00:00:00Z"))).toBe(2);
+    // Two months in: one row, never a burst of one charge per month.
+    expect(await queueYearlyMonths(db, new Date("2026-08-15T00:00:00Z"))).toBe(1);
     expect(await queueYearlyMonths(db, new Date("2026-08-15T00:00:00Z"))).toBe(0);
     const { stripe, items } = fakeStripe("draft");
     const r = await chargeUsageAtCost({ db, stripe, social: () => social });
-    expect(r.added).toBe(2);
-    expect(items).toHaveLength(2);
+    expect(r.added).toBe(1);
+    expect(items).toHaveLength(1);
+    expect(items[0]!.description).toContain("Jun 1 – Jul 31");
 
-    // All eleven months settled, then the yearly renewal covers only the twelfth.
-    await queueYearlyMonths(db, new Date("2027-06-01T00:00:00Z"));
+    // Ten months later: the latest month's charge covers everything since, once.
+    await queueYearlyMonths(db, new Date("2027-05-15T00:00:00Z"));
     await chargeUsageAtCost({ db, stripe, social: () => social });
+    expect(items.at(-1)!.description).toContain("Aug 1 – Apr 30");
     await applyStripeEvent(
       db,
       invoiceCreated(
@@ -243,6 +272,72 @@ describe("usage at cost every month on a yearly plan (T89 A3)", () => {
     const last = items.at(-1)!;
     expect(last.invoice).toBe("in_usage_year");
     expect(last.description).toContain("May 1 – May 31");
-    expect(items).toHaveLength(12);
+    expect(items).toHaveLength(3);
+  });
+});
+
+describe("usage at cost when Stripe fails (charged through, 14 Dec)", () => {
+  const through = async () =>
+    (
+      await db
+        .from("usage_charged_through")
+        .select("through")
+        .eq("tenant_id", tenantIds[0]!)
+        .maybeSingle()
+    ).data?.through ?? null;
+
+  it("a retry charges the same days and amount, once", async () => {
+    await db.from("usage_charges").delete().eq("organization_id", orgId);
+    await db
+      .from("usage_charged_through")
+      .upsert({ tenant_id: tenantIds[0]!, through: "2027-07-11" });
+    await applyStripeEvent(
+      db,
+      invoiceCreated(
+        "in_usage_retry",
+        Math.floor(Date.UTC(2027, 6, 12, 8) / 1000),
+        Math.floor(Date.UTC(2027, 7, 12, 8) / 1000),
+      ),
+    );
+    const { stripe, items } = fakeStripe("draft", { failItems: 1 });
+    const r1 = await chargeUsageAtCost({ db, stripe, social: () => social });
+    expect(r1.added).toBe(0);
+    expect(await through()).toBe("2027-08-11");
+    const r2 = await chargeUsageAtCost({ db, stripe, social: () => social });
+    expect(r2.added).toBe(1);
+    expect(items).toHaveLength(1);
+    // Renewals at 08:00 on the 12th: Jul 12 – Aug 11. Aug 12 belongs to the next one.
+    expect(items[0]!.description).toContain("Jul 12 – Aug 11");
+  });
+
+  it("after 20 hours of failing, gives the days back so the next charge covers them", async () => {
+    await db.from("usage_charges").delete().eq("organization_id", orgId);
+    await db
+      .from("usage_charged_through")
+      .upsert({ tenant_id: tenantIds[0]!, through: "2027-08-11" });
+    await applyStripeEvent(
+      db,
+      invoiceCreated(
+        "in_usage_fail",
+        Math.floor(Date.UTC(2027, 7, 12, 8) / 1000),
+        Math.floor(Date.UTC(2027, 8, 12, 8) / 1000),
+      ),
+    );
+    const { stripe } = fakeStripe("draft", { failItems: 1 });
+    await chargeUsageAtCost({ db, stripe, social: () => social });
+    expect(await through()).toBe("2027-09-11");
+    await db
+      .from("usage_charges")
+      .update({ created_at: new Date(Date.now() - 21 * 60 * 60_000).toISOString() })
+      .eq("stripe_invoice_id", "in_usage_fail");
+    const failing = fakeStripe("draft", { failItems: 5 });
+    await chargeUsageAtCost({ db, stripe: failing.stripe, social: () => social });
+    const { data: row } = await db
+      .from("usage_charges")
+      .select("status")
+      .eq("stripe_invoice_id", "in_usage_fail")
+      .single();
+    expect(row!.status).toBe("failed");
+    expect(await through()).toBe("2027-08-11");
   });
 });

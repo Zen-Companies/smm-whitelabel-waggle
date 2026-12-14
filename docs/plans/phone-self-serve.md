@@ -52,10 +52,10 @@ Order: safety rails first (they help usage at cost for every platform, not only 
 
 ### A. Safety rails (no change customers see)
 
-_A1–A3 built 13 Dec on branch `usage-at-cost-rails` (not merged)._
+_A1–A3 built 13 Dec on branch `usage-at-cost-rails` (not merged). 14 Dec: the dates now follow one "charged through" day per business (`docs/tdd.md`, usage at cost)._
 
 - **A1. Final usage charge when a paid plan ends.** `customer.subscription.deleted` after the free month queues `kind: "final"` for the period since the last invoice. It's charged on its own invoice, like `trial_end` (`billing-store.ts`, `usage-charges.ts`). Tests: webhook mapping, and no double charge with the last renewal.
-- **A2. Missed invoices get their own invoice.** A row found `missed` becomes `kind: "catch_up"` on a separate invoice, charged to the card on file. It's idempotent per row, like the existing items.
+- **A2. Missed invoices get their own invoice.** A renewal Stripe finalized before the lines went on keeps `kind: "invoice"` and gets a separate invoice, charged to the card on file (built that way, 13 Dec; no `catch_up` kind). It's idempotent per row, like the existing items.
 - **A3. Monthly usage invoices for yearly plans.** A monthly job queues `kind: "monthly"` for organizations billed yearly. Only then can yearly plans get Phone (D1).
 - **A4. Texting registration fees per brand** (D3):
   - a `texting_fees` table (tenant, kind, cents, period) is filled when registration succeeds (`registerTextingAction`) and monthly while the campaign is active;
