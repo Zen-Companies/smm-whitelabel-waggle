@@ -388,3 +388,68 @@ describe("changeFromForm (T88)", () => {
     });
   });
 });
+
+describe("review fixes (14 Dec)", () => {
+  it("a price typed on a non-dollar listing keeps the listing's currency", () => {
+    const gbp: ListingNow = {
+      ...now,
+      listing: {
+        ...listing,
+        services: [
+          {
+            kind: "free",
+            category: "categories/gcid:plumber",
+            name: "Pipe repair",
+            description: null,
+            price: { currency: "GBP", amount: 120 },
+          },
+        ],
+      },
+    };
+    const r = changeFromForm(
+      form({
+        part: "services",
+        "row-0": "1",
+        "name-0": "Pipe repair",
+        "price-0": "120",
+        "row-1": "1",
+        "name-1": "Boiler check",
+        "price-1": "80",
+      }),
+      gbp,
+    );
+    expect(r.ok && r.value.kind === "services" && r.value.services.map((x) => x.price)).toEqual([
+      { currency: "GBP", amount: 120 },
+      { currency: "GBP", amount: 80 },
+    ]);
+    expect(r.ok && describeChange(r.value, gbp)).toEqual(["Add “Boiler check” (80 GBP)"]);
+  });
+
+  it("saving the Book button keeps an online-appointment link's type", () => {
+    const online: ListingNow = {
+      ...now,
+      links: [{ ...now.links[0], type: "ONLINE_APPOINTMENT" }],
+    };
+    const r = changeFromForm(form({ part: "book_link", url: now.links[0].url }), online);
+    expect(r.ok && r.value).toEqual({
+      kind: "book_link",
+      url: now.links[0].url,
+      type: "ONLINE_APPOINTMENT",
+    });
+    expect(r.ok && describeChange(r.value, online)).toEqual([]);
+  });
+
+  it("a holiday closing at 00:00 is midnight, not before the opening", () => {
+    const r = changeFromForm(
+      form({
+        part: "special_hours",
+        "row-0": "1",
+        "date-0": "2027-01-05",
+        "open-0": "10:00",
+        "close-0": "00:00",
+      }),
+      now,
+    );
+    expect(r.ok && r.value.kind === "special_hours" && r.value.specialHours[0].close).toBe("24:00");
+  });
+});

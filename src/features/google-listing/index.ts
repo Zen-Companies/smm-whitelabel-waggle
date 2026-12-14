@@ -9,6 +9,7 @@ export {
   bookLinkOf,
   describeChange,
   listingChangeSchema,
+  listingCurrency,
   problemsWith,
   type ListingChange,
   type ListingNow,

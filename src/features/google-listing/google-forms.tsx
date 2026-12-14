@@ -68,6 +68,7 @@ function ListingEdit({
           <input type="hidden" name="part" value={part} />
           <input type="hidden" name="step" value="send" />
           <input type="hidden" name="change" value={state.change} />
+          <input type="hidden" name="review" value={JSON.stringify(state.review)} />
           <b>This changes your Google listing:</b>
           <ul className="list-disc pl-5">
             {state.review!.map((l) => (

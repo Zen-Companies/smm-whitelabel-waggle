@@ -39,28 +39,43 @@ export async function googleAccounts(
   }));
 }
 
-/** Everything a change needs to describe and check itself. Reads only. */
+/**
+ * Everything a change needs to describe and check itself. Reads only. For display a failed read
+ * of photos, attributes or Book links shows as an empty list; `strict` (every review and send)
+ * fails instead, so a change is never built or checked against a list that only looks empty
+ * (review fix, 14 Dec: a second Book button, "That photo isn't on the listing").
+ */
 export async function loadListingNow(
   social: SocialProvider,
   accountId: string,
   signal?: AbortSignal,
+  opts: { strict?: boolean } = {},
 ): Promise<ListingNow> {
+  const soft = <T>(p: Promise<T[]>) => (opts.strict ? p : p.catch((): T[] => []));
   const [listing, photos, attributes, links] = await Promise.all([
     social.getGoogleListing({ accountId, signal }),
-    social.listGooglePhotos({ accountId, signal }).catch(() => []),
-    social.getGoogleAttributes({ accountId, signal }).catch(() => []),
-    social.listGoogleBookLinks({ accountId, signal }).catch(() => []),
+    soft(social.listGooglePhotos({ accountId, signal })),
+    soft(social.getGoogleAttributes({ accountId, signal })),
+    soft(social.listGoogleBookLinks({ accountId, signal })),
   ]);
   return { listing, photos, attributes, links };
 }
 
+/** Pure: the lines about to be sent are exactly the ones the owner approved. */
+export function sameLines(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((l, i) => l === b[i]);
+}
+
 export type ApplyResult =
   | { ok: true; lines: string[] }
-  | { ok: false; error: "nothing_to_change" | "invalid"; problems: string[] };
+  | { ok: false; error: "nothing_to_change" | "invalid" | "changed"; problems: string[] };
 
 /**
  * Sends one change the owner confirmed. Checks it again against the listing as it is now (the
- * listing may have changed in Google since the preview), then writes, then audits.
+ * listing may have changed in Google since the preview), then writes, then audits. `approved` is
+ * the summary the owner said yes to: when the change now reads differently (someone edited the
+ * listing in Google meanwhile, and services or holiday hours replace the whole list), nothing is
+ * sent (review fix, 14 Dec).
  */
 export async function applyListingChange(
   deps: { db: ServiceClient; social: SocialProvider },
@@ -69,17 +84,25 @@ export async function applyListingChange(
     account: GoogleAccount;
     change: ListingChange;
     actor: string;
+    approved: readonly string[];
     via?: Record<string, string | null>;
     signal?: AbortSignal;
   },
 ): Promise<ApplyResult> {
   const { social } = deps;
   const accountId = input.account.zernioAccountId;
-  const now = await loadListingNow(social, accountId, input.signal);
+  const now = await loadListingNow(social, accountId, input.signal, { strict: true });
   const problems = problemsWith(input.change, now);
   if (problems.length) return { ok: false, error: "invalid", problems };
   const lines = describeChange(input.change, now);
   if (!lines.length) return { ok: false, error: "nothing_to_change", problems: [] };
+  if (!sameLines(lines, input.approved)) {
+    return {
+      ok: false,
+      error: "changed",
+      problems: ["The listing changed in Google since you reviewed this."],
+    };
+  }
 
   const c = input.change;
   const signal = input.signal;

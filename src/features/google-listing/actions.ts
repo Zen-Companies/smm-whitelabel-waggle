@@ -52,8 +52,10 @@ export async function listingChangeAction(_prev: ListingState, f: FormData): Pro
 
   if (f.get("step") === "send") {
     let change;
+    let approved: string[];
     try {
       change = listingChangeSchema.parse(JSON.parse(String(f.get("change") ?? "")));
+      approved = z.array(z.string()).parse(JSON.parse(String(f.get("review") ?? "")));
     } catch {
       return { error: "Reload the page and try again." };
     }
@@ -65,6 +67,7 @@ export async function listingChangeAction(_prev: ListingState, f: FormData): Pro
           account: t.account,
           change,
           actor: t.tenant.userId,
+          approved,
           signal: AbortSignal.timeout(30_000),
         },
       );
@@ -73,7 +76,9 @@ export async function listingChangeAction(_prev: ListingState, f: FormData): Pro
           error:
             r.error === "nothing_to_change"
               ? "The listing already looks like this."
-              : r.problems.join(" "),
+              : r.error === "changed"
+                ? "The listing changed in Google since you reviewed this. Review it again."
+                : r.problems.join(" "),
         };
       }
       revalidatePath(SECTION);
@@ -84,7 +89,9 @@ export async function listingChangeAction(_prev: ListingState, f: FormData): Pro
   }
 
   try {
-    const now = await loadListingNow(social, accountId, AbortSignal.timeout(20_000));
+    const now = await loadListingNow(social, accountId, AbortSignal.timeout(20_000), {
+      strict: true,
+    });
     const parsed = changeFromForm(f, now);
     if (!parsed.ok) return { error: parsed.error };
     const problems = problemsWith(parsed.value, now);

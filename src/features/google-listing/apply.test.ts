@@ -28,6 +28,7 @@ describe("applyListingChange (T88)", () => {
         tenantId: "t1",
         account,
         actor: "u1",
+        approved: ["Add a Book button to https://cal.example.com/hb"],
         change: { kind: "book_link", url: "https://cal.example.com/hb", type: "APPOINTMENT" },
       },
     );
@@ -54,7 +55,13 @@ describe("applyListingChange (T88)", () => {
     const listing = await social.getGoogleListing({ accountId: "acc_g" });
     const r = await applyListingChange(
       { db, social },
-      { tenantId: "t1", account, actor: "u1", change: { kind: "hours", hours: listing.hours! } },
+      {
+        tenantId: "t1",
+        account,
+        actor: "u1",
+        approved: [],
+        change: { kind: "hours", hours: listing.hours! },
+      },
     );
     expect(r).toEqual({ ok: false, error: "nothing_to_change", problems: [] });
     expect(audits).toEqual([]);
@@ -65,9 +72,53 @@ describe("applyListingChange (T88)", () => {
     const { db, audits } = fakeDb();
     const r = await applyListingChange(
       { db, social },
-      { tenantId: "t1", account, actor: "u1", change: { kind: "photo_remove", photoId: "gone" } },
+      {
+        tenantId: "t1",
+        account,
+        actor: "u1",
+        approved: [],
+        change: { kind: "photo_remove", photoId: "gone" },
+      },
     );
     expect(r.ok).toBe(false);
     expect(audits).toEqual([]);
+  });
+
+  it("sends nothing when the change no longer reads as the owner approved it (review fix)", async () => {
+    const social = new MockSocialProvider();
+    const { db, audits } = fakeDb();
+    const r = await applyListingChange(
+      { db, social },
+      {
+        tenantId: "t1",
+        account,
+        actor: "u1",
+        approved: ["Add a Book button to https://old.example.com"],
+        change: { kind: "book_link", url: "https://cal.example.com/hb", type: "APPOINTMENT" },
+      },
+    );
+    expect(r).toMatchObject({ ok: false, error: "changed" });
+    expect(await social.listGoogleBookLinks({ accountId: "acc_g" })).toHaveLength(0);
+    expect(audits).toEqual([]);
+  });
+
+  it("a Book link list that fails to load stops the send instead of adding a second link", async () => {
+    const social = new MockSocialProvider();
+    social.listGoogleBookLinks = async () => {
+      throw new Error("timeout");
+    };
+    const { db } = fakeDb();
+    await expect(
+      applyListingChange(
+        { db, social },
+        {
+          tenantId: "t1",
+          account,
+          actor: "u1",
+          approved: ["Add a Book button to https://cal.example.com/hb"],
+          change: { kind: "book_link", url: "https://cal.example.com/hb", type: "APPOINTMENT" },
+        },
+      ),
+    ).rejects.toThrow("timeout");
   });
 });

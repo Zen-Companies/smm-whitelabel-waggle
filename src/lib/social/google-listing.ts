@@ -335,14 +335,27 @@ export function hoursToZernio(hours: HoursPeriod[]) {
   };
 }
 
+/** The calendar day after YYYY-MM-DD, as Google's date object. */
+function dayAfter(year: number, month: number, day: number) {
+  const d = new Date(Date.UTC(year, month - 1, day + 1));
+  return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() };
+}
+
 export function specialHoursToZernio(days: SpecialDay[]) {
   return {
     specialHourPeriods: days.map((d) => {
       const [year, month, day] = d.date.split("-").map(Number);
       const date = { year, month, day };
-      return d.closed
-        ? { startDate: date, endDate: date, closed: true }
-        : { startDate: date, endDate: date, openTime: d.open, closeTime: d.close };
+      if (d.closed) return { startDate: date, endDate: date, closed: true };
+      const close = d.close === "00:00" ? "24:00" : d.close;
+      // Like weekly hours: a close at or before the open runs past midnight (review fix, 14 Dec).
+      const overnight = !!close && !!d.open && close !== "24:00" && close <= d.open;
+      return {
+        startDate: date,
+        endDate: overnight ? dayAfter(year, month, day) : date,
+        openTime: d.open,
+        closeTime: close,
+      };
     }),
   };
 }

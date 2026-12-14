@@ -369,6 +369,14 @@ export function parsePrice(
   return { ok: true, value: { currency, amount: Number(t) } };
 }
 
+/**
+ * The currency a price typed without one is in (review fix, 14 Dec): the service's own, else the
+ * listing's (its first priced service), else US dollars.
+ */
+export function listingCurrency(services: ListingService[], own?: ListingService | null): string {
+  return own?.price?.currency ?? services.find((s) => s.price)?.price?.currency ?? "USD";
+}
+
 export const LISTING_PARTS = [
   "hours",
   "special_hours",
@@ -411,7 +419,12 @@ export function changeFromForm(f: FormData, now: ListingNow): Parsed<ListingChan
               date: get(`date-${i}`),
               closed,
               open: closed ? null : get(`open-${i}`) || null,
-              close: closed ? null : get(`close-${i}`) || null,
+              // A 00:00 close is the end of that day, like weekly hours (review fix, 14 Dec).
+              close: closed
+                ? null
+                : get(`close-${i}`) === "00:00"
+                  ? "24:00"
+                  : get(`close-${i}`) || null,
             },
           ];
         }),
@@ -421,9 +434,16 @@ export function changeFromForm(f: FormData, now: ListingNow): Parsed<ListingChan
       const services: ListingService[] = [];
       for (const i of rowsOf(f)) {
         if (f.get(`remove-${i}`) === "on") continue;
-        const price = parsePrice(get(`price-${i}`));
-        if (!price.ok) return price;
         const typeId = get(`type-${i}`);
+        const name = get(`name-${i}`);
+        const own =
+          now.listing.services.find((s) =>
+            typeId
+              ? s.kind === "structured" && s.serviceTypeId === typeId
+              : s.kind === "free" && s.name === name,
+          ) ?? null;
+        const price = parsePrice(get(`price-${i}`), listingCurrency(now.listing.services, own));
+        if (!price.ok) return price;
         if (typeId) {
           const kept = now.listing.services.find(
             (s) => s.kind === "structured" && s.serviceTypeId === typeId,
@@ -431,7 +451,6 @@ export function changeFromForm(f: FormData, now: ListingNow): Parsed<ListingChan
           if (kept) services.push({ ...kept, price: price.value });
           continue;
         }
-        const name = get(`name-${i}`);
         if (!name) continue;
         services.push({
           kind: "free",
@@ -471,7 +490,11 @@ export function changeFromForm(f: FormData, now: ListingNow): Parsed<ListingChan
       raw = {
         kind: "book_link",
         url: get("url") || null,
-        type: get("type") === "ONLINE_APPOINTMENT" ? "ONLINE_APPOINTMENT" : "APPOINTMENT",
+        // The form has no type: keep the current link's (review fix, 14 Dec).
+        type:
+          (get("type") || bookLinkOf(now.links)?.type) === "ONLINE_APPOINTMENT"
+            ? "ONLINE_APPOINTMENT"
+            : "APPOINTMENT",
       };
       break;
     default:

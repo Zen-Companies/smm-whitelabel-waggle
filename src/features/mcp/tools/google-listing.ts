@@ -5,6 +5,7 @@ import {
   describeChange,
   googleAccounts,
   listingChangeSchema,
+  listingCurrency,
   loadListingNow,
   problemsWith,
   type GoogleAccount,
@@ -172,7 +173,13 @@ const changeInput = z
             .describe("A service name, or a structured service's service_type_id to keep it."),
           description: z.string().nullable().default(null),
           price: z
-            .object({ currency: z.string().default("USD"), amount: z.number() })
+            .object({
+              currency: z
+                .string()
+                .optional()
+                .describe("ISO code like USD; left out, the listing's own currency."),
+              amount: z.number(),
+            })
             .nullable()
             .default(null),
         }),
@@ -215,9 +222,10 @@ export const previewListingChange = defineTool({
   async run(ctx, input) {
     const tenantId = await resolveBrand(ctx, input.brand_id);
     const account = await pickGoogle(ctx, tenantId, input.account_id);
-    const current = await loadListingNow(ctx.social(), account.zernioAccountId).catch(
-      providerFailed,
-    );
+    // Strict: a preview is never built on a list that only failed to load (review fix, 14 Dec).
+    const current = await loadListingNow(ctx.social(), account.zernioAccountId, undefined, {
+      strict: true,
+    }).catch(providerFailed);
 
     const c = input.change;
     const bookType =
@@ -233,14 +241,25 @@ export const previewListingChange = defineTool({
           const kept = current.listing.services.find(
             (x) => x.kind === "structured" && x.serviceTypeId === s.name,
           );
+          const own =
+            kept ??
+            current.listing.services.find((x) => x.kind === "free" && x.name === s.name) ??
+            null;
+          // A price without a currency is in the service's or the listing's (review fix, 14 Dec).
+          const price = s.price
+            ? {
+                currency: s.price.currency ?? listingCurrency(current.listing.services, own),
+                amount: s.price.amount,
+              }
+            : null;
           return kept
-            ? { ...kept, price: s.price ?? kept.price }
+            ? { ...kept, price: price ?? kept.price }
             : {
                 kind: "free" as const,
                 category: current.listing.category?.id ?? "",
                 name: s.name,
                 description: s.description,
-                price: s.price,
+                price,
               };
         }),
       },
@@ -352,22 +371,40 @@ export const applyListingChangeTool = defineTool({
     );
     if (!account) throw new ToolError("not_found", "That Google listing isn't connected any more.");
     const change = listingChangeSchema.parse(claimed.change);
-    const r = await applyListingChange(
-      { db: ctx.db, social: ctx.social() },
-      {
-        tenantId,
-        account,
-        change,
-        actor: ctx.principal.userId,
-        via: { ...viaOf(ctx.principal), previewId: claimed.id },
-      },
-    ).catch(providerFailed);
+    const approved = z.array(z.string()).parse(claimed.summary);
+    // Google failing or timing out sends nothing: the confirmation is released so the same
+    // approved change can be tried again (review fix, 14 Dec).
+    const release = () =>
+      ctx.db
+        .from("listing_change_previews")
+        .update({ used_at: null })
+        .eq("id", claimed.id)
+        .eq("used_at", now.toISOString());
+    let r;
+    try {
+      r = await applyListingChange(
+        { db: ctx.db, social: ctx.social() },
+        {
+          tenantId,
+          account,
+          change,
+          actor: ctx.principal.userId,
+          approved,
+          via: { ...viaOf(ctx.principal), previewId: claimed.id },
+        },
+      );
+    } catch (error) {
+      await release();
+      return providerFailed(error);
+    }
     if (!r.ok) {
       throw new ToolError(
         "invalid_input",
         r.error === "nothing_to_change"
           ? "The listing already looks like this now: nothing was sent."
-          : `The listing changed since the preview: ${r.problems.join(" ")} Make a new preview.`,
+          : r.error === "changed"
+            ? "The listing changed in Google since the preview, so the approved summary no longer matches: nothing was sent. Make a new preview and show it to the owner again."
+            : `The listing changed since the preview: ${r.problems.join(" ")} Make a new preview.`,
       );
     }
     return { applied: true as const, changes: r.lines };

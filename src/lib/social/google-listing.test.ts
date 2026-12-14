@@ -101,6 +101,28 @@ describe("Google listing mapping (T88)", () => {
     });
   });
 
+  it("holiday hours past midnight end the next day; a 00:00 close is midnight (review fix)", () => {
+    expect(
+      specialHoursToZernio([
+        { date: "2026-12-31", closed: false, open: "18:00", close: "02:00" },
+        { date: "2027-01-05", closed: false, open: "10:00", close: "00:00" },
+      ]).specialHourPeriods,
+    ).toEqual([
+      {
+        startDate: { year: 2026, month: 12, day: 31 },
+        endDate: { year: 2027, month: 1, day: 1 },
+        openTime: "18:00",
+        closeTime: "02:00",
+      },
+      {
+        startDate: { year: 2027, month: 1, day: 5 },
+        endDate: { year: 2027, month: 1, day: 5 },
+        openTime: "10:00",
+        closeTime: "24:00",
+      },
+    ]);
+  });
+
   it("writes holiday hours as one-day periods", () => {
     expect(
       specialHoursToZernio([
