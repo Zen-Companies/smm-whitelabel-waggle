@@ -7,8 +7,8 @@ import { conversionEventId, cookieOptsOut, LIVE_HOSTS, type ConversionEvent } fr
 // The server's copy of the ad conversions (Jason, 14 Dec: "are we feeding the signup info back
 // into Meta?"). The browser tag (conversion-tag.tsx) misses a signup whenever the pixel is
 // blocked or the page it sits on never loads; this sends the same event, with the same event id,
-// from the server through Zernio, which forwards it to Meta's Conversions API. Meta keeps one copy
-// of an event id, so a signup seen by both is counted once.
+// from the server through Zernio, which forwards it to Meta's Conversions API and TikTok's Events
+// API. Each keeps one copy of an event id, so a signup seen by both is counted once.
 //
 // Off unless ZERNIO_CONVERSIONS_PROFILE_ID is set (production only), and never for someone who
 // opted out of ad tracking.
