@@ -790,6 +790,7 @@ export type Database = {
           plan: string | null
           platform: string
           platform_error: string | null
+          return_via: string | null
           returned_at: string | null
           stage: string | null
           started_at: string
@@ -828,6 +829,7 @@ export type Database = {
           plan?: string | null
           platform: string
           platform_error?: string | null
+          return_via?: string | null
           returned_at?: string | null
           stage?: string | null
           started_at?: string
@@ -865,6 +867,7 @@ export type Database = {
           plan?: string | null
           platform?: string
           platform_error?: string | null
+          return_via?: string | null
           returned_at?: string | null
           stage?: string | null
           started_at?: string
@@ -1995,6 +1998,46 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      listing_change_previews: {
+        Row: {
+          change: Json
+          client_id: string
+          created_at: string
+          created_by: string
+          expires_at: string
+          id: string
+          social_account_id: string
+          summary: string[]
+          tenant_id: string
+          used_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          change: Json
+          client_id: string
+          created_at?: string
+          created_by: string
+          expires_at: string
+          id?: string
+          social_account_id: string
+          summary: string[]
+          tenant_id: string
+          used_at?: string | null
+        }
+        Update: {
+          change?: Json
+          client_id?: string
+          created_at?: string
+          created_by?: string
+          expires_at?: string
+          id?: string
+          social_account_id?: string
+          summary?: string[]
+          tenant_id?: string
+          used_at?: string | null
+        }
+        Relationships: []
       }
       mcp_calls: {
         Row: {
@@ -3468,6 +3511,7 @@ export type Database = {
           expires_at: string
           organization_id: string | null
           platform: string
+          purpose: string
           token_hash: string
           used_at: string | null
           user_id: string
@@ -3477,6 +3521,7 @@ export type Database = {
           expires_at: string
           organization_id?: string | null
           platform: string
+          purpose?: string
           token_hash: string
           used_at?: string | null
           user_id: string
@@ -3486,6 +3531,7 @@ export type Database = {
           expires_at?: string
           organization_id?: string | null
           platform?: string
+          purpose?: string
           token_hash?: string
           used_at?: string | null
           user_id?: string
@@ -3926,6 +3972,32 @@ export type Database = {
             columns: ["organization_id"]
             isOneToOne: false
             referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      usage_charged_through: {
+        Row: {
+          through: string
+          tenant_id: string
+          updated_at: string
+        }
+        Insert: {
+          through: string
+          tenant_id: string
+          updated_at?: string
+        }
+        Update: {
+          through?: string
+          tenant_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "usage_charged_through_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: true
+            referencedRelation: "tenants"
             referencedColumns: ["id"]
           },
         ]

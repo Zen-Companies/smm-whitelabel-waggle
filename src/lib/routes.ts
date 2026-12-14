@@ -23,6 +23,8 @@ export const SETTINGS_SECTIONS = [
   "accounts",
   "notifications",
   "business",
+  // T88: Settings › Google listing, while a Google Business Profile is connected.
+  "google",
   // Ignore a person (approved 9 Dec): Settings › Ignored people, under the business.
   "ignored",
   "ai-assistants",

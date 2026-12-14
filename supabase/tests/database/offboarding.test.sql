@@ -53,8 +53,13 @@ select is(
        'automation_holds',
        -- deleted by the tenants_forget_purged_business_listings trigger (Know faster, 10 Dec)
        'business_listings',
+       -- deleted by the tenants_forget_purged_listing_previews trigger (Google listing edits, 12 Dec)
+       'listing_change_previews',
        -- kept: costs and the audit trail
        'ai_usage', 'audit_log',
+       -- kept: the last day usage at cost was charged for (billing, no customer data; 14 Dec), so
+       -- days already charged are never charged again
+       'usage_charged_through',
        -- kept: feedback stays with the person (its tenant_id is set null if the brand row goes)
        'feedback',
        -- kept: a person's steps from sign-up to card (1 Dec; tenant_id set null if the brand goes)

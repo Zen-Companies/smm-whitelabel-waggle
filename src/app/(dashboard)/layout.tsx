@@ -294,7 +294,10 @@ async function missedFirst(input: { orgId: string; isOwner: boolean; path: strin
 
 export default function DashboardLayout({ children }: LayoutProps<"/">) {
   return (
-    <div className="flex min-h-dvh flex-col pb-16 md:pb-0 lg:has-[[data-fit-screen]]:h-dvh">
+    // Only a shown fit-screen page counts: Next 16 keeps the last pages in the document, hidden
+    // by React's Activity with an inline display: none, and a hidden Inbox must not lock Settings
+    // to one screen (the sidebar then scrolled away, 14 Dec). See preserving-ui-state.md.
+    <div className="flex min-h-dvh flex-col pb-16 md:pb-0 lg:has-[[data-fit-screen]:not([style*=display])]:h-dvh">
       <Suspense fallback={<div className="border-line h-14 border-b" />}>
         <PreCardSwitch>
           {quietPathEnabled() ? (

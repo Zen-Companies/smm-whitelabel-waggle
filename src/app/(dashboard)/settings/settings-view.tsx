@@ -10,6 +10,7 @@ import { IgnoredPeopleSection } from "@/features/approvals";
 import { AssistantsCard } from "@/features/mcp";
 import { listMyOrgs, OrgGeneralSection, TeamSection } from "@/features/orgs";
 import { BusinessSettings, getCurrentTenant } from "@/features/tenants";
+import { googleAccounts, GoogleListingSection } from "@/features/google-listing";
 import { messagingOn, MessagingSection } from "@/features/messaging";
 import { phoneOn, PhoneSection } from "@/features/phone";
 import { whatsappAccount, WhatsAppTemplatesSection } from "@/features/whatsapp";
@@ -40,6 +41,8 @@ const BRAND_SECTIONS = [
   { key: "accounts", label: "Connected accounts" },
   { key: "notifications", label: "Tell me when" },
   { key: "business", label: "Business profile" },
+  // T88: only listed while the brand has a Google Business Profile connected.
+  { key: "google", label: "Google listing" },
   // Ignore a person (approved 9 Dec): a row under the business.
   { key: "ignored", label: "Ignored people" },
   // MCP (docs/mcp/PLAN.md §4.2): per login, not per brand.
@@ -137,10 +140,12 @@ async function Body({ params: route, searchParams }: SettingsProps) {
   const [tenant, orgs] = await Promise.all([getCurrentTenant(), listMyOrgs()]);
   const org = orgs.find((o) => o.id === tenant.organizationId);
   const hasWhatsApp = !!(await whatsappAccount(getServiceClient(), tenant.id));
-  const [hasPhone, hasMessaging] = await Promise.all([
+  const [hasPhone, hasMessaging, google] = await Promise.all([
     phoneOn(getServiceClient(), tenant.id),
     messagingOn(getServiceClient(), tenant.id),
+    googleAccounts(getServiceClient(), tenant.id),
   ]);
+  const hasGoogle = google.length > 0;
   const showList = phoneShowsList(raw, params);
   const orgRows: PhoneRow[] = [
     ...ORG_SECTIONS.map((s) => ({
@@ -153,6 +158,7 @@ async function Body({ params: route, searchParams }: SettingsProps) {
     (s) =>
       (s.key !== "whatsapp" || hasWhatsApp) &&
       (s.key !== "phone" || hasPhone) &&
+      (s.key !== "google" || hasGoogle) &&
       (s.key !== "messaging" || hasMessaging),
   );
   return (
@@ -230,6 +236,7 @@ async function Body({ params: route, searchParams }: SettingsProps) {
             </Link>
           </div>
         )}
+        {section === "google" && <GoogleListingSection />}
         {section === "ignored" && <IgnoredPeopleSection />}
         {section === "ai-assistants" && <AssistantsCard />}
         {section === "whatsapp" && <WhatsAppTemplatesSection />}

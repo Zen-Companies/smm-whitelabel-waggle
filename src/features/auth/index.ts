@@ -22,6 +22,7 @@ export {
   chromeIntentUrl,
   leaveSteps,
   plainPageUrl,
+  safariSwitchUrl,
   switchDetails,
 } from "./in-app-switch";
 export type { DrawnStep, InAppWhere, LeaveSteps } from "./in-app-switch";
