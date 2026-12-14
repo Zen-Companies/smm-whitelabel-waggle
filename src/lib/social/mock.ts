@@ -38,6 +38,7 @@ import type {
   PostValidation,
   PostPlatformResult,
   ProviderUsage,
+  ServerConversion,
   SocialPlatform,
   SocialProvider,
   PostingQueue,
@@ -2430,6 +2431,13 @@ export class MockSocialProvider implements SocialProvider {
   }
 
   async ping(): Promise<void> {}
+
+  /** Conversions "sent" to the ad platforms, for tests. */
+  readonly conversions: ServerConversion[] = [];
+
+  async trackConversion(input: ServerConversion): Promise<void> {
+    this.conversions.push(input);
+  }
 
   /** No Zernio account behind the mock: usage isn't available. */
   async getUsageByProfile(): Promise<ProviderUsage | null> {

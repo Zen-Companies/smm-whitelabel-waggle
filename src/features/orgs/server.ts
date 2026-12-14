@@ -1,6 +1,7 @@
 import "server-only";
 import { parseUtmCookie, queueCrmEvent, queueQuietly, UTM_COOKIE, type Utm } from "@/lib/crm";
 import { cookies, headers } from "next/headers";
+import { sendServerConversion } from "@/features/ad-tracking";
 import { classifyUserAgent } from "@/features/auth";
 import { cache } from "react";
 import { recordJourney } from "@/lib/journey";
@@ -124,5 +125,16 @@ async function queueSignUp(db: ServiceClient, userId: string, orgId: string): Pr
       ...(utm ? { utm: JSON.stringify(utm) } : {}),
       ...(userAgent ? { browser: classifyUserAgent(userAgent), user_agent: userAgent } : {}),
     },
+  });
+  // The ads' copy of the signup, from the server (14 Dec): the browser tag on Connect misses it
+  // when the pixel is blocked or that page never loads. Same event id, so it is counted once.
+  // Like the tag: a new owner's own signup, not someone who came to join a team.
+  const { data: invites } = await db.rpc("invites_for_user", { p_user: userId });
+  if (Array.isArray(invites) && invites.length > 0) return;
+  await sendServerConversion({
+    event: "CompleteRegistration",
+    key: userId,
+    userId,
+    email: data.user?.email,
   });
 }

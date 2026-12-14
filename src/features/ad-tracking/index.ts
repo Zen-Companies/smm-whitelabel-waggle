@@ -2,6 +2,7 @@ export { ConversionTag } from "./conversion-tag";
 export type { ConversionTagProps } from "./conversion-tag";
 export { matchKeys, sha256Hex } from "./hash";
 export type { MatchKeys } from "./hash";
+export { sendServerConversion } from "./server-conversion";
 export {
   CONNECT_WINDOW_MS,
   conversionEventId,

@@ -842,6 +842,49 @@ describe("ZernioSocialProvider", () => {
     expect(captured[0].url.searchParams.get("welcome")).toBeNull();
   });
 
+  it("trackConversion posts one web event to /v1/events (14 Dec)", async () => {
+    respond = () => json({ success: true });
+    await provider.trackConversion({
+      profileId: "prof_1",
+      eventName: "CompleteRegistration",
+      eventId: "reg-user-1",
+      eventTime: 1797271200,
+      sourceUrl: "https://app.gowaggle.ai/signup",
+      user: { email: "owner@example.com", externalId: "user-1", clickIds: { fbp: "fb.1.1.2" } },
+      testCode: "TEST123",
+    });
+    const [req] = captured;
+    expect(req.method).toBe("POST");
+    expect(req.url.href).toBe("https://zernio.com/api/v1/events");
+    expect(req.headers.get("Authorization")).toBe("Bearer sk_test_zernio");
+    expect(req.body).toEqual({
+      profileId: "prof_1",
+      testCode: "TEST123",
+      events: [
+        {
+          eventName: "CompleteRegistration",
+          eventId: "reg-user-1",
+          eventTime: 1797271200,
+          sourceUrl: "https://app.gowaggle.ai/signup",
+          actionSource: "web",
+          user: { email: "owner@example.com", externalId: "user-1", clickIds: { fbp: "fb.1.1.2" } },
+        },
+      ],
+    });
+
+    respond = () => json({ error: "nope" }, 400);
+    await expect(
+      provider.trackConversion({
+        profileId: "prof_1",
+        eventName: "Subscribe",
+        eventId: "sub-cs_1",
+        eventTime: 1,
+        sourceUrl: "https://app.gowaggle.ai/plan",
+        user: { externalId: "user-1" },
+      }),
+    ).rejects.toMatchObject({ details: { status: 400 } });
+  });
+
   it("email and LINE (T80b): discovery, a failed sign-in with the provider's fix, LINE's state", async () => {
     respond = (req) => {
       const p = req.url.pathname;
