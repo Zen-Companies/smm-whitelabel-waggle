@@ -46,6 +46,14 @@ HighLevel's workflows can send the right emails. The contract is Walter's "Waggl
 
 ## Failed connects (Fix 1, 24 Nov)
 
+`connect_nudge` (board "Connect friction", approved 15 Dec) is the one nudge for a new owner who left
+without connecting: queued by the jobs route's 15-minute sweep (`features/accounts/connect-nudge-store.ts`)
+1–48 hours after sign-up when nothing is connected and either no connect was tried (`never_tried`) or
+the latest try was abandoned (`abandoned`) or failed (`failed`). Once per owner; never for someone who only
+joined a team. Fields: `waggle_connect_nudge` (never_tried / abandoned / failed, must exist in HighLevel)
+and `waggle_connect_platform` (blank when never tried). Waggle sends nothing itself: Walter's workflow on
+this event sends the email and SMS (SMS only with `waggle_sms_consent`).
+
 `connect_failed` is queued for the person who tried (`features/accounts/connect-trace-store.ts`) when a
 connect comes back with an error, comes back with no account, or has no return after 2 hours (the jobs
 route's 15-minute sweep). At most once per brand + platform per 6 hours. Stuck (8 Dec): when an

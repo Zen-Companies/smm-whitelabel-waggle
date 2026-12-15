@@ -44,16 +44,20 @@ const LINK =
 const LOOK_EVERY_MS = 6_000;
 
 type Sent = { email: string };
-type Done = { onComputer: boolean };
+export type Done = { onComputer: boolean };
 
-function errorText(error: "limit" | "failed"): string {
+export function errorText(error: "limit" | "failed"): string {
   return error === "limit"
     ? "That's a few links in an hour. Try again later."
     : "Couldn't send it. Please try again.";
 }
 
 /** After sending: looks every few seconds (only while the page is visible) for 30 minutes. */
-function useFinishedElsewhere(platform: FinishPlatform, on: boolean, onDone: (d: Done) => void) {
+export function useFinishedElsewhere(
+  platform: FinishPlatform,
+  on: boolean,
+  onDone: (d: Done) => void,
+) {
   useEffect(() => {
     if (!on) return;
     let stopped = false;

@@ -45,3 +45,13 @@ describe("business_request (Talk to us, 5 Dec)", () => {
     expect(CRM_FIELDS_ONLY.has("business_request")).toBe(false);
   });
 });
+
+describe("connect_nudge (15 Dec)", () => {
+  it("is a full event (fields and the trigger tag), described for Walter", () => {
+    expect(isCrmEvent("connect_nudge")).toBe(true);
+    expect(CRM_EVENTS.connect_nudge.length).toBeGreaterThan(20);
+    expect(CRM_NOTE_ONLY.has("connect_nudge")).toBe(false);
+    expect(CRM_FIELDS_ONLY.has("connect_nudge")).toBe(false);
+    expect(CRM_CONNECT_FIELDS).toContain("waggle_connect_nudge");
+  });
+});

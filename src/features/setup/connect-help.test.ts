@@ -160,7 +160,7 @@ describe("Before you connect (TikTok too, 9 Dec)", () => {
   });
 
   it("TikTok: its needs line, which account to log in to, and the phone tip on a phone", () => {
-    expect(beforeConnectChecks("tiktok", "TikTok", true)).toEqual({
+    expect(beforeConnectChecks("tiktok", "TikTok", true)).toMatchObject({
       checks: [
         "A business account for DMs (not EU or UK)",
         "Log in to your business\u2019s TikTok, the one customers message",
@@ -175,5 +175,28 @@ describe("Before you connect (TikTok too, 9 Dec)", () => {
       "A business or creator account, not personal",
       "Log in to your business\u2019s Instagram, the one customers message",
     ]);
+  });
+});
+
+describe("Before you connect: no surprises (board approved 15 Dec)", () => {
+  it("says it asks to log in once, how the phone fills the password, and what it asks next", () => {
+    const c = beforeConnectChecks("instagram", "Instagram", true);
+    expect(c.login).toBe("Instagram will ask you to log in once.");
+    expect(c.password).toBe(
+      "Your phone can fill in your Instagram password: tap the \u{1F511} key above the keyboard.",
+    );
+    expect(c.permission).toBe(
+      "Next, Instagram asks to let Waggle read and answer your messages and comments. Nothing is posted without your OK.",
+    );
+  });
+
+  it("the password line is for phones only", () => {
+    expect(beforeConnectChecks("instagram", "Instagram", false).password).toBeNull();
+  });
+
+  it("names the platform", () => {
+    const c = beforeConnectChecks("tiktok", "TikTok", true);
+    expect(c.login).toBe("TikTok will ask you to log in once.");
+    expect(c.password).toContain("your TikTok password");
   });
 });

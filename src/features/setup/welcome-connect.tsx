@@ -451,7 +451,8 @@ export function WelcomeConnect({
 
         <TrustBand>
           <b className="font-semibold">Nothing is ever sent without your OK.</b> Waggle only reads
-          until you tell it to reply.
+          until you tell it to reply. You log in on each platform&apos;s own page. Waggle never sees
+          your password.
           {free
             ? ` Free includes ${free.accounts === 1 ? "1 account" : `${free.accounts} accounts`}.`
             : ""}

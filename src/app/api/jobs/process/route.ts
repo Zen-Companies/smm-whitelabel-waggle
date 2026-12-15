@@ -5,6 +5,7 @@ import {
   backfillComments,
   checkAccountsHealth,
   requestBackfillForAll,
+  queueConnectNudges,
   sweepAbandonedConnects,
   sweepEndedFreeMonths,
 } from "@/features/accounts";
@@ -426,6 +427,12 @@ export async function POST(request: Request): Promise<Response> {
             }),
             // Fix 1 (24 Nov): connects with no return after 2 hours are abandoned.
             abandonedConnects: await sweepAbandonedConnects(db).catch((e: unknown) => {
+              Sentry.captureException(e);
+              return 0;
+            }),
+            // Connect friction (15 Dec): one HighLevel nudge for a new owner who left without
+            // connecting (after the abandoned sweep above, so a 2-hour-old try counts as abandoned).
+            connectNudges: await queueConnectNudges(db).catch((e: unknown) => {
               Sentry.captureException(e);
               return 0;
             }),

@@ -2,10 +2,15 @@ import Link from "next/link";
 import { BeeBody } from "@/components/app/bee";
 import { StateMark } from "@/components/app/state-mark";
 import { buttonVariants } from "@/components/ui/button";
-import { connectAccount, ConnectTrouble } from "@/features/accounts";
+import {
+  connectAccount,
+  ConnectTrouble,
+  FinishOnComputerButton,
+  isFinishPlatform,
+} from "@/features/accounts";
 import { platformLabel } from "@/lib/social/platforms";
 import { appSwitchTip, connectHint } from "@/lib/social/connect-hints";
-import { connectFirstAccount } from "./actions";
+import { connectFirstAccount, sendFinishLinkFromConnect } from "./actions";
 import { ExitLink } from "./exit-link";
 import { ConnectSubmit } from "./connect-pending";
 import { didntConnectTitle, type ConnectProblem } from "./first-connect";
@@ -66,7 +71,7 @@ export function BeforeConnect({
   const label = platformLabel(platform);
   // The account this platform needs: the same line as its tile (connect-hints, from Zernio's
   // docs). It said "business or creator account" for every platform, Instagram's rule (7 Dec).
-  const { checks, tip } = beforeConnectChecks(platform, label, phone);
+  const { checks, tip, login, password, permission } = beforeConnectChecks(platform, label, phone);
   return (
     <section aria-labelledby="before-connect-title" className="flex flex-col gap-4">
       <span className="bee-bob self-center">
@@ -84,6 +89,11 @@ export function BeforeConnect({
           </li>
         ))}
       </ul>
+      <div className="text-ink-2 flex flex-col gap-1.5 text-sm">
+        <p>{login}</p>
+        {password && <p>{password}</p>}
+        <p>{permission}</p>
+      </div>
       {tip && <p className="text-ink-2 text-[13px]">{tip}</p>}
       {/* HIG (7 Dec): on a phone the main action full width, "Pick another" full width under
           it, "Having trouble?" last. On a computer one footer row: "Having trouble?" on the left,
@@ -99,6 +109,18 @@ export function BeforeConnect({
         >
           Pick another
         </Link>
+        {/* Phones (board "Connect friction", approved 15 Dec): the computer, offered before any
+            try, under Pick another. */}
+        {phone && isFinishPlatform(platform) && (
+          <div className="order-2 w-full sm:hidden">
+            <FinishOnComputerButton
+              platform={platform}
+              label={label}
+              buttonLabel="Do it on my computer"
+              send={sendFinishLinkFromConnect}
+            />
+          </div>
+        )}
         <ConnectForm
           platform={platform}
           hasBrand={hasBrand}
