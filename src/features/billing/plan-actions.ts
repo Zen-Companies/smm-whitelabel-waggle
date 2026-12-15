@@ -31,6 +31,7 @@ import { planPageReturn } from "./banners";
 import { pickerReturns, quietCancelPath } from "./checkout-return";
 import { checkoutPageHref, parseCheckoutPage } from "./checkout-page-link";
 import { bankedDaysOf, firstCheckoutTrial } from "./promo";
+import { findFreeCode } from "./free-code-server";
 import { loadPromotions } from "./promotions-store";
 import { loadReferralForCheckout } from "./referrals";
 import {
@@ -275,6 +276,11 @@ interface CheckoutWayBack {
   returnTo: string | null;
   /** Backing out: this page instead of `${returnTo}checkout=cancelled`. */
   quietCancel: string | null;
+  /**
+   * A promotion code that makes the plan free forever (TestFi, 16 Dec), checked by the server
+   * (findFreeCode): applied up front, no card asked (if_required), no free month, no $1 check.
+   */
+  freeCode?: { id: string } | null;
 }
 
 /**
@@ -302,8 +308,10 @@ async function openPlanCheckout(
   const firstTime = baseTrial !== null;
   // Black Friday and referrals (23 Nov): a promotion's trial when it is longer (never shorter),
   // with nothing to type; banked referral months add to it.
-  const ref = firstTime ? await loadReferralForCheckout(db, orgId) : null;
-  const promotions = firstTime ? await loadPromotions() : null;
+  // A free-forever code (16 Dec): no free month to work out; it costs nothing from day one.
+  const freeCode = opts.freeCode ?? null;
+  const ref = firstTime && !freeCode ? await loadReferralForCheckout(db, orgId) : null;
+  const promotions = firstTime && !freeCode ? await loadPromotions() : null;
   const now = new Date();
   const free =
     ref && promotions
@@ -355,7 +363,10 @@ async function openPlanCheckout(
         quantity: 1,
       },
     ],
-    payment_method_collection: "always",
+    // A free-forever code (16 Dec): Stripe asks for a card only if anything is due, which is
+    // never. Every other checkout keeps asking for one.
+    payment_method_collection: freeCode ? "if_required" : "always",
+    ...(freeCode ? { discounts: [{ promotion_code: freeCode.id }] } : {}),
     subscription_data: {
       metadata: {
         organization_id: orgId,
@@ -370,7 +381,8 @@ async function openPlanCheckout(
       : {}),
     // Promo codes (owner, 11 Dec): made in Stripe (e.g. a 100% code for an outside QA team);
     // Stripe's page shows its own box, ours a "Have a promo code?" field (checkout-page-form.tsx).
-    allow_promotion_codes: true,
+    // (Stripe refuses both at once: a free-forever code is applied above instead.)
+    ...(freeCode ? {} : { allow_promotion_codes: true }),
     // Prices are in US dollars (Pricing Bible): no local-currency conversion at checkout.
     adaptive_pricing: { enabled: false },
     // "first": only a first-time checkout tells the ads (StartTrial / Subscribe) on return.
@@ -381,6 +393,7 @@ async function openPlanCheckout(
       // The free month's card is checked on the way back (card-check.ts).
       ...(trialDays ? { card_check: "1" } : {}),
       ...promoMeta,
+      ...(freeCode ? { free_code: freeCode.id } : {}),
     },
     client_reference_id: orgId,
     // A first checkout comes back with its session id, so Your plan can ask Stripe what it
@@ -404,7 +417,13 @@ async function openPlanCheckout(
     userId: user.id,
     organizationId: orgId,
     step: "checkout_opened",
-    details: { plan: choice.plan, interval: choice.interval, trialDays, page: opts.ui },
+    details: {
+      plan: choice.plan,
+      interval: choice.interval,
+      trialDays,
+      page: opts.ui,
+      ...(freeCode ? { freeCode: freeCode.id } : {}),
+    },
   });
   await auditOrg(db, orgId, "billing.checkout_started", user.id, {
     plan: choice.plan,
@@ -412,6 +431,8 @@ async function openPlanCheckout(
     trialDays,
     firstChargeAt: firstCharge ? firstCharge.toISOString() : null,
     page: opts.ui,
+    // TestFi (16 Dec): a checkout opened with a free-forever code, no card (rule 11).
+    ...(freeCode ? { freeCode: freeCode.id } : {}),
   });
   return {
     url: session.url,
@@ -421,18 +442,27 @@ async function openPlanCheckout(
   };
 }
 
-/**
- * Our own checkout page (3 Dec): opens the free month's checkout with Stripe's form on the page
- * (ui_mode "elements") and gives the form its key. Only for the Owner of an organization with no
- * live plan whose first paid plan still has its free month; anything else is refused.
- */
-export async function startPageCheckout(input: {
+type PageCheckoutInput = {
   orgId: string;
   plan: string;
   interval: string;
   ok: string | null;
   no: string;
-}): Promise<{ clientSecret: string; returnUrl: string | null } | { error: string }> {
+};
+type PageCheckoutResult =
+  { clientSecret: string; returnUrl: string | null } | { notFree: true } | { error: string };
+
+/**
+ * Our own checkout page (3 Dec): opens the free month's checkout with Stripe's form on the page
+ * (ui_mode "elements") and gives the form its key. Only for the Owner of an organization with no
+ * live plan whose first paid plan still has its free month; anything else is refused. With `code`
+ * (TestFi, 16 Dec): only a code that makes the plan free forever opens a checkout, with no card;
+ * any other code answers `notFree` and the page applies it to its checkout as before.
+ */
+async function pageCheckout(
+  input: PageCheckoutInput,
+  code: string | null,
+): Promise<PageCheckoutResult> {
   const who = await ownerOf(input.orgId);
   if (!who) return { error: NOT_OWNER };
   const page = parseCheckoutPage({
@@ -450,12 +480,22 @@ export async function startPageCheckout(input: {
   if (bill && planIsLive(bill.status)) return { error: "You already have a plan." };
   if (checkoutTrialDays(bill) === null) return { error: "That plan isn't available." };
   try {
+    let freeCode: { id: string } | null = null;
+    if (code !== null) {
+      freeCode = await findFreeCode(stripe, {
+        code,
+        price: await priceId(stripe, PRICE_KEYS.plan(page.plan, page.interval)),
+        customer: bill?.stripe_customer_id ?? null,
+        now: new Date(),
+      });
+      if (!freeCode) return { notFree: true };
+    }
     const opened = await openPlanCheckout(
       stripe,
       who,
       { plan: page.plan, interval: page.interval },
       bill,
-      { ui: "elements", returnTo: page.returnTo, quietCancel: page.cancelPath },
+      { ui: "elements", returnTo: page.returnTo, quietCancel: page.cancelPath, freeCode },
     );
     if (!opened.clientSecret) return { error: STRIPE_DOWN };
     return { clientSecret: opened.clientSecret, returnUrl: opened.returnUrl };
@@ -468,7 +508,25 @@ export async function startPageCheckout(input: {
   }
 }
 
-/** Card, invoices and cancelling: Stripe's customer portal. */
+/** Our own checkout page's form (3 Dec). */
+export async function startPageCheckout(
+  input: PageCheckoutInput,
+): Promise<{ clientSecret: string; returnUrl: string | null } | { error: string }> {
+  const r = await pageCheckout(input, null);
+  return "notFree" in r ? { error: STRIPE_DOWN } : r;
+}
+
+/**
+ * "Have a promo code?" on our checkout page (TestFi, 16 Dec): a code that makes the plan free
+ * forever opens a new checkout without a card; anything else answers `notFree`.
+ */
+export async function startFreeCodeCheckout(
+  input: PageCheckoutInput & { code: string },
+): Promise<PageCheckoutResult> {
+  if (typeof input.code !== "string") return { notFree: true };
+  return pageCheckout(input, input.code);
+}
+
 export async function openBillingPortal(
   _prev: PlanActionState,
   formData: FormData,
