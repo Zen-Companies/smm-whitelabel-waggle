@@ -30,6 +30,8 @@ export const CRM_EVENTS = {
     "The Owner's referral link (25 Nov): fields only (waggle_referral_link), no trigger tag, no workflow. Once per code per Owner, when the code is made or first shown",
   connect_failed:
     "A connect failed, came back with no account, or was abandoned (2 h, no return); once per brand + platform per 6 h. `stuck` (8 Dec): 2+ unfinished tries on the platform in 7 days, its own 6 h gap",
+  connect_nudge:
+    "A new owner left without connecting (15 Dec): 1 h after sign-up with no try, or their try was abandoned or failed, and nothing connected since. Once per owner. waggle_connect_nudge says why (never_tried / abandoned / failed), waggle_connect_platform which platform (blank when never tried). Walter's workflow sends the email and SMS",
   email_changed:
     "A login's email actually changed (after its confirmation link, or changed by our team): the HighLevel contact is moved to the new address first (no new contact), then fields + waggle_old_email. Queued by the database, once per change",
   cancel_undone:
@@ -116,6 +118,8 @@ export const CRM_CONNECT_FIELDS = [
   "waggle_connect_error",
   "waggle_connect_fixable",
   "waggle_connect_in_app",
+  // connect_nudge only (15 Dec): never_tried / abandoned / failed.
+  "waggle_connect_nudge",
 ] as const;
 export type CrmConnectField = (typeof CRM_CONNECT_FIELDS)[number];
 

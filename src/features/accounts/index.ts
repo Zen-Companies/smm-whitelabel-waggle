@@ -51,6 +51,8 @@ export {
 export { openFinishLink } from "./connect-finish-open";
 // "Do it on my computer" (board "Connect friction", approved 15 Dec): in Before you connect.
 export { FinishOnComputerButton } from "./finish-on-computer-button";
+// connect_nudge to HighLevel (board "Connect friction", approved 15 Dec).
+export { queueConnectNudges } from "./connect-nudge-store";
 export { sendFinishLink, type SendFinishLinkResult } from "./connect-finish-actions";
 export { FinishEndedView } from "./finish-ended-view";
 export { FinishConfirmView } from "./finish-confirm-view";

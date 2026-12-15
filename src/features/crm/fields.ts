@@ -71,6 +71,13 @@ const text = (v: unknown) => (typeof v === "string" || typeof v === "number" ? S
 
 /** `connect_failed` only (Fix 1, 24 Nov): what stopped the connect. */
 function connectFields(s: CrmSnapshot): Partial<Record<CrmConnectField, string>> {
+  // connect_nudge (15 Dec): why they left without connecting, and the platform if they tried.
+  if (s.event === "connect_nudge") {
+    return {
+      waggle_connect_nudge: text(s.details.nudge_reason),
+      waggle_connect_platform: text(s.details.connect_platform),
+    };
+  }
   if (s.event !== "connect_failed") return {};
   return {
     waggle_connect_platform: text(s.details.connect_platform),

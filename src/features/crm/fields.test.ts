@@ -117,6 +117,31 @@ describe("crmFields", () => {
   });
 });
 
+describe('connect_nudge (board "Connect friction", approved 15 Dec)', () => {
+  it("sends why they didn't connect and the platform; nothing else connect-related", () => {
+    const f = crmFields({
+      ...base,
+      event: "connect_nudge",
+      details: { nudge_reason: "abandoned", connect_platform: "instagram" },
+    });
+    expect(f).toMatchObject({
+      waggle_event: "connect_nudge",
+      waggle_connect_nudge: "abandoned",
+      waggle_connect_platform: "instagram",
+    });
+    expect(f).not.toHaveProperty("waggle_connect_error");
+  });
+
+  it("never tried: the platform is blank", () => {
+    const f = crmFields({
+      ...base,
+      event: "connect_nudge",
+      details: { nudge_reason: "never_tried", connect_platform: "" },
+    });
+    expect(f).toMatchObject({ waggle_connect_nudge: "never_tried", waggle_connect_platform: "" });
+  });
+});
+
 describe("trial end (Walter's own reminder, 25 Nov)", () => {
   it("a readable day in US Eastern and the exact ISO time", () => {
     const f = crmFields({ ...base, trialEndsAt: "2026-12-25T03:00:00Z" });
