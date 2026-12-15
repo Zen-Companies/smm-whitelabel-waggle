@@ -20,6 +20,7 @@ import { EXTRAS } from "./plans";
 import { earnsReferralReward, referralPlanQualifies } from "./referral-code";
 import { markBankedUsed, markReferralRewardDue, queueReferralMonthsApplied } from "./referrals";
 import { billingFromSubscription, carriedReplies, planIsLive } from "./subscription";
+import { isFreeCodeSubscription } from "./free-code";
 import { queueTrialReminder } from "./trial-reminder-send";
 
 // The organization's bill as Waggle stores it (org_billing, reply_top_ups), and the Stripe events
@@ -269,7 +270,14 @@ export async function applyStripeEvent(db: ServiceClient, event: Stripe.Event): 
         before && ["past_due", "canceled", "active"].includes(row.status)
           ? await organizationHasPaid(db, orgId)
           : false;
-      const lifecycle = lifecycleEvents(before, row, hasPaid);
+      const events = lifecycleEvents(before, row, hasPaid);
+      // A free-forever code's plan (TestFi, review fix 16 Dec) is a tester's: HighLevel isn't told
+      // it was paid for, and its start ends onboarding like a card checkout's free month does.
+      const tester = isFreeCodeSubscription(sub);
+      const lifecycle = tester ? events.filter((e) => e.event !== "trial_converted") : events;
+      if (tester && events.some((e) => e.event === "trial_converted")) {
+        await markFreeMonthOnboardingDone(db, { organizationId: orgId, userId: null });
+      }
       for (const e of lifecycle) {
         // A kept plan (30 Nov) is keyed by the undo itself, so the in-app plan choice that
         // already queued it (plan-actions.ts) isn't sent twice.
@@ -368,6 +376,14 @@ export async function applyStripeEvent(db: ServiceClient, event: Stripe.Event): 
         free_month: s.metadata.card_check === "1",
       });
       // Walter's checkout-abandoned email (3 Dec): stored for the sender, like every CRM event.
+      // Not when the organization already has a plan (review fix, 16 Dec): a free-forever code
+      // opens a second checkout and leaves the first one to expire.
+      const { data: current } = await db
+        .from("org_billing")
+        .select("status")
+        .eq("organization_id", orgId)
+        .maybeSingle();
+      if (current && planIsLive(current.status)) return "checkout expired";
       await queueQuietly(() =>
         queueForOwners(db, orgId, {
           event: "checkout_abandoned",

@@ -24,7 +24,11 @@ vi.mock("@/lib/crm", () => ({
   lifecycleEvents: () => lifecycle(),
   organizationHasPaid: async () => false,
   queueForOwners: (...a: unknown[]) => queueForOwners(...a),
-  queueQuietly: vi.fn(),
+  queueQuietly: vi.fn(async (work: () => Promise<void>) => work()),
+}));
+const markFreeMonthOnboardingDone = vi.fn(async () => 1);
+vi.mock("@/lib/setup/onboarding", () => ({
+  markFreeMonthOnboardingDone: (...a: unknown[]) => markFreeMonthOnboardingDone(...(a as [])),
 }));
 const writeAudit = vi.fn(async () => undefined);
 vi.mock("@/lib/audit", () => ({ writeAudit: (...a: unknown[]) => writeAudit(...(a as [])) }));
@@ -258,5 +262,96 @@ describe("trialExtrasAfter (Jason, 30 Nov): the free month's extras once the fir
     expect(trialExtrasAfter(t, "canceled")).toEqual({});
     expect(trialExtrasAfter({ status: "active", trial_extra_cents: 0 }, "active")).toEqual({});
     expect(trialExtrasAfter(null, "active")).toEqual({});
+  });
+});
+
+describe("a free-forever code's plan (TestFi, review fixes 16 Dec)", () => {
+  const freeSub = {
+    ...sub,
+    status: "active",
+    trial_start: null,
+    trial_end: null,
+    metadata: { organization_id: "org-1", free_code: "promo_1" },
+  } as unknown as Stripe.Subscription;
+  const created = {
+    id: "evt_free",
+    type: "customer.subscription.created",
+    created: Date.parse("2026-12-16T10:00:00Z") / 1000,
+    data: { object: freeSub },
+  } as unknown as Stripe.Event;
+
+  it("isn't told to HighLevel as a payment, and ends onboarding", async () => {
+    lifecycle.mockReturnValueOnce([{ event: "trial_converted", details: {} }]);
+    queueForOwners.mockClear();
+    markFreeMonthOnboardingDone.mockClear();
+    const d = fakeDb({ organization_id: "org-1" });
+    await applyStripeEvent(d.client, created);
+    expect(queueForOwners).not.toHaveBeenCalledWith(
+      d.client,
+      "org-1",
+      expect.objectContaining({ event: "trial_converted" }),
+    );
+    expect(markFreeMonthOnboardingDone).toHaveBeenCalledWith(d.client, {
+      organizationId: "org-1",
+      userId: null,
+    });
+  });
+
+  it("a normal first payment is still told to HighLevel", async () => {
+    lifecycle.mockReturnValueOnce([{ event: "trial_converted", details: {} }]);
+    queueForOwners.mockClear();
+    markFreeMonthOnboardingDone.mockClear();
+    const d = fakeDb({ organization_id: "org-1" });
+    await applyStripeEvent(d.client, {
+      ...created,
+      data: { object: { ...freeSub, metadata: { organization_id: "org-1" } } },
+    } as unknown as Stripe.Event);
+    expect(queueForOwners).toHaveBeenCalledWith(
+      d.client,
+      "org-1",
+      expect.objectContaining({ event: "trial_converted" }),
+    );
+    expect(markFreeMonthOnboardingDone).not.toHaveBeenCalled();
+  });
+});
+
+describe("checkout.session.expired with a live plan (review fix, 16 Dec)", () => {
+  it("no checkout-abandoned email when the organization already has a plan", async () => {
+    queueForOwners.mockClear();
+    const d = fakeDb({ organization_id: "org-1", status: "active" });
+    await applyStripeEvent(d.client, {
+      id: "evt_exp2",
+      type: "checkout.session.expired",
+      created: Date.parse("2026-12-17T10:00:00Z") / 1000,
+      data: {
+        object: {
+          id: "cs_left",
+          created: Date.parse("2026-12-16T10:00:00Z") / 1000,
+          metadata: { kind: "plan", organization_id: "org-1", card_check: "1" },
+        },
+      },
+    } as unknown as Stripe.Event);
+    expect(queueForOwners).not.toHaveBeenCalled();
+  });
+  it("still sent when there's no live plan", async () => {
+    queueForOwners.mockClear();
+    const d = fakeDb({ organization_id: "org-1", status: null });
+    await applyStripeEvent(d.client, {
+      id: "evt_exp3",
+      type: "checkout.session.expired",
+      created: Date.parse("2026-12-17T10:00:00Z") / 1000,
+      data: {
+        object: {
+          id: "cs_left2",
+          created: Date.parse("2026-12-16T10:00:00Z") / 1000,
+          metadata: { kind: "plan", organization_id: "org-1" },
+        },
+      },
+    } as unknown as Stripe.Event);
+    expect(queueForOwners).toHaveBeenCalledWith(
+      d.client,
+      "org-1",
+      expect.objectContaining({ event: "checkout_abandoned" }),
+    );
   });
 });

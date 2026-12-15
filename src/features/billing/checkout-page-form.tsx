@@ -9,7 +9,7 @@ import {
 } from "@stripe/react-stripe-js/checkout";
 import { Lock } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { startPageCheckout } from "./plan-actions";
+import { startFreeCodeCheckout, startPageCheckout } from "./plan-actions";
 
 // Our own checkout page (board "Embedded checkout", approved 3 Dec): Stripe's form on
 // app.gowaggle.ai. Apple Pay and Google Pay first (the Express Checkout buttons), then every other
@@ -49,6 +49,23 @@ export function CheckoutPageForm({
   const [clientSecret, setClientSecret] = useState<Promise<string> | null>(null);
   const started = useRef<string | null>(null);
   const returnUrl = useRef<string | null>(null);
+  // TestFi (16 Dec): a code that makes the plan free forever opens a new checkout with no card.
+  const [free, setFree] = useState(false);
+  // While the free-code check runs, the button can't pay the card checkout it may replace.
+  const [switching, setSwitching] = useState(false);
+  const tryFree = async (code: string): Promise<"free" | "notFree" | { error: string }> => {
+    setSwitching(true);
+    const r = await startFreeCodeCheckout({ orgId, plan, interval, ok, no, code })
+      .catch(() => null)
+      .finally(() => setSwitching(false));
+    if (!r) return "notFree";
+    if ("notFree" in r) return "notFree";
+    if ("error" in r) return { error: r.error };
+    returnUrl.current = r.returnUrl;
+    setFree(true);
+    setClientSecret(Promise.resolve(r.clientSecret));
+    return "free";
+  };
   useEffect(() => {
     const key = JSON.stringify([orgId, plan, interval, ok, no]);
     if (started.current === key) return;
@@ -71,6 +88,7 @@ export function CheckoutPageForm({
   if (!clientSecret) return <FormLoading />;
   return (
     <CheckoutElementsProvider
+      key={free ? "free" : "card"}
       stripe={stripePromise}
       options={{
         clientSecret,
@@ -88,7 +106,14 @@ export function CheckoutPageForm({
         },
       }}
     >
-      <PayForm label={label} declined={declined} returnUrl={returnUrl} />
+      <PayForm
+        label={label}
+        declined={declined}
+        returnUrl={returnUrl}
+        free={free}
+        switching={switching}
+        tryFree={tryFree}
+      />
     </CheckoutElementsProvider>
   );
 }
@@ -127,11 +152,19 @@ function PayForm({
   label,
   declined = null,
   returnUrl,
+  free,
+  switching,
+  tryFree,
 }: {
   label: string;
   declined?: { line: string } | null;
   /** Where to go once the card is in (Stripe's return_url, session id filled). */
   returnUrl: React.RefObject<string | null>;
+  /** A free-forever code is applied (TestFi, 16 Dec): nothing to pay, so no card form. */
+  free: boolean;
+  /** The free-code check is running (review fix, 16 Dec): no paying meanwhile. */
+  switching: boolean;
+  tryFree: (code: string) => Promise<"free" | "notFree" | { error: string }>;
 }) {
   const state = useCheckoutElements();
   const [busy, setBusy] = useState(false);
@@ -192,34 +225,36 @@ function PayForm({
           </span>
         </div>
       )}
-      {/* Apple Pay and Google Pay first (Febron, 3 Dec). */}
-      <ExpressCheckoutElement
-        onReady={(e) => setWallets(Object.values(e.availablePaymentMethods ?? {}).some(Boolean))}
-        onConfirm={async (event) => {
-          setError(null);
-          const result = await checkout.confirm({
-            expressCheckoutConfirmEvent: event,
-            redirect: "if_required",
-          });
-          if (result.type === "success") {
-            if (returnUrl.current) window.location.assign(returnUrl.current);
-            else window.location.reload();
-            return;
-          }
-          if (result.type === "error") setError(result.error.message);
-        }}
-      />
-      {wallets && (
+      {/* Apple Pay and Google Pay first (Febron, 3 Dec). None when the plan is free (16 Dec). */}
+      {!free && (
+        <ExpressCheckoutElement
+          onReady={(e) => setWallets(Object.values(e.availablePaymentMethods ?? {}).some(Boolean))}
+          onConfirm={async (event) => {
+            setError(null);
+            const result = await checkout.confirm({
+              expressCheckoutConfirmEvent: event,
+              redirect: "if_required",
+            });
+            if (result.type === "success") {
+              if (returnUrl.current) window.location.assign(returnUrl.current);
+              else window.location.reload();
+              return;
+            }
+            if (result.type === "error") setError(result.error.message);
+          }}
+        />
+      )}
+      {wallets && !free && (
         <div className="text-ink-3 flex items-center gap-3 text-xs" aria-hidden>
           <span className="bg-line h-px flex-1" />
           or pay another way
           <span className="bg-line h-px flex-1" />
         </div>
       )}
-      <PaymentElement />
-      <PromoCode checkout={checkout} />
+      {!free && <PaymentElement />}
+      <PromoCode checkout={checkout} tryFree={tryFree} free={free} />
       {refused && declined && <p className="text-ink-2 m-0 text-[13px]">{declined.line}</p>}
-      <button type="submit" className={BUTTON} disabled={busy}>
+      <button type="submit" className={BUTTON} disabled={busy || switching}>
         {busy ? "Starting…" : refused ? "Try this card again" : label}
       </button>
       {error && (
@@ -227,18 +262,30 @@ function PayForm({
           {error}
         </p>
       )}
-      <SecureByStripe />
+      {!free && <SecureByStripe />}
     </form>
   );
 }
 
-type LoadedCheckout = Extract<ReturnType<typeof useCheckoutElements>, { type: "success" }>["checkout"];
+type LoadedCheckout = Extract<
+  ReturnType<typeof useCheckoutElements>,
+  { type: "success" }
+>["checkout"];
 
 /**
  * Promo codes (owner, 11 Dec): a quiet "Have a promo code?" that opens a field in place; an
  * applied code shows its name with Remove. Stripe checks the code; its message shows in place.
  */
-function PromoCode({ checkout }: { checkout: LoadedCheckout }) {
+function PromoCode({
+  checkout,
+  tryFree,
+  free,
+}: {
+  checkout: LoadedCheckout;
+  tryFree: (code: string) => Promise<"free" | "notFree" | { error: string }>;
+  /** The free-forever checkout (16 Dec): Remove goes back to the usual checkout with a card. */
+  free: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -259,6 +306,10 @@ function PromoCode({ checkout }: { checkout: LoadedCheckout }) {
           onClick={async () => {
             setBusy(true);
             setError(null);
+            if (free) {
+              window.location.reload();
+              return;
+            }
             const r = await checkout.removePromotionCode();
             if (r.type === "error") setError(r.error.message);
             setBusy(false);
@@ -285,6 +336,15 @@ function PromoCode({ checkout }: { checkout: LoadedCheckout }) {
     if (!value) return;
     setBusy(true);
     setError(null);
+    // A code that makes the plan free forever (16 Dec): the page switches to a checkout with no
+    // card, the code already applied. Any other code is applied here, as before.
+    const free = await tryFree(value);
+    if (free === "free") return;
+    if (free !== "notFree") {
+      setError(free.error);
+      setBusy(false);
+      return;
+    }
     const r = await checkout.applyPromotionCode(value);
     if (r.type === "error") setError(r.error.message);
     else setCode("");
