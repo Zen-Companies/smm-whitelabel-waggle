@@ -11,7 +11,8 @@
 //     ads can optimize for owners who connect, not only owners who sign up). A custom event.
 //   - FirstReplyApproved: the organization's first approved reply (first connect board, 20 Nov:
 //     the step after connecting in the funnel). A custom event.
-// Pure helpers only; the browser part is conversion-tag.tsx.
+// Pure helpers only; the browser part is conversion-tag.tsx. The first three are also sent from
+// the server with the same event id (server-conversion.ts, 14 Dec).
 
 // Same IDs as gowaggle.ai (gowaggle repo, app/lib/pixels.ts), so both halves of the funnel land
 // in one dataset per platform. These IDs are public by design: they are in every page's source.

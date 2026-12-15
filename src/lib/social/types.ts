@@ -1,4 +1,15 @@
 import type {
+  BookLink,
+  BookType,
+  GoogleListing,
+  HoursPeriod,
+  ListingAttribute,
+  ListingPhoto,
+  ListingService,
+  PhotoCategory,
+  SpecialDay,
+} from "./google-listing";
+import type {
   BestTimeSlot,
   DashboardSummary,
   Demographics,
@@ -1695,6 +1706,40 @@ export interface SocialProvider {
   getGoogleBusinessPerformance(
     input: { accountId: string; fromDate: string; toDate: string } & CallOptions,
   ): Promise<Record<string, number>>;
+  // ---------- Google listing edits (T88; lib/social/google-listing.ts) ----------
+  /** The listing's name, category, hours, holiday hours and services (`GET gmb-location-details`). */
+  getGoogleListing(input: { accountId: string } & CallOptions): Promise<GoogleListing>;
+  /** Replaces the weekly hours and/or the holiday hours (`PUT gmb-location-details`, updateMask). */
+  updateGoogleHours(
+    input: { accountId: string; hours?: HoursPeriod[]; specialHours?: SpecialDay[] } & CallOptions,
+  ): Promise<void>;
+  /** Replaces the whole service list (`PUT gmb-services`; Google has no per-item update). */
+  replaceGoogleServices(
+    input: { accountId: string; services: ListingService[] } & CallOptions,
+  ): Promise<ListingService[]>;
+  listGooglePhotos(input: { accountId: string } & CallOptions): Promise<ListingPhoto[]>;
+  /** Adds a photo Google fetches from a public URL (`POST gmb-media`). */
+  addGooglePhoto(
+    input: {
+      accountId: string;
+      url: string;
+      category: PhotoCategory;
+      description?: string | null;
+    } & CallOptions,
+  ): Promise<{ id: string | null }>;
+  deleteGooglePhoto(input: { accountId: string; photoId: string } & CallOptions): Promise<void>;
+  /** The yes/no attributes Google offers for the listing's category, with their values. */
+  getGoogleAttributes(input: { accountId: string } & CallOptions): Promise<ListingAttribute[]>;
+  updateGoogleAttributes(
+    input: { accountId: string; values: { id: string; value: boolean }[] } & CallOptions,
+  ): Promise<void>;
+  /** The listing's action links (Book, Order...), `GET gmb-place-actions`. */
+  listGoogleBookLinks(input: { accountId: string } & CallOptions): Promise<BookLink[]>;
+  /** Creates the Book link, or changes it when `name` is given. */
+  setGoogleBookLink(
+    input: { accountId: string; url: string; type: BookType; name?: string } & CallOptions,
+  ): Promise<BookLink>;
+  deleteGoogleBookLink(input: { accountId: string; name: string } & CallOptions): Promise<void>;
   /** `GET /v1/analytics/best-time`: slots by average engagement, best first (UTC hours). */
   getBestTimeToPost(input: { profileId: string } & CallOptions): Promise<BestTimeSlot[]>;
   /** Instagram (age, gender, city, country) or Facebook (country, city) follower breakdown. */
@@ -1850,6 +1895,12 @@ export interface SocialProvider {
   ): Promise<ProviderConversation[]>;
   /** `GET /v1/usage?range=cycle&groupBy=profile`; null where usage isn't available (mock). */
   getUsageByProfile(input?: CallOptions): Promise<ProviderUsage | null>;
+  /**
+   * One conversion for the ad platforms, sent from the server (14 Dec): Zernio forwards it to the
+   * destinations linked on the profile (Meta's Conversions API for Waggle's own ads). Email and
+   * ids go in plain text; Zernio hashes them before they leave it.
+   */
+  trackConversion(input: ServerConversion & CallOptions): Promise<void>;
   /** A cheap read (list one profile). Throws like any call; used to see whether a pause ended. */
   ping(): Promise<void>;
 }
@@ -1859,6 +1910,28 @@ export interface ProviderErrorInfo {
   body: string | null;
   helpUrl: string | null;
   steps: string[];
+}
+
+/** A conversion sent server to server (docs.zernio.com: POST /v1/events). */
+export interface ServerConversion {
+  profileId: string;
+  eventName: "CompleteRegistration" | "StartTrial" | "Subscribe";
+  /** The same id the browser tag sends, so the ad platform counts the conversion once. */
+  eventId: string;
+  /** Unix seconds. */
+  eventTime: number;
+  sourceUrl: string;
+  value?: number;
+  currency?: string;
+  user: {
+    email?: string;
+    externalId: string;
+    ipAddress?: string;
+    userAgent?: string;
+    clickIds?: { fbc?: string; fbp?: string; ttclid?: string; ttp?: string };
+  };
+  /** A platform test code: the event shows under the platform's test events and isn't counted. */
+  testCode?: string;
 }
 
 export class SocialProviderError extends Error {

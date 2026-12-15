@@ -1,4 +1,5 @@
 import { queueUsageCharge } from "./usage-charges";
+import { finalUsageWindow } from "./usage-windows";
 import "server-only";
 import type Stripe from "stripe";
 import { writeAudit } from "@/lib/audit";
@@ -255,6 +256,12 @@ export async function applyStripeEvent(db: ServiceClient, event: Stripe.Event): 
           start: sub.trial_start,
           end: sub.ended_at,
         });
+      }
+      // T89 A1 (13 Dec): a paid plan that ended (cancelled, or unpaid) is charged its usage since
+      // its last bill: no renewal invoice comes after a cancel to carry it.
+      const final = event.type === "customer.subscription.deleted" ? finalUsageWindow(sub) : null;
+      if (final && row.plan) {
+        await queueUsageCharge(db, orgId, { kind: "final", ...final });
       }
       // CRM (docs/ghl-plan.md): trial started, paid, failed, canceled… queued for the owners.
       // Database writes only; the jobs route sends them to HighLevel.

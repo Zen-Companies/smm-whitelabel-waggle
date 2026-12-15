@@ -6,7 +6,13 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { roomForAnotherAccount } from "@/features/billing";
-import { ensureZernioProfile, getTenantFor, NOT_ALLOWED } from "@/features/tenants";
+import {
+  ensureZernioProfile,
+  getTenantFor,
+  makeSignInHandoff,
+  NOT_ALLOWED,
+} from "@/features/tenants";
+import type { HandoffPlatform } from "@/features/auth";
 import { writeAudit } from "@/lib/audit";
 import { queueForOwners, queueQuietly } from "@/lib/crm";
 import { getSocialProvider } from "@/lib/social";
@@ -20,6 +26,7 @@ import {
   DEFAULT_RETURN,
   firstConnectHref,
 } from "./connect-return";
+import { CONNECT_BACK_TTL_MS, connectBackHref, usesConnectBack } from "./connect-back";
 import { connectStartDetails } from "./connect-start-details";
 import { recordConnectStart, traceQuietly } from "./connect-trace-store";
 import { facebookReturnHref, usesOwnPicker } from "./facebook-page";
@@ -92,10 +99,28 @@ export async function connectAccount(formData: FormData): Promise<void> {
   try {
     // Completes the profile here if signup couldn't (T3).
     const { profileId } = await ensureZernioProfile({ db, social: getSocialProvider }, tenant.id);
+    // Back from Instagram on a phone (approved 14 Dec): the Connect form returns through
+    // /connect/back too, with the one-time sign-in, like startConnect (fix 15 Dec: this path
+    // was missed, and it is setup's Connect step).
+    let returnPath = back;
+    if (usesConnectBack(platform)) {
+      const made = await makeSignInHandoff(db, {
+        userId: tenant.userId,
+        organizationId: tenant.organizationId,
+        platform: platform as HandoffPlatform,
+        now: new Date(),
+        purpose: "connect_back",
+        ttlMs: CONNECT_BACK_TTL_MS,
+      }).catch((e: unknown) => {
+        Sentry.captureException(e, { extra: { step: "connect_back_link", platform } });
+        return null;
+      });
+      returnPath = connectBackHref(back, made?.ok ? made.token : null);
+    }
     ({ authUrl } = await getSocialProvider().getConnectUrl({
       platform,
       profileId,
-      redirectUrl: `${process.env.APP_URL}${back}`,
+      redirectUrl: `${process.env.APP_URL}${returnPath}`,
       ...(ownPicker ? { headless: true } : {}),
     }));
     await writeAudit(db, {

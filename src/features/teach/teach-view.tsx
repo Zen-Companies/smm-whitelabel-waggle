@@ -74,9 +74,10 @@ export async function TeachView({
   const summary = repliesSummary(modes ?? []);
 
   return (
-    <main
-      data-fit-screen
-      className="mx-auto flex w-full max-w-[1320px] flex-col gap-5 px-4 py-6 md:px-6 md:py-9 lg:min-h-0 lg:flex-1"
+    // Not data-fit-screen (14 Dec): Overview has no areas of its own that scroll, so locking it to
+    // the screen only let the cards run past the bottom with no room under them. It still fits
+    // one screen on a laptop; when it doesn't, the page scrolls and keeps its bottom space.
+    <main className="mx-auto flex w-full max-w-[1320px] flex-col gap-5 px-4 py-6 md:px-6 md:py-9"
     >
       <TeachHeader>
         <ReadyLine />

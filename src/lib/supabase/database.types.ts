@@ -790,6 +790,7 @@ export type Database = {
           plan: string | null
           platform: string
           platform_error: string | null
+          return_via: string | null
           returned_at: string | null
           stage: string | null
           started_at: string
@@ -828,6 +829,7 @@ export type Database = {
           plan?: string | null
           platform: string
           platform_error?: string | null
+          return_via?: string | null
           returned_at?: string | null
           stage?: string | null
           started_at?: string
@@ -865,6 +867,7 @@ export type Database = {
           plan?: string | null
           platform?: string
           platform_error?: string | null
+          return_via?: string | null
           returned_at?: string | null
           stage?: string | null
           started_at?: string
@@ -1995,6 +1998,46 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      listing_change_previews: {
+        Row: {
+          change: Json
+          client_id: string
+          created_at: string
+          created_by: string
+          expires_at: string
+          id: string
+          social_account_id: string
+          summary: string[]
+          tenant_id: string
+          used_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          change: Json
+          client_id: string
+          created_at?: string
+          created_by: string
+          expires_at: string
+          id?: string
+          social_account_id: string
+          summary: string[]
+          tenant_id: string
+          used_at?: string | null
+        }
+        Update: {
+          change?: Json
+          client_id?: string
+          created_at?: string
+          created_by?: string
+          expires_at?: string
+          id?: string
+          social_account_id?: string
+          summary?: string[]
+          tenant_id?: string
+          used_at?: string | null
+        }
+        Relationships: []
       }
       mcp_calls: {
         Row: {
@@ -3468,6 +3511,7 @@ export type Database = {
           expires_at: string
           organization_id: string | null
           platform: string
+          purpose: string
           token_hash: string
           used_at: string | null
           user_id: string
@@ -3477,6 +3521,7 @@ export type Database = {
           expires_at: string
           organization_id?: string | null
           platform: string
+          purpose?: string
           token_hash: string
           used_at?: string | null
           user_id: string
@@ -3486,6 +3531,7 @@ export type Database = {
           expires_at?: string
           organization_id?: string | null
           platform?: string
+          purpose?: string
           token_hash?: string
           used_at?: string | null
           user_id?: string
@@ -3544,6 +3590,45 @@ export type Database = {
           changed_by?: string | null
           created_at?: string
           id?: string
+        }
+        Relationships: []
+      }
+      signup_sources: {
+        Row: {
+          fbclid: string | null
+          gclid: string | null
+          landing_path: string | null
+          recorded_at: string
+          ref_code: string | null
+          user_id: string
+          utm_campaign: string | null
+          utm_content: string | null
+          utm_medium: string | null
+          utm_source: string | null
+        }
+        Insert: {
+          fbclid?: string | null
+          gclid?: string | null
+          landing_path?: string | null
+          recorded_at?: string
+          ref_code?: string | null
+          user_id: string
+          utm_campaign?: string | null
+          utm_content?: string | null
+          utm_medium?: string | null
+          utm_source?: string | null
+        }
+        Update: {
+          fbclid?: string | null
+          gclid?: string | null
+          landing_path?: string | null
+          recorded_at?: string
+          ref_code?: string | null
+          user_id?: string
+          utm_campaign?: string | null
+          utm_content?: string | null
+          utm_medium?: string | null
+          utm_source?: string | null
         }
         Relationships: []
       }
@@ -3930,6 +4015,32 @@ export type Database = {
           },
         ]
       }
+      usage_charged_through: {
+        Row: {
+          through: string
+          tenant_id: string
+          updated_at: string
+        }
+        Insert: {
+          through: string
+          tenant_id: string
+          updated_at?: string
+        }
+        Update: {
+          through?: string
+          tenant_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "usage_charged_through_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: true
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       usage_charges: {
         Row: {
           amount_cents: number | null
@@ -4194,7 +4305,19 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      signup_source_report: {
+        Row: {
+          ad: string | null
+          campaign: string | null
+          card_trials: number | null
+          connected_social: number | null
+          level: string | null
+          paid: number | null
+          signups: number | null
+          source: string | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
       media_upload_add_file: {

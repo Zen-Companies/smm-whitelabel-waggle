@@ -1,4 +1,9 @@
-import { ConversionTag, conversionEventId, matchKeys } from "@/features/ad-tracking";
+import {
+  ConversionTag,
+  conversionEventId,
+  matchKeys,
+  sendServerConversion,
+} from "@/features/ad-tracking";
 import { getCurrentUser } from "@/lib/supabase/server";
 import { loadTrialConversion } from "./trial-conversion";
 
@@ -17,6 +22,15 @@ export async function TrialConversionTag({
   if (!trial?.first) return null;
   const user = await getCurrentUser();
   const keys = matchKeys(user.id, user.email);
+  // The server's copy for the ads (14 Dec), same event id as the tag. A reload sends it again
+  // and the ad platform keeps one.
+  await sendServerConversion({
+    event: trial.kind === "trial" ? "StartTrial" : "Subscribe",
+    key: trial.sessionId,
+    userId: user.id,
+    email: user.email,
+    valueUsd: trial.valueUsd,
+  });
   return (
     <ConversionTag
       event={trial.kind === "trial" ? "StartTrial" : "Subscribe"}

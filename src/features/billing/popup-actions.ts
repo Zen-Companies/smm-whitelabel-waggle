@@ -1,7 +1,12 @@
 "use server";
 
 import { z } from "zod";
-import { conversionEventId, matchKeys, type ConversionTagProps } from "@/features/ad-tracking";
+import {
+  conversionEventId,
+  matchKeys,
+  sendServerConversion,
+  type ConversionTagProps,
+} from "@/features/ad-tracking";
 import { getCurrentUser } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import { auditOrg } from "./billing-store";
@@ -128,6 +133,14 @@ export async function confirmCheckout(raw: {
   if (!conversion.first) return { tag: null, freeUntil, lines };
   const event = conversion.kind === "trial" ? "StartTrial" : "Subscribe";
   const keys = matchKeys(user.id, user.email);
+  // The server's copy for the ads (14 Dec), same event id as the tag below.
+  await sendServerConversion({
+    event,
+    key: conversion.sessionId,
+    userId: user.id,
+    email: user.email,
+    valueUsd: conversion.valueUsd,
+  });
   return {
     freeUntil,
     lines,

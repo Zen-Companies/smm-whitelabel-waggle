@@ -5,6 +5,8 @@ import { loginForStart } from "@/lib/checkout-link";
 import { signedInAway } from "@/features/auth/sign-in-next";
 import { signedOutHome } from "@/lib/seo";
 import { UTM_COOKIE, UTM_COOKIE_MAX_AGE, utmFromParams } from "@/lib/crm/utm";
+import { cookieOptsOut } from "@/features/ad-tracking/tags";
+import { ARRIVAL_COOKIE, arrivalFromUrl, arrivalToSave, savedArrival } from "@/lib/signup-source";
 
 // Refreshes the Supabase session cookie on page requests. Authorization happens close to the
 // data (getCurrentUser, Server Actions), not here. Old addresses (emails, bookmarks) forward to
@@ -79,6 +81,26 @@ export async function proxy(request: NextRequest) {
   const utm = utmFromParams(request.nextUrl.searchParams);
   if (utm && !request.cookies.get(UTM_COOKIE)) {
     response.cookies.set(UTM_COOKIE, JSON.stringify(utm), {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      maxAge: UTM_COOKIE_MAX_AGE,
+      path: "/",
+    });
+  }
+  // Which ad brought them (14 Dec): the same first touch plus the ad click ids and the landing
+  // page, stored with the account at sign-up (signup_sources).
+  const arrival = arrivalToSave(
+    arrivalFromUrl(request.nextUrl),
+    savedArrival(
+      request.cookies.get(ARRIVAL_COOKIE)?.value,
+      request.cookies.get(UTM_COOKIE)?.value,
+    ),
+    request.headers.get("sec-gpc")?.trim() === "1" ||
+      cookieOptsOut(request.headers.get("cookie") ?? ""),
+  );
+  if (arrival) {
+    response.cookies.set(ARRIVAL_COOKIE, JSON.stringify(arrival), {
       httpOnly: true,
       sameSite: "lax",
       secure: process.env.NODE_ENV === "production",

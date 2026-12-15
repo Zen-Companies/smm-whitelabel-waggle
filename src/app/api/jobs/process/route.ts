@@ -22,6 +22,7 @@ import { crmClient, deliverCrmEvents, sweepInactive, sweepUsage } from "@/featur
 import {
   chargeUsageAtCost,
   checkPendingFreeMonthCards,
+  queueYearlyMonths,
   releaseCancelledFreeMonthExtras,
   getStripe,
   grantReferralRewards,
@@ -296,6 +297,11 @@ export async function POST(request: Request): Promise<Response> {
     });
 
     // Usage at cost (18 Nov): pay-per-use added to renewal invoices before Stripe charges them.
+    // Yearly plans are charged their usage every month (T89 A3, 13 Dec): queued first.
+    const yearlyMonths = await queueYearlyMonths(db).catch((e: unknown) => {
+      Sentry.captureException(e);
+      return 0;
+    });
     const usageAtCost = await chargeUsageAtCost({
       db,
       stripe: getStripe(),
@@ -491,7 +497,7 @@ export async function POST(request: Request): Promise<Response> {
       followUpsSent: followUps.sent,
       followUpsFailed: followUps.failed,
       usageAtCostAdded: usageAtCost.added,
-      usageAtCostMissed: usageAtCost.missed,
+      usageAtCostYearlyMonths: yearlyMonths,
       referralsCredited: referralRewards.credited,
       referralsBanked: referralRewards.banked,
       trialReminders,

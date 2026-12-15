@@ -5,7 +5,8 @@ import { headers } from "next/headers";
 import { roomForAnotherAccount } from "@/features/billing";
 import { limitPopupHref } from "./free-full";
 import { loadPlatformStatuses, recordSignin, statusOf } from "@/features/platforms";
-import { ensureZernioProfile, getTenantFor } from "@/features/tenants";
+import { ensureZernioProfile, getTenantFor, makeSignInHandoff } from "@/features/tenants";
+import type { HandoffPlatform } from "@/features/auth";
 import { writeAudit } from "@/lib/audit";
 import { queueForOwners, queueQuietly } from "@/lib/crm";
 import { getSocialProvider } from "@/lib/social";
@@ -13,6 +14,7 @@ import { isConnectable, type PlatformId } from "@/lib/social/platforms";
 import { isIntegrationKind, SocialProviderError, type IntegrationKind } from "@/lib/social/types";
 import { getServiceClient } from "@/lib/supabase/service";
 import { connectBanner } from "./connect-banner";
+import { CONNECT_BACK_TTL_MS, connectBackHref, usesConnectBack } from "./connect-back";
 import { needsConnectNote, opensWelcome } from "./connect-note";
 import {
   connectReturnHref,
@@ -112,11 +114,30 @@ export async function startConnect(
   // Facebook comes back to Waggle's own one-Page picker first (approved 8 Dec), which then goes
   // on to the same return address as below.
   const ownPicker = social && usesOwnPicker(id);
-  const redirectUrl = ownPicker
-    ? `${appUrl}${facebookReturnHref({ via: mode === "tab" ? "tab" : "here", origin, firstAccount })}`
+  const returnPath = ownPicker
+    ? facebookReturnHref({ via: mode === "tab" ? "tab" : "here", origin, firstAccount })
     : mode === "tab"
-      ? `${appUrl}${withParams("/connect/done", { platform: id, back: after ?? origin })}`
-      : `${appUrl}${connectReturnHref({ origin, platform: id, firstAccount })}`;
+      ? withParams("/connect/done", { platform: id, back: after ?? origin })
+      : connectReturnHref({ origin, platform: id, firstAccount });
+  // Back from Instagram on a phone (approved 14 Dec): Instagram, Facebook and TikTok come back
+  // through /connect/back, which works signed out (the platform's app often opens the return in
+  // its own browser). It carries a one-time sign-in for "Back to Waggle": 15 minutes, once, this
+  // login, only after the account arrived. Never logged; without one the page still offers Safari.
+  let redirectUrl = `${appUrl}${returnPath}`;
+  if (social && usesConnectBack(id)) {
+    const made = await makeSignInHandoff(db, {
+      userId: tenant.userId,
+      organizationId: tenant.organizationId,
+      platform: id as HandoffPlatform,
+      now: new Date(),
+      purpose: "connect_back",
+      ttlMs: CONNECT_BACK_TTL_MS,
+    }).catch((e: unknown) => {
+      Sentry.captureException(e, { extra: { step: "connect_back_link", platform: id } });
+      return null;
+    });
+    redirectUrl = `${appUrl}${connectBackHref(returnPath, made?.ok ? made.token : null)}`;
+  }
   let authUrl: string;
   try {
     const { profileId } = await ensureZernioProfile({ db, social: getSocialProvider }, tenant.id);
