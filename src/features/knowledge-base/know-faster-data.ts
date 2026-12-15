@@ -88,6 +88,9 @@ export function foundOnWords(source: string | null, url?: string | null): string
       return "your Instagram profile";
     case "post_caption":
       return "your posts";
+    // Try it first (15 Dec): the owner's own sentence or price list photo.
+    case "owner_demo":
+      return "what you told Waggle";
     default:
       return "your account";
   }

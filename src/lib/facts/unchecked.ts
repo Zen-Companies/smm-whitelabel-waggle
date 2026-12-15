@@ -12,7 +12,13 @@ type AnyClient = SupabaseClient<Database>;
 
 export type FoundKind = "price" | "hours" | "address" | "contact" | "answer";
 export type FoundSource =
-  "facebook_page" | "instagram_profile" | "post_caption" | "google_listing" | "website";
+  | "facebook_page"
+  | "instagram_profile"
+  | "post_caption"
+  | "google_listing"
+  | "website"
+  // Try it first (15 Dec): what the owner told Waggle (a sentence or a price list photo).
+  | "owner_demo";
 
 export interface UncheckedFact {
   /** kb_entries.id */

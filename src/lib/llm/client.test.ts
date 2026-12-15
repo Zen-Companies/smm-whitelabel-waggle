@@ -211,6 +211,54 @@ describe("createLlmClient.generateObject purpose setup", () => {
   });
 });
 
+describe("createLlmClient.generateObject purpose demo (Try it first, 15 Dec)", () => {
+  const setupConfig = { ...testLlmConfig, LLM_SETUP_MODEL: "anthropic/claude-haiku-5.5" };
+
+  it("uses the setup model and records purpose demo", async () => {
+    const { fetchMock, models } = fakeOpenRouter(
+      () => chatCompletion({ answer: "ok" }, { model: "anthropic/claude-haiku-5.5" }),
+      setupConfig,
+    );
+    const usage = memoryUsage();
+    await createLlmClient({ models, usage }).generateObject({
+      ...call,
+      purpose: "demo",
+      schema,
+      system: "s",
+      prompt: "p",
+    });
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).model).toBe(
+      "anthropic/claude-haiku-5.5",
+    );
+    expect(usage.records).toMatchObject([{ purpose: "demo" }]);
+  });
+
+  it("sends an image as an image part next to the text, and never falls back with one", async () => {
+    const { fetchMock, models } = fakeOpenRouter(() => errorResponse(400), setupConfig);
+    const llm = createLlmClient({ models, usage: memoryUsage() });
+    await expect(
+      llm.generateObject({
+        ...call,
+        purpose: "demo",
+        schema,
+        system: "s",
+        prompt: "Read this price list.",
+        image: { data: "aGVsbG8=", mediaType: "image/jpeg" },
+      }),
+    ).rejects.toThrow();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    const user = body.messages.find((m: { role: string }) => m.role === "user");
+    const parts = user.content as { type: string; text?: string; image_url?: { url: string } }[];
+    expect(parts.some((p) => p.type === "text" && p.text === "Read this price list.")).toBe(true);
+    expect(
+      parts.some(
+        (p) => p.type === "image_url" && p.image_url?.url.startsWith("data:image/jpeg;base64,"),
+      ),
+    ).toBe(true);
+  });
+});
+
 describe("createLlmClient.embed", () => {
   it("embeds through OpenRouter and records purpose embed with cost", async () => {
     const { fetchMock, models } = fakeOpenRouter(() =>
