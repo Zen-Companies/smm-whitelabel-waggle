@@ -3593,6 +3593,45 @@ export type Database = {
         }
         Relationships: []
       }
+      signup_sources: {
+        Row: {
+          fbclid: string | null
+          gclid: string | null
+          landing_path: string | null
+          recorded_at: string
+          ref_code: string | null
+          user_id: string
+          utm_campaign: string | null
+          utm_content: string | null
+          utm_medium: string | null
+          utm_source: string | null
+        }
+        Insert: {
+          fbclid?: string | null
+          gclid?: string | null
+          landing_path?: string | null
+          recorded_at?: string
+          ref_code?: string | null
+          user_id: string
+          utm_campaign?: string | null
+          utm_content?: string | null
+          utm_medium?: string | null
+          utm_source?: string | null
+        }
+        Update: {
+          fbclid?: string | null
+          gclid?: string | null
+          landing_path?: string | null
+          recorded_at?: string
+          ref_code?: string | null
+          user_id?: string
+          utm_campaign?: string | null
+          utm_content?: string | null
+          utm_medium?: string | null
+          utm_source?: string | null
+        }
+        Relationships: []
+      }
       social_accounts: {
         Row: {
           automations_held: boolean
@@ -4266,7 +4305,19 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      signup_source_report: {
+        Row: {
+          ad: string | null
+          campaign: string | null
+          card_trials: number | null
+          connected_social: number | null
+          level: string | null
+          paid: number | null
+          signups: number | null
+          source: string | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
       media_upload_add_file: {

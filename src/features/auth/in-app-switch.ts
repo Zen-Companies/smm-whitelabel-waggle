@@ -2,6 +2,7 @@
 // address to hand over, the automatic switch tried once on load, the drawn steps by hand, and the
 // card's and note's words. Pure, tested.
 
+import { isClickId, isLandingPath, LANDING_PARAM } from "@/lib/signup-source";
 import type { BreakerApp, Device, InAppHit } from "./in-app-browser";
 
 /** One drawn step: what the mini-phone shows and the line under it. */
@@ -61,7 +62,8 @@ export function leaveSteps(device: Device): LeaveSteps {
 
 /**
  * The address parameters that may travel to the other browser: the See all view, the plan picked
- * on the site, a friend's code and the campaign (first-touch UTM). Nothing else: no connect
+ * on the site, a friend's code and where they came from (first-touch UTM, the ad click ids and the
+ * landing page: the other browser has none of this one's cookies). Nothing else: no connect
  * errors, auth codes, checkout sessions, tokens or `next`.
  */
 const SAFE_PARAMS = [
@@ -73,8 +75,18 @@ const SAFE_PARAMS = [
   "utm_campaign",
   "utm_content",
   "utm_term",
+  "gclid",
+  "fbclid",
+  LANDING_PARAM,
 ] as const;
 const SAFE_VALUE = /^[\w .~+-]{1,100}$/;
+
+function isSafe(key: (typeof SAFE_PARAMS)[number], v: string): boolean {
+  if (key === "all") return v === "1";
+  if (key === "gclid" || key === "fbclid") return isClickId(v);
+  if (key === LANDING_PARAM) return isLandingPath(v);
+  return SAFE_VALUE.test(v);
+}
 
 /**
  * Pure: the address to copy or hand to Safari or Chrome: this page's plain address, keeping only
@@ -93,7 +105,7 @@ export function plainPageUrl(href: string): string | null {
   for (const key of SAFE_PARAMS) {
     const v = u.searchParams.get(key);
     if (v === null) continue;
-    if (key === "all" ? v === "1" : SAFE_VALUE.test(v)) out.searchParams.set(key, v);
+    if (isSafe(key, v)) out.searchParams.set(key, v);
   }
   return out.toString();
 }
