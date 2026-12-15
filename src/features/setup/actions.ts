@@ -4,7 +4,12 @@ import * as Sentry from "@sentry/nextjs";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { connectAccount } from "@/features/accounts";
+import {
+  connectAccount,
+  isFinishPlatform,
+  sendFinishLink,
+  type SendFinishLinkResult,
+} from "@/features/accounts";
 import { sendAllReadyAction, updateAutonomyMode } from "@/features/approvals";
 import { orgOnFree, planAllowsAutoReply, WELCOME_HREF } from "@/features/billing";
 import { redraftPulledItem } from "@/features/catch-up";
@@ -109,6 +114,17 @@ async function makeFirstBrand(opts: { zernio: boolean }): Promise<string | null>
   }
   await openBrand(tenantId);
   return tenantId;
+}
+
+/**
+ * "Do it on my computer" in Before you connect (board "Connect friction", approved 15 Dec): the
+ * 9 Dec finish-on-computer email, before any try. An organization with no business yet gets it
+ * first (as the first Connect does), since the link belongs to a business.
+ */
+export async function sendFinishLinkFromConnect(platform: unknown): Promise<SendFinishLinkResult> {
+  if (!isFinishPlatform(platform)) return { ok: false, error: "failed" };
+  await makeFirstBrand({ zernio: true });
+  return sendFinishLink({ platform, attemptId: null });
 }
 
 /**

@@ -2,10 +2,15 @@ import Link from "next/link";
 import { BeeBody } from "@/components/app/bee";
 import { StateMark } from "@/components/app/state-mark";
 import { buttonVariants } from "@/components/ui/button";
-import { connectAccount, ConnectTrouble } from "@/features/accounts";
+import {
+  connectAccount,
+  ConnectTrouble,
+  FinishOnComputerButton,
+  isFinishPlatform,
+} from "@/features/accounts";
 import { platformLabel } from "@/lib/social/platforms";
 import { appSwitchTip, connectHint } from "@/lib/social/connect-hints";
-import { connectFirstAccount } from "./actions";
+import { connectFirstAccount, sendFinishLinkFromConnect } from "./actions";
 import { ExitLink } from "./exit-link";
 import { ConnectSubmit } from "./connect-pending";
 import { didntConnectTitle, type ConnectProblem } from "./first-connect";
@@ -104,6 +109,18 @@ export function BeforeConnect({
         >
           Pick another
         </Link>
+        {/* Phones (board "Connect friction", approved 15 Dec): the computer, offered before any
+            try, under Pick another. */}
+        {phone && isFinishPlatform(platform) && (
+          <div className="order-2 w-full sm:hidden">
+            <FinishOnComputerButton
+              platform={platform}
+              label={label}
+              buttonLabel="Do it on my computer"
+              send={sendFinishLinkFromConnect}
+            />
+          </div>
+        )}
         <ConnectForm
           platform={platform}
           hasBrand={hasBrand}

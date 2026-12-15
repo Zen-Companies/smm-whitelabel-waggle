@@ -49,6 +49,9 @@ export {
   type FinishPlatform,
 } from "./connect-finish";
 export { openFinishLink } from "./connect-finish-open";
+// "Do it on my computer" (board "Connect friction", approved 15 Dec): in Before you connect.
+export { FinishOnComputerButton } from "./finish-on-computer-button";
+export { sendFinishLink, type SendFinishLinkResult } from "./connect-finish-actions";
 export { FinishEndedView } from "./finish-ended-view";
 export { FinishConfirmView } from "./finish-confirm-view";
 export { ConnectTrouble, UnfinishedNote } from "./connect-unfinished-note";
