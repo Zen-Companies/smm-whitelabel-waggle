@@ -27,3 +27,16 @@ export function nudgeReason(input: {
   if (t.outcome === "abandoned" || t.outcome === "returned_without_account") return "abandoned";
   return "wait";
 }
+
+/**
+ * Pure (review fix, 15 Dec): someone who came to join a team, not a new owner. With no business of
+ * their own, an accepted invite or one still open (signed up from the link, not accepted yet)
+ * means the nudge to connect "their" account is not for them.
+ */
+export function joinsATeam(input: {
+  ownsBusiness: boolean;
+  acceptedInvites: number;
+  pendingInvites: number;
+}): boolean {
+  return !input.ownsBusiness && (input.acceptedInvites > 0 || input.pendingInvites > 0);
+}

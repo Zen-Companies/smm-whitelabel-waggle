@@ -80,7 +80,32 @@ describe("queueConnectNudges", () => {
       accepted_by: joiner.userId,
     });
 
+    // Invited from a link, signed up, not accepted yet (review fix, 15 Dec).
+    const { data: invitedUser } = await anonClient().auth.signUp({
+      email: uniqueEmail(),
+      password: "password123",
+    });
+    const invitedId = invitedUser.user!.id;
+    users.push(invitedId);
+    const { data: invitedOrg } = await db.rpc("create_personal_org", { p_user: invitedId });
+    orgs.push(invitedOrg as unknown as string);
+    await db.from("crm_events").insert({
+      user_id: invitedId,
+      organization_id: invitedOrg as unknown as string,
+      event: "signed_up",
+      details: {},
+      dedupe_key: `signed_up:${invitedId}`,
+      created_at: ago(120),
+    });
+    await db.from("organization_invites").insert({
+      organization_id: connected.orgId,
+      email: invitedUser.user!.email!.toLowerCase(),
+      role: "member",
+      token_hash: randomUUID(),
+    });
+
     await queueConnectNudges(db, now);
     for (const u of [fresh, old, connected, joiner]) expect(await nudges(u.userId)).toHaveLength(0);
+    expect(await nudges(invitedId)).toHaveLength(0);
   });
 });

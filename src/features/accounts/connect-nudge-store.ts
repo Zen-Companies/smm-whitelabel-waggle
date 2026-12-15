@@ -1,7 +1,7 @@
 import "server-only";
 import { queueCrmEvent } from "@/lib/crm";
 import type { ServiceClient } from "@/lib/supabase/service";
-import { NUDGE_AFTER_MS, NUDGE_LOOKBACK_MS, nudgeReason } from "./connect-nudge";
+import { joinsATeam, NUDGE_AFTER_MS, NUDGE_LOOKBACK_MS, nudgeReason } from "./connect-nudge";
 
 /** At most this many nudges a run (the CRM sweep, every 15 minutes). */
 const PER_RUN = 50;
@@ -52,13 +52,25 @@ export async function queueConnectNudges(
       ? await db.from("tenants").select("id").in("organization_id", orgIds)
       : { data: [] as { id: string }[] };
     const tenantIds = (tenants ?? []).map((t) => t.id);
-    // Joined someone's team and has no business of its own: not ours to nudge.
+    // Came to join someone's team (accepted, or invited and not accepted yet) and has no business
+    // of its own: not ours to nudge (review fix, 15 Dec).
     if (!tenantIds.length) {
-      const { count: joined } = await db
-        .from("organization_invites")
-        .select("id", { count: "exact", head: true })
-        .eq("accepted_by", s.user_id);
-      if (joined) continue;
+      const [{ count: accepted }, { data: pending }] = await Promise.all([
+        db
+          .from("organization_invites")
+          .select("id", { count: "exact", head: true })
+          .eq("accepted_by", s.user_id),
+        db.rpc("invites_for_user", { p_user: s.user_id }),
+      ]);
+      if (
+        joinsATeam({
+          ownsBusiness: false,
+          acceptedInvites: accepted ?? 0,
+          pendingInvites: Array.isArray(pending) ? pending.length : 0,
+        })
+      ) {
+        continue;
+      }
     }
     const { count: accounts } = tenantIds.length
       ? await db
