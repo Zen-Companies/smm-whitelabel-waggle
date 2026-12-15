@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { biasAudit, biasForSearch, countryFromPhone, pickSearchBias, zoneOf } from "./listing-bias";
+import {
+  biasAudit,
+  biasForSearch,
+  countryFromPhone,
+  pickSearchBias,
+  zoneOf,
+} from "./listing-bias";
 
 describe("countryFromPhone", () => {
   it("a calling code only one of Waggle's countries has", () => {
@@ -99,7 +105,9 @@ describe("biasAudit", () => {
 
   it("the region, its source and whether an area went with it", () => {
     expect(
-      biasAudit(pickSearchBias({ phoneCountry: "US", phone: null, timezone: "America/New_York" })),
+      biasAudit(
+        pickSearchBias({ phoneCountry: "US", phone: null, timezone: "America/New_York" }),
+      ),
     ).toEqual({ region: "US", regionFrom: "phone", area: true });
   });
 });
