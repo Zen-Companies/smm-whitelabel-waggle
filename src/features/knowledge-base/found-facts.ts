@@ -142,6 +142,7 @@ const SOURCE_LABEL: Record<FoundSource, string> = {
   post_caption: "post caption",
   google_listing: "Google listing",
   website: "website page",
+  owner_demo: "what the owner told Waggle",
 };
 
 export function foundFactsUserPrompt(sources: FoundSourceText[]): string {

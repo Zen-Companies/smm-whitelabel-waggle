@@ -128,6 +128,14 @@ export async function sendFinishLinkFromConnect(platform: unknown): Promise<Send
 }
 
 /**
+ * Try it first (board approved 15 Dec): the organization's business, made quietly with no Zernio
+ * profile (that comes at the first real connect). Nothing when it has one already.
+ */
+export async function makeBrandForTry(): Promise<void> {
+  await makeFirstBrand({ zernio: false });
+}
+
+/**
  * Step 1 on /connect for an organization with no business yet: make it (named later, from the
  * connected profile or by the owner: decision 6), open it, then the usual connect.
  */

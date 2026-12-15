@@ -4,7 +4,7 @@ import { createLlmClient, type LlmClient } from "./client";
 import { createMockLlmClient } from "./mock";
 import { loadLlmConfig } from "./config";
 import { resolveModels } from "./provider";
-import { createDbUsageRecorder } from "./usage";
+import { createDbUsageRecorder, withUsageSource } from "./usage";
 
 export { AGENT_MAX_STEPS, createLlmClient } from "./client";
 export type { GenerateObjectInput, LlmCallContext, LlmClient, RunToolsInput } from "./client";
@@ -48,6 +48,24 @@ export function isMockLlm(env: Record<string, string | undefined>): boolean {
 export function getLlmClientOrNull(): LlmClient | null {
   try {
     return getLlmClient();
+  } catch {
+    return null;
+  }
+}
+
+let practiceClient: LlmClient | undefined;
+
+/**
+ * The LLM client whose calls are recorded as `practice` (Try it first, review fix 4, 15 Dec), like
+ * Practice in the Lab: demo spend stays apart from live in ai_usage. Null when not configured.
+ */
+export function getPracticeLlmClientOrNull(): LlmClient | null {
+  try {
+    const usage = withUsageSource(createDbUsageRecorder(getServiceClient()), "practice");
+    practiceClient ??= isMockLlm(process.env)
+      ? createMockLlmClient({ usage })
+      : createLlmClient({ models: resolveModels(loadLlmConfig()), usage });
+    return practiceClient;
   } catch {
     return null;
   }

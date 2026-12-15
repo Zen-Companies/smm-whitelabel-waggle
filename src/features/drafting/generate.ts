@@ -108,15 +108,22 @@ export async function generateDraft(
      * an amount in the owner's caption counts as grounded (rule 8).
      */
     postCaption?: string | null;
+    /**
+     * Try it first (15 Dec): the facts to answer from, given directly (the sample café, Google's
+     * held facts). The business's own search is skipped; the same rules and checks apply.
+     */
+    facts?: KbMatch[];
   },
 ): Promise<GeneratedDraft> {
   const prompts = DRAFT_PROMPTS[input.promptVersion ?? DRAFT_PROMPT_VERSION];
-  const facts = await retrieveKbEntries(deps, {
-    tenantId: input.tenantId,
-    itemId: input.itemId,
-    query: retrievalQuery(input.text, input.history),
-    signal: input.signal?.(),
-  });
+  const facts =
+    input.facts ??
+    (await retrieveKbEntries(deps, {
+      tenantId: input.tenantId,
+      itemId: input.itemId,
+      query: retrievalQuery(input.text, input.history),
+      signal: input.signal?.(),
+    }));
   const { object, model } = await deps.llm.generateObject({
     purpose: "draft",
     tenantId: input.tenantId,

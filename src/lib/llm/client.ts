@@ -22,10 +22,16 @@ export interface GenerateObjectInput<T> extends LlmCallContext {
    * setup: its own model, retried once on the classify model when that call fails. caption
    * (Posts Round 5, Write with Waggle): the draft model, recorded as its own purpose.
    */
-  purpose: "classify" | "draft" | "setup" | "caption";
+  purpose: "classify" | "draft" | "setup" | "caption" | "demo";
   schema: z.ZodType<T>;
   system: string;
   prompt: string;
+  /**
+   * Try it first (15 Dec): a photo read with the prompt (base64, no data: prefix). Sent as an
+   * image part next to the text; never retried on another model (the classify model may not read
+   * images). The image is never stored or logged.
+   */
+  image?: { data: string; mediaType: string };
   /**
    * LLM_MODE=mock only: a deterministic answer for this call (checked against `schema`), so a
    * flow can be tried locally and in tests. The real client never reads it.
@@ -67,10 +73,27 @@ export function createLlmClient(deps: { models: ResolvedModels; usage: UsageReco
     resolved: ResolvedModel<LanguageModel>,
     input: GenerateObjectInput<T>,
   ) {
+    const content = input.image
+      ? {
+          messages: [
+            {
+              role: "user" as const,
+              content: [
+                { type: "text" as const, text: input.prompt },
+                {
+                  type: "file" as const,
+                  mediaType: input.image.mediaType,
+                  data: input.image.data,
+                },
+              ],
+            },
+          ],
+        }
+      : { prompt: input.prompt };
     const result = await generateText({
       model: resolved.model,
       system: input.system,
-      prompt: input.prompt,
+      ...content,
       output: Output.object({ schema: input.schema }),
       abortSignal: input.signal,
     });
@@ -90,8 +113,15 @@ export function createLlmClient(deps: { models: ResolvedModels; usage: UsageReco
 
   return {
     async generateObject<T>(input: GenerateObjectInput<T>) {
-      const resolved = input.purpose === "caption" ? models.draft : models[input.purpose];
-      if (input.purpose !== "setup" || resolved.id === models.classify.id) {
+      const resolved =
+        input.purpose === "caption"
+          ? models.draft
+          : input.purpose === "demo"
+            ? models.setup
+            : models[input.purpose];
+      // setup and demo (Try it first) retry once on the classify model; never with an image.
+      const retries = (input.purpose === "setup" || input.purpose === "demo") && !input.image;
+      if (!retries || resolved.id === models.classify.id) {
         return callObject(resolved, input);
       }
       try {

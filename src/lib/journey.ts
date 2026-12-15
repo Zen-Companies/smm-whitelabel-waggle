@@ -21,6 +21,12 @@ export const JOURNEY_STEPS = [
   "chip_tapped",
   // After the card, the platform they paid for (approved 2 Dec): its own screens.
   "new_platform_viewed",
+  // Try it first (board approved 15 Dec): opened (told Waggle), each demo answer, and the
+  // Connect button from the demo.
+  "try_first_opened",
+  "try_first_answered",
+  "try_first_connect",
+  "try_first_heavy",
 ] as const;
 export type JourneyStep = (typeof JOURNEY_STEPS)[number];
 
