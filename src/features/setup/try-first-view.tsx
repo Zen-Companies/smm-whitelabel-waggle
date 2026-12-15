@@ -171,8 +171,13 @@ export function TryFirstView() {
       else fail(r?.error ?? FAILED);
     });
 
+  // "Tell me a bit more…" is a nudge, not an error (QA, 15 Dec): grey and announced politely.
+  const hint = error === THIN_SENTENCE;
   const errorLine = error && (
-    <p role="alert" className="text-danger text-sm">
+    <p
+      role={hint ? "status" : "alert"}
+      className={`${hint ? "text-ink-2" : "text-danger"} text-sm`}
+    >
       {error}
     </p>
   );
@@ -426,18 +431,20 @@ export function TryFirstView() {
         <>
           <h2 className="text-ink text-lg font-semibold">Add your Google listing or website</h2>
           <p className="text-ink-2 text-sm">Optional. Waggle uses what you told it either way.</p>
-          <label className="flex flex-col gap-1 text-sm font-medium">
+          <label htmlFor="try-business-name" className="flex flex-col gap-1 text-sm font-medium">
             Business name
             <input
+              id="try-business-name"
               value={name}
               maxLength={120}
               onChange={(e) => setName(e.target.value)}
               className={FIELD}
             />
           </label>
-          <label className="flex flex-col gap-1 text-sm font-medium">
+          <label htmlFor="try-city" className="flex flex-col gap-1 text-sm font-medium">
             City
             <input
+              id="try-city"
               value={city}
               maxLength={80}
               onChange={(e) => setCity(e.target.value)}
@@ -454,9 +461,10 @@ export function TryFirstView() {
             Find my business
           </button>
           <p className="text-ink-3 text-center text-sm">or</p>
-          <label className="flex flex-col gap-1 text-sm font-medium">
+          <label htmlFor="try-website" className="flex flex-col gap-1 text-sm font-medium">
             Website
             <input
+              id="try-website"
               value={site}
               maxLength={500}
               inputMode="url"
