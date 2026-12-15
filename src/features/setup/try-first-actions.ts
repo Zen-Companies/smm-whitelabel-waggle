@@ -20,12 +20,12 @@ import {
   demoFactsSchema,
   demoQuestionsPrompt,
   demoQuestionsSchema,
-  groundedDemoFacts,
   parseTellInput,
   photoReadPrompt,
   photoReadSchema,
   SAMPLE_CAFE,
 } from "./try-first";
+import { groundedDemoFacts } from "./try-first-facts";
 import {
   demoFactsOf,
   ensureListingRow,

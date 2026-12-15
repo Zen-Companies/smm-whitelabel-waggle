@@ -3,7 +3,7 @@
 // café), sees three questions a customer would ask, and Waggle's real answer. Pure: no I/O.
 
 import { z } from "zod";
-import { detailsInQuote, type KbMatch } from "@/features/knowledge-base";
+import type { KbMatch } from "@/features/knowledge-base";
 import { asMessageData } from "@/lib/llm/prompt-data";
 
 /** The owner's pick (15 Dec) when there's nothing to answer from. */
@@ -160,16 +160,4 @@ export function parseTellInput(input: unknown): TellInput {
   if (text.length > (photo ? PHOTO_TEXT_MAX : SENTENCE_MAX)) return { ok: false, reason: "failed" };
   if (!photo && isThinSentence(text)) return { ok: false, reason: "thin" };
   return { ok: true, text, source: photo ? "photo" : "sentence" };
-}
-
-/**
- * Pure (review fix 1, 15 Dec; rule 8): only facts whose numbers and contact details are in what
- * the owner wrote (or what the photo said), the same check found facts use. A price the model
- * added on its own is dropped before it's saved.
- */
-export function groundedDemoFacts(
-  facts: DemoFacts["facts"],
-  ownerText: string,
-): DemoFacts["facts"] {
-  return facts.filter((f) => detailsInQuote(f.content, ownerText));
 }

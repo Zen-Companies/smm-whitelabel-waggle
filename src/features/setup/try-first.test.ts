@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  groundedDemoFacts,
   parseTellInput,
   PHOTO_TEXT_MAX,
   SENTENCE_MAX,
@@ -85,21 +84,6 @@ describe("abuse flag and the link", () => {
   it("Try it first shows only before any account is connected", () => {
     expect(showsTryFirst([])).toBe(true);
     expect(showsTryFirst(["instagram"])).toBe(false);
-  });
-});
-
-describe("groundedDemoFacts (review fix 1: nothing invented)", () => {
-  const said = "Custom cakes in Austin, order 3 days ahead, pickup only";
-  it("drops a fact whose price isn't in what the owner wrote", () => {
-    const kept = groundedDemoFacts(
-      [
-        { title: "Prices", content: "Cakes from $40", kind: "price" },
-        { title: "Ordering", content: "Order 3 days ahead", kind: "answer" },
-        { title: "Pickup", content: "Pickup only", kind: "answer" },
-      ],
-      said,
-    );
-    expect(kept.map((f) => f.title)).toEqual(["Ordering", "Pickup"]);
   });
 });
 
