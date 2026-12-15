@@ -8,6 +8,7 @@ import { recordJourney } from "@/lib/journey";
 import { pictureUrl } from "@/lib/pictures";
 import { createServerSupabase, getCurrentUser } from "@/lib/supabase/server";
 import type { ServiceClient } from "@/lib/supabase/service";
+import { recordSignupSource } from "./signup-source-store";
 import { isOrgRole } from "./abilities";
 import { ORG_COOKIE, type OrgSummary } from "./org-pick";
 
@@ -116,6 +117,8 @@ async function queueSignUp(db: ServiceClient, userId: string, orgId: string): Pr
     },
     once: "signup_done",
   });
+  // Which ad brought them, next to billing (14 Dec).
+  await recordSignupSource(db, userId);
   await queueCrmEvent(db, {
     event: "signed_up",
     userId,

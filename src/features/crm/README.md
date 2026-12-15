@@ -74,6 +74,9 @@ Every attempt, with all of Zernio's error fields, is kept in `connect_attempts`.
 - **UTMs:** the proxy keeps the first link's `utm_source / utm_medium / utm_campaign / utm_content / ref` in the
   `waggle_utm` cookie (90 days, first one wins). At sign-up they go to the contact's `utm_*` / `ref_code` fields,
   **only when the contact has none yet** (the gowaggle.ai waitlist may have set them first). See `src/lib/crm/utm.ts`.
+- **Which ad brought a paying customer (14 Dec):** `signup_sources`, one row per login: the same tags plus `gclid`,
+  `fbclid` and the landing page (`waggle_arrival` cookie, `src/lib/signup-source.ts`). None of the click ids go to
+  HighLevel. The view `signup_source_report` counts sign-ups, connected, card trials and paid per source, campaign and ad.
 - The old inbound webhook (`src/lib/ghl.ts`) still sends beta_joined / feedback / page_rating until it's retired.
 
 ## Give a month, get a month (Walter's GHL referral campaign, 24 Nov)

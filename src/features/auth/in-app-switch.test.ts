@@ -28,6 +28,15 @@ describe("plainPageUrl", () => {
       "https://app.waggle.test/signup?plan=solo&ref=CAFE12&utm_source=tiktok&utm_campaign=nov_ads",
     );
   });
+  it("keeps the ad click ids and the landing page, so the ad isn't lost with the browser", () => {
+    const fbclid = `IwY2x${"a".repeat(150)}`;
+    expect(
+      plainPageUrl(`https://app.waggle.test/signup?gclid=Cj0K_q-1&fbclid=${fbclid}&lp=/pricing`),
+    ).toBe(`https://app.waggle.test/signup?gclid=Cj0K_q-1&fbclid=${fbclid}&lp=%2Fpricing`);
+    expect(plainPageUrl("https://app.waggle.test/signup?gclid=a%20b&lp=https://evil.test")).toBe(
+      "https://app.waggle.test/signup",
+    );
+  });
   it("drops next, errors and auth codes from sign-in", () => {
     expect(
       plainPageUrl("https://app.waggle.test/login?next=%2Foauth%2Fconsent%3Fx%3D1&error=google"),
