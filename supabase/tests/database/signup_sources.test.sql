@@ -32,8 +32,8 @@ insert into public.social_accounts (tenant_id, zernio_account_id, platform, stat
   ('55100000-0000-4000-8000-000000000001', 'src-acc-1', 'instagram', 'active'),
   ('55100000-0000-4000-8000-000000000001', 'src-acc-2', 'facebook', 'disconnected');
 insert into public.org_billing
-  (organization_id, stripe_subscription_id, plan, status, trial_ends_at, first_paid_at)
-values (pg_temp.org(1), 'sub_src_1', 'solo', 'active', now(), now())
+  (organization_id, stripe_customer_id, stripe_subscription_id, plan, status, trial_ends_at, first_paid_at)
+values (pg_temp.org(1), 'cus_src_1', 'sub_src_1', 'solo', 'active', now(), now())
 on conflict (organization_id) do update set
   stripe_subscription_id = excluded.stripe_subscription_id, plan = excluded.plan,
   status = excluded.status, trial_ends_at = excluded.trial_ends_at,
