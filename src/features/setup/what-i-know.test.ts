@@ -32,3 +32,17 @@ describe("What I know (approved 2 Dec)", () => {
     expect(facts[3]).toMatchObject({ value: "Haircut $25", from: "from Facebook" });
   });
 });
+
+describe("Try it first facts (review fix 6)", () => {
+  it("are labelled as what the owner told Waggle, not as Instagram", () => {
+    const facts = knowFactsOf([
+      row({
+        title: "Prices",
+        content: "Cakes from $45",
+        needs_check: true,
+        found_source: "owner_demo",
+      }),
+    ] as never);
+    expect(facts.find((f) => f.field === "price")?.from).toBe("from what you told me");
+  });
+});

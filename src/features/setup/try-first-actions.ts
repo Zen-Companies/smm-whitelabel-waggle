@@ -9,7 +9,7 @@ import { addWebsiteAction } from "@/features/knowledge-base/listing-actions";
 import { answerListing, searchListingAgain } from "@/features/knowledge-base/listing-run";
 import { getTenantFor } from "@/features/tenants";
 import { recordJourney } from "@/lib/journey";
-import { getLlmClientOrNull } from "@/lib/llm";
+import { getPracticeLlmClientOrNull, loadTenantAiSpend, type LlmClient } from "@/lib/llm";
 import { getPlacesClient } from "@/lib/places";
 import { getSocialProvider } from "@/lib/social";
 import { getServiceClient } from "@/lib/supabase/service";
@@ -20,11 +20,11 @@ import {
   demoFactsSchema,
   demoQuestionsPrompt,
   demoQuestionsSchema,
-  isThinSentence,
+  groundedDemoFacts,
+  parseTellInput,
   photoReadPrompt,
   photoReadSchema,
   SAMPLE_CAFE,
-  SENTENCE_MAX,
 } from "./try-first";
 import {
   demoFactsOf,
@@ -48,9 +48,29 @@ async function tryTenant() {
   return getTenantFor("brand.settings");
 }
 
-async function questionsFor(tenantId: string, facts: { title: string; content: string }[]) {
-  const llm = getLlmClientOrNull();
-  if (!llm || !facts.length) return null;
+/**
+ * The demo's AI client (calls recorded as `practice`), or null when the business has reached its
+ * monthly AI cap (review fix 4: never past the cap, like every other owner-started AI feature) or
+ * when the cap can't be checked.
+ */
+async function demoLlm(tenantId: string): Promise<LlmClient | null> {
+  const llm = getPracticeLlmClientOrNull();
+  if (!llm) return null;
+  try {
+    const spend = await loadTenantAiSpend(getServiceClient(), tenantId, new Date());
+    return spend.level === "reached" ? null : llm;
+  } catch (e) {
+    Sentry.captureException(e, { extra: { tenantId, step: "try_first_cap" } });
+    return null;
+  }
+}
+
+async function questionsFor(
+  llm: LlmClient,
+  tenantId: string,
+  facts: { title: string; content: string }[],
+) {
+  if (!facts.length) return null;
   const { object } = await llm.generateObject({
     purpose: "demo",
     tenantId,
@@ -72,14 +92,15 @@ export type TellResult =
  * nothing is saved and no AI is called.
  */
 export async function tellWaggle(input: unknown): Promise<TellResult> {
-  const parsed = z.string().trim().min(1).max(SENTENCE_MAX).safeParse(input);
-  if (!parsed.success || isThinSentence(parsed.data)) return { ok: false, reason: "thin" };
+  const parsed = parseTellInput(input);
+  if (!parsed.ok) return { ok: false, reason: parsed.reason };
   const tenant = await tryTenant();
-  const llm = getLlmClientOrNull();
-  if (!tenant || !llm) return FAILED;
+  if (!tenant) return FAILED;
+  const llm = await demoLlm(tenant.id);
+  if (!llm) return FAILED;
   try {
     const db = getServiceClient();
-    const text = parsed.data;
+    const { text, source } = parsed;
     const { object } = await llm.generateObject({
       purpose: "demo",
       tenantId: tenant.id,
@@ -91,16 +112,22 @@ export async function tellWaggle(input: unknown): Promise<TellResult> {
         ],
       }),
     });
-    if (!object.facts.length) return { ok: false, reason: "thin" };
-    await replaceDemoFacts({ db, llm }, tenant.id, object.facts);
-    const questions = await questionsFor(tenant.id, await demoFactsOf(db, tenant.id));
+    // Only facts the owner's words support (review fix 1, rule 8).
+    const facts = groundedDemoFacts(object.facts, text);
+    if (!facts.length) return { ok: false, reason: source === "photo" ? "failed" : "thin" };
+    await replaceDemoFacts(
+      { db, llm },
+      { tenantId: tenant.id, userId: tenant.userId, via: source },
+      facts,
+    );
+    const questions = await questionsFor(llm, tenant.id, await demoFactsOf(db, tenant.id));
     if (!questions) return FAILED;
     await recordJourney(db, {
       userId: tenant.userId,
       organizationId: tenant.organizationId,
       tenantId: tenant.id,
       step: "try_first_opened",
-      details: { via: "sentence" },
+      details: { via: source },
       once: "try_first_opened",
     });
     return { ok: true, questions };
@@ -126,8 +153,9 @@ export async function readPricePhoto(form: FormData): Promise<PhotoResult> {
     return { ok: false };
   }
   const tenant = await tryTenant();
-  const llm = getLlmClientOrNull();
-  if (!tenant || !llm) return { ok: false };
+  if (!tenant) return { ok: false };
+  const llm = await demoLlm(tenant.id);
+  if (!llm) return { ok: false };
   try {
     const data = Buffer.from(await file.arrayBuffer()).toString("base64");
     const { object } = await llm.generateObject({
@@ -162,8 +190,9 @@ export async function askWaggle(input: unknown): Promise<AskResult> {
   const parsed = askSchema.safeParse(input);
   if (!parsed.success) return FAILED;
   const tenant = await tryTenant();
-  const llm = getLlmClientOrNull();
-  if (!tenant || !llm) return FAILED;
+  if (!tenant) return FAILED;
+  const llm = await demoLlm(tenant.id);
+  if (!llm) return FAILED;
   const db = getServiceClient();
   try {
     const { question, sample } = parsed.data;
@@ -191,7 +220,7 @@ export async function askWaggle(input: unknown): Promise<AskResult> {
       step: "try_first_answered",
       details: { sample: !!sample, checked: draft.needsHuman },
     });
-    await flagHeavyUse(db, tenant.userId);
+    await flagHeavyUse(db, { tenantId: tenant.id, userId: tenant.userId });
     return draft.needsHuman || !draft.result.reply.trim()
       ? { ok: true, reply: CHECK_WITH_OWNER, checkWithOwner: true }
       : { ok: true, reply: draft.result.reply, checkWithOwner: false };
@@ -281,7 +310,10 @@ export async function answerListingForTry(input: unknown): Promise<AnswerResult>
     });
     if (!r.ok) return { ok: true, added: [], questions: null };
     const held = await heldGoogleFacts(db, tenant.id);
-    const questions = await questionsFor(tenant.id, await demoFactsOf(db, tenant.id));
+    const llm = await demoLlm(tenant.id);
+    const questions = llm
+      ? await questionsFor(llm, tenant.id, await demoFactsOf(db, tenant.id))
+      : null;
     // "Added: hours, address, phone" (the board's words for what Google gave).
     const word: Record<string, string> = {
       "google-hours": "hours",

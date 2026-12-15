@@ -53,6 +53,22 @@ describe("Delete topic, undo in place (8 Dec)", () => {
     expect(deletedTopicSchema.safeParse(topic).success).toBe(true);
   });
 
+  it("a Try it first fact can be put back too (review fix 6)", () => {
+    const topic = toDeletedTopic({
+      id: "5f0c7c1e-2a6b-4c1e-9d43-0a1b2c3d4e5f",
+      title: "Prices",
+      content: "Custom cakes from $45",
+      created_at: "2026-12-15T10:00:00.123456+00:00",
+      needs_check: true,
+      found_kind: "price",
+      found_source: "owner_demo",
+      found_catch_up_id: null,
+      checked_at: null,
+      checked_by: null,
+    });
+    expect(deletedTopicSchema.safeParse(topic).success).toBe(true);
+  });
+
   it("refuses a made-up shape", () => {
     expect(
       deletedTopicSchema.safeParse({

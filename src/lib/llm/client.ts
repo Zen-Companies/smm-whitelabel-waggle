@@ -81,8 +81,9 @@ export function createLlmClient(deps: { models: ResolvedModels; usage: UsageReco
               content: [
                 { type: "text" as const, text: input.prompt },
                 {
-                  type: "image" as const,
-                  image: `data:${input.image.mediaType};base64,${input.image.data}`,
+                  type: "file" as const,
+                  mediaType: input.image.mediaType,
+                  data: input.image.data,
                 },
               ],
             },

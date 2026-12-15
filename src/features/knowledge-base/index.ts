@@ -29,7 +29,7 @@ export {
 export type { KbMatch } from "./retrieval";
 export { saveAnswer } from "./answers";
 export { findFactsAfterConnect } from "./found-facts-run";
-export { FOUND_FACTS_PROMPT_VERSION } from "./found-facts";
+export { detailsInQuote, FOUND_FACTS_PROMPT_VERSION } from "./found-facts";
 export type { FoundEntry } from "./found-facts";
 export type { SaveAnswerResult } from "./answers";
 // Know the business faster (board RKnowFaster, 10 Dec): Google listing + website at first connect.

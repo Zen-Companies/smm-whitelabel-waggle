@@ -21,7 +21,14 @@ export const deletedTopicSchema = z.object({
   needsCheck: z.boolean(),
   foundKind: z.enum(["price", "hours", "address", "contact", "answer"]).nullable(),
   foundSource: z
-    .enum(["facebook_page", "instagram_profile", "post_caption", "google_listing", "website"])
+    .enum([
+      "facebook_page",
+      "instagram_profile",
+      "post_caption",
+      "google_listing",
+      "website",
+      "owner_demo",
+    ])
     .nullable(),
   /** Where on the web (website facts, 10 Dec). Older deletes don't have it. */
   foundUrl: z.string().max(500).nullable().optional(),

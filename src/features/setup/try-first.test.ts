@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  groundedDemoFacts,
+  parseTellInput,
+  PHOTO_TEXT_MAX,
+  SENTENCE_MAX,
   ABUSE_ANSWERS_PER_DAY,
   demoFactsPrompt,
   demoFactsSchema,
@@ -81,5 +85,49 @@ describe("abuse flag and the link", () => {
   it("Try it first shows only before any account is connected", () => {
     expect(showsTryFirst([])).toBe(true);
     expect(showsTryFirst(["instagram"])).toBe(false);
+  });
+});
+
+describe("groundedDemoFacts (review fix 1: nothing invented)", () => {
+  const said = "Custom cakes in Austin, order 3 days ahead, pickup only";
+  it("drops a fact whose price isn't in what the owner wrote", () => {
+    const kept = groundedDemoFacts(
+      [
+        { title: "Prices", content: "Cakes from $40", kind: "price" },
+        { title: "Ordering", content: "Order 3 days ahead", kind: "answer" },
+        { title: "Pickup", content: "Pickup only", kind: "answer" },
+      ],
+      said,
+    );
+    expect(kept.map((f) => f.title)).toEqual(["Ordering", "Pickup"]);
+  });
+});
+
+describe("parseTellInput (review fix 5: photos are longer)", () => {
+  const line = "Chocolate cake six inch .. $45"; // 30 characters
+  const photo = Array.from({ length: 20 }, () => line).join("\n");
+  it("a sentence: up to 600 characters, thin ones ask for more", () => {
+    expect(parseTellInput("Custom cakes from $45, pickup only")).toEqual({
+      ok: true,
+      text: "Custom cakes from $45, pickup only",
+      source: "sentence",
+    });
+    expect(parseTellInput("I sell stuff")).toEqual({ ok: false, reason: "thin" });
+  });
+  it("too long is failed, not thin", () => {
+    expect(parseTellInput("a ".repeat(400))).toEqual({ ok: false, reason: "failed" });
+  });
+  it("a price list photo's 20 lines are fine", () => {
+    expect(photo.length).toBeGreaterThan(SENTENCE_MAX);
+    expect(parseTellInput({ text: photo, source: "photo" })).toMatchObject({
+      ok: true,
+      source: "photo",
+    });
+  });
+  it("a photo over its limit is failed", () => {
+    expect(parseTellInput({ text: "x".repeat(PHOTO_TEXT_MAX + 1), source: "photo" })).toEqual({
+      ok: false,
+      reason: "failed",
+    });
   });
 });

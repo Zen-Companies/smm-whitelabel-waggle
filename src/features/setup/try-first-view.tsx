@@ -73,10 +73,13 @@ export function TryFirstView() {
 
   const fail = (message = FAILED) => setError(message);
 
-  const tell = (words: string) =>
+  const tell = (words: string, source: "sentence" | "photo" = "sentence") =>
     start(async () => {
       setError(null);
-      const r = await tellWaggle(words).catch(() => null);
+      // A price list photo's lines are longer than a sentence (review fix 5).
+      const r = await tellWaggle(source === "photo" ? { text: words, source } : words).catch(
+        () => null,
+      );
       if (r?.ok) {
         setSample(false);
         setTold(words);
@@ -277,7 +280,7 @@ export function TryFirstView() {
               className={`${PRIMARY} w-full sm:w-auto`}
               disabled={busy}
               aria-busy={busy}
-              onClick={() => tell(lines.filter((l) => l.trim()).join("\n"))}
+              onClick={() => tell(lines.filter((l) => l.trim()).join("\n"), "photo")}
             >
               Show me what customers ask
             </button>

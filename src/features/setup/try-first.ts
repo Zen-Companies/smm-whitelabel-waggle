@@ -3,7 +3,7 @@
 // café), sees three questions a customer would ask, and Waggle's real answer. Pure: no I/O.
 
 import { z } from "zod";
-import type { KbMatch } from "@/features/knowledge-base";
+import { detailsInQuote, type KbMatch } from "@/features/knowledge-base";
 import { asMessageData } from "@/lib/llm/prompt-data";
 
 /** The owner's pick (15 Dec) when there's nothing to answer from. */
@@ -14,6 +14,9 @@ export const CHECK_WITH_OWNER = "Good question! Let me check with the owner and 
 
 /** The sentence's longest length (a few sentences at most). */
 export const SENTENCE_MAX = 600;
+
+/** A price list photo's words (up to 20 lines of 120 characters; review fix 5, 15 Dec). */
+export const PHOTO_TEXT_MAX = 2_400;
 
 const words = (text: string) => text.trim().split(/\s+/).filter(Boolean);
 
@@ -134,4 +137,39 @@ export function isHeavyUse(answersToday: number): boolean {
 /** Pure: "Not ready? Try it first ›" shows only before any account is connected. */
 export function showsTryFirst(connected: readonly string[]): boolean {
   return connected.length === 0;
+}
+
+export type TellInput =
+  | { ok: true; text: string; source: "sentence" | "photo" }
+  | { ok: false; reason: "thin" | "failed" };
+
+/**
+ * Pure (review fix 5, 15 Dec): what "Show me what customers ask" was given. A sentence (a string,
+ * up to SENTENCE_MAX; too thin asks for more) or a price list photo's words ({ text, source:
+ * "photo" }, up to PHOTO_TEXT_MAX, never "thin"). Too long or empty: failed.
+ */
+export function parseTellInput(input: unknown): TellInput {
+  const photo =
+    typeof input === "object" &&
+    input !== null &&
+    (input as { source?: unknown }).source === "photo";
+  const raw = photo ? (input as { text?: unknown }).text : input;
+  if (typeof raw !== "string") return { ok: false, reason: "failed" };
+  const text = raw.trim();
+  if (!text) return { ok: false, reason: photo ? "failed" : "thin" };
+  if (text.length > (photo ? PHOTO_TEXT_MAX : SENTENCE_MAX)) return { ok: false, reason: "failed" };
+  if (!photo && isThinSentence(text)) return { ok: false, reason: "thin" };
+  return { ok: true, text, source: photo ? "photo" : "sentence" };
+}
+
+/**
+ * Pure (review fix 1, 15 Dec; rule 8): only facts whose numbers and contact details are in what
+ * the owner wrote (or what the photo said), the same check found facts use. A price the model
+ * added on its own is dropped before it's saved.
+ */
+export function groundedDemoFacts(
+  facts: DemoFacts["facts"],
+  ownerText: string,
+): DemoFacts["facts"] {
+  return facts.filter((f) => detailsInQuote(f.content, ownerText));
 }

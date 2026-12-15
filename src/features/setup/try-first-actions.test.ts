@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 const captureMessage = vi.fn();
-vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn(), captureMessage }));
+const captureException = vi.fn();
+vi.mock("@sentry/nextjs", () => ({ captureException, captureMessage }));
 const makeBrandForTry = vi.fn(async () => {});
 vi.mock("./actions", () => ({ makeBrandForTry }));
 vi.mock("@/features/tenants", () => ({
@@ -14,13 +15,22 @@ vi.mock("@/features/tenants", () => ({
   })),
 }));
 const generateObject = vi.fn();
-vi.mock("@/lib/llm", () => ({ getLlmClientOrNull: () => ({ generateObject, embed: vi.fn() }) }));
+const loadTenantAiSpend = vi.fn(async () => ({ level: "ok" }));
+vi.mock("@/lib/llm", () => ({
+  getPracticeLlmClientOrNull: () => ({ generateObject, embed: vi.fn() }),
+  loadTenantAiSpend,
+}));
 const generateDraft = vi.fn();
 vi.mock("@/features/drafting", () => ({ generateDraft }));
 const retrieveKbEntries = vi.fn(async () => []);
-vi.mock("@/features/knowledge-base", () => ({
+vi.mock("@/features/knowledge-base", async () => ({
+  detailsInQuote: (
+    await vi.importActual<typeof import("@/features/knowledge-base/found-facts")>(
+      "@/features/knowledge-base/found-facts",
+    )
+  ).detailsInQuote,
   retrieveKbEntries,
-  embedEntry: vi.fn(),
+  embedEntry: vi.fn(async () => "embedded"),
   pendingGoogleFacts: () => [],
 }));
 vi.mock("@/features/knowledge-base/know-faster-data", () => ({ loadKnowFaster: vi.fn() }));
@@ -38,11 +48,27 @@ vi.mock("@/lib/supabase/service", () => ({
     from: (table: string) => {
       fromCalls.push(table);
       const chain: Record<string, unknown> = {};
-      for (const m of ["select", "eq", "gte", "limit", "insert", "delete", "upsert"]) {
+      for (const m of [
+        "select",
+        "eq",
+        "gte",
+        "limit",
+        "insert",
+        "delete",
+        "upsert",
+        "in",
+        "is",
+        "or",
+      ]) {
         chain[m] = () => chain;
       }
       chain.maybeSingle = async () => ({ data: null });
-      chain.then = (r: (v: unknown) => unknown) => r({ data: [], count: 0, error: null });
+      chain.then = (r: (v: unknown) => unknown) =>
+        r({
+          data: table === "kb_entries" ? [{ id: "k1", title: "Cakes", content: "$45" }] : [],
+          count: 0,
+          error: null,
+        });
       return chain;
     },
   }),
@@ -100,5 +126,38 @@ describe("Try it first actions (board approved 15 Dec)", () => {
       reply: "Good question! Let me check with the owner and get back to you.",
       checkWithOwner: true,
     });
+  });
+});
+
+describe("review fixes 4 and 5", () => {
+  it("the monthly AI cap reached: no demo AI call, the usual failure", async () => {
+    loadTenantAiSpend.mockResolvedValue({ level: "reached" } as never);
+    expect(await tellWaggle("Custom cakes in Austin from $45, pickup only")).toEqual({
+      ok: false,
+      reason: "failed",
+    });
+    expect(await askWaggle({ question: "Do you deliver?" })).toEqual({
+      ok: false,
+      reason: "failed",
+    });
+    const form = new FormData();
+    form.set("photo", new File([new Uint8Array(10)], "p.jpg", { type: "image/jpeg" }));
+    expect(await readPricePhoto(form)).toEqual({ ok: false });
+    expect(generateObject).not.toHaveBeenCalled();
+    expect(generateDraft).not.toHaveBeenCalled();
+    loadTenantAiSpend.mockResolvedValue({ level: "ok" } as never);
+  });
+
+  it("a price list photo's 20 lines go through, not as too thin", async () => {
+    generateObject
+      .mockResolvedValueOnce({
+        object: {
+          facts: [{ title: "Cakes", content: "Chocolate cake six inch .. $45", kind: "price" }],
+        },
+      })
+      .mockResolvedValueOnce({ object: { questions: ["a?", "b?", "c?"] } });
+    const text = Array.from({ length: 20 }, () => "Chocolate cake six inch .. $45").join("\n");
+    const r = await tellWaggle({ text, source: "photo" });
+    expect(r).toEqual({ ok: true, questions: ["a?", "b?", "c?"] });
   });
 });

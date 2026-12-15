@@ -3,6 +3,7 @@ import * as Sentry from "@sentry/nextjs";
 import { embedEntry, pendingGoogleFacts, type KbMatch } from "@/features/knowledge-base";
 import type { LlmClient } from "@/lib/llm";
 import { writeAudit } from "@/lib/audit";
+import { journeyRow } from "@/lib/journey";
 import type { ServiceClient } from "@/lib/supabase/service";
 import { isHeavyUse, type DemoFacts } from "./try-first";
 
@@ -11,22 +12,26 @@ import { isHeavyUse, type DemoFacts } from "./try-first";
 
 /**
  * Replaces this business's earlier Try it first facts with these (a new sentence or photo
- * replaces, never adds), saved "to check" and embedded now so the demo can find them. Returns
- * the facts as saved.
+ * replaces, never adds), saved "to check" and embedded now so the demo can find them. Only earlier
+ * facts still "to check" are replaced: one the owner confirmed stays (review fix 2). The new ones
+ * go in first, so a failed insert never loses the old ones. Audited with counts only (rule 11).
+ * Returns the facts as saved.
  */
 export async function replaceDemoFacts(
   deps: { db: ServiceClient; llm: LlmClient },
-  tenantId: string,
+  who: { tenantId: string; userId: string; via: "sentence" | "photo" },
   facts: DemoFacts["facts"],
 ): Promise<{ title: string; content: string }[]> {
   const { db } = deps;
-  const { error: delError } = await db
-    .from("kb_entries")
-    .delete()
-    .eq("tenant_id", tenantId)
-    .eq("found_source", "owner_demo");
-  if (delError) throw new Error(`try first: clearing earlier facts failed: ${delError.message}`);
+  const { tenantId } = who;
   if (!facts.length) return [];
+  const { data: earlier, error: readError } = await db
+    .from("kb_entries")
+    .select("id")
+    .eq("tenant_id", tenantId)
+    .eq("found_source", "owner_demo")
+    .eq("needs_check", true);
+  if (readError) throw new Error(`try first: reading earlier facts failed: ${readError.message}`);
   const { data, error } = await db
     .from("kb_entries")
     .insert(
@@ -41,6 +46,17 @@ export async function replaceDemoFacts(
     )
     .select("id, title, content");
   if (error) throw new Error(`try first: saving facts failed: ${error.message}`);
+  const oldIds = (earlier ?? []).map((r) => r.id);
+  if (oldIds.length) {
+    const { error: delError } = await db.from("kb_entries").delete().in("id", oldIds);
+    if (delError) throw new Error(`try first: clearing earlier facts failed: ${delError.message}`);
+  }
+  await writeAudit(db, {
+    tenantId,
+    action: "try_first_facts_saved",
+    actor: who.userId,
+    details: { count: data?.length ?? 0, deleted: oldIds.length, via: who.via },
+  });
   // Searchable at once (not left for the background job).
   for (const row of data ?? []) {
     await embedEntry(deps, row.id).catch((e: unknown) =>
@@ -83,7 +99,11 @@ export async function demoFactsOf(
   return [...(data ?? []), ...google.map((g) => ({ title: g.title, content: g.content }))];
 }
 
-/** A row for the Google lookup before connecting (the lookup at first connect then skips it). */
+/**
+ * A row for the Google lookup or the website before connecting. After a Google search in Try it
+ * first, the lookup at first connect skips it; with only a website, it doesn't (review fix 7:
+ * listing-searched.ts).
+ */
 export async function ensureListingRow(db: ServiceClient, tenantId: string): Promise<void> {
   const { error } = await db
     .from("business_listings")
@@ -95,31 +115,50 @@ export async function ensureListingRow(db: ServiceClient, tenantId: string): Pro
 }
 
 /**
- * The abuse flag (owner, 15 Dec: no limit, but flagged): one note to staff the first time a login
- * passes the day's threshold. Ids only (rule 10). Never throws.
+ * The abuse flag (owner, 15 Dec: no limit, but flagged; review fix 4): this business's Try it
+ * first AI calls in the last day (every demo call is recorded as `practice`: fact reading,
+ * questions, photo, answers). Past the threshold, one note to staff a day, decided by writing the
+ * day's journey key (two answers at once can't both note it, or both miss it). Ids only (rule 10).
+ * Never throws.
  */
 export async function flagHeavyUse(
   db: ServiceClient,
-  userId: string,
+  who: { tenantId: string; userId: string },
   now = new Date(),
 ): Promise<void> {
   try {
     const { count } = await db
-      .from("journey_steps")
+      .from("ai_usage")
       .select("id", { count: "exact", head: true })
-      .eq("user_id", userId)
-      .eq("step", "try_first_answered")
-      .gte("at", new Date(now.getTime() - 24 * 60 * 60_000).toISOString());
+      .eq("tenant_id", who.tenantId)
+      .eq("source", "practice")
+      .gte("created_at", new Date(now.getTime() - 24 * 60 * 60_000).toISOString());
     const n = count ?? 0;
-    // Exactly one past the threshold: once a day, not on every answer after it.
-    if (isHeavyUse(n) && !isHeavyUse(n - 1)) {
-      Sentry.captureMessage("try first: heavy use", {
-        level: "warning",
-        extra: { userId, answersToday: n },
-      });
-    }
+    if (!isHeavyUse(n)) return;
+    const day = now.toISOString().slice(0, 10);
+    const { data: noted } = await db
+      .from("journey_steps")
+      .upsert(
+        journeyRow(
+          {
+            userId: who.userId,
+            tenantId: who.tenantId,
+            step: "try_first_heavy",
+            details: { calls: n },
+            once: `try_first_heavy:${day}`,
+          },
+          now,
+        ),
+        { onConflict: "user_id,once_key", ignoreDuplicates: true },
+      )
+      .select("id");
+    if (!noted?.length) return;
+    Sentry.captureMessage("try first: heavy use", {
+      level: "warning",
+      extra: { userId: who.userId, tenantId: who.tenantId, demoCallsToday: n },
+    });
   } catch (e) {
-    Sentry.captureException(e, { extra: { userId, step: "try_first_flag" } });
+    Sentry.captureException(e, { extra: { userId: who.userId, step: "try_first_flag" } });
   }
 }
 

@@ -1,3 +1,4 @@
+import { searchedAlready } from "./listing-searched";
 import * as Sentry from "@sentry/nextjs";
 import { z } from "zod";
 import { writeAudit } from "@/lib/audit";
@@ -388,10 +389,14 @@ export async function findListingsAfterConnect(
   // catch-ups, all searched already, filled the batch and newer first connects were missed.
   const tenantIds = [...new Set((found ?? []).map((r) => r.tenant_id))];
   const { data: done, error: doneError } = tenantIds.length
-    ? await db.from("business_listings").select("tenant_id").in("tenant_id", tenantIds)
+    ? await db
+        .from("business_listings")
+        .select("tenant_id, catch_up_id, text_searches, answered_at")
+        .in("tenant_id", tenantIds)
     : { data: [], error: null };
   if (doneError) throw new Error(`business_listings lookup failed: ${doneError.message}`);
-  const searched = new Set((done ?? []).map((r) => r.tenant_id));
+  // A row made before connect only for a website (Try it first) still gets its Google search.
+  const searched = new Set((done ?? []).filter(searchedAlready).map((r) => r.tenant_id));
   const rows = (found ?? []).filter((r) => !searched.has(r.tenant_id));
   const seen = new Set<string>();
   for (const found of rows) {
@@ -407,7 +412,20 @@ export async function findListingsAfterConnect(
         { onConflict: "tenant_id", ignoreDuplicates: true },
       )
       .select("tenant_id");
-    if (!claimed?.length) continue;
+    // Or the website-only row from Try it first (review fix 7), claimed the same way: once.
+    const took = claimed?.length
+      ? claimed
+      : (
+          await db
+            .from("business_listings")
+            .update({ catch_up_id: row.id, state: "searching", updated_at: now.toISOString() })
+            .eq("tenant_id", row.tenant_id)
+            .is("catch_up_id", null)
+            .eq("text_searches", 0)
+            .is("answered_at", null)
+            .select("tenant_id")
+        ).data;
+    if (!took?.length) continue;
     started += 1;
     try {
       await searchAtConnect(deps, row, now);
@@ -657,11 +675,18 @@ async function searchAtConnect(deps: ListingDeps, row: CatchUpRow, now: Date): P
         search_name: want.name?.slice(0, 120) ?? null,
         search_city: want.city?.slice(0, 80) ?? null,
         search_phone: want.phone?.slice(0, 40) ?? null,
-        ...(website ? { website_url: website, website_from: "bio", website_state: "pending" } : {}),
         updated_at: now.toISOString(),
       })
       .eq("tenant_id", tenantId);
   await saveWant();
+  // The bio's site, unless the owner already typed theirs (Try it first's "Read my website").
+  if (website) {
+    await db
+      .from("business_listings")
+      .update({ website_url: website, website_from: "bio", website_state: "pending" })
+      .eq("tenant_id", tenantId)
+      .or("website_from.is.null,website_from.neq.owner");
+  }
 
   const skip = async (reason: SkipReason, extra: Record<string, Json> = {}) => {
     await db
