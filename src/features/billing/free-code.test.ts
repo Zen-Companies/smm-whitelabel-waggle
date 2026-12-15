@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type Stripe from "stripe";
-import { codeMakesPlanFree } from "./free-code";
+import { codeMakesPlanFree, isFreeCodeSubscription } from "./free-code";
 
 // A 100% promotion code that never ends (TestFi, owner 16 Dec): checkout without a card.
 const now = new Date("2026-12-16T12:00:00Z");
@@ -66,5 +66,25 @@ describe("codeMakesPlanFree", () => {
     const c = code();
     (c.promotion as { coupon: unknown }).coupon = "c1";
     expect(codeMakesPlanFree(c, opts)).toBe(false);
+  });
+});
+
+describe("review fixes (16 Dec)", () => {
+  it("a minimum order in US dollars keeps the card", () => {
+    const withUsdMinimum = code({
+      restrictions: {
+        first_time_transaction: false,
+        minimum_amount: null,
+        currency_options: { usd: { minimum_amount: 5000 } },
+      } as unknown as Stripe.PromotionCode.Restrictions,
+    });
+    expect(
+      codeMakesPlanFree(withUsdMinimum, { productId: "prod_solo", customerId: null, now }),
+    ).toBe(false);
+  });
+  it("knows a subscription started with a free-forever code", () => {
+    expect(isFreeCodeSubscription({ metadata: { free_code: "promo_1" } })).toBe(true);
+    expect(isFreeCodeSubscription({ metadata: { organization_id: "org-1" } })).toBe(false);
+    expect(isFreeCodeSubscription({ metadata: null })).toBe(false);
   });
 });

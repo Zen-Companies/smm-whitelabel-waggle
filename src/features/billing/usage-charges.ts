@@ -4,6 +4,7 @@ import type Stripe from "stripe";
 import type { SocialProvider } from "@/lib/social/types";
 import type { getServiceClient } from "@/lib/supabase/service";
 import { auditOrg } from "./billing-store";
+import { isFreeCodeSubscription } from "./free-code";
 import { usageLineText, usageParts, type UsagePart } from "./usage-at-cost";
 import {
   addMonths,
@@ -156,6 +157,33 @@ function firstDay(row: Row, currentPeriodEnd: string | null): Day {
   return dayOf(Date.parse(row.period_start));
 }
 
+/**
+ * TestFi (review fix, 16 Dec): a plan started with a free-forever code is a tester's. We absorb
+ * its usage at cost: nothing is charged (there is no card), and its days count as charged, so a
+ * later paid plan never picks them up.
+ */
+async function isTesterPlan(stripe: Stripe, subscriptionId: string | null): Promise<boolean> {
+  if (!subscriptionId) return false;
+  return isFreeCodeSubscription(await stripe.subscriptions.retrieve(subscriptionId));
+}
+
+/** A tester's charge: every business is marked charged through its last day, never back. */
+async function absorbUsage(db: ServiceClient, row: Row): Promise<void> {
+  const { data: tenants, error } = await db
+    .from("tenants")
+    .select("id")
+    .eq("organization_id", row.organization_id)
+    .not("zernio_profile_id", "is", null);
+  if (error) throw new Error(`billing: reading the businesses failed: ${error.message}`);
+  const ids = (tenants ?? []).map((t) => t.id);
+  const through = await throughOf(db, ids);
+  const last = lastChargeDay(row.kind as UsageKind, Date.parse(row.period_end));
+  for (const id of ids) {
+    const now = through.get(id);
+    if (!now || now < last) await setThrough(db, id, last);
+  }
+}
+
 /** Each business's days and pay-per-use for this charge, from Zernio (businesses with no days left out). */
 async function readUsage(
   db: ServiceClient,
@@ -264,7 +292,7 @@ export async function chargeUsageAtCost(deps: {
     try {
       const { data: bill } = await db
         .from("org_billing")
-        .select("stripe_customer_id, current_period_end")
+        .select("stripe_customer_id, current_period_end, stripe_subscription_id")
         .eq("organization_id", row.organization_id)
         .maybeSingle();
       if (!bill) {
@@ -273,6 +301,18 @@ export async function chargeUsageAtCost(deps: {
         continue;
       }
       customer = bill.stripe_customer_id;
+
+      // A tester's plan (free-forever code): nothing charged, its days absorbed. A charge
+      // already planned (a retry) goes on as planned.
+      if (!plan && (await isTesterPlan(stripe, bill.stripe_subscription_id))) {
+        await absorbUsage(db, row);
+        await done("none");
+        await auditOrg(db, row.organization_id, "billing.usage_at_cost_absorbed", "system", {
+          kind: row.kind,
+        });
+        result.none++;
+        continue;
+      }
 
       // The renewal invoice, when it's still a draft: the lines go on it.
       let renewal: string | null = null;

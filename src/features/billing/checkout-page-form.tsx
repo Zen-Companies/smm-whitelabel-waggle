@@ -51,10 +51,13 @@ export function CheckoutPageForm({
   const returnUrl = useRef<string | null>(null);
   // TestFi (16 Dec): a code that makes the plan free forever opens a new checkout with no card.
   const [free, setFree] = useState(false);
+  // While the free-code check runs, the button can't pay the card checkout it may replace.
+  const [switching, setSwitching] = useState(false);
   const tryFree = async (code: string): Promise<"free" | "notFree" | { error: string }> => {
-    const r = await startFreeCodeCheckout({ orgId, plan, interval, ok, no, code }).catch(
-      () => null,
-    );
+    setSwitching(true);
+    const r = await startFreeCodeCheckout({ orgId, plan, interval, ok, no, code })
+      .catch(() => null)
+      .finally(() => setSwitching(false));
     if (!r) return "notFree";
     if ("notFree" in r) return "notFree";
     if ("error" in r) return { error: r.error };
@@ -108,6 +111,7 @@ export function CheckoutPageForm({
         declined={declined}
         returnUrl={returnUrl}
         free={free}
+        switching={switching}
         tryFree={tryFree}
       />
     </CheckoutElementsProvider>
@@ -149,6 +153,7 @@ function PayForm({
   declined = null,
   returnUrl,
   free,
+  switching,
   tryFree,
 }: {
   label: string;
@@ -157,6 +162,8 @@ function PayForm({
   returnUrl: React.RefObject<string | null>;
   /** A free-forever code is applied (TestFi, 16 Dec): nothing to pay, so no card form. */
   free: boolean;
+  /** The free-code check is running (review fix, 16 Dec): no paying meanwhile. */
+  switching: boolean;
   tryFree: (code: string) => Promise<"free" | "notFree" | { error: string }>;
 }) {
   const state = useCheckoutElements();
@@ -247,7 +254,7 @@ function PayForm({
       {!free && <PaymentElement />}
       <PromoCode checkout={checkout} tryFree={tryFree} free={free} />
       {refused && declined && <p className="text-ink-2 m-0 text-[13px]">{declined.line}</p>}
-      <button type="submit" className={BUTTON} disabled={busy}>
+      <button type="submit" className={BUTTON} disabled={busy || switching}>
         {busy ? "Starting…" : refused ? "Try this card again" : label}
       </button>
       {error && (

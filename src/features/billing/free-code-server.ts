@@ -17,7 +17,8 @@ export async function findFreeCode(
     code,
     active: true,
     limit: 1,
-    expand: ["data.promotion.coupon"],
+    // applies_to only comes when asked for (review fix, 16 Dec): the product limit is checked.
+    expand: ["data.promotion.coupon.applies_to"],
   });
   const found = data[0];
   if (!found) return null;

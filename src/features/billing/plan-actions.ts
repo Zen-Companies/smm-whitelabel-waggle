@@ -370,6 +370,8 @@ async function openPlanCheckout(
     subscription_data: {
       metadata: {
         organization_id: orgId,
+        // The webhook knows a tester's plan by this (review fix, 16 Dec): not a paying customer.
+        ...(freeCode ? { free_code: freeCode.id } : {}),
         ...promoMeta,
         ...(trialDays ? { free_days: String(trialDays) } : {}),
       },
@@ -389,7 +391,8 @@ async function openPlanCheckout(
     metadata: {
       organization_id: orgId,
       kind: "plan",
-      ...(firstTime ? { first: "1" } : {}),
+      // A free-forever code is a tester (review fix, 16 Dec): never told to the ads.
+      ...(firstTime && !freeCode ? { first: "1" } : {}),
       // The free month's card is checked on the way back (card-check.ts).
       ...(trialDays ? { card_check: "1" } : {}),
       ...promoMeta,
@@ -527,6 +530,7 @@ export async function startFreeCodeCheckout(
   return pageCheckout(input, input.code);
 }
 
+/** Card, invoices and cancelling: Stripe's customer portal. */
 export async function openBillingPortal(
   _prev: PlanActionState,
   formData: FormData,

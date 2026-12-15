@@ -39,7 +39,7 @@ describe("findFreeCode", () => {
       code: "TESTFI-QA-7K2",
       active: true,
       limit: 1,
-      expand: ["data.promotion.coupon"],
+      expand: ["data.promotion.coupon.applies_to"],
     });
   });
   it("a code that isn't free forever, or doesn't exist, keeps the card", async () => {
@@ -65,5 +65,30 @@ describe("findFreeCode", () => {
       await findFreeCode(stripe, { code: "a b;drop", price: "p", customer: null, now }),
     ).toBeNull();
     expect(list).not.toHaveBeenCalled();
+  });
+});
+
+describe("findFreeCode: the code's product limit (review fix, 16 Dec)", () => {
+  it("a free code limited to another product keeps the card", async () => {
+    const extrasOnly = {
+      ...freeForever,
+      promotion: {
+        type: "coupon",
+        coupon: {
+          percent_off: 100,
+          duration: "forever",
+          valid: true,
+          applies_to: { products: ["prod_extra_accounts"] },
+        },
+      },
+    };
+    expect(
+      await findFreeCode(fakeStripe([extrasOnly], "prod_solo").stripe, {
+        code: "EXTRAS",
+        price: "price_solo",
+        customer: null,
+        now,
+      }),
+    ).toBeNull();
   });
 });

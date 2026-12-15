@@ -53,7 +53,8 @@ export function trialFromSession(
     kind: trial ? "trial" : "paid",
     plan: key.plan,
     valueUsd,
-    first: session.metadata?.first === "1",
+    // A free-forever code (TestFi, review fix 16 Dec) is a tester: never a StartTrial/Subscribe.
+    first: session.metadata?.first === "1" && !session.metadata?.free_code,
   };
 }
 

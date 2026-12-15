@@ -30,6 +30,8 @@ function fakeStripe(status: "draft" | "open", opts: { failItems?: number } = {})
   const own = new Map<string, { id: string; status: string; description: string }>();
   const paid: string[] = [];
   const stripe = {
+    // A paying plan, not a free-forever code's (TestFi, 16 Dec: those are never charged).
+    subscriptions: { retrieve: async (id: string) => ({ id, metadata: {} }) },
     invoices: {
       retrieve: async (id: string) => own.get(id) ?? { id, status },
       create: async (body: { description: string }, opts: { idempotencyKey: string }) => {
