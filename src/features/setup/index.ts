@@ -66,3 +66,6 @@ export { EngagementPlanView, engagementCheckoutHref } from "./engagement-plan-vi
 export { setUpWithAiAnyway } from "./actions";
 export { saveVoice } from "./ai-actions";
 export { VoiceCardTeach } from "./voice-teach";
+// Try it first (board approved 15 Dec): the 30-second demo before connecting.
+export { TryFirstView } from "./try-first-view";
+export { showsTryFirst } from "./try-first";

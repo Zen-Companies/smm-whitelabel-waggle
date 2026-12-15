@@ -2,6 +2,7 @@ import "server-only";
 import * as Sentry from "@sentry/nextjs";
 import { embedEntry, pendingGoogleFacts, type KbMatch } from "@/features/knowledge-base";
 import type { LlmClient } from "@/lib/llm";
+import { writeAudit } from "@/lib/audit";
 import type { ServiceClient } from "@/lib/supabase/service";
 import { isHeavyUse, type DemoFacts } from "./try-first";
 
@@ -120,4 +121,36 @@ export async function flagHeavyUse(
   } catch (e) {
     Sentry.captureException(e, { extra: { userId, step: "try_first_flag" } });
   }
+}
+
+/**
+ * "Not you?" on Try it first's found card: Google's details go at once, even after they were
+ * added (the card shows them straight away), and it's audited like Not me in setup.
+ */
+export async function forgetListingForTry(
+  db: ServiceClient,
+  tenantId: string,
+  userId: string,
+  now = new Date(),
+): Promise<void> {
+  const { error } = await db
+    .from("business_listings")
+    .update({
+      state: "not_me",
+      place_id: null,
+      candidates: [],
+      google_until: null,
+      pending_facts: [],
+      answered_at: now.toISOString(),
+      answered_by: userId,
+      updated_at: now.toISOString(),
+    })
+    .eq("tenant_id", tenantId);
+  if (error) throw new Error(`try first: forgetting the listing failed: ${error.message}`);
+  await writeAudit(db, {
+    tenantId,
+    action: "listing_not_me",
+    actor: userId,
+    details: { via: "try_first" },
+  });
 }

@@ -30,6 +30,7 @@ import {
   demoFactsOf,
   ensureListingRow,
   flagHeavyUse,
+  forgetListingForTry,
   heldGoogleFacts,
   replaceDemoFacts,
 } from "./try-first-store";
@@ -267,14 +268,18 @@ export async function answerListingForTry(input: unknown): Promise<AnswerResult>
   if (!tenant) return FAILED;
   const db = getServiceClient();
   try {
+    if (!("placeId" in parsed.data)) {
+      // "Not you?" after the card was added: Google's details go at once (also from confirmed).
+      await forgetListingForTry(db, tenant.id, tenant.userId);
+      return { ok: true, added: [], questions: null };
+    }
     const r = await answerListing(db, {
       tenantId: tenant.id,
       userId: tenant.userId,
-      ...("placeId" in parsed.data
-        ? { answer: "yes" as const, placeId: parsed.data.placeId }
-        : { answer: "not_me" as const }),
+      answer: "yes",
+      placeId: parsed.data.placeId,
     });
-    if (!r.ok || !("placeId" in parsed.data)) return { ok: true, added: [], questions: null };
+    if (!r.ok) return { ok: true, added: [], questions: null };
     const held = await heldGoogleFacts(db, tenant.id);
     const questions = await questionsFor(tenant.id, await demoFactsOf(db, tenant.id));
     // "Added: hours, address, phone" (the board's words for what Google gave).

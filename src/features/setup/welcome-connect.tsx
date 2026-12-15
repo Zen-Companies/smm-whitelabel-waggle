@@ -46,9 +46,10 @@ import {
 import type { ConnectProblem } from "./first-connect";
 import { SwitchedLine } from "./switched-line";
 import { InAppGate } from "./in-app-gate";
+import { showsTryFirst } from "./try-first";
 import { combsFilled } from "./card-first";
 import { SetupCombs } from "./combs";
-import { PRIMARY } from "./setup-frame";
+import { PRIMARY, QUIET } from "./setup-frame";
 import { OnboardingSteps, TrustBand } from "./onboarding-steps";
 import { SwitchHelp } from "./switch-steps";
 
@@ -457,6 +458,12 @@ export function WelcomeConnect({
             ? ` Free includes ${free.accounts === 1 ? "1 account" : `${free.accounts} accounts`}.`
             : ""}
         </TrustBand>
+        {/* Try it first (board approved 15 Dec): quiet, under the tiles, until an account is in. */}
+        {showsTryFirst(connected) && (
+          <Link href="/connect/try" className={`${QUIET} self-start`}>
+            Not ready? Try it first ›
+          </Link>
+        )}
       </section>
       <p className="border-line text-ink-2 border-t pt-4 text-sm">
         Joining someone&apos;s business instead? Ask them to invite{" "}
