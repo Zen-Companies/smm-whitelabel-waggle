@@ -81,7 +81,13 @@ export function beforeConnectChecks(
   platform: string,
   label: string,
   phone: boolean,
-): { checks: string[]; tip: string | null } {
+): {
+  checks: string[];
+  tip: string | null;
+  login: string;
+  password: string | null;
+  permission: string;
+} {
   const needs = connectHint(platform)?.needs ?? null;
   return {
     checks: [
@@ -89,5 +95,13 @@ export function beforeConnectChecks(
       `Log in to your business’s ${label}, the one customers message`,
     ],
     tip: appSwitchTip(platform, phone),
+    // No surprises (board "Connect friction", approved 15 Dec): the login page, how a phone fills
+    // the password (Instagram shares saved passwords between its app and its website), and the
+    // permission screen that comes next.
+    login: `${label} will ask you to log in once.`,
+    password: phone
+      ? `Your phone can fill in your ${label} password: tap the \u{1F511} key above the keyboard.`
+      : null,
+    permission: `Next, ${label} asks to let Waggle read and answer your messages and comments. Nothing is posted without your OK.`,
   };
 }

@@ -66,7 +66,7 @@ export function BeforeConnect({
   const label = platformLabel(platform);
   // The account this platform needs: the same line as its tile (connect-hints, from Zernio's
   // docs). It said "business or creator account" for every platform, Instagram's rule (7 Dec).
-  const { checks, tip } = beforeConnectChecks(platform, label, phone);
+  const { checks, tip, login, password, permission } = beforeConnectChecks(platform, label, phone);
   return (
     <section aria-labelledby="before-connect-title" className="flex flex-col gap-4">
       <span className="bee-bob self-center">
@@ -84,6 +84,11 @@ export function BeforeConnect({
           </li>
         ))}
       </ul>
+      <div className="text-ink-2 flex flex-col gap-1.5 text-sm">
+        <p>{login}</p>
+        {password && <p>{password}</p>}
+        <p>{permission}</p>
+      </div>
       {tip && <p className="text-ink-2 text-[13px]">{tip}</p>}
       {/* HIG (7 Dec): on a phone the main action full width, "Pick another" full width under
           it, "Having trouble?" last. On a computer one footer row: "Having trouble?" on the left,
