@@ -2,7 +2,7 @@
 
 import { useId, useState, type ReactNode } from "react";
 import { Sheet } from "@/components/app/sheet";
-import { ConnectTrouble } from "@/features/accounts";
+import { ConnectTrouble } from "@/features/accounts/client";
 import { helpSections, NEED_HELP } from "./connect-below";
 import type { SwitchPlatform } from "./connect-help";
 import { SwitchHelp } from "./switch-steps";
