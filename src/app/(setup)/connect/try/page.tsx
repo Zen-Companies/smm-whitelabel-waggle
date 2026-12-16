@@ -4,7 +4,7 @@ export const metadata = { title: "Try Waggle first" };
 
 /**
  * Try it first (board "Try it first, round 2: one sentence", approved 15 Dec): the 30-second demo
- * before connecting, from "Not ready? Try it first ›" on Connect. Setup's layout signs in and
+ * before connecting, from "Not ready to connect? Try Waggle first ›" on Connect. Setup's layout signs in and
  * frames it like Connect.
  */
 export default function TryFirstPage() {

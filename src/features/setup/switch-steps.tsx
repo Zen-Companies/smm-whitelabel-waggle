@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronDown } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 import { cn } from "cn";
 import { PlatformMark } from "@/components/app/platform-mark";
@@ -37,6 +38,10 @@ function saveTab(tab: SwitchPlatform) {
 const TOGGLE =
   "text-ink inline-flex min-h-11 shrink-0 cursor-pointer items-center px-1 text-[13.5px] font-semibold underline underline-offset-4 hover:text-ink-2";
 
+/** The sheet's rows (option A): full width, 44px, the title on the left and a chevron right. */
+export const ROW =
+  "text-ink flex min-h-11 w-full cursor-pointer items-center gap-2 text-left text-[15px] font-semibold";
+
 /**
  * "How to switch (30 sec)", and the steps it opens. `connect` holds each platform's "I switched, connect …"
  * button (a form made on the server).
@@ -45,8 +50,11 @@ export function SwitchHelp({
   platforms,
   initial,
   connect,
+  row = false,
 }: {
   platforms: SwitchPlatform[];
+  /** A row in the "Need help connecting?" sheet (option A, 16 Dec): the title stays, a chevron turns. */
+  row?: boolean;
   /** The tab to open on (the platform last tapped), when known. */
   initial: SwitchPlatform | null;
   connect: Partial<Record<SwitchPlatform, ReactNode>>;
@@ -63,7 +71,7 @@ export function SwitchHelp({
   const toggle = (
     <button
       type="button"
-      className={TOGGLE}
+      className={row ? ROW : TOGGLE}
       aria-expanded={open}
       aria-controls={panelId}
       onClick={() => {
@@ -75,7 +83,19 @@ export function SwitchHelp({
         setOpen(!open);
       }}
     >
-      {open ? "Hide steps" : "How to switch (30 sec)"}
+      {row ? (
+        <>
+          How to switch (30 sec)
+          <ChevronDown
+            aria-hidden
+            className={cn("text-ink-2 ml-auto size-4 transition-transform", open && "rotate-180")}
+          />
+        </>
+      ) : open ? (
+        "Hide steps"
+      ) : (
+        "How to switch (30 sec)"
+      )}
     </button>
   );
   return (
@@ -85,7 +105,7 @@ export function SwitchHelp({
         <section
           id={panelId}
           aria-label="How to switch"
-          className="card flex flex-col gap-3 p-3 sm:p-4"
+          className={cn("flex flex-col gap-3", row ? "pb-3" : "card p-3 sm:p-4")}
         >
           {platforms.length > 1 && (
             <div

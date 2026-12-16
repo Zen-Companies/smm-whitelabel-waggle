@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { X } from "lucide-react";
+import { ChevronDown, X } from "lucide-react";
 import { StateMark } from "@/components/app/state-mark";
 import { appSwitchTip, connectHint, isPhoneAgent } from "@/lib/social/connect-hints";
 import { isFinishPlatform } from "./connect-finish";
@@ -108,7 +108,14 @@ export function UnfinishedNote({
 }
 
 /** "Having trouble?": the tips, opened in place under the Connect button. */
-export function ConnectTrouble({ className }: { className?: string }) {
+export function ConnectTrouble({
+  className,
+  row = false,
+}: {
+  className?: string;
+  /** A row in setup's "Need help connecting?" sheet (16 Dec): the title stays, a chevron turns. */
+  row?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const id = useId();
   return (
@@ -118,9 +125,25 @@ export function ConnectTrouble({ className }: { className?: string }) {
         aria-expanded={open}
         aria-controls={id}
         onClick={() => setOpen((o) => !o)}
-        className="text-ink-2 hover:text-ink inline-flex min-h-11 items-center text-xs font-semibold"
+        className={
+          row
+            ? "text-ink flex min-h-11 w-full cursor-pointer items-center gap-2 text-left text-[15px] font-semibold"
+            : "text-ink-2 hover:text-ink inline-flex min-h-11 items-center text-xs font-semibold"
+        }
       >
-        {open ? "Hide tips" : "Having trouble?"}
+        {row ? (
+          <>
+            Having trouble?
+            <ChevronDown
+              aria-hidden
+              className={`text-ink-2 ml-auto size-4 transition-transform${open ? "rotate-180" : ""}`}
+            />
+          </>
+        ) : open ? (
+          "Hide tips"
+        ) : (
+          "Having trouble?"
+        )}
       </button>
       {open && (
         <ul
