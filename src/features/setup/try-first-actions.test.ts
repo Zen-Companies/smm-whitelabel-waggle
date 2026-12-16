@@ -127,6 +127,34 @@ describe("Try it first actions (board approved 15 Dec)", () => {
       checkWithOwner: true,
     });
   });
+
+  it("a reply in the conversation: earlier turns go to the reply engine as the DM thread", async () => {
+    generateDraft.mockResolvedValue({
+      result: { reply: "Yes, Saturday works." },
+      needsHuman: false,
+    });
+    const history = [
+      { from: "customer", text: "Can I order a cake?" },
+      { from: "business", text: "Yes, from $45." },
+    ];
+    const r = await askWaggle({ question: "For Saturday?", history });
+    expect(r).toMatchObject({ ok: true, reply: "Yes, Saturday works." });
+    expect(generateDraft.mock.calls[0]![1]).toMatchObject({ text: "For Saturday?", history });
+  });
+
+  it("past 3 questions, or a bad thread: refused before any AI", async () => {
+    const turn = (n: number) => [
+      { from: "customer", text: `Q${n}` },
+      { from: "business", text: `A${n}` },
+    ];
+    expect(
+      await askWaggle({ question: "Q4", history: [...turn(1), ...turn(2), ...turn(3)] }),
+    ).toMatchObject({ ok: false });
+    expect(
+      await askWaggle({ question: "Q2", history: [{ from: "owner", text: "x" }] }),
+    ).toMatchObject({ ok: false });
+    expect(generateDraft).not.toHaveBeenCalled();
+  });
 });
 
 describe("review fixes 4 and 5", () => {

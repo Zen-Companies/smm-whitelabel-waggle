@@ -1,11 +1,19 @@
 "use client";
 
 import Link from "next/link";
+import { ArrowUp } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useId, useRef, useState, useTransition } from "react";
 import { cn } from "cn";
 import { PRIMARY, QUIET, SECONDARY } from "./setup-frame";
-import { SAMPLE_CAFE, THIN_SENTENCE } from "./try-first";
+import {
+  CHAT_CLOSING,
+  canReply,
+  quickReplies,
+  SAMPLE_CAFE,
+  THIN_SENTENCE,
+  type ChatTurn,
+} from "./try-first";
 import {
   addWebsiteForTry,
   answerListingForTry,
@@ -59,7 +67,11 @@ export function TryFirstView() {
   const [questions, setQuestions] = useState<string[]>([]);
   const [picked, setPicked] = useState<string | null>(null);
   const [own, setOwn] = useState("");
-  const [answer, setAnswer] = useState<{ q: string; reply: string } | null>(null);
+  // The conversation (board RTryChat, option A, approved 16 Dec): the turns so far, the question
+  // waiting for its answer, and the owner's reply as the customer.
+  const [thread, setThread] = useState<ChatTurn[]>([]);
+  const [pending, setPending] = useState<string | null>(null);
+  const [reply, setReply] = useState("");
   const [added, setAdded] = useState<string[]>([]);
   const [found, setFound] = useState<{ name: string; where: string } | null>(null);
   const [name, setName] = useState("");
@@ -136,18 +148,52 @@ export function TryFirstView() {
     });
   };
 
+  // One question in the thread: shown at once with Waggle typing; on failure it comes back to the
+  // field (or the questions screen for the first one) with the usual line.
+  const send = (question: string, prior: ChatTurn[]) =>
+    start(async () => {
+      setError(null);
+      setPending(question);
+      setStep("answer");
+      const r = await askWaggle({
+        question,
+        sample,
+        ...(prior.length ? { history: prior } : {}),
+      }).catch(() => null);
+      setPending(null);
+      if (r?.ok) {
+        setThread([
+          ...prior,
+          { from: "customer", text: question },
+          { from: "business", text: r.reply },
+        ]);
+        setOwn("");
+        setReply("");
+        return;
+      }
+      if (!prior.length) setStep("questions");
+      else setReply(question);
+      fail();
+    });
+
   const ask = () => {
     const q = own.trim() || picked;
     if (!q) return;
-    start(async () => {
-      setError(null);
-      const r = await askWaggle({ question: q, sample }).catch(() => null);
-      if (r?.ok) {
-        setAnswer({ q, reply: r.reply });
-        setOwn("");
-        setStep("answer");
-      } else fail();
-    });
+    setThread([]);
+    send(q, []);
+  };
+
+  const replyAgain = (text: string) => {
+    const q = text.trim();
+    if (!q || busy || !canReply(thread)) return;
+    send(q, thread);
+  };
+
+  const anotherQuestion = () => {
+    setError(null);
+    setThread([]);
+    setReply("");
+    setStep("questions");
   };
 
   const connect = () =>
@@ -407,34 +453,116 @@ export function TryFirstView() {
         </>
       )}
 
-      {step === "answer" && answer && (
+      {step === "answer" && (thread.length > 0 || pending) && (
         <>
-          <div className="flex flex-col gap-2">
-            <Bubble from="customer">{answer.q}</Bubble>
-            <Bubble from="waggle">{answer.reply}</Bubble>
-            <span className="text-ink-3 self-start text-[12px]">
-              {sample ? "Demo · sample café" : "Demo · from what you told me"}
-            </span>
-          </div>
-          <div className="flex flex-col gap-2">
+          {/* Option A: while the conversation goes on, "Try another question" is a quiet link at
+              the top; the buttons come back with the closing line after the last answer. */}
+          {canReply(thread) && (
             <button
               type="button"
-              className={`${PRIMARY} w-full`}
+              className={`${QUIET} self-end`}
+              onClick={anotherQuestion}
               disabled={busy}
-              aria-busy={busy}
-              onClick={connect}
-            >
-              Connect Instagram so Waggle answers your real messages
-            </button>
-            <button
-              type="button"
-              className={`${SECONDARY} w-full`}
-              onClick={() => setStep("questions")}
             >
               Try another question
             </button>
-            {addListing("answer")}
+          )}
+          <div className="flex flex-col gap-2">
+            {thread.map((turn, i) => (
+              <Bubble key={i} from={turn.from === "customer" ? "customer" : "waggle"}>
+                {turn.text}
+              </Bubble>
+            ))}
+            {pending && (
+              <>
+                <Bubble from="customer">{pending}</Bubble>
+                <div role="status" className="flex flex-col gap-1 self-start">
+                  <span className="border-honey-border bg-honey-tint flex gap-1 self-start rounded-2xl rounded-bl-md border px-3.5 py-3">
+                    {[0, 1, 2].map((d) => (
+                      <span
+                        key={d}
+                        aria-hidden
+                        className="bg-ink-3 size-1.5 animate-pulse rounded-full"
+                        style={{ animationDelay: `${d * 150}ms` }}
+                      />
+                    ))}
+                  </span>
+                  <span className="text-ink-3 text-[12px]">Waggle is typing…</span>
+                </div>
+              </>
+            )}
+            {!pending && (
+              <span className="text-ink-3 self-start text-[12px]">
+                {sample ? "Demo · sample café" : "Demo · from what you told me"}
+              </span>
+            )}
           </div>
+          {canReply(thread) ? (
+            <div className="flex flex-col gap-2">
+              {quickReplies(questions, thread).length > 0 && (
+                <div className="flex flex-wrap gap-2" role="group" aria-label="Questions">
+                  {quickReplies(questions, thread).map((q) => (
+                    <button
+                      key={q}
+                      type="button"
+                      disabled={busy}
+                      onClick={() => replyAgain(q)}
+                      className="border-line-strong bg-surface text-ink min-h-11 rounded-full border px-3.5 text-sm"
+                    >
+                      {q}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <form
+                className="flex items-center gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  replyAgain(reply);
+                }}
+              >
+                <input
+                  aria-label="Reply as your customer"
+                  placeholder="Reply as your customer"
+                  value={reply}
+                  maxLength={300}
+                  disabled={busy}
+                  onChange={(e) => setReply(e.target.value)}
+                  className={FIELD}
+                />
+                <button
+                  type="submit"
+                  aria-label="Send"
+                  disabled={busy || !reply.trim()}
+                  aria-busy={busy}
+                  className={`${PRIMARY} size-11 shrink-0 p-0`}
+                >
+                  <ArrowUp className="size-5" aria-hidden strokeWidth={2.5} />
+                </button>
+              </form>
+              {errorLine}
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2">
+              <p className="text-ink text-[15px]">
+                {CHAT_CLOSING}{" "}
+                <span className="font-semibold">Nothing is ever sent without your OK.</span>
+              </p>
+              <button
+                type="button"
+                className={`${PRIMARY} w-full`}
+                disabled={busy}
+                aria-busy={busy}
+                onClick={connect}
+              >
+                Connect Instagram so Waggle answers your real messages
+              </button>
+              <button type="button" className={`${SECONDARY} w-full`} onClick={anotherQuestion}>
+                Try another question
+              </button>
+              {addListing("answer")}
+            </div>
+          )}
         </>
       )}
 
@@ -495,7 +623,9 @@ export function TryFirstView() {
           <button
             type="button"
             className={`${QUIET} self-start`}
-            onClick={() => setStep(googleFrom === "answer" && answer ? "answer" : "questions")}
+            onClick={() =>
+              setStep(googleFrom === "answer" && thread.length ? "answer" : "questions")
+            }
           >
             ← Back
           </button>

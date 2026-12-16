@@ -161,3 +161,47 @@ export function parseTellInput(input: unknown): TellInput {
   if (!photo && isThinSentence(text)) return { ok: false, reason: "thin" };
   return { ok: true, text, source: photo ? "photo" : "sentence" };
 }
+
+// A short conversation (board RTryChat, option A, approved 16 Dec): after an answer the owner
+// keeps replying as the customer, up to TRY_TURNS questions in one thread, then a closing line.
+
+/** Customer questions per conversation. */
+export const TRY_TURNS = 3;
+
+/** Shown after the last answer, above today's buttons. */
+export const CHAT_CLOSING = "That’s how Waggle answers your customers, only from what you told it.";
+
+export type ChatTurn = { from: "customer" | "business"; text: string };
+
+/** Pure: how many questions the "customer" asked in this thread. */
+export function customerTurns(thread: readonly ChatTurn[]): number {
+  return thread.filter((t) => t.from === "customer").length;
+}
+
+/** Pure: whether the owner can still reply (fewer than TRY_TURNS questions answered). */
+export function canReply(thread: readonly ChatTurn[]): boolean {
+  return customerTurns(thread) < TRY_TURNS;
+}
+
+/** Pure: quick replies are the starting questions not asked yet, so no extra AI call. */
+export function quickReplies(questions: readonly string[], thread: readonly ChatTurn[]): string[] {
+  const asked = new Set(
+    thread.filter((t) => t.from === "customer").map((t) => t.text.trim().toLowerCase()),
+  );
+  return questions.filter((q) => !asked.has(q.trim().toLowerCase()));
+}
+
+/**
+ * The earlier turns sent with a reply, checked on the server: context for the reply engine (like a
+ * real DM thread), never facts. At most the turns before the last question, so the cap holds there
+ * too.
+ */
+export const threadSchema = z
+  .array(
+    z.object({
+      from: z.enum(["customer", "business"]),
+      text: z.string().trim().min(1).max(SENTENCE_MAX),
+    }),
+  )
+  .max((TRY_TURNS - 1) * 2)
+  .refine((t) => customerTurns(t) < TRY_TURNS);

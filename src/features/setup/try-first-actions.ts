@@ -24,6 +24,7 @@ import {
   photoReadPrompt,
   photoReadSchema,
   SAMPLE_CAFE,
+  threadSchema,
 } from "./try-first";
 import { groundedDemoFacts } from "./try-first-facts";
 import {
@@ -177,6 +178,8 @@ export async function readPricePhoto(form: FormData): Promise<PhotoResult> {
 const askSchema = z.object({
   question: z.string().trim().min(1).max(300),
   sample: z.boolean().optional(),
+  // A reply in the conversation (board RTryChat, 16 Dec): the earlier turns, capped (threadSchema).
+  history: threadSchema.optional(),
 });
 
 export type AskResult = { ok: true; reply: string; checkWithOwner: boolean } | Failed;
@@ -195,7 +198,7 @@ export async function askWaggle(input: unknown): Promise<AskResult> {
   if (!llm) return FAILED;
   const db = getServiceClient();
   try {
-    const { question, sample } = parsed.data;
+    const { question, sample, history } = parsed.data;
     const facts = sample
       ? SAMPLE_CAFE.facts
       : [
@@ -211,6 +214,8 @@ export async function askWaggle(input: unknown): Promise<AskResult> {
         category: "faq",
         text: question,
         facts,
+        // Context like a real DM thread, never facts (rule 8): answers still come only from `facts`.
+        ...(history?.length ? { history } : {}),
       },
     );
     await recordJourney(db, {
