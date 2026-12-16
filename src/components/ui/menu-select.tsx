@@ -15,11 +15,28 @@ const ITEM_HEIGHT = 44;
 const MAX_LIST = 264;
 
 /**
+ * Pure (TestFi, 16 Dec: the phone picker lists every country): the first option whose label starts
+ * with what was typed, or -1. Type-to-find, like the browser's own dropdown.
+ */
+export function findByTyping(labels: readonly string[], typed: string): number {
+  // Accents don't count ("turk" finds Türkiye, "cote" Côte d’Ivoire).
+  const plain = (v: string) =>
+    v
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .trim()
+      .toLowerCase();
+  const t = plain(typed);
+  if (!t) return -1;
+  return labels.findIndex((l) => plain(l).startsWith(t));
+}
+
+/**
  * Waggle's own dropdown (1 Dec), in place of the browser's: the field look, and a list in the
  * card style (surface, hairline, soft shadow) with the picked one in honey and a check. The list
  * sits on the page itself, so a scrolling or clipped pop-up never cuts it off; it opens below, or
  * above when there's no room. Keyboard: arrows, Home/End, Enter or Space picks, Escape closes
- * (only the list, not the window under it), Tab moves on.
+ * (only the list, not the window under it), Tab moves on, letters jump to the first match.
  */
 export function MenuSelect<T extends string | number>({
   value,
@@ -46,6 +63,7 @@ export function MenuSelect<T extends string | number>({
   const list = useRef<HTMLUListElement>(null);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
+  const typed = useRef({ text: "", at: 0 });
   const [place, setPlace] = useState<{ left: number; top: number; width: number; up: boolean }>();
   const picked = Math.max(
     0,
@@ -132,6 +150,20 @@ export function MenuSelect<T extends string | number>({
             e.stopPropagation();
             setOpen(false);
           } else if (e.key === "Tab") setOpen(false);
+          else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            // Letters typed within a second add up ("tu" → Turkey); then it starts over.
+            const now = Date.now();
+            const text = (now - typed.current.at < 1000 ? typed.current.text : "") + e.key;
+            typed.current = { text, at: now };
+            const i = findByTyping(
+              options.map((o) => o.label),
+              text,
+            );
+            if (i < 0) return;
+            e.preventDefault();
+            if (!open) setOpen(true);
+            setActive(i);
+          }
         }}
         className={cn(
           "field flex items-center justify-between gap-2 text-left tabular-nums",
