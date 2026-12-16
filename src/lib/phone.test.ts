@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { flagOf, formatPhone, normalizePhone, PHONE_ERRORS } from "./phone";
+import {
+  COMMON_COUNTRY_COUNT,
+  COUNTRIES,
+  countryOf,
+  flagOf,
+  formatPhone,
+  normalizePhone,
+  PHONE_ERRORS,
+} from "./phone";
 
 describe("normalizePhone (mobile at sign-up, 2 Dec)", () => {
   it("+1 numbers: 10 digits, punctuation and a leading 1 are fine", () => {
@@ -36,5 +44,59 @@ describe("normalizePhone (mobile at sign-up, 2 Dec)", () => {
   it("flags", () => {
     expect(flagOf("US")).toBe("🇺🇸");
     expect(flagOf("ph")).toBe("🇵🇭");
+  });
+});
+
+describe("every country in the picker (TestFi, 16 Dec)", () => {
+  it("keeps today's common countries first, US on top, then every other country A to Z", () => {
+    expect(COUNTRIES[0]!.code).toBe("US");
+    expect(COUNTRIES.slice(0, COMMON_COUNTRY_COUNT).map((c) => c.code)).toEqual([
+      "US",
+      "CA",
+      "PH",
+      "GB",
+      "AU",
+      "NZ",
+      "IE",
+      "MX",
+      "PR",
+      "IN",
+      "SG",
+      "MY",
+      "AE",
+      "ZA",
+      "DE",
+      "FR",
+      "ES",
+      "IT",
+      "NL",
+      "BR",
+    ]);
+    const plain = (n: string) =>
+      n
+        .normalize("NFD")
+        .replace(/[̀-ͯ]/g, "")
+        .replace(/^(British|U\.S\.) /, "")
+        .toLowerCase();
+    const rest = COUNTRIES.slice(COMMON_COUNTRY_COUNT).map((c) => plain(c.name));
+    expect(rest).toEqual([...rest].sort());
+    expect(COUNTRIES.length).toBeGreaterThan(200);
+  });
+
+  it("each country once, with a two-letter code and a 1–4 digit calling code", () => {
+    const codes = COUNTRIES.map((c) => c.code);
+    expect(new Set(codes).size).toBe(codes.length);
+    for (const c of COUNTRIES) {
+      expect(c.code).toMatch(/^[A-Z]{2}$/);
+      expect(c.dial).toMatch(/^[1-9]\d{0,3}$/);
+    }
+  });
+
+  it("testers from anywhere can sign up: e.g. Türkiye, Nigeria, Kenya, Pakistan, Brazil", () => {
+    expect(countryOf("TR").dial).toBe("90");
+    expect(countryOf("NG").dial).toBe("234");
+    expect(normalizePhone("TR", "0532 123 45 67")).toEqual({ ok: true, e164: "+905321234567" });
+    expect(normalizePhone("KE", "0712 345678")).toEqual({ ok: true, e164: "+254712345678" });
+    expect(normalizePhone("PK", "0300 1234567")).toEqual({ ok: true, e164: "+923001234567" });
   });
 });
