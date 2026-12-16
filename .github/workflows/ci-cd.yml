@@ -84,7 +84,8 @@ jobs:
         run: supabase migration list --remote
       - run: supabase db push --remote --yes --include-all
 
-  # Staging (hive-723mp4.gowaggle.ai) has its own database: every push to the staging branch
+  # Staging (hive-723mp4.gowaggle.ai) has its own database (Waggle Staging US, us-east-1, next to
+  # Vercel iad1; moved from Singapore 16 Dec for speed): every push to the staging branch
   # applies new migrations there too, so staging never runs code against an old schema.
   # Vercel deploys staging itself (Git integration). Secrets: STAGING_SUPABASE_ACCESS_TOKEN
   # (a token of the account that owns the staging project) and STAGING_SUPABASE_DB_PASSWORD.
@@ -101,7 +102,7 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
-      - run: supabase link --project-ref jmtiruircxnaqtoozika
+      - run: supabase link --project-ref xsyvlfnxpzmrwaguapyc
       - name: Pending migrations
         run: supabase migration list --remote
       - run: supabase db push --remote --yes --include-all
