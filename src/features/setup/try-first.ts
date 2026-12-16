@@ -134,7 +134,7 @@ export function isHeavyUse(answersToday: number): boolean {
   return answersToday > ABUSE_ANSWERS_PER_DAY;
 }
 
-/** Pure: "Not ready? Try it first ›" shows only before any account is connected. */
+/** Pure: the "Not ready to connect? Try Waggle first ›" card shows only before any account is connected. */
 export function showsTryFirst(connected: readonly string[]): boolean {
   return connected.length === 0;
 }

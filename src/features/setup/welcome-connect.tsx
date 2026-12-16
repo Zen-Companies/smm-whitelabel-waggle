@@ -7,7 +7,6 @@ import { StateMark } from "@/components/app/state-mark";
 import {
   connectAccount,
   ConnectAsk,
-  ConnectTrouble,
   finishStartedLine,
   unfinishedBesideFinish,
   UnfinishedNote,
@@ -49,9 +48,10 @@ import { InAppGate } from "./in-app-gate";
 import { showsTryFirst } from "./try-first";
 import { combsFilled } from "./card-first";
 import { SetupCombs } from "./combs";
-import { PRIMARY, QUIET } from "./setup-frame";
+import { PRIMARY } from "./setup-frame";
 import { OnboardingSteps, TrustBand } from "./onboarding-steps";
-import { SwitchHelp } from "./switch-steps";
+import { ConnectHelpSheet } from "./connect-help-sheet";
+import { belowTiles, laterNoteShows, TRY_FIRST_CARD, TRY_FIRST_HREF } from "./connect-below";
 
 // Setup step 1, Connect (/welcome; Walter's flow, approved 20 Nov): the 4 main places first,
 // Facebook and Instagram marked "Best results" (the only ones whose past DMs Zernio replays), then
@@ -269,7 +269,7 @@ export function WelcomeConnect({
       ? before
       : null;
   // Connect fix 2: "How to switch (30 sec)" for Instagram, Facebook and TikTok (TikTok: launch plan
-  // P1-10, 2 Dec), under the platform list (HIG pass, 7 Dec).
+  // P1-10, 2 Dec); since option A (16 Dec) inside the "Need help connecting?" sheet.
   const meta = (["instagram", "facebook", "tiktok"] as const).filter(
     (id) => main.includes(id) && !connected.includes(id),
   );
@@ -311,6 +311,7 @@ export function WelcomeConnect({
       }
     />
   ) : null;
+  const hasMore = total > main.length;
   const tiles = (
     <div className="flex flex-col gap-2 sm:gap-3">
       {/* "What happened?" (8 Dec): back from a sign-in without finishing, asked in place here;
@@ -339,7 +340,22 @@ export function WelcomeConnect({
           </li>
         ))}
       </ul>
-      {total > main.length && (
+      {/* Option A (16 Dec): the "connect them after setup" note sits at the end of the opened
+          "Show more places" list, only for someone looking for more places. */}
+      {laterNoteShows({ later: later.length, hasMore, all }) && (
+        <p className="bg-subtle text-ink-2 flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-[13px]">
+          <span className="flex shrink-0 gap-1">
+            {later.slice(0, 3).map((id) => (
+              <PlatformMark key={id} platform={id} size={22} />
+            ))}
+          </span>
+          <span>
+            {laterNames.join(", ")}
+            {later.length > 3 ? " and more" : ""}: connect them after setup, in Settings.
+          </span>
+        </p>
+      )}
+      {hasMore && (
         <Link
           href={all ? "/connect" : "/connect?all=1"}
           scroll={false}
@@ -358,31 +374,15 @@ export function WelcomeConnect({
           )}
         </Link>
       )}
-      {meta.length > 0 && (
-        <SwitchHelp
-          platforms={[...meta]}
-          initial={lastTapped ?? null}
-          connect={Object.fromEntries(
-            meta.map((p) => [p, <SwitchedConnect key={p} platform={p} hasBrand={hasBrand} />]),
-          )}
-        />
-      )}
-      <ConnectTrouble className="self-start" />
-      {later.length > 0 && (
-        <p className="bg-subtle text-ink-2 flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-[13px]">
-          <span className="flex shrink-0 gap-1">
-            {later.slice(0, 3).map((id) => (
-              <PlatformMark key={id} platform={id} size={22} />
-            ))}
-          </span>
-          <span>
-            {laterNames.join(", ")}
-            {later.length > 3 ? " and more" : ""}: connect them after setup, in Settings.
-          </span>
-        </p>
-      )}
     </div>
   );
+
+  // The rows show unless Free is full, the personal-Instagram box is up, or nothing can connect
+  // inside this app's browser.
+  const freeFull = Boolean(free && (free.full || problem?.kind === "free-full"));
+  const tilesShown =
+    !freeFull && (inApp ? shown.length > 0 : problem?.kind !== "instagram-personal");
+  const below = belowTiles({ tilesShown, tryFirst: showsTryFirst(connected) });
 
   return (
     <>
@@ -420,7 +420,7 @@ export function WelcomeConnect({
             phone={device !== "other"}
           />
         )}
-        {free && (free.full || problem?.kind === "free-full") ? (
+        {free && freeFull ? (
           <FreeFullCard accounts={free.accounts} soloAccounts={free.soloAccounts} />
         ) : inApp ? (
           <>
@@ -450,19 +450,45 @@ export function WelcomeConnect({
           tiles
         )}
 
-        <TrustBand>
-          <b className="font-semibold">Nothing is ever sent without your OK.</b> Waggle only reads
-          until you tell it to reply. You log in on each platform&apos;s own page. Waggle never sees
-          your password.
-          {free
-            ? ` Free includes ${free.accounts === 1 ? "1 account" : `${free.accounts} accounts`}.`
-            : ""}
-        </TrustBand>
-        {/* Try it first (board approved 15 Dec): quiet, under the tiles, until an account is in. */}
-        {showsTryFirst(connected) && (
-          <Link href="/connect/try" className={`${QUIET} self-start`}>
-            Not ready? Try it first ›
-          </Link>
+        {/* Option A (board "Connect screen, tidier", approved 16 Dec): connect, then the trust box,
+            then the other ways: a quiet card to try Waggle first (until an account is in), and
+            one row opening both helps in a sheet. */}
+        {below.map((item) =>
+          item === "trust" ? (
+            <TrustBand key={item}>
+              <b className="font-semibold">Nothing is ever sent without your OK.</b> Waggle only
+              reads until you tell it to reply. You log in on each platform&apos;s own page. Waggle
+              never sees your password.
+              {free
+                ? ` Free includes ${free.accounts === 1 ? "1 account" : `${free.accounts} accounts`}.`
+                : ""}
+            </TrustBand>
+          ) : item === "try-first" ? (
+            <Link
+              key={item}
+              href={TRY_FIRST_HREF}
+              className="border-line bg-surface text-ink hover:border-honey flex min-h-11 items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-sm font-semibold no-underline transition-colors duration-150"
+            >
+              <span
+                aria-hidden
+                className="bg-honey h-[15px] w-[13px] shrink-0"
+                style={{ clipPath: "polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)" }}
+              />
+              {TRY_FIRST_CARD}
+              <span aria-hidden className="text-ink-2 ml-auto font-bold">
+                ›
+              </span>
+            </Link>
+          ) : (
+            <ConnectHelpSheet
+              key={item}
+              platforms={[...meta]}
+              initial={lastTapped ?? null}
+              connect={Object.fromEntries(
+                meta.map((p) => [p, <SwitchedConnect key={p} platform={p} hasBrand={hasBrand} />]),
+              )}
+            />
+          ),
         )}
       </section>
       <p className="border-line text-ink-2 border-t pt-4 text-sm">
