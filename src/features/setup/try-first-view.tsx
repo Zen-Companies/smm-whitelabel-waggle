@@ -65,6 +65,9 @@ export function TryFirstView() {
   const [name, setName] = useState("");
   const [city, setCity] = useState("");
   const [site, setSite] = useState("");
+  // Where "Add your Google listing or website" goes back to (QA, 16 Dec): the screen it was opened
+  // from, so Back never lands on an empty answer screen.
+  const [googleFrom, setGoogleFrom] = useState<"answer" | "questions">("answer");
   const [error, setError] = useState<string | null>(null);
   const [busy, start] = useTransition();
   const photo = useRef<HTMLInputElement>(null);
@@ -72,6 +75,21 @@ export function TryFirstView() {
   const textId = useId();
 
   const fail = (message = FAILED) => setError(message);
+  const openGoogle = (from: "answer" | "questions") => {
+    setError(null);
+    setGoogleFrom(from);
+    setStep("google");
+  };
+  // "Have a Google listing or website? Add it" (QA, 16 Dec): on the questions screen too, so after
+  // a search with no match (or "Not you?") the owner can try again or add a website. Not for the
+  // sample café, and not once a listing is matched.
+  const addListing = (from: "answer" | "questions") =>
+    !sample &&
+    !found && (
+      <button type="button" className={`${QUIET} self-center`} onClick={() => openGoogle(from)}>
+        Have a Google listing or website? Add it
+      </button>
+    );
 
   const tell = (words: string, source: "sentence" | "photo" = "sentence") =>
     start(async () => {
@@ -385,6 +403,7 @@ export function TryFirstView() {
               Ask Waggle
             </button>
           </div>
+          {addListing("questions")}
         </>
       )}
 
@@ -414,15 +433,7 @@ export function TryFirstView() {
             >
               Try another question
             </button>
-            {!sample && (
-              <button
-                type="button"
-                className={`${QUIET} self-center`}
-                onClick={() => setStep("google")}
-              >
-                Have a Google listing or website? Add it
-              </button>
-            )}
+            {addListing("answer")}
           </div>
         </>
       )}
@@ -481,7 +492,11 @@ export function TryFirstView() {
             Read my website
           </button>
           {errorLine}
-          <button type="button" className={`${QUIET} self-start`} onClick={() => setStep("answer")}>
+          <button
+            type="button"
+            className={`${QUIET} self-start`}
+            onClick={() => setStep(googleFrom === "answer" && answer ? "answer" : "questions")}
+          >
             ← Back
           </button>
         </>
@@ -496,7 +511,7 @@ export function TryFirstView() {
             <button type="button" className={PRIMARY} onClick={() => setStep("questions")}>
               Back to my questions
             </button>
-            <button type="button" className={SECONDARY} onClick={() => setStep("google")}>
+            <button type="button" className={SECONDARY} onClick={() => openGoogle("questions")}>
               Read my website
             </button>
           </div>
