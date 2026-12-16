@@ -111,10 +111,19 @@ export function UnfinishedNote({
 export function ConnectTrouble({
   className,
   row = false,
+  buttonClassName = "",
+  tipsClassName = "mt-2",
 }: {
   className?: string;
   /** A row in setup's "Need help connecting?" sheet (16 Dec): the title stays, a chevron turns. */
   row?: boolean;
+  /**
+   * With `className="contents"` the button and the tips sit straight in the parent's flex row
+   * (QA, 16 Dec: in Before you connect on a computer the tips opened inside the button row, ran off
+   * the sheet and pushed Pick another / Continue out of view). Place each with these.
+   */
+  buttonClassName?: string;
+  tipsClassName?: string;
 }) {
   const [open, setOpen] = useState(false);
   const id = useId();
@@ -125,11 +134,11 @@ export function ConnectTrouble({
         aria-expanded={open}
         aria-controls={id}
         onClick={() => setOpen((o) => !o)}
-        className={
+        className={`${
           row
             ? "text-ink flex min-h-11 w-full cursor-pointer items-center gap-2 text-left text-[15px] font-semibold"
             : "text-ink-2 hover:text-ink inline-flex min-h-11 items-center text-xs font-semibold"
-        }
+        } ${buttonClassName}`}
       >
         {row ? (
           <>
@@ -148,7 +157,7 @@ export function ConnectTrouble({
       {open && (
         <ul
           id={id}
-          className="bg-subtle text-ink-2 mt-2 flex list-disc flex-col gap-1 rounded-xl py-2.5 pr-3 pl-7 text-[13px]"
+          className={`bg-subtle text-ink-2 flex list-disc flex-col gap-1 rounded-xl py-2.5 pr-3 pl-7 text-[13px] whitespace-normal ${tipsClassName}`}
         >
           {connectTroubleTips().map((tip) => (
             <li key={tip}>{tip}</li>

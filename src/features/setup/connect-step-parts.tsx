@@ -98,8 +98,15 @@ export function BeforeConnect({
       {/* HIG (7 Dec): on a phone the main action full width, "Pick another" full width under
           it, "Having trouble?" last. On a computer one footer row: "Having trouble?" on the left,
           Pick another · Continue on the right, the same height, corners and weight. */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
-        <ConnectTrouble className="order-3 self-start whitespace-nowrap sm:order-1 sm:mr-auto sm:self-center" />
+      {/* The tips open on their own full-width line under the buttons (QA, 16 Dec): the toggle
+          and the list are direct children of this row (ConnectTrouble "contents"), and the row
+          wraps on a computer. */}
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+        <ConnectTrouble
+          className="contents"
+          buttonClassName="order-3 self-start whitespace-nowrap sm:order-1 sm:mr-auto sm:self-center"
+          tipsClassName="order-4 w-full sm:basis-full"
+        />
         {/* Replace (onboarding audit, 10 Dec): Back after Pick another doesn't reopen this. */}
         <Link
           href="/connect"
