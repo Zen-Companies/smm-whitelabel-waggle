@@ -40,6 +40,13 @@ describe("trialFromSession", () => {
     const first = session({ metadata: { kind: "plan", organization_id: "org-1", first: "1" } });
     expect(trialFromSession(first, "org-1")?.first).toBe(true);
   });
+  it("a free-forever code checkout never tells the ads, even marked first (review fix, 16 Dec)", () => {
+    const free = session({
+      metadata: { kind: "plan", organization_id: "org-1", first: "1", free_code: "promo_1" },
+      subscription: sub({ status: "active", trial_end: null }),
+    });
+    expect(trialFromSession(free, "org-1")?.first).toBe(false);
+  });
   it("ignores an old founding mark: the plan's own price (founding offer retired, 24 Nov)", () => {
     const s = session({ subscription: sub({ metadata: { founding: "1" } }) });
     expect(trialFromSession(s, "org-1")?.valueUsd).toBe(99);
