@@ -4,9 +4,17 @@
 // it signs them in on the computer and opens Connect with the platform ready. Pure and
 // client-safe (no node:crypto); the server half is connect-finish-server.ts.
 
+import { z } from "zod";
+
 /** The platforms whose sign-in jumps into their own app on a phone (the rescue's three). */
 export const FINISH_PLATFORMS = ["instagram", "facebook", "tiktok"] as const;
 export type FinishPlatform = (typeof FINISH_PLATFORMS)[number];
+
+/** What the phone's two calls take (connect-finish-actions.ts). */
+export const checkFinishSchema = z.object({ platform: z.enum(FINISH_PLATFORMS) });
+export const sendFinishSchema = checkFinishSchema.extend({
+  attemptId: z.string().uuid().nullish(),
+});
 
 /** How long a link works (board: "The button works once, for 30 minutes"). */
 export const FINISH_LINK_TTL_MS = 30 * 60_000;

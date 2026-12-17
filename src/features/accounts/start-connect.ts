@@ -8,11 +8,13 @@ import { loadPlatformStatuses, recordSignin, statusOf } from "@/features/platfor
 import { ensureZernioProfile, getTenantFor, makeSignInHandoff } from "@/features/tenants";
 import type { HandoffPlatform } from "@/features/auth";
 import { writeAudit } from "@/lib/audit";
+import { mobileContext } from "@/lib/mobile/context";
 import { queueForOwners, queueQuietly } from "@/lib/crm";
 import { getSocialProvider } from "@/lib/social";
 import { isConnectable, type PlatformId } from "@/lib/social/platforms";
 import { isIntegrationKind, SocialProviderError, type IntegrationKind } from "@/lib/social/types";
 import { getServiceClient } from "@/lib/supabase/service";
+import { appReturnHref } from "./connect-app-return";
 import { connectBanner } from "./connect-banner";
 import { CONNECT_BACK_TTL_MS, connectBackHref, usesConnectBack } from "./connect-back";
 import { needsConnectNote, opensWelcome } from "./connect-note";
@@ -35,6 +37,8 @@ import { isFirstAccount } from "./first-account";
 // link that comes back to /connect/done, and opens it in a new tab.
 // 20 Nov: what stopped a connect is said right under its button, and the sign-in comes back to
 // the page it started from (the brand's first account: setup step 2).
+// 18 Dec: from the phone app, the sign-in opens in a window with no Waggle login, so it always
+// comes back to one page that needs none (connect-app-return.ts).
 
 /** X connects through the same sign-in once Staff → Platforms makes it Available (18 Nov). */
 const SIGNIN_LATER: readonly string[] = ["twitter"];
@@ -77,6 +81,7 @@ export async function startConnect(
   back?: string,
 ): Promise<StartConnect> {
   const origin = safeReturnPath(back) ?? DEFAULT_RETURN;
+  const inApp = mobileContext() !== null;
   const social = isConnectable(id) || SIGNIN_LATER.includes(id);
   if (!social && !isIntegrationKind(id)) return fail("unavailable", id);
   const tenant = await getTenantFor("accounts.manage");
@@ -112,19 +117,23 @@ export async function startConnect(
   const firstAccount = social && (await isFirstAccount(db, tenant.id));
   const after = firstAccount ? firstConnectHref(id) : null;
   // Facebook comes back to Waggle's own one-Page picker first (approved 8 Dec), which then goes
-  // on to the same return address as below.
-  const ownPicker = social && usesOwnPicker(id);
-  const returnPath = ownPicker
-    ? facebookReturnHref({ via: mode === "tab" ? "tab" : "here", origin, firstAccount })
-    : mode === "tab"
-      ? withParams("/connect/done", { platform: id, back: after ?? origin })
-      : connectReturnHref({ origin, platform: id, firstAccount });
+  // on to the same return address as below. Not from the phone app: that picker needs a Waggle
+  // login and cookie, so Zernio's own Page picker shows there.
+  const ownPicker = social && usesOwnPicker(id) && !inApp;
+  const returnPath = inApp
+    ? appReturnHref(id)
+    : ownPicker
+      ? facebookReturnHref({ via: mode === "tab" ? "tab" : "here", origin, firstAccount })
+      : mode === "tab"
+        ? withParams("/connect/done", { platform: id, back: after ?? origin })
+        : connectReturnHref({ origin, platform: id, firstAccount });
   // Back from Instagram on a phone (approved 14 Dec): Instagram, Facebook and TikTok come back
   // through /connect/back, which works signed out (the platform's app often opens the return in
   // its own browser). It carries a one-time sign-in for "Back to Waggle": 15 minutes, once, this
   // login, only after the account arrived. Never logged; without one the page still offers Safari.
+  // Not from the phone app, which is still signed in when it opens again.
   let redirectUrl = `${appUrl}${returnPath}`;
-  if (social && usesConnectBack(id)) {
+  if (social && usesConnectBack(id) && !inApp) {
     const made = await makeSignInHandoff(db, {
       userId: tenant.userId,
       organizationId: tenant.organizationId,
@@ -163,12 +172,13 @@ export async function startConnect(
     // (mode "tab"), and that is the try recorded, so the note no longer leaves a try behind that
     // reads as abandoned (8 Dec).
     const noteFirst = mode === "here" && needsConnectNote(id, authUrl, appUrl);
+    const startedIn = inApp ? "app" : mode;
     if (!noteFirst) {
       await writeAudit(db, {
         tenantId: tenant.id,
         action: "account_connect_started",
         actor: tenant.userId,
-        details: { platform: id, mode },
+        details: { platform: id, mode: startedIn },
       });
       // Fix 1 (24 Nov): every connect is recorded, so a failed or abandoned one leaves a trace.
       // 8 Dec: with the device, the screen it started from and the try's context.
@@ -179,11 +189,11 @@ export async function startConnect(
           organizationId: tenant.organizationId,
           userId: tenant.userId,
           platform: id,
-          mode: mode,
+          mode: startedIn,
           userAgent,
           details: await connectStartDetails({
             userAgent,
-            origin,
+            origin: inApp ? null : origin,
             firstAccount: social ? firstAccount : null,
             // Zernio's welcome screen is asked for on every sign-in but Facebook's headless one.
             welcomeScreen: social && !ownPicker,

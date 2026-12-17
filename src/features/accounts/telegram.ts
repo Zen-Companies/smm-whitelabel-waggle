@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { writeAudit } from "@/lib/audit";
 import type { SocialProvider } from "@/lib/social";
 import type { ServiceClient } from "@/lib/supabase/service";
@@ -10,6 +11,8 @@ import { handleAccountConnected } from "./events";
 
 /** How often the setup card asks whether the code arrived. */
 export const TELEGRAM_POLL_MS = 4_000;
+
+export const telegramCodeSchema = z.string().trim().min(4).max(40);
 
 export interface TelegramCode {
   code: string;

@@ -40,6 +40,7 @@ import { blueskyErrorText, blueskyInputSchema, connectBlueskyFor } from "./blues
 import {
   checkTelegramFor,
   startTelegramFor,
+  telegramCodeSchema,
   type TelegramCheck,
   type TelegramCode,
 } from "./telegram";
@@ -253,11 +254,9 @@ export async function startTelegram(): Promise<
   }
 }
 
-const codeSchema = z.string().trim().min(4).max(40);
-
 /** Whether the owner has sent the code yet. Called every few seconds by the setup card. */
 export async function checkTelegram(code: string): Promise<TelegramCheck | { error: string }> {
-  const parsed = codeSchema.safeParse(code);
+  const parsed = telegramCodeSchema.safeParse(code);
   if (!parsed.success) return { error: "That code isn't valid. Get a new one." };
   const tenant = await getTenantFor("accounts.manage");
   if (!tenant) return { error: "Only Owners and Admins can connect accounts." };
