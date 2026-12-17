@@ -264,11 +264,9 @@ export function ShowPart({
 
         <AskAiRow ai={ai} done={aiDone} />
 
-        {!some && <p className="text-ink-3 text-center text-[13px]">{WORDS.orAdd}</p>}
+        <p className="text-ink-3 text-center text-[13px]">{WORDS.orAdd}</p>
         {small ? (
-          <div
-            className={cn("grid gap-2 sm:flex", ways.length === 3 ? "grid-cols-3" : "grid-cols-2")}
-          >
+          <div className={cn("grid gap-2", ways.length === 3 ? "grid-cols-3" : "grid-cols-2")}>
             {ways.map((w) => (
               <button
                 key={w.name}
@@ -276,7 +274,7 @@ export function ShowPart({
                 aria-pressed={w.icon === "words" ? w.on : undefined}
                 onClick={w.pick}
                 className={cn(
-                  "flex min-h-16 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border px-0.5 py-2 text-[13px] font-semibold transition-colors duration-150 sm:min-h-11 sm:flex-row sm:gap-2 sm:py-0 sm:pr-3.5 sm:pl-2.5 sm:text-sm",
+                  "flex min-h-16 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border px-0.5 py-2 text-[13px] font-semibold transition-colors duration-150 sm:min-h-11 sm:flex-row sm:gap-2 sm:px-2.5 sm:py-0 sm:text-sm",
                   w.on
                     ? "border-honey bg-honey-tint"
                     : "border-line-strong bg-surface hover:border-honey",
@@ -299,7 +297,7 @@ export function ShowPart({
                 aria-pressed={w.icon === "words" ? w.on : undefined}
                 onClick={w.pick}
                 className={cn(
-                  "flex min-h-16 cursor-pointer flex-col items-start gap-1.5 rounded-[14px] px-1.5 py-2 text-left transition-colors duration-150",
+                  "flex min-h-16 cursor-pointer flex-col items-center gap-1.5 rounded-[14px] px-1.5 py-2 text-center transition-colors duration-150",
                   w.on ? "bg-honey-tint" : "hover:bg-subtle",
                 )}
               >

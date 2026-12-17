@@ -267,7 +267,7 @@ describe("2 · show, 3 · getting to know", () => {
     // Always a row of its own, above the others, also when their AI has answered.
     for (const t of [thing({ kind: "link" }), thing({ kind: "ai", label: "My AI's answer" })]) {
       expect(text(show([t]))).toContain(
-        "|Ask my AI|ChatGPT, Claude or Grok knows you|Photos|A file|Say it|",
+        "|Ask my AI|ChatGPT, Claude or Grok knows you|or add|Photos|A file|Say it|",
       );
     }
     speech.listening = true;

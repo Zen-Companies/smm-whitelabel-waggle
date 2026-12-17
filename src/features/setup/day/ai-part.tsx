@@ -31,8 +31,8 @@ export interface AskAi {
   onAdd: () => void;
 }
 
-const Name = ({ id }: { id?: string }) => (
-  <span className="flex min-w-0 flex-1 flex-col text-left">
+const Name = ({ id, center = false }: { id?: string; center?: boolean }) => (
+  <span className={cn("flex min-w-0 flex-col text-left", !center && "flex-1")}>
     <b id={id} className="font-display text-[17px] leading-snug font-semibold">
       {WORDS.ai}
     </b>
@@ -127,13 +127,17 @@ export function AskAiRow({ ai, done }: { ai: AskAi; done: boolean }) {
       aria-expanded={ai.open}
       onClick={ai.onOpen}
       className={cn(
-        "flex min-h-[68px] w-full cursor-pointer items-center gap-3.5 rounded-2xl border-[1.5px] py-2.5 pr-4 pl-3 transition-colors duration-150",
+        "relative flex min-h-[68px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-2xl border-[1.5px] px-8 py-2.5 transition-colors duration-150",
         done ? "border-line-strong bg-surface hover:border-honey" : "border-honey bg-honey-tint",
       )}
     >
       <ThingIcon kind="ai" size={40} />
-      <Name />
-      <ChevronRight className="text-ink size-5 shrink-0" strokeWidth={2} aria-hidden />
+      <Name center />
+      <ChevronRight
+        className="text-ink absolute right-2.5 size-5 sm:right-4"
+        strokeWidth={2}
+        aria-hidden
+      />
     </button>
   );
   if (!ai.open) return row;
