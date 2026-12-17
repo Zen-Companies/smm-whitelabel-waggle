@@ -5,12 +5,11 @@ import { z } from "zod";
 import { announceBetaJoin } from "@/features/beta";
 import { createServerSupabase, getCurrentUser } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/service";
-import { acceptInviteAndOpen } from "./join";
+import { acceptInviteAndOpen, inviteTokenSchema } from "./join";
 import { ensurePersonalOrg, setOrgCookie } from "./server";
 import { PASSWORD_MIN } from "./password-min";
 import { hashInviteToken } from "./team";
 
-const tokenSchema = z.string().regex(/^[A-Za-z0-9_-]{20,100}$/);
 const page = (token: string) => `/invite/${token}`;
 
 /** Accepts as the signed-in login and opens the organization's first brand, else `fallback`. */
@@ -20,7 +19,7 @@ async function acceptAndOpen(token: string, userId: string, fallback: string): P
 
 /** "Join" on the invite page (signed in with the invited email). */
 export async function joinFromInvite(formData: FormData): Promise<void> {
-  const token = tokenSchema.safeParse(formData.get("token"));
+  const token = inviteTokenSchema.safeParse(formData.get("token"));
   if (!token.success) redirect("/connect");
   const user = await getCurrentUser();
   await acceptAndOpen(token.data, user.id, page(token.data));
@@ -28,7 +27,7 @@ export async function joinFromInvite(formData: FormData): Promise<void> {
 
 /** "Decline": the inviter sees "Declined"; the person stays where they were. */
 export async function declineFromInvite(formData: FormData): Promise<void> {
-  const token = tokenSchema.safeParse(formData.get("token"));
+  const token = inviteTokenSchema.safeParse(formData.get("token"));
   if (!token.success) redirect("/connect");
   const user = await getCurrentUser();
   await getServiceClient().rpc("decline_invite", {
@@ -40,7 +39,7 @@ export async function declineFromInvite(formData: FormData): Promise<void> {
 
 /** Signed in with another email: sign out, then the invite page offers sign-up or sign-in. */
 export async function signOutForInvite(formData: FormData): Promise<void> {
-  const token = tokenSchema.safeParse(formData.get("token"));
+  const token = inviteTokenSchema.safeParse(formData.get("token"));
   const supabase = await createServerSupabase();
   await supabase.auth.signOut();
   redirect(token.success ? page(token.data) : "/login");
@@ -49,7 +48,7 @@ export async function signOutForInvite(formData: FormData): Promise<void> {
 export type JoinSignUpState = { error?: string; message?: string; fullName?: string };
 
 const signUpSchema = z.object({
-  token: tokenSchema,
+  token: inviteTokenSchema,
   fullName: z.string().trim().min(1, "Enter your name").max(100, "Keep it under 100 characters"),
   password: z.string().min(PASSWORD_MIN, `Use at least ${PASSWORD_MIN} characters`),
 });

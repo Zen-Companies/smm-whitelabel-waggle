@@ -21,5 +21,5 @@ export { TeamSection } from "./team-view";
 export { InviteView } from "./invite-view";
 export { respondToInvite } from "./join-actions";
 export { OrgGeneralSection } from "./org-settings-view";
-export { acceptInviteAndOpen, INVITE_PATH } from "./join";
+export { acceptInviteAndOpen, INVITE_PATH, inviteTokenSchema } from "./join";
 export { loadPendingInvites, PendingInvites } from "./pending-invites";

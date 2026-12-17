@@ -14,6 +14,7 @@ const ROUTES = new Map([
   ["/inbox", "tabs/inbox"],
   ["/contacts", "tabs/contacts"],
   ["/teach", "tabs/teach"],
+  ["/teach/business-info", "tabs/teach"],
   ["/more", "tabs/more"],
   ["/plan", "plan-needed"],
   ["/checkout", "plan-needed"],

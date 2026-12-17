@@ -698,7 +698,10 @@ _Spec: `walter-build-spec.md` section A, decisions 1, 3, 4, 9, 10. **Changed:** 
   `auth: "public"` runs with no login). Answers `{ ok: true, data, next? }` or
   `{ ok: false, error: { code, message } }`: the action's own `{ error }` is a 422 with its words, a
   redirect becomes `next` (`toMobileRoute`), one to `/login` a 401, a crash a 500 reported to
-  Sentry with the action's name only. The proxy skips this path.
+  Sentry with the action's name only. The proxy skips this path. Supabase Auth busy or away (no
+  answer, 429, 5xx) is a 500 too, never a 401, which would sign the app out; the checked login is
+  kept for that one request, so a call asks Auth once. A 422 carries `field` when the action names
+  the form's field. `X-Waggle-Time-Zone` is the phone's clock, as the website's cookie.
 - **Phone app: where this person should be (18 Dec).** `setup.current` (`features/mobile/current.ts`)
   answers `{ route, params, step }`: the place someone who opens `/today` on the website ends up. The
   website decides that in its layouts, which the app doesn't have, so it calls the same functions in
@@ -707,6 +710,25 @@ _Spec: `walter-build-spec.md` section A, decisions 1, 3, 4, 9, 10. **Changed:** 
   `tabs/today`. Change a gate there and it must change here. It marks nothing done; like those pages
   it counts as a visit (`touchActivity`) and, on Connect, asks whether an open try finished
   (`reconcileOpenConnect`).
+- **Phone app: sign-up and onboarding (18 Dec).** The app's actions are in
+  `features/mobile/entries/*` by area, named `<feature>.<function>`; `registry.ts` merges them and a
+  test refuses a name used twice. What an action takes is the action's own schema
+  (`setup/action-inputs.ts`, `setup/day/inputs.ts`). Only `tenants.signUp` and
+  `tenants.requestPasswordReset` work without a login: the app then signs in with Supabase itself and
+  calls `auth.afterSignIn` (every time; `invite` joins an organization). Setup's screens are read with
+  `setup.load*` and `day.loadDayPage`: each page's data has a loader (`setup-screen.ts`, `*-data.ts`)
+  that the page draws and the app gets as it is, with the same role checks, minus anything to buy.
+  Not there: checkout and free-month actions, in-app-browser and sign-in hand-off actions, and those
+  that take another service's key or password (Bluesky, own keys).
+- **Phone app: connecting (18 Dec).** The platform's sign-in opens in the phone's own sign-in window,
+  where nobody is signed in to the website. So under a phone login `startConnect` always comes back to
+  `/connect/done?app=1&platform=…` (no `/connect/back`, no one-time sign-in), which opens
+  `waggle://connect/done` with `platform` and `error` only (known ids, a short code), and a "Back to
+  Waggle" link. Facebook uses Zernio's own Page picker there: ours (`/connect/facebook/*`) needs a
+  login and a cookie, and its sign-in token must not go through the app's address. So the app can
+  connect more than one Page to a business, which ours prevents. The try is recorded with mode `app`.
+  On an error the app calls `accounts.traceConnectReturn`; on success nothing: the account arriving
+  (webhook, or `setup.current` / `setup.loadConnecting` asking Zernio) closes the try.
 
 ## 14. Errors and retries
 

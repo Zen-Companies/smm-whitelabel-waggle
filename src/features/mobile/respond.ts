@@ -11,7 +11,7 @@ import { isLoginPath, toMobileRoute, type MobileRoute } from "./routes";
 
 export type MobileReply<T = unknown> =
   | { ok: true; data: T; next?: MobileRoute }
-  | { ok: false; error: { code: string; message: string } };
+  | { ok: false; error: { code: string; message: string; field?: string } };
 
 const ERRORS = {
   unknown_action: [404, "Waggle doesn't know this action. Update the app and try again."],
@@ -37,7 +37,7 @@ function refuse(code: keyof typeof ERRORS): Response {
 export async function answerMobile(name: string, request: Request): Promise<Response> {
   // Own names only: "constructor" and "__proto__" are not actions.
   if (!Object.hasOwn(registry, name)) return refuse("unknown_action");
-  const entry: MobileAction = registry[name as keyof typeof registry];
+  const entry = registry[name];
   try {
     if (entry.auth === "public") return await runAsMobile({ token: "" }, () => run(entry, request));
 
@@ -45,8 +45,14 @@ export async function answerMobile(name: string, request: Request): Promise<Resp
     if (!token) return refuse("unauthenticated");
     const orgId = request.headers.get("x-waggle-org") || undefined;
     const brandId = request.headers.get("x-waggle-brand") || undefined;
+    const timeZone = request.headers.get("x-waggle-time-zone") || undefined;
     return await runAsMobile(
-      { token, ...(orgId && { orgId }), ...(brandId && { brandId }) },
+      {
+        token,
+        ...(orgId && { orgId }),
+        ...(brandId && { brandId }),
+        ...(timeZone && { timeZone }),
+      },
       async () => {
         const refused = await checkLogin(token);
         return refused ? refuse(refused) : run(entry, request, { orgId, brandId });
@@ -67,7 +73,7 @@ async function run(
   if (entry.brand === "match" && !(await isOpen(asked))) return refuse("brand_unavailable");
   const result = await entry.run(input.data);
   const said = actionError(result);
-  if (said) return reply(422, { ok: false, error: { code: "action_error", message: said } });
+  if (said) return reply(422, { ok: false, error: { code: "action_error", ...said } });
   return reply(200, { ok: true, data: result ?? null });
 }
 
@@ -151,11 +157,15 @@ async function isOpen(asked: { orgId?: string; brandId?: string }): Promise<bool
   }
 }
 
-const actionErrorSchema = z.object({ error: z.string().min(1) });
+const actionErrorSchema = z.object({
+  error: z.string().min(1),
+  field: z.string().min(1).optional().catch(undefined),
+});
 
-/** The action's own words when it said no: `{ error: "Add their name." }`. */
-function actionError(result: unknown): string | null {
-  return actionErrorSchema.safeParse(result).data?.error ?? null;
+/** The action's own words when it said no, and the form's field when it names one. */
+function actionError(result: unknown): { message: string; field?: string } | null {
+  const said = actionErrorSchema.safeParse(result).data;
+  return said ? { message: said.error, ...(said.field && { field: said.field }) } : null;
 }
 
 function answerThrown(name: string, error: unknown): Response {

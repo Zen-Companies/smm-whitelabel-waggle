@@ -90,6 +90,10 @@ function labelOf(id: string): string {
   return SWITCHABLE.find((p) => p.id === id)?.label ?? id;
 }
 
+/** What's needed before connecting (7 Dec), else what Waggle does there. */
+const lineOf = (id: string): string =>
+  connectHint(id)?.needs ?? (id in PLATFORMS ? PLATFORMS[id as PlatformId].line : "");
+
 function ConnectTile({
   id,
   label,
@@ -105,12 +109,7 @@ function ConnectTile({
   connected: boolean;
   hasBrand: boolean;
 }) {
-  const line = !available
-    ? "Coming soon"
-    : connected
-      ? "Connected"
-      : // What's needed before connecting (7 Dec), else what Waggle does there.
-        (connectHint(id)?.needs ?? (id in PLATFORMS ? PLATFORMS[id as PlatformId].line : ""));
+  const line = !available ? "Coming soon" : connected ? "Connected" : lineOf(id);
   const inner = (
     <>
       {id in PLATFORMS ? (
@@ -209,6 +208,23 @@ function placesHere(statuses: PlatformStatuses, inApp: InApp | null) {
     soon,
     later: open.filter((id) => !fillsStepTwo(id)),
     total: usableHere(available, inApp).length + soon.length,
+  };
+}
+
+/** Connect's rows as plain data, for the phone app. `later`: connected after setup, in Settings. */
+export function connectPlaces(statuses: PlatformStatuses) {
+  const { main, others, soon, later } = placesHere(statuses, null);
+  const place = (platform: string) => ({
+    platform,
+    label: labelOf(platform),
+    line: lineOf(platform),
+  });
+  return {
+    places: main.map(place),
+    suggested: main[0] === SUGGESTED ? SUGGESTED : null,
+    more: others.map(place),
+    soon: soon.map(place),
+    later: later.map(place),
   };
 }
 

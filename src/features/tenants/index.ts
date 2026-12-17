@@ -1,5 +1,6 @@
 export { signIn, signOut, signUp, updateBusinessProfile } from "./actions";
 export type { AuthFormState, ProfileFormState } from "./actions";
+export { requestPasswordReset } from "./password-actions";
 export { AuthForm } from "./auth-form";
 export { recordInAppSwitch } from "./in-app-actions";
 export { BusinessSettings } from "./business-settings";

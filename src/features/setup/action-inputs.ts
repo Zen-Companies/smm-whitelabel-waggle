@@ -13,6 +13,7 @@ import { WRITE_MODES } from "./first-post-prompt";
 import { SETUP_SCREENS } from "./flow";
 import { startPathSchema } from "./start-path";
 import { BUSINESS_KINDS, CUSTOM_KIND_MAX } from "./starter";
+import { KNOW_FIELDS } from "./what-i-know";
 
 // What setup's Server Actions take. Each action checks its own; the phone app's endpoint checks the
 // same (features/mobile/entries). Here because a "use server" file can only export actions.
@@ -78,6 +79,21 @@ export const ANSWER_STEPS = [
   "answers_done",
   "chip_tapped",
 ] as const;
+
+/** A business fact typed while answering: `days` for the hours, `value` for the others. */
+export const knownFactSchema = z.object({
+  field: z.enum(KNOW_FIELDS),
+  entryId: z.uuid().nullable(),
+  value: z.string().max(2000).optional(),
+  days: openDaysSchema.optional(),
+});
+export const factAnswerSchema = knownFactSchema.extend({ itemId: z.uuid() });
+export const answerStepSchema = z.object({
+  step: z.enum(ANSWER_STEPS),
+  details: z
+    .record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()]))
+    .optional(),
+});
 
 // --- chat-actions.ts
 

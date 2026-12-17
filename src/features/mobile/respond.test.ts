@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { BrandUnavailable, mobileContext } from "@/lib/mobile/context";
 import { getCurrentUser } from "@/lib/supabase/server";
+import { viewerTimeZone } from "@/lib/time/viewer-zone";
 import { action } from "./action";
 
 // The endpoint's rules, with made-up actions and a stand-in for Supabase Auth. The real route with
@@ -151,6 +152,15 @@ describe("the input", () => {
     await ask("test.run", { body: "" });
     expect(seen).toEqual([{}, { token: TOKEN, user }]);
   });
+
+  it("runs on the phone's clock", async () => {
+    run.mockImplementation(() => viewerTimeZone());
+    const zone = async (headers: Record<string, string>) =>
+      (await answer(ask("test.run", { headers }))).body.data;
+    expect(await zone({ "x-waggle-time-zone": "Asia/Manila" })).toBe("Asia/Manila");
+    expect(await zone({ "x-waggle-time-zone": "Nowhere/Land" })).toBe("UTC");
+    expect(await zone({})).toBe("UTC");
+  });
 });
 
 describe("the size of the input", () => {
@@ -276,11 +286,24 @@ describe("the action's answer", () => {
   });
 
   it("its own { error } → 422 with its words", async () => {
-    run.mockResolvedValue({ error: "Add their name.", field: "name" });
+    run.mockResolvedValue({ error: "Add their name." });
     expect(await answer(ask("test.run"))).toEqual({
       status: 422,
       body: { ok: false, error: { code: "action_error", message: "Add their name." } },
     });
+  });
+
+  it("and the field it is about, when it says one", async () => {
+    const error = { code: "action_error", message: "Add their name." };
+    run.mockResolvedValue({ error: "Add their name.", field: "name", saved: "secret" });
+    expect((await answer(ask("test.run"))).body).toEqual({
+      ok: false,
+      error: { ...error, field: "name" },
+    });
+    for (const field of ["", 3, null, { x: 1 }]) {
+      run.mockResolvedValue({ error: "Add their name.", field });
+      expect((await answer(ask("test.run"))).body).toEqual({ ok: false, error });
+    }
   });
 
   it.each([

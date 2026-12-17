@@ -27,6 +27,10 @@ type FieldValue = string | number;
 /** No booleans: a form's tick box sends its own word ("yes", "on"), so the entry names it. */
 type FormFields = Record<string, FieldValue | readonly FieldValue[] | undefined>;
 
+/** The same for a form action that takes the FormData alone. */
+export const plainFormAction = <O>(fn: (formData: FormData) => Promise<O>) =>
+  formAction((_prev, formData) => fn(formData));
+
 /** `run` for an action behind a website form: it takes the previous state and a FormData. */
 export function formAction<O>(
   fn: (prev: Record<string, never>, formData: FormData) => Promise<O>,

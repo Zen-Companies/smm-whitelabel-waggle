@@ -16,6 +16,7 @@ describe("toMobileRoute: the website's places as the app's screens", () => {
     ["/inbox", "tabs/inbox"],
     ["/contacts", "tabs/contacts"],
     ["/teach", "tabs/teach"],
+    ["/teach/business-info", "tabs/teach"],
     ["/more", "tabs/more"],
     ["/plan", "plan-needed"],
     ["/checkout", "plan-needed"],

@@ -227,7 +227,10 @@ describe("a signed-in app", () => {
       await call("contacts.addContact", owner.token, { input: { name: " " }, open: bloom }),
     ).toEqual({
       status: 422,
-      body: { ok: false, error: { code: "action_error", message: "Add their name." } },
+      body: {
+        ok: false,
+        error: { code: "action_error", message: "Add their name.", field: "name" },
+      },
     });
     const input = { intent: "reject", itemId: randomUUID(), draftId: randomUUID() };
     expect((await call("approvals.decideDraft", owner.token, { input })).body.error.message).toBe(

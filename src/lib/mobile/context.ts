@@ -9,6 +9,8 @@ export interface MobileContext {
   /** Only a choice, like the cookies on the website: membership and RLS still decide. */
   orgId?: string;
   brandId?: string;
+  /** The phone's IANA time zone ("Asia/Manila"), as the browser's cookie. Unchecked. */
+  timeZone?: string;
   /** The token's user once Supabase has checked it (getCurrentUser), for the rest of this request. */
   user?: User;
 }

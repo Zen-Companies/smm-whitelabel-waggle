@@ -5,6 +5,7 @@ import { cookies } from "next/headers";
 import { claimReferral, REF_COOKIE } from "@/features/billing";
 import { ensurePersonalOrg } from "@/features/orgs";
 import { START_PLAN_ID, type StartPlan } from "@/lib/checkout-link";
+import { mobileContext } from "@/lib/mobile/context";
 import { getServiceClient } from "@/lib/supabase/service";
 
 /**
@@ -20,6 +21,8 @@ import { getServiceClient } from "@/lib/supabase/service";
 export async function setupTenantForUser(user: User): Promise<{ organizationId: string }> {
   const db = getServiceClient();
   const organizationId = await ensurePersonalOrg(db, user.id);
+  // The phone app has no friend's-link cookie.
+  if (mobileContext()) return { organizationId };
   try {
     const store = await cookies();
     const code = store.get(REF_COOKIE)?.value;
