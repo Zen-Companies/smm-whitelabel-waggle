@@ -1,10 +1,10 @@
 // Connect screen, tidier: option A (board "Connect screen, tidier", approved 16 Dec). Under the
 // platform rows, three layers: connect (Show more places, the "connect them after setup" note
-// inside it), then the green trust box, then the other ways (Try Waggle first, one "Need help
+// inside it), then the green trust box, then the other ways (See your day with Waggle, one "Need help
 // connecting?" row opening a sheet with How to switch and Having trouble), then Joining.
 
-/** The quiet card that replaced "Not ready? Try it first ›" (the › is drawn beside it). */
-export const TRY_FIRST_CARD = "Not ready to connect? Try Waggle first";
+/** The quiet card (the › is drawn beside it): Your day with Waggle, its words approved 17 Dec. */
+export const TRY_FIRST_CARD = "Not ready to connect? See your day with Waggle";
 export const TRY_FIRST_HREF = "/connect/try";
 /** The one help row under the trust box, and its sheet's title. */
 export const NEED_HELP = "Need help connecting?";

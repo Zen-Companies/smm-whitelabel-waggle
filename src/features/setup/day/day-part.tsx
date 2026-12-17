@@ -1,0 +1,366 @@
+"use client";
+
+import { useState } from "react";
+import { cn } from "cn";
+import { PRIMARY, QUIET, SECONDARY } from "../setup-frame";
+import {
+  ANSWER_MAX,
+  dayTitle,
+  EXTRA_WORDS,
+  isWriting,
+  lineHeading,
+  onItsOwnLine,
+  shownLines,
+  SLOT_TIME,
+  WORDS,
+  type LineView,
+} from "./day";
+import { Bubble, Hexagon, Note, Preview, Title, WritingBars } from "./parts";
+
+// Screen 4, "Your {weekday} with Waggle", and 6, Tell Waggle: finished work in the order of the
+// day, each line as soon as it's ready (4a), only as long as what's known allows (4b). It opens on
+// "Ask me first", which is what Free does; "Reply on its own" shows the same day answered, with the
+// plan said plainly and nothing to buy (4c). Send changes only this preview.
+
+export type DayMode = "ask" | "own";
+
+const OK = "text-success text-[13px] font-medium";
+const QUIET_LINE = "text-ink-3 text-[13px]";
+
+function Tell({
+  question,
+  busy,
+  onTell,
+}: {
+  question: string;
+  busy: boolean;
+  onTell: (answer: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [value, setValue] = useState("");
+  if (!open) {
+    return (
+      <button type="button" className={`${SECONDARY} self-start`} onClick={() => setOpen(true)}>
+        {WORDS.tell}
+      </button>
+    );
+  }
+  return (
+    <form
+      className="flex flex-col gap-2 sm:flex-row"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (value.trim() && !busy) onTell(value);
+      }}
+    >
+      <textarea
+        autoFocus
+        aria-label={question}
+        rows={2}
+        value={value}
+        maxLength={ANSWER_MAX}
+        disabled={busy}
+        onChange={(e) => setValue(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            if (value.trim() && !busy) onTell(value);
+          }
+        }}
+        className="field min-w-0 flex-1 resize-none"
+      />
+      <button
+        type="submit"
+        className={`${PRIMARY} self-start`}
+        disabled={busy || !value.trim()}
+        aria-busy={busy}
+      >
+        {WORDS.tell}
+      </button>
+    </form>
+  );
+}
+
+function Post({
+  line,
+  busy,
+  onSave,
+}: {
+  line: LineView;
+  busy: boolean;
+  onSave: (change: { text?: string; approve?: boolean }) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <div className="border-line bg-surface flex flex-col gap-3 rounded-2xl border p-3">
+      {line.photo && (
+        // eslint-disable-next-line @next/next/no-img-element -- the owner's own photo
+        <img src={line.photo} alt="" className="max-h-[360px] w-full rounded-xl object-cover" />
+      )}
+      {line.reply === null ? (
+        <WritingBars />
+      ) : draft !== null ? (
+        <form
+          className="flex flex-col gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!draft.trim()) return;
+            onSave({ text: draft });
+            setDraft(null);
+          }}
+        >
+          <textarea
+            autoFocus
+            aria-label={WORDS.changeIt}
+            rows={5}
+            value={draft}
+            maxLength={2200}
+            onChange={(e) => setDraft(e.target.value)}
+            className="field"
+          />
+          <span className="flex gap-2">
+            <button type="submit" className={PRIMARY} disabled={busy || !draft.trim()}>
+              {EXTRA_WORDS.save}
+            </button>
+            <button type="button" className={QUIET} onClick={() => setDraft(null)}>
+              {EXTRA_WORDS.cancel}
+            </button>
+          </span>
+        </form>
+      ) : (
+        <>
+          <p className="text-ink text-[15px] break-words whitespace-pre-wrap">{line.reply}</p>
+          {line.approved && <p className={OK}>{EXTRA_WORDS.approved}</p>}
+          <span className="flex flex-wrap gap-2">
+            {!line.approved && (
+              <button
+                type="button"
+                className={PRIMARY}
+                disabled={busy}
+                onClick={() => onSave({ approve: true })}
+              >
+                {WORDS.looksGood}
+              </button>
+            )}
+            <button type="button" className={SECONDARY} onClick={() => setDraft(line.reply)}>
+              {WORDS.changeIt}
+            </button>
+          </span>
+        </>
+      )}
+    </div>
+  );
+}
+
+function Line({
+  line,
+  mode,
+  hasPhoto,
+  busy,
+  onOpen,
+  onSend,
+  onTell,
+  onSave,
+}: {
+  line: LineView;
+  mode: DayMode;
+  hasPhoto: boolean;
+  busy: boolean;
+  onOpen: () => void;
+  onSend: () => void;
+  onTell: (answer: string) => void;
+  onSave: (change: { text?: string; approve?: boolean }) => void;
+}) {
+  const heading = (
+    <span className="text-ink-2 text-[13px]">
+      <b className="text-ink font-semibold">{SLOT_TIME[line.slot]}</b> ·{" "}
+      {lineHeading(line, hasPhoto)}
+    </span>
+  );
+  const night = line.slot === "night";
+  const talk = (
+    <>
+      <Bubble from="customer">{line.question}</Bubble>
+      {line.reply && <Bubble from="waggle">{line.reply}</Bubble>}
+    </>
+  );
+  // A message Waggle answered opens as a conversation (5).
+  const opens = line.channel === "message" && !line.needsOwner && !!line.reply;
+  return (
+    <li
+      className={cn(
+        "relative flex flex-col gap-2 pb-6 pl-7 last:pb-0",
+        line.channel === "post" && "lg:col-start-2 lg:row-span-5 lg:row-start-1",
+        line.channel !== "post" && "lg:col-start-1",
+      )}
+    >
+      <span
+        aria-hidden
+        className={cn(
+          "bg-honey-border absolute top-2 bottom-0 left-[6px] w-px",
+          line.channel === "post" && "lg:hidden",
+        )}
+      />
+      <Hexagon
+        className={cn(
+          "absolute top-[3px] left-0",
+          line.needsOwner ? "bg-danger" : night ? "bg-ink" : "bg-honey",
+        )}
+      />
+      {line.channel === "post" ? (
+        <>
+          {heading}
+          <Post line={line} busy={busy} onSave={onSave} />
+        </>
+      ) : opens ? (
+        <button
+          type="button"
+          onClick={onOpen}
+          className="-mx-1.5 flex cursor-pointer flex-col gap-2 rounded-xl px-1.5 text-left"
+        >
+          {heading}
+          {talk}
+        </button>
+      ) : (
+        <>
+          {heading}
+          {talk}
+        </>
+      )}
+
+      {line.channel !== "post" && isWriting(line) && <WritingBars />}
+      {line.channel !== "post" && !isWriting(line) && (
+        <>
+          {line.needsOwner ? (
+            line.reply ? (
+              <p className={OK}>{WORDS.knows}</p>
+            ) : (
+              <>
+                <p className="text-danger text-[13px] font-medium">{WORDS.wontGuess}</p>
+                <Tell question={line.question} busy={busy} onTell={onTell} />
+              </>
+            )
+          ) : (
+            <>
+              {line.channel === "comment" && <p className={QUIET_LINE}>{WORDS.privateToo}</p>}
+              {mode === "own" ? (
+                <p className={OK}>{night ? WORDS.answeredNight : WORDS.answered}</p>
+              ) : night ? (
+                <p className={QUIET_LINE}>{WORDS.readyNight}</p>
+              ) : line.sent ? (
+                <p className={OK}>{WORDS.sent}</p>
+              ) : (
+                <button type="button" className={`${PRIMARY} self-start`} onClick={onSend}>
+                  {WORDS.send}
+                </button>
+              )}
+            </>
+          )}
+        </>
+      )}
+    </li>
+  );
+}
+
+export function DayPart({
+  day,
+  mode,
+  onMode,
+  timeUp,
+  busy,
+  error,
+  onOpen,
+  onSend,
+  onTell,
+  onSavePost,
+  onReal,
+  onBack,
+}: {
+  day: { weekday: number; lines: LineView[] };
+  mode: DayMode;
+  onMode: (mode: DayMode) => void;
+  /** 45 seconds have passed: what's ready is the day. */
+  timeUp: boolean;
+  /** The line being saved. */
+  busy: string | null;
+  error: string | null;
+  onOpen: (id: string) => void;
+  onSend: (id: string) => void;
+  onTell: (id: string, answer: string) => void;
+  onSavePost: (id: string, change: { text?: string; approve?: boolean }) => void;
+  onReal: () => void;
+  onBack: () => void;
+}) {
+  const all = shownLines(day.lines);
+  const ready = timeUp ? all.filter((l) => !isWriting(l)) : all;
+  const lines = mode === "own" ? ready.map(onItsOwnLine) : ready;
+  const writing = !timeUp && all.some(isWriting);
+  const hasPhoto = lines.some((l) => l.channel === "post" && l.photo);
+  const told = lines.filter((l) => l.told).at(-1)?.told ?? null;
+  return (
+    <section className="flex flex-col gap-4">
+      <Preview />
+      <div className="flex flex-col gap-1.5">
+        <Title>{dayTitle(day.weekday)}</Title>
+        <p className="text-ink-2 text-[15px]">{WORDS.made}</p>
+      </div>
+      <div className="segmented self-start" role="group" aria-label={dayTitle(day.weekday)}>
+        {(
+          [
+            ["ask", WORDS.askFirst],
+            ["own", WORDS.onItsOwn],
+          ] as const
+        ).map(([m, label]) => (
+          <button
+            key={m}
+            type="button"
+            aria-pressed={mode === m}
+            data-active={mode === m ? "" : undefined}
+            onClick={() => onMode(m)}
+            className="cursor-pointer"
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {mode === "own" && (
+        <p role="status" className="text-ink-2 text-sm">
+          {WORDS.plan}
+        </p>
+      )}
+      <ol className="flex flex-col lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-10" aria-live="polite">
+        {lines.map((l) => (
+          <Line
+            key={l.id}
+            line={l}
+            mode={mode}
+            hasPhoto={hasPhoto}
+            busy={busy === l.id}
+            onOpen={() => onOpen(l.id)}
+            onSend={() => onSend(l.id)}
+            onTell={(answer) => onTell(l.id, answer)}
+            onSave={(change) => onSavePost(l.id, change)}
+          />
+        ))}
+      </ol>
+      {writing && (
+        <p role="status" className="text-ink-3 text-sm">
+          {WORDS.stillWriting}
+        </p>
+      )}
+      <Note text={error} />
+      {told && (
+        <div className="border-ink bg-surface flex flex-col gap-0.5 rounded-xl border p-3.5">
+          <span className="text-ink-3 text-[13px]">{WORDS.told}</span>
+          <p className="text-ink text-[15px] break-words">{told}</p>
+        </div>
+      )}
+      <button type="button" className={`${PRIMARY} w-full lg:w-1/2 lg:self-end`} onClick={onReal}>
+        {WORDS.real}
+      </button>
+      <button type="button" className={`${QUIET} self-center`} onClick={onBack}>
+        {EXTRA_WORDS.back}
+      </button>
+    </section>
+  );
+}
