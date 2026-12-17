@@ -29,7 +29,7 @@ export const CRM_EVENTS = {
   referral_link:
     "The Owner's referral link (25 Nov): fields only (waggle_referral_link), no trigger tag, no workflow. Once per code per Owner, when the code is made or first shown",
   connect_failed:
-    "A connect failed, came back with no account, or was abandoned (2 h, no return); once per brand + platform per 6 h. `stuck` (8 Dec): 2+ unfinished tries on the platform in 7 days, its own 6 h gap",
+    "A connect failed, came back with no account, or was abandoned (no return in 5 minutes; 18 Dec, 2 hours before); once per brand + platform per 6 h. `stuck` (8 Dec): 2+ unfinished tries on the platform in 7 days, its own 6 h gap",
   connect_nudge:
     "A new owner left without connecting (15 Dec): 1 h after sign-up with no try, or their try was abandoned or failed, and nothing connected since. Once per owner. waggle_connect_nudge says why (never_tried / abandoned / failed), waggle_connect_platform which platform (blank when never tried). Walter's workflow sends the email and SMS",
   email_changed:

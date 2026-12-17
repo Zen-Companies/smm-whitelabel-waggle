@@ -5,6 +5,7 @@ import {
   backfillComments,
   checkAccountsHealth,
   requestBackfillForAll,
+  alertUnfinishedConnects,
   queueConnectNudges,
   sweepAbandonedConnects,
   sweepEndedFreeMonths,
@@ -439,6 +440,11 @@ export async function POST(request: Request): Promise<Response> {
             }),
           }
         : null;
+    // 18 Dec: a sign-in nobody came back from in 5 minutes, in time for the send just below.
+    const unfinishedConnects = await alertUnfinishedConnects(db).catch((e: unknown) => {
+      Sentry.captureException(e);
+      return 0;
+    });
     const crm = await deliverCrmEvents({
       db,
       client: crmClient(),
@@ -502,6 +508,7 @@ export async function POST(request: Request): Promise<Response> {
       weekly,
       weeklyEmails,
       crm,
+      unfinishedConnects,
       morningAfter,
       resultsEmails,
       dayFilesCleaned,
