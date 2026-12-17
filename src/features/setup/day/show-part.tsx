@@ -176,10 +176,6 @@ export function ShowPart({
     ...(speech.supported
       ? [{ icon: "words" as const, name: WORDS.say, sub: WORDS.saySub, pick: say, on: listening }]
       : []),
-    // Its own row until an answer is in; then one more small button.
-    ...(aiDone
-      ? [{ icon: "ai" as const, name: WORDS.ai, sub: WORDS.aiSub, pick: ai.onOpen, on: ai.open }]
-      : []),
   ];
   const hasFiles = (e: React.DragEvent) => e.dataTransfer.types.includes("Files");
   return (
@@ -271,17 +267,13 @@ export function ShowPart({
         {!some && <p className="text-ink-3 text-center text-[13px]">{WORDS.orAdd}</p>}
         {small ? (
           <div
-            className={cn(
-              "grid gap-2 sm:flex",
-              { 2: "grid-cols-2", 3: "grid-cols-3", 4: "grid-cols-4" }[ways.length],
-            )}
+            className={cn("grid gap-2 sm:flex", ways.length === 3 ? "grid-cols-3" : "grid-cols-2")}
           >
             {ways.map((w) => (
               <button
                 key={w.name}
                 type="button"
                 aria-pressed={w.icon === "words" ? w.on : undefined}
-                aria-expanded={w.icon === "ai" ? w.on : undefined}
                 onClick={w.pick}
                 className={cn(
                   "flex min-h-16 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border px-0.5 py-2 text-[13px] font-semibold transition-colors duration-150 sm:min-h-11 sm:flex-row sm:gap-2 sm:py-0 sm:pr-3.5 sm:pl-2.5 sm:text-sm",
@@ -292,8 +284,8 @@ export function ShowPart({
               >
                 <ThingIcon kind={w.icon} size={24} />
                 <span>
-                  {w.icon === "words" && w.on && <Dot />}
-                  {w.icon === "words" && w.on ? EXTRA_WORDS.listening : w.name}
+                  {w.on && <Dot />}
+                  {w.on ? EXTRA_WORDS.listening : w.name}
                 </span>
               </button>
             ))}

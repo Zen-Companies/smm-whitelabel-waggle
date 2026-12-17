@@ -114,23 +114,29 @@ function Steps({ ai }: { ai: AskAi }) {
   );
 }
 
-/** The row, or what it opens. `done`: an answer is in already, so no row, only what's opened. */
+/**
+ * The row, or what it opens. Always a row of its own (owner, 17 Dec); once an answer is in (`done`)
+ * it no longer glows, so "Show me my day" is what stands out.
+ */
 export function AskAiRow({ ai, done }: { ai: AskAi; done: boolean }) {
   const title = useId();
   const wide = useMedia("(min-width: 640px)");
-  const row = !done && (
+  const row = (
     <button
       type="button"
       aria-expanded={ai.open}
       onClick={ai.onOpen}
-      className="border-honey bg-honey-tint flex min-h-[68px] w-full cursor-pointer items-center gap-3.5 rounded-2xl border-[1.5px] py-2.5 pr-4 pl-3"
+      className={cn(
+        "flex min-h-[68px] w-full cursor-pointer items-center gap-3.5 rounded-2xl border-[1.5px] py-2.5 pr-4 pl-3 transition-colors duration-150",
+        done ? "border-line-strong bg-surface hover:border-honey" : "border-honey bg-honey-tint",
+      )}
     >
       <ThingIcon kind="ai" size={40} />
       <Name />
       <ChevronRight className="text-ink size-5 shrink-0" strokeWidth={2} aria-hidden />
     </button>
   );
-  if (!ai.open) return row || null;
+  if (!ai.open) return row;
   if (!wide) {
     return (
       <>

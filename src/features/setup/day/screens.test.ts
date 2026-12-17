@@ -264,15 +264,12 @@ describe("2 · show, 3 · getting to know", () => {
     expect(without).not.toMatch(/Say it|Show me my day/);
     speech.supported = true;
     expect(text(show([]))).toContain("|Say it|Just talk, Waggle listens|");
-    // A link first: the row stays. Their AI's answer in: one more small button.
-    expect(text(show([thing({ kind: "link" })]))).toContain(
-      "|ChatGPT, Claude or Grok knows you|Photos|A file|Say it|",
-    );
-    const answered = text(show([thing({ kind: "ai", label: "My AI's answer" })]));
-    expect(answered).toContain("|Photos|A file|Say it|Ask my AI|");
-    expect(answered).not.toContain("ChatGPT, Claude or Grok knows you");
-    // One that couldn't be read is asked for again.
-    expect(text(show([thing({ kind: "ai", state: "failed" })]))).toContain("Grok knows you");
+    // Always a row of its own, above the others, also when their AI has answered.
+    for (const t of [thing({ kind: "link" }), thing({ kind: "ai", label: "My AI's answer" })]) {
+      expect(text(show([t]))).toContain(
+        "|Ask my AI|ChatGPT, Claude or Grok knows you|Photos|A file|Say it|",
+      );
+    }
     speech.listening = true;
     expect(text(show([]))).toContain("Listening… tap to stop");
     Object.assign(speech, { supported: false, listening: false });
