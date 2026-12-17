@@ -4,6 +4,7 @@ import { fetchUnreadCount } from "@/features/alerts";
 import { decideDraft } from "@/features/approvals";
 import { addContact } from "@/features/contacts";
 import { action, formAction, type MobileAction } from "./action";
+import { currentScreen } from "./current";
 
 /**
  * Every action the phone app can call, by name. Nothing else can be reached.
@@ -41,5 +42,15 @@ export const registry = {
       consent: z.literal("yes").optional(),
     }),
     run: formAction(addContact),
+  }),
+  // The screen to open, asked at start, on coming back and after an onboarding action. Any brand,
+  // so it can say that the open one was closed.
+  "setup.current": action({
+    input: z.object({
+      /** The platform whose sign-in just came back, while its account is on its way. */
+      connecting: z.string().max(40).optional(),
+    }),
+    run: currentScreen,
+    brand: "any",
   }),
 } satisfies Record<string, MobileAction>;

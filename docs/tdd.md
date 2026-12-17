@@ -699,6 +699,14 @@ _Spec: `walter-build-spec.md` section A, decisions 1, 3, 4, 9, 10. **Changed:** 
   `{ ok: false, error: { code, message } }`: the action's own `{ error }` is a 422 with its words, a
   redirect becomes `next` (`toMobileRoute`), one to `/login` a 401, a crash a 500 reported to
   Sentry with the action's name only. The proxy skips this path.
+- **Phone app: where this person should be (18 Dec).** `setup.current` (`features/mobile/current.ts`)
+  answers `{ route, params, step }`: the place someone who opens `/today` on the website ends up. The
+  website decides that in its layouts, which the app doesn't have, so it calls the same functions in
+  the same order: phone number (`requirePhone`), closed business, plan (`accessGateFor`, taken out of
+  `AccessGate`), no business, onboarding (owners only, `onboardingGate` then `setupEntry`), else
+  `tabs/today`. Change a gate there and it must change here. It marks nothing done; like those pages
+  it counts as a visit (`touchActivity`) and, on Connect, asks whether an open try finished
+  (`reconcileOpenConnect`).
 
 ## 14. Errors and retries
 

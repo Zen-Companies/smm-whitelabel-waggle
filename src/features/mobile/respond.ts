@@ -1,16 +1,11 @@
 import "server-only";
 import * as Sentry from "@sentry/nextjs";
-import {
-  getAccessFallbackHTTPStatus,
-  isHTTPAccessFallbackError,
-} from "next/dist/client/components/http-access-fallback/http-access-fallback";
-import { getURLFromRedirectError } from "next/dist/client/components/redirect";
-import { isRedirectError } from "next/dist/client/components/redirect-error";
 import { z } from "zod";
 import { openBrandIds } from "@/features/tenants";
 import { BrandUnavailable, runAsMobile } from "@/lib/mobile/context";
 import { createServerSupabase } from "@/lib/supabase/server";
 import type { MobileAction } from "./action";
+import { nextSignal } from "./next-signal";
 import { registry } from "./registry";
 import { isLoginPath, toMobileRoute, type MobileRoute } from "./routes";
 
@@ -180,15 +175,4 @@ function answerThrown(name: string, error: unknown): Response {
   // The action's name only: never the input, the token or the ids.
   Sentry.captureException(error, { extra: { action: name } });
   return refuse("server_error");
-}
-
-/**
- * What redirect(), notFound() and the like threw, or null for a real error. Next has no public way
- * to read these (unstable_rethrow only throws them again), so this is the one place that uses its
- * internals; respond.test.ts throws the real ones.
- */
-function nextSignal(error: unknown): { redirect: string } | { status: number } | null {
-  if (isRedirectError(error)) return { redirect: getURLFromRedirectError(error) };
-  if (isHTTPAccessFallbackError(error)) return { status: getAccessFallbackHTTPStatus(error) };
-  return null;
 }

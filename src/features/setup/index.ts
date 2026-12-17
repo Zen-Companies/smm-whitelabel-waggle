@@ -19,7 +19,8 @@ export { FOUNDER_HELLO_COOKIE, showsFounderHello } from "./founder-hello";
 export { SetupStepper } from "./setup-frame";
 export { connectProblem, isInAppBrowser } from "./first-connect";
 export { deviceOf } from "./connect-help";
-export { setupEntry } from "./flow";
+export { currentStep, setupEntry, stepsDone } from "./flow";
+export type { SetupStep } from "./flow";
 export { loadSetupConnected, loadSetupStrip } from "./setup-data";
 export { buildBusinessProfiles, buildProfileAfterConnect } from "./profile-run";
 // What customers wanted, in plain words (also the weekly check-up's "What people wanted", 26 Nov).
@@ -33,6 +34,7 @@ export { BusinessNameFirst } from "./business-name-first";
 export { asksBusinessName } from "./card-first";
 // Free is back (board "The whole Free flow", approved 1 Dec): What's waiting + answering.
 export {
+  loadMorePlaces,
   MissedAnswerLoading,
   MissedAnswerView,
   MissedReturnView,
