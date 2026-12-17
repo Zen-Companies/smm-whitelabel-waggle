@@ -10,7 +10,9 @@ vi.mock("next/link", () => ({
   default: (p: Record<string, unknown>) => createElement("a", p as never),
 }));
 const { AiPart } = await import("./ai-part");
+const { DayDesk } = await import("./day-desk");
 const { DayPart } = await import("./day-part");
+const { DayScene } = await import("./place-art");
 const { LearnPart } = await import("./learn-part");
 const { ShowPart } = await import("./show-part");
 const { DayPostCard } = await import("./post-card");
@@ -55,6 +57,9 @@ describe("4 · the day", () => {
           timeUp: over.timeUp ?? false,
           busy: null,
           error: null,
+          scene: null,
+          threads: {},
+          onThread: none,
           onMode: none,
           onOpen: none,
           onSend: none,
@@ -122,6 +127,83 @@ describe("4 · the day", () => {
     });
     expect(said).toContain("Waggle knows this now");
     expect(said).toContain("|You told Waggle|Yes, almond flour|");
+  });
+});
+
+describe("4 on a computer (board RDayDesktop)", () => {
+  const lines = [
+    line({}),
+    line({ slot: "midday", channel: "comment", question: "how much??" }),
+    line({ slot: "afternoon", channel: "post", reply: "Cakes from $45.", approved: true }),
+    line({ slot: "evening", question: "Gluten-free?", reply: null, needsOwner: true }),
+    line({ slot: "night", question: "How early?", reply: "3 days!" }),
+  ];
+  const desk = (over: { lines?: LineView[]; mode?: "ask" | "own" } = {}) =>
+    renderToStaticMarkup(
+      createElement(DayDesk, {
+        head: null,
+        lines: over.lines ?? lines,
+        mode: over.mode ?? "ask",
+        writing: false,
+        hasPhoto: true,
+        busy: null,
+        error: null,
+        scene: { ...scene, place: "shop" },
+        threads: {},
+        onThread: none,
+        onSend: none,
+        onTell: none,
+        onSavePost: none,
+        onReal: none,
+        onBack: none,
+      }),
+    );
+  const scene = {
+    place: "shop" as const,
+    name: "Sweet Bee Cakes",
+    photos: [],
+    board: true,
+    note: false,
+    at: "sign" as const,
+    from: null,
+  };
+  it("the five moments, and only the open one with its button", () => {
+    const html = desk();
+    const said = text(html);
+    for (const t of ["7:42 AM", "12:10 PM", "3:00 PM", "6:20 PM", "11:48 PM"]) {
+      expect(said).toContain(t);
+    }
+    expect(said.match(/\|Send\|/g)).toHaveLength(1);
+    expect(said).not.toContain("|Looks good|");
+    expect(said).toContain("You tapped Looks good");
+    expect(html).toContain('placeholder="Reply as your customer"');
+    expect(html).toContain('data-hour="morning"');
+  });
+  it("the first moment is whatever the day starts with", () => {
+    const said = text(desk({ lines: [lines[3]!] }));
+    expect(said).toContain("Waggle won't guess this one.");
+    expect(said).toContain("|Tell Waggle|");
+  });
+  it("Reply on its own: answered, and the owner's one still isn't", () => {
+    const said = text(desk({ mode: "own" }));
+    expect(said).toContain("Waggle answered while you slept");
+    expect(said).not.toContain("|Send|");
+    expect(text(desk({ mode: "own", lines: [lines[3]!] }))).toContain("We'll check");
+  });
+  it("every place has its hours, the lamps on after dark", () => {
+    for (const place of ["shop", "salon", "clinic", "gym", "van", "house", "desk"] as const) {
+      for (const [slot, light] of [
+        ["midday", "at-day"],
+        ["night", "at-night"],
+      ] as const) {
+        const html = renderToStaticMarkup(
+          createElement(DayScene, { slot, scene: { ...scene, place } }),
+        );
+        expect(html).toContain(light);
+        // On the house's small yard sign the name takes two lines.
+        expect(html).toContain(">Sweet");
+      }
+    }
   });
 });
 

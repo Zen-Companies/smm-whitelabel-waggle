@@ -1,5 +1,6 @@
-import { Fragment, type ReactNode } from "react";
+import { Fragment, type CSSProperties, type ReactNode } from "react";
 import { BeeBody } from "@/components/app/bee";
+import type { Slot } from "./day";
 import { PHOTOS_SHOWN, signLines, type Part, type Place, type Scene } from "./place";
 
 // The drawings of "Show Waggle your business" (boards RDayShop and RDayPlaces, approved 17 Dec):
@@ -89,7 +90,8 @@ const BEE_START: Spot = [34, 78];
 // --- Pieces every place shares --------------------------------------------------------------------
 
 const Ground = () => <path d="M4 320H496" {...L} />;
-const Spill = () => <path d="M92 320H300L326 352H66Z" fill="var(--pa-spill)" />;
+/** Light falling outside: `pa-glow` hides it by day. */
+const Spill = () => <path className="pa-glow" d="M92 320H300L326 352H66Z" fill="var(--pa-spill)" />;
 
 function Sign({
   at,
@@ -199,7 +201,7 @@ function Board({ x, full }: { x: number; full: boolean }) {
         width="52"
         height="58"
         rx="4"
-        fill={full ? "var(--pa-board)" : "var(--page)"}
+        fill={full ? "var(--pa-board)" : "var(--pa-behind)"}
         {...L}
         strokeDasharray={full ? undefined : EMPTY}
       />
@@ -398,7 +400,7 @@ function Van({ scene }: { scene: Scene | null }) {
   const lit = !!scene;
   return (
     <>
-      {lit && <path d="M436 250L500 234V318L436 280z" fill="var(--pa-cone)" />}
+      {lit && <path className="pa-glow" d="M436 250L500 234V318L436 280z" fill="var(--pa-cone)" />}
       {lit && <Ground />}
       <path
         d="M96 116h150M96 104h150M116 104v12M146 104v12M176 104v12M206 104v12M110 116v14M232 116v14"
@@ -427,7 +429,7 @@ function House({ scene }: { scene: Scene }) {
   const { photos, sign } = LAYOUT.house;
   return (
     <>
-      <path d="M150 320H330L356 352H124Z" fill="var(--pa-spill)" />
+      <path className="pa-glow" d="M150 320H330L356 352H124Z" fill="var(--pa-spill)" />
       <Ground />
       <path d="M326 140V56h32v84z" fill="var(--pa-wall2)" {...L} />
       <path d="M96 320V160h300v160z" fill="var(--pa-wall)" {...L} />
@@ -461,7 +463,7 @@ function Desk({ scene }: { scene: Scene }) {
   const { photos, sign } = LAYOUT.desk;
   return (
     <>
-      <path d="M352 150L300 286H456L392 150z" fill="var(--pa-cone)" />
+      <path className="pa-glow" d="M352 150L300 286H456L392 150z" fill="var(--pa-cone)" />
       <path d="M30 286h440v12H30z" fill="var(--pa-roof)" {...L} />
       <path d="M62 298v50M438 298v50" {...L} />
       <path d="M60 62C150 84 260 84 340 58" fill="none" {...L} />
@@ -547,9 +549,25 @@ const ART: Record<Place, (scene: Scene) => ReactNode> = {
   desk: (s) => <Desk scene={s} />,
 };
 
+/** The place itself, with the bee where it's been. */
+function Drawn({ scene, from, to }: { scene: Scene; from: Spot; to: Spot }) {
+  const layout = LAYOUT[scene.place];
+  return (
+    <>
+      <Trail from={from} to={to} />
+      {ART[scene.place](scene)}
+      {scene.place !== "desk" && <Board x={layout.board} full={scene.board} />}
+      {scene.note && <PinnedNote at={layout.note} />}
+      {/* It flies over when something changes. */}
+      <g className="place-bee" style={{ transform: `translate(${to[0]}px, ${to[1]}px)` }}>
+        <Bee />
+      </g>
+    </>
+  );
+}
+
 export function PlaceArt({ scene }: { scene: Scene | null }) {
   const layout = scene && LAYOUT[scene.place];
-  const spot = scene && layout ? layout.bee[scene.at] : BEE_START;
   return (
     <div
       aria-hidden
@@ -564,19 +582,175 @@ export function PlaceArt({ scene }: { scene: Scene | null }) {
           viewBox="0 20 500 336"
           className="place-in block h-full w-full overflow-visible"
         >
-          <Trail from={scene.from ? layout.bee[scene.from] : BEE_START} to={spot} />
-          {ART[scene.place](scene)}
-          {scene.place !== "desk" && <Board x={layout.board} full={scene.board} />}
-          {scene.note && <PinnedNote at={layout.note} />}
-          {/* It flies over when the next thing is read. */}
-          <g className="place-bee" style={{ transform: `translate(${spot[0]}px, ${spot[1]}px)` }}>
-            <Bee />
-          </g>
+          <Drawn
+            scene={scene}
+            from={scene.from ? layout.bee[scene.from] : BEE_START}
+            to={layout.bee[scene.at]}
+          />
         </svg>
       ) : (
         <Street />
       )}
     </div>
+  );
+}
+
+// --- The same place through the day (board RDayDesktop, approved 17 Dec) ----------------------------------
+
+interface Hour {
+  sky: string;
+  /** Rooftops behind, and the street. */
+  back: string;
+  ground: string;
+  /** Lamps on. */
+  night: boolean;
+  /** The sun, or the moon. */
+  orb: { x: number; y: number; r: number; color: string };
+  /** Where the bee is. */
+  bee: Part | null;
+}
+const HOUR: Record<Slot, Hour> = {
+  morning: {
+    sky: "#fbe6bf",
+    back: "#f3d49b",
+    ground: "#e9c98d",
+    night: false,
+    orb: { x: 96, y: 128, r: 24, color: "#f6b21b" },
+    bee: null,
+  },
+  midday: {
+    sky: "#d9e9ef",
+    back: "#bfd6df",
+    ground: "#cfcbb8",
+    night: false,
+    orb: { x: 214, y: 42, r: 24, color: "#f6b21b" },
+    bee: "board",
+  },
+  afternoon: {
+    sky: "#f6e3b4",
+    back: "#e9cb8b",
+    ground: "#ddbd7f",
+    night: false,
+    orb: { x: 606, y: 66, r: 24, color: "#f6b21b" },
+    bee: "photos",
+  },
+  evening: {
+    sky: "#d98b6a",
+    back: "#b5674a",
+    ground: "#8a4a36",
+    night: true,
+    orb: { x: 694, y: 156, r: 30, color: "#f6c350" },
+    bee: "sign",
+  },
+  night: {
+    sky: "#1a2136",
+    back: "#111729",
+    ground: "#0c101d",
+    night: true,
+    orb: { x: 110, y: 54, r: 20, color: "#f5f1e8" },
+    bee: "note",
+  },
+};
+const STARS: readonly Spot[] = [
+  [40, 90],
+  [190, 30],
+  [300, 22],
+  [520, 34],
+  [590, 80],
+  [660, 30],
+  [730, 70],
+];
+const ROOFS =
+  "M0 198V146l46-28 46 28v-8h60v-22h54v30h40v52zM772 198v-64h-48v-20h-60v34l-40-24-44 26v-12h-58v60z";
+
+/** The sky of an hour: stars, the sun or the moon. It crosses the sky from one hour to the next. */
+function Sky({ slot }: { slot: Slot }) {
+  const { orb, sky } = HOUR[slot];
+  return (
+    <>
+      <g className="place-sky" opacity={slot === "night" ? 1 : 0} fill="#f5f1e8">
+        {STARS.map(([x, y]) => (
+          <circle key={x} cx={x} cy={y} r="1.6" />
+        ))}
+      </g>
+      <g className="place-orb" style={{ transform: `translate(${orb.x}px, ${orb.y}px)` }}>
+        <circle className="place-sky" r={orb.r} fill={orb.color} />
+        {slot === "night" && <circle cx="9" cy="-6" r={orb.r - 2} fill={sky} />}
+      </g>
+    </>
+  );
+}
+
+/** Their place at that hour. The desk is indoors: the hour is in its window. */
+export function DayScene({ slot, scene }: { slot: Slot; scene: Scene }) {
+  const hour = HOUR[slot];
+  const { bee } = LAYOUT[scene.place];
+  const indoors = scene.place === "desk";
+  const wall = hour.night ? "#241d14" : "#f4e8d2";
+  const here = indoors ? wall : hour.sky;
+  return (
+    <svg
+      aria-hidden
+      data-hour={slot}
+      viewBox="0 0 772 222"
+      // Never cut: a short or a narrow card shows it smaller, with more street or sky around it.
+      preserveAspectRatio="xMidYMax meet"
+      className={`place-art place-sky overflow-visible ${hour.night ? "at-night" : "at-day"} block h-full w-full`}
+      style={{ "--pa-behind": here, backgroundColor: here } as CSSProperties}
+    >
+      {indoors ? (
+        <>
+          <svg
+            x="36"
+            y="32"
+            width="176"
+            height="130"
+            viewBox="0 0 772 222"
+            preserveAspectRatio="none"
+          >
+            <rect className="place-sky" width="772" height="222" fill={hour.sky} />
+            <path className="place-sky" d={ROOFS} fill={hour.back} />
+          </svg>
+          <circle
+            className="place-sky"
+            cx={60 + hour.orb.x * 0.16}
+            cy={50 + hour.orb.y * 0.34}
+            r="13"
+            fill={hour.orb.color}
+          />
+          <path
+            d="M36 32h176v130H36zM124 32v130M36 97h176M28 162h192"
+            fill="none"
+            {...L}
+            strokeWidth="3"
+          />
+        </>
+      ) : (
+        <>
+          <Sky slot={slot} />
+          {[-772, 0, 772].map((x) => (
+            <path
+              key={x}
+              className="place-sky"
+              transform={`translate(${x} 0)`}
+              d={ROOFS}
+              fill={hour.back}
+            />
+          ))}
+          <rect
+            className="place-sky"
+            x="-772"
+            y="196"
+            width="2316"
+            height="26"
+            fill={hour.ground}
+          />
+        </>
+      )}
+      <g transform="translate(246 10) scale(.583)">
+        <Drawn scene={scene} from={BEE_START} to={hour.bee ? bee[hour.bee] : BEE_START} />
+      </g>
+    </svg>
   );
 }
 

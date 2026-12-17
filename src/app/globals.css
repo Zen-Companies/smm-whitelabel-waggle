@@ -678,9 +678,10 @@
 /* Show Waggle your business (boards RDayShop, RDayPlaces, 17 Dec): the little street and the place
    that becomes theirs. Lights on means something was read. */
 .place-art {
-  --pa-line: var(--ink);
+  --pa-behind: var(--page);
+  --pa-line: #17140f;
   --pa-wall: #fff;
-  --pa-wall2: var(--subtle);
+  --pa-wall2: #f4f1e9;
   --pa-sign: #fff;
   --pa-name: #17140f;
   --pa-white: #fff;
@@ -695,8 +696,9 @@
   --pa-rose: #d96c75;
   --pa-roof: #b5674a;
 }
-:root[data-theme="dark"] .place-art {
-  --pa-line: var(--ink-2);
+:root[data-theme="dark"] .place-art:not(.at-day),
+.place-art.at-night {
+  --pa-line: #d8d0c0;
   --pa-wall: #2a241a;
   --pa-wall2: #3a3226;
   --pa-sign: #1f1a13;
@@ -729,6 +731,20 @@
 .place-new {
   animation: place-new 250ms ease-out 500ms backwards;
 }
+/* Their place at an hour of the day: lamps shine outside only after dark; the sky changes and the
+   sun crosses it. */
+.at-day .pa-glow {
+  display: none;
+}
+.place-sky {
+  transition:
+    fill 700ms ease-in-out,
+    background-color 700ms ease-in-out,
+    opacity 700ms ease-in-out;
+}
+.place-orb {
+  transition: transform 900ms ease-in-out;
+}
 .place-bee-ink {
   --ink: #17140f;
 }
@@ -740,7 +756,9 @@
   .place-new {
     animation: none;
   }
-  .place-bee {
+  .place-bee,
+  .place-sky,
+  .place-orb {
     transition: none;
   }
 }

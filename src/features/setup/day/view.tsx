@@ -34,6 +34,7 @@ import {
 } from "./day";
 import { DayPart, type DayMode } from "./day-part";
 import { COUNT_MS, LearnPart } from "./learn-part";
+import { sceneOf } from "./place";
 import { PlacesPart } from "./places-part";
 import { FILE_ACCEPT, PHOTO_ACCEPT, ShowPart } from "./show-part";
 import { uploadThing, type UploadResult } from "./upload";
@@ -349,7 +350,11 @@ export function DayView({
     <div
       className={cn(
         "mx-auto w-full",
-        screen === "day" ? "max-w-[920px]" : screen === "show" ? "max-w-[1084px]" : "max-w-[640px]",
+        screen === "day"
+          ? "max-w-[640px] lg:max-w-[1180px]"
+          : screen === "show"
+            ? "max-w-[1084px]"
+            : "max-w-[640px]",
       )}
     >
       <input
@@ -430,6 +435,9 @@ export function DayView({
           timeUp={timeUp}
           busy={busy}
           error={note?.text ?? null}
+          scene={sceneOf(snap.things, { name: snap.name, kind: snap.kind })}
+          threads={threads}
+          onThread={(id, t) => setThreads((all) => ({ ...all, [id]: t }))}
           onOpen={(id) => {
             setOpenId(id);
             setScreen("message");
