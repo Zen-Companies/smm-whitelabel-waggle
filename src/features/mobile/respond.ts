@@ -5,16 +5,20 @@ import { openBrandIds } from "@/features/tenants";
 import { BrandUnavailable, runAsMobile } from "@/lib/mobile/context";
 import { getCurrentUser } from "@/lib/supabase/server";
 import type { MobileAction } from "./action";
+import type { Flat } from "./arrives";
 import { nextSignal } from "./next-signal";
 import { registry } from "./registry";
 import { isLoginPath, toMobileRoute, type MobileRoute } from "./routes";
 
+/** `next` comes with no data: the action went on to another screen. */
 export type MobileReply<T = unknown> =
-  { ok: true; data: T; next?: MobileRoute } | { ok: false; error: MobileError };
+  | { ok: true; data: T; next?: undefined }
+  | { ok: true; data: null; next: MobileRoute }
+  | { ok: false; error: MobileError };
 
 /** What went wrong, in words for the owner. With `action_error` the action itself said no. */
 export type MobileError =
-  { code: keyof typeof ERRORS; message: string } | ({ code: "action_error" } & ActionRefusal);
+  { code: keyof typeof ERRORS; message: string } | Flat<{ code: "action_error" } & ActionRefusal>;
 
 const ERRORS = {
   unknown_action: [404, "Waggle doesn't know this action. Update the app and try again."],

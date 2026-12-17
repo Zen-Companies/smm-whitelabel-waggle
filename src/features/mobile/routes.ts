@@ -1,25 +1,34 @@
 // Where the website would send the browser, as the phone app's screen. Pure.
 
-export interface MobileRoute {
-  route: string;
-  params: Record<string, string>;
-}
+const ROUTES = {
+  "/setup": "onboarding/setup",
+  "/setup/answer": "onboarding/answer",
+  "/setup/connected": "onboarding/connected",
+  "/setup/first-post": "onboarding/first-post",
+  "/setup/next-account": "onboarding/next-account",
+  "/setup/next-posts": "onboarding/next-posts",
+  "/setup/scheduled": "onboarding/scheduled",
+  "/setup/waiting": "onboarding/waiting",
+  "/connect": "connect",
+  "/connect/try": "onboarding/day",
+  "/phone": "phone",
+  "/today": "tabs/today",
+  "/inbox": "tabs/inbox",
+  "/contacts": "tabs/contacts",
+  "/teach": "tabs/teach",
+  "/teach/business-info": "tabs/teach",
+  "/more": "tabs/more",
+  "/plan": "plan-needed",
+  "/checkout": "plan-needed",
+  "/brands/closed": "brand-closed",
+} as const;
 
-const ROUTES = new Map([
-  ["/setup", "onboarding/setup"],
-  ["/connect", "connect"],
-  ["/connect/try", "onboarding/day"],
-  ["/phone", "phone"],
-  ["/today", "tabs/today"],
-  ["/inbox", "tabs/inbox"],
-  ["/contacts", "tabs/contacts"],
-  ["/teach", "tabs/teach"],
-  ["/teach/business-info", "tabs/teach"],
-  ["/more", "tabs/more"],
-  ["/plan", "plan-needed"],
-  ["/checkout", "plan-needed"],
-  ["/brands/closed", "brand-closed"],
-]);
+/** One of the app's screens, or the website's path when it has none for it. */
+export type MobileRoute =
+  | { route: (typeof ROUTES)[keyof typeof ROUTES]; params: Record<string, string> }
+  | { route: "unknown"; params: { path: string } };
+
+const screens = new Map<string, (typeof ROUTES)[keyof typeof ROUTES]>(Object.entries(ROUTES));
 
 /** Stands in for the app's own address, so a path and another site's address read differently. */
 const SELF = "http://waggle.invalid";
@@ -42,8 +51,7 @@ export function toMobileRoute(path: string): MobileRoute {
   const address = read(path);
   if (!address) return { route: "unknown", params: { path: path.split(/[?#]/)[0] } };
   const place = placeOf(address.url);
-  const step = /^\/setup\/([a-z0-9-]+)$/.exec(place)?.[1];
-  const route = step ? `onboarding/${step}` : ROUTES.get(place);
+  const route = screens.get(place);
   if (!address.own || !route) return { route: "unknown", params: { path: place } };
   return { route, params: Object.fromEntries(address.url.searchParams) };
 }

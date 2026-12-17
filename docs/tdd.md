@@ -733,6 +733,15 @@ _Spec: `walter-build-spec.md` section A, decisions 1, 3, 4, 9, 10. **Changed:** 
   which the app sends from then on; ask first when `setup.loadConnectScreen` says `nameFirst`.
   Not there: checkout and free-month actions, in-app-browser and sign-in hand-off actions, and those
   that take another service's key or password (Bluesky, own keys).
+- **Phone app: the typed contract (18 Dec).** `pnpm mobile:contract [file]` writes
+  `contract.gen.d.ts`: for each action what the app may send (`input`) and the `data` it gets
+  (`output`), plus `MobileReply`, `MobileError` and `MobileRoute`. It is `features/mobile/contract.ts`,
+  worked out from the registry, with every type spelled out (`scripts/bundle-types.ts`), so the app's
+  repo needs nothing from here. `output` is what arrives (`arrives.ts`): a Date is a string, a result
+  with words in `error` is left out because it is a 422, nothing is null. The script stops at `any`
+  and at what JSON can't hold. The copy in `features/mobile` is committed: after changing an action,
+  `pnpm typecheck` names the actions whose copy is old. Write it again, then write it into the app's
+  repo too (`src/api/contract.gen.d.ts`).
 - **Phone app: connecting (18 Dec).** The platform's sign-in opens in the phone's own sign-in window,
   where nobody is signed in to the website. So under a phone login `startConnect` always comes back to
   `/connect/done?app=1&platform=…` (no `/connect/back`, no one-time sign-in), which opens

@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { z } from "zod";
 import { areas, registry } from "./registry";
@@ -39,6 +41,12 @@ describe("the phone app's actions", () => {
   it("each name is there once: no area hides another's", () => {
     expect(names.filter((name, i) => names.indexOf(name) !== i)).toEqual([]);
     expect(names.toSorted()).toEqual(Object.keys(registry).toSorted());
+  });
+
+  it("the contract the app's code is checked against has each of them, and no other", () => {
+    const file = fileURLToPath(new URL("./contract.gen.d.ts", import.meta.url));
+    const listed = readFileSync(file, "utf8").matchAll(/^ {2}"([^"]+)": \{/gm);
+    expect([...listed].map(([, name]) => name)).toEqual(names.toSorted());
   });
 
   it.each(entries)("%s is an action with a real input", (name, entry) => {
