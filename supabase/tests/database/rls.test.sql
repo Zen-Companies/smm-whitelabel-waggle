@@ -2,7 +2,7 @@
 -- Run with `supabase test db` (pnpm test:db). Everything rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(98);
+select plan(101);
 
 -- Fixtures, as postgres (bypasses RLS) ---------------------------------------------------------
 
@@ -193,6 +193,10 @@ select results_eq($$ select count(*)::int from public.ai_usage $$, array[1], 'ai
 select throws_ok($$ select * from public.webhook_events $$, '42501', null, 'webhook_events: no client access');
 select throws_ok($$ select * from public.lab_cases $$, '42501', null, 'lab_cases: no client access');
 select throws_ok($$ select * from public.lab_runs $$, '42501', null, 'lab_runs: no client access');
+-- Your day with Waggle (17 Dec): server only; your_day.test.sql has the rest.
+select throws_ok($$ select * from public.day_things $$, '42501', null, 'day_things: no client access');
+select throws_ok($$ select * from public.day_previews $$, '42501', null, 'day_previews: no client access');
+select throws_ok($$ select * from public.day_lines $$, '42501', null, 'day_lines: no client access');
 select results_eq($$ select title from public.kb_suggestions $$, $$ values ('Parking A') $$, 'kb_suggestions: only A');
 select results_eq($$ select data->>'who' from public.analytics_snapshots $$, $$ values ('A') $$, 'analytics_snapshots: only A');
 select results_eq($$ select caption from public.post_metrics $$, $$ values ('Post A') $$, 'post_metrics: only A');

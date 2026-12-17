@@ -55,6 +55,8 @@ select is(
        'business_listings',
        -- deleted by the tenants_forget_purged_listing_previews trigger (Google listing edits, 12 Dec)
        'listing_change_previews',
+       -- deleted by the tenants_forget_purged_day trigger (Your day with Waggle, 17 Dec)
+       'day_things', 'day_previews', 'day_lines',
        -- kept: costs and the audit trail
        'ai_usage', 'audit_log',
        -- kept: the last day usage at cost was charged for (billing, no customer data; 14 Dec), so

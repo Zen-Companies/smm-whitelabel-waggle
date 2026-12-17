@@ -1059,6 +1059,170 @@ export type Database = {
         }
         Relationships: []
       }
+      day_lines: {
+        Row: {
+          approved_at: string | null
+          attempts: number
+          channel: string
+          created_at: string
+          id: string
+          kb_entry_id: string | null
+          needs_owner: boolean
+          photo_path: string | null
+          question: string
+          reply: string | null
+          sent_at: string | null
+          slot: string
+          state: string
+          tenant_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          approved_at?: string | null
+          attempts?: number
+          channel: string
+          created_at?: string
+          id?: string
+          kb_entry_id?: string | null
+          needs_owner?: boolean
+          photo_path?: string | null
+          question: string
+          reply?: string | null
+          sent_at?: string | null
+          slot: string
+          state?: string
+          tenant_id: string
+          updated_at?: string
+        }
+        Update: {
+          approved_at?: string | null
+          attempts?: number
+          channel?: string
+          created_at?: string
+          id?: string
+          kb_entry_id?: string | null
+          needs_owner?: boolean
+          photo_path?: string | null
+          question?: string
+          reply?: string | null
+          sent_at?: string | null
+          slot?: string
+          state?: string
+          tenant_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "day_lines_kb_entry_id_fkey"
+            columns: ["kb_entry_id"]
+            isOneToOne: false
+            referencedRelation: "kb_entries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "day_lines_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "day_lines_tenant_id_fkey1"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "day_previews"
+            referencedColumns: ["tenant_id"]
+          },
+        ]
+      }
+      day_previews: {
+        Row: {
+          created_at: string
+          shown_at: string | null
+          stale: boolean
+          tenant_id: string
+          weekday: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          shown_at?: string | null
+          stale?: boolean
+          tenant_id: string
+          weekday: number
+        }
+        Update: {
+          created_at?: string
+          shown_at?: string | null
+          stale?: boolean
+          tenant_id?: string
+          weekday?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "day_previews_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: true
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      day_things: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          found: Json
+          id: string
+          items: number
+          kind: string
+          label: string
+          paths: string[]
+          state: string
+          tenant_id: string
+          updated_at: string
+          work_paths: string[]
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          found?: Json
+          id?: string
+          items?: number
+          kind: string
+          label: string
+          paths?: string[]
+          state: string
+          tenant_id: string
+          updated_at?: string
+          work_paths?: string[]
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          found?: Json
+          id?: string
+          items?: number
+          kind?: string
+          label?: string
+          paths?: string[]
+          state?: string
+          tenant_id?: string
+          updated_at?: string
+          work_paths?: string[]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "day_things_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       drafts: {
         Row: {
           body: string
@@ -1744,6 +1908,7 @@ export type Database = {
           checked_by: string | null
           content: string
           created_at: string
+          day_thing_id: string | null
           embedding: string | null
           found_catch_up_id: string | null
           found_kind: string | null
@@ -1761,6 +1926,7 @@ export type Database = {
           checked_by?: string | null
           content: string
           created_at?: string
+          day_thing_id?: string | null
           embedding?: string | null
           found_catch_up_id?: string | null
           found_kind?: string | null
@@ -1777,6 +1943,7 @@ export type Database = {
           checked_by?: string | null
           content?: string
           created_at?: string
+          day_thing_id?: string | null
           embedding?: string | null
           found_catch_up_id?: string | null
           found_kind?: string | null
@@ -1789,6 +1956,13 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "kb_entries_day_thing_id_fkey"
+            columns: ["day_thing_id"]
+            isOneToOne: false
+            referencedRelation: "day_things"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "kb_entries_found_catch_up_id_fkey"
             columns: ["found_catch_up_id"]
