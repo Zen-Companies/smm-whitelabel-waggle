@@ -682,9 +682,20 @@ _Spec: `walter-build-spec.md` section A, decisions 1, 3, 4, 9, 10. **Changed:** 
   and brand cookies. Inside it `createServerSupabase()` sends the token, Supabase Auth checks it on
   every `getUser()` and RLS applies as that login; the ids are only a choice, memberships decide.
   The login, organization and brand cookies are neither read nor written. Outside it nothing
-  changes: no header is read. Only
-  the phone app's Route Handler opens it, never a page render (React's `cache()` is shared there).
-  Sessions made inside it are lost, so the app signs in with Supabase itself.
+  changes: no header is read. Only the phone app's endpoint opens it, never a page render (React's
+  `cache()` is shared there). Sessions made inside it are lost, so the app signs in with Supabase
+  itself.
+- **Phone app endpoint (18 Dec).** `POST /api/mobile/v1/<action>` (`features/mobile`) runs the
+  website's own actions, only those in `registry.ts` (`action()`, or `formAction()` for one behind
+  a form; never one that makes a session). Headers: `Authorization: Bearer <Supabase token>`,
+  `X-Waggle-Org`, `X-Waggle-Brand`; the body is the input as JSON. Checked in this order: unknown
+  action 404, login 401 (Supabase Auth checks the token before anything runs), an AI assistant's
+  token (`client_id` claim) 403, input 400, then 403 `brand_unavailable` when the organization or
+  brand the app has open isn't the one that would open here (`brand: "any"` skips this;
+  `auth: "public"` runs with no login). Answers `{ ok: true, data, next? }` or
+  `{ ok: false, error: { code, message } }`: the action's own `{ error }` is a 422 with its words, a
+  redirect becomes `next` (`toMobileRoute`), one to `/login` a 401, a crash a 500 reported to
+  Sentry with the action's name only. The proxy skips this path.
 
 ## 14. Errors and retries
 

@@ -1,3 +1,4 @@
+import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -5,7 +6,7 @@ vi.mock("@supabase/ssr", () => ({
   createServerClient: () => ({ auth: { getUser: async () => ({ data: { user: null } }) } }),
 }));
 
-import { proxy } from "./proxy";
+import { config, proxy } from "./proxy";
 
 const AD = "https://app.gowaggle.ai/signup?utm_source=meta&utm_content=barber_nyc&fbclid=Iw1&lp=/";
 
@@ -44,5 +45,16 @@ describe("the arrival cookie (which ad brought them)", () => {
 
   it("an untagged page sets nothing", async () => {
     expect(await arrivalCookie("https://app.gowaggle.ai/signup?plan=solo")).toBeNull();
+  });
+});
+
+describe("which requests it sees", () => {
+  const sees = (url: string) => unstable_doesMiddlewareMatch({ config, nextConfig: {}, url });
+
+  it("pages, not the calls that bring their own login (the phone app, AI assistants, jobs)", () => {
+    expect(sees("/inbox")).toBe(true);
+    expect(sees("/api/mobile/v1/approvals.decideDraft")).toBe(false);
+    expect(sees("/api/mcp")).toBe(false);
+    expect(sees("/api/jobs/process")).toBe(false);
   });
 });

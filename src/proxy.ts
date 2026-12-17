@@ -113,8 +113,9 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   // Not webhooks or jobs (no user session), not static assets.
-  // Not /api/mcp or its metadata either: AI assistants send a bearer token, not cookies.
+  // Not /api/mcp or its metadata, or /api/mobile either: AI assistants and the phone app send a
+  // bearer token, not cookies.
   matcher: [
-    "/((?!api/webhooks|api/jobs|api/mcp|\\.well-known|_next/static|_next/image|favicon.ico).*)",
+    "/((?!api/webhooks|api/jobs|api/mcp|api/mobile|\\.well-known|_next/static|_next/image|favicon.ico).*)",
   ],
 };

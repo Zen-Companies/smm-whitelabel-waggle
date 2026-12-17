@@ -12,7 +12,7 @@ import {
 import { requireBeta } from "@/features/beta";
 import { createServerSupabase, getCurrentUser } from "@/lib/supabase/server";
 import { pickOpenBrand } from "./brand-pick";
-import { readBrandCookie } from "./brands";
+import { getOpenOrg, readBrandCookie } from "./brands";
 import { closedBrandFor } from "./closed";
 
 export interface CurrentTenant {
@@ -55,6 +55,17 @@ const loadOpenBrand = cache(async () => {
  */
 export async function openBrandOrgId(): Promise<string | null> {
   return (await loadOpenBrand()).tenant?.organization_id ?? null;
+}
+
+/**
+ * The organization and brand that would open (no redirect when there's no brand), so the phone
+ * app's endpoint can refuse when they aren't the ones the app has open. An organization with no
+ * brands yet opens with a null brand.
+ */
+export async function openBrandIds(): Promise<{ orgId: string | null; brandId: string | null }> {
+  const { tenant } = await loadOpenBrand();
+  if (tenant) return { orgId: tenant.organization_id, brandId: tenant.id };
+  return { orgId: (await getOpenOrg())?.id ?? null, brandId: null };
 }
 
 /**
