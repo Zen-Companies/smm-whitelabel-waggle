@@ -210,7 +210,10 @@ describe("2 · show, 3 · getting to know", () => {
     expect(button(show([thing({})]))).not.toContain('disabled=""');
   });
 
-  const learn = (snap: Partial<DaySnapshot>) =>
+  const learn = (
+    snap: Partial<DaySnapshot>,
+    over: { revealed?: number; open?: boolean; written?: boolean } = {},
+  ) =>
     text(
       renderToStaticMarkup(
         createElement(LearnPart, {
@@ -220,6 +223,11 @@ describe("2 · show, 3 · getting to know", () => {
           error: null,
           busy: false,
           editing: null,
+          written: false,
+          open: false,
+          ...over,
+          onOpen: none,
+          onGo: none,
           onEdit: none,
           onFix: none,
           onPick: none,
@@ -230,6 +238,25 @@ describe("2 · show, 3 · getting to know", () => {
         }),
       ),
     );
+  it("stays on one screen: 4 rows, then how many more; opened, all of them and the way on", () => {
+    const findings = Array.from({ length: 35 }, (_, i) => ({
+      ref: `f${i}`,
+      strong: `Thing ${i}.`,
+      rest: "",
+      value: "x",
+    }));
+    const said = learn({ things: [thing({})], findings });
+    expect(said).toContain("Thing 3.");
+    expect(said).not.toContain("Thing 4.");
+    expect(said).toContain("and 31 more");
+    expect(said).toContain("Writing your next post");
+    // Not yet: the rows come one by one.
+    expect(learn({ things: [thing({})], findings }, { revealed: 2 })).not.toMatch(/Thing 2|more/);
+    const open = learn({ things: [thing({})], findings }, { open: true, written: true });
+    expect(open).toContain("Thing 34.");
+    expect(open).toContain("|Show me my day|");
+    expect(open).not.toContain("31 more");
+  });
   it("3b: names what it couldn't read, and only says the rest is fine when there is a rest", () => {
     const failed = thing({ id: "t2", state: "failed" });
     const said = learn({ things: [thing({ label: "a.pdf" }), failed], name: "Sweet Bee Cakes" });

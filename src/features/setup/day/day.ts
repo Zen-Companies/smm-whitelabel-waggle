@@ -172,6 +172,7 @@ export const EXTRA_WORDS = {
   approved: "You tapped Looks good",
   save: "Save",
   cancel: "Cancel",
+  andMore: (n: number) => `and ${n} more`,
   back: "← Back",
   emailed: (to: string) => `We sent it to ${to}.`,
   emailLimit: "That's enough emails for now. Try again in an hour.",
@@ -257,13 +258,20 @@ export const businessNameOf = (things: readonly ThingFacts[]) => first(things, "
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 
+/** What customers ask about most comes first: an AI's answer can give forty things. */
+const FACT_ORDER = ["price", "hours", "address", "contact"];
+const factRank = (f: FactRow) => {
+  const i = FACT_ORDER.indexOf(f.kind ?? "");
+  return i < 0 ? FACT_ORDER.length : i;
+};
+
 /** Pure: only real findings, the name first and how they talk last. */
 export function findingsOf(things: readonly ThingFacts[], facts: readonly FactRow[]): Finding[] {
   const out: Finding[] = [];
   const name = first(things, "name");
   const place = first(things, "place");
   if (name) out.push({ ref: "name", strong: name, rest: place ? ` in ${place}` : "", value: name });
-  for (const f of facts) {
+  for (const f of facts.toSorted((a, b) => factRank(a) - factRank(b))) {
     const value = f.content;
     const lines = f.kind === "price" ? priceLines(f.content) : [];
     if (lines.length > 1) {
@@ -288,6 +296,23 @@ export function findingsOf(things: readonly ThingFacts[], facts: readonly FactRo
   const tone = first(things, "tone");
   if (tone) out.push({ ref: "tone", strong: "How you talk:", rest: ` ${tone}`, value: tone });
   return out;
+}
+
+/** Rows on "Getting to know…", so it never runs down the page (owner, 17 Dec). */
+export const FOUND_ROWS = 5;
+
+/** Pure: all of them when they fit, else the first few and how many more there are, as one row. */
+export function foundRows(findings: readonly Finding[]): {
+  first: Finding[];
+  more: number;
+  /** How many rows appear, one by one. */
+  steps: number;
+} {
+  if (findings.length <= FOUND_ROWS) {
+    return { first: [...findings], more: 0, steps: findings.length };
+  }
+  const first = findings.slice(0, FOUND_ROWS - 1);
+  return { first, more: findings.length - first.length, steps: FOUND_ROWS };
 }
 
 // --- Two things disagree ---------------------------------------------------------------------------

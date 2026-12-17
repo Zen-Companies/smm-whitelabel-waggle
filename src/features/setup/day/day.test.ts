@@ -7,6 +7,7 @@ import {
   filesProblem,
   fileTypeOf,
   findingsOf,
+  foundRows,
   fitLines,
   knowTitle,
   lineHeading,
@@ -273,5 +274,36 @@ describe("words", () => {
   it("a line that couldn't be written is left out", () => {
     const line = (state: LineView["state"]) => ({ state }) as LineView;
     expect(shownLines([line("ready"), line("failed"), line("writing")])).toHaveLength(2);
+  });
+});
+
+describe("Getting to know… stays on one screen", () => {
+  const facts = ["answer", "hours", "contact", "price", "answer"].map((kind, i) => ({
+    id: `f${i}`,
+    title: kind,
+    content: `${kind} ${i}`,
+    kind,
+    thingId: "t1",
+  }));
+  const t = { id: "t1", kind: "ai" as const, label: "x", found: { name: "Bee", tone: "warm" } };
+  it("prices, hours and contact come before the answers, between the name and how they talk", () => {
+    expect(findingsOf([t], facts).map((f) => f.ref)).toEqual([
+      "name",
+      "f3",
+      "f1",
+      "f2",
+      "f0",
+      "f4",
+      "tone",
+    ]);
+  });
+  it("all of them when they fit in 5 rows, else 4 and how many more", () => {
+    const some = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({ ref: `${i}`, strong: "", rest: "", value: "" }));
+    expect(foundRows([])).toEqual({ first: [], more: 0, steps: 0 });
+    expect(foundRows(some(5))).toMatchObject({ more: 0, steps: 5 });
+    const many = foundRows(some(40));
+    expect(many).toMatchObject({ more: 36, steps: 5 });
+    expect(many.first).toHaveLength(4);
   });
 });

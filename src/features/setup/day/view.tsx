@@ -24,6 +24,7 @@ import {
   DAY_WAIT_MS,
   EXTRA_WORDS,
   fileTypeOf,
+  foundRows,
   isBusy,
   isWriting,
   LINE_TRIES,
@@ -32,7 +33,7 @@ import {
   type DaySnapshot,
 } from "./day";
 import { DayPart, type DayMode } from "./day-part";
-import { LearnPart } from "./learn-part";
+import { COUNT_MS, LearnPart } from "./learn-part";
 import { PlacesPart } from "./places-part";
 import { FILE_ACCEPT, PHOTO_ACCEPT, ShowPart } from "./show-part";
 import { uploadThing, type UploadResult } from "./upload";
@@ -46,11 +47,13 @@ type Screen = "show" | "ai" | "learn" | "day" | "message" | "places";
 
 /** While something is being read or written, the screen asks this often. */
 const ASK_MS = 1_500;
-/** Findings appear one by one, then stay a moment before the day opens. */
-const REVEAL_MS = 450;
-/** All of them within this, however many (an AI's answer can give forty). */
-const REVEAL_ALL_MS = 5_000;
-const LINGER_MS = 1_200;
+/**
+ * "Getting to know…" at a pace that can be read (owner, 17 Dec: not too fast, not too slow): a row
+ * at a time, then a moment before the day opens, and never gone in a blink when little was found.
+ */
+const REVEAL_MS = 800;
+const LINGER_MS = 1_500;
+const LEARN_MIN_MS = 5_000;
 /** Longer when a thing couldn't be read, so it's seen. */
 const LINGER_UNREAD_MS = 3_500;
 
@@ -98,6 +101,8 @@ export function DayView({
   const [busy, setBusy] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [revealed, setRevealed] = useState(0);
+  /** "and 31 more" is open: the day waits for them. */
+  const [allOpen, setAllOpen] = useState(false);
   const [mode, setMode] = useState<DayMode>("ask");
   const [timeUp, setTimeUp] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -268,16 +273,17 @@ export function DayView({
     setTimeUp(false);
     setMode("ask");
     setRevealed(0);
+    setAllOpen(false);
     setThreads({});
     setScreen("learn");
   };
 
+  const { steps, more } = foundRows(snap.findings);
   useEffect(() => {
-    if (screen !== "learn" || revealed >= snap.findings.length) return;
-    const each = Math.min(REVEAL_MS, REVEAL_ALL_MS / snap.findings.length);
-    const t = setTimeout(() => setRevealed((n) => n + 1), each);
+    if (screen !== "learn" || revealed >= steps) return;
+    const t = setTimeout(() => setRevealed((n) => n + 1), REVEAL_MS);
     return () => clearTimeout(t);
-  }, [screen, revealed, snap.findings.length]);
+  }, [screen, revealed, steps]);
 
   // Once everything is read and nothing disagrees, the day is planned while the findings show.
   const planning = useRef(false);
@@ -314,14 +320,17 @@ export function DayView({
   }, [canPlan, refresh, planned]);
 
   // "Opens by itself", never while something is being fixed.
-  const allShown = revealed >= snap.findings.length;
+  const allShown = revealed >= steps;
   const unread = snap.things.some((t) => t.state === "failed");
-  const opens = screen === "learn" && hasDay(snap) && allShown && editing === null && busy === null;
+  const opens =
+    screen === "learn" && hasDay(snap) && allShown && !allOpen && editing === null && busy === null;
   useEffect(() => {
     if (!opens) return;
-    const t = setTimeout(() => setScreen("day"), unread ? LINGER_UNREAD_MS : LINGER_MS);
+    const linger = unread ? LINGER_UNREAD_MS : LINGER_MS + (more ? COUNT_MS : 0);
+    const least = (startedAt.current ?? 0) + LEARN_MIN_MS - Date.now();
+    const t = setTimeout(() => setScreen("day"), Math.max(linger, least));
     return () => clearTimeout(t);
-  }, [opens, unread]);
+  }, [opens, unread, more]);
 
   const fix = async (ref: string, value: string) => {
     if (await change(ref, () => fixFinding({ ref, value }))) setEditing(null);
@@ -377,6 +386,10 @@ export function DayView({
           error={note?.text ?? null}
           busy={busy !== null}
           editing={editing}
+          written={hasDay(snap)}
+          open={allOpen}
+          onOpen={() => setAllOpen(true)}
+          onGo={() => setScreen("day")}
           onEdit={setEditing}
           onFix={(ref, value) => void fix(ref, value)}
           onPick={(key, factId) => void change(key, () => settle({ key, factId }))}
