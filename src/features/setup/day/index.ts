@@ -2,4 +2,4 @@
 // files left behind, a purged brand's files, and whether an owner began one (setup.current).
 export { deleteTenantFiles as deleteDayFiles } from "./files";
 export { sweepDayFiles } from "./read-run";
-export { loadThings as loadDayThings } from "./store";
+export { hasDayThings } from "./store";

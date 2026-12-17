@@ -3,7 +3,7 @@ import * as Sentry from "@sentry/nextjs";
 import { z } from "zod";
 import { openBrandIds } from "@/features/tenants";
 import { BrandUnavailable, runAsMobile } from "@/lib/mobile/context";
-import { createServerSupabase } from "@/lib/supabase/server";
+import { getCurrentUser } from "@/lib/supabase/server";
 import type { MobileAction } from "./action";
 import { nextSignal } from "./next-signal";
 import { registry } from "./registry";
@@ -73,14 +73,8 @@ async function run(
 
 /** Why this token can't be used, or null when it can. Runs inside its own phone context. */
 async function checkLogin(token: string): Promise<"unauthenticated" | "client_not_allowed" | null> {
-  const { data, error } = await (await createServerSupabase()).auth.getUser();
-  if (error) {
-    // Only a refusal signs the app out. Supabase being busy or away must not.
-    const { status = 0 } = error;
-    if (status >= 400 && status < 500 && status !== 429) return "unauthenticated";
-    throw error;
-  }
-  if (!data.user) return "unauthenticated";
+  // Refused: a redirect to /login, so a 401 (answerThrown). Supabase busy or away: an error.
+  await getCurrentUser();
   // Supabase has just checked the token's signature, so its claims can be read as they are.
   const claims = claimsOf(token);
   if (!claims) return "unauthenticated";

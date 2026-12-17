@@ -73,6 +73,7 @@ async function SetupOffers() {
  * No Free plan for new sign-ups (approved 30 Nov): an organization without a free month or a plan
  * can't use setup's pages (card before setup). Its Owner goes to /plan's free-month offer (1 Dec);
  * teammates see the locked card, invites above it.
+ * The phone app's copy of this gate: src/features/mobile/current.ts. Change both.
  */
 async function SetupGate({ children }: { children: React.ReactNode }) {
   const [open, h, user, admin] = await Promise.all([

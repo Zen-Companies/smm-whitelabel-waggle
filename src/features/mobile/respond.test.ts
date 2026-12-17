@@ -2,6 +2,7 @@ import { notFound, permanentRedirect, redirect } from "next/navigation";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { BrandUnavailable, mobileContext } from "@/lib/mobile/context";
+import { getCurrentUser } from "@/lib/supabase/server";
 import { action } from "./action";
 
 // The endpoint's rules, with made-up actions and a stand-in for Supabase Auth. The real route with
@@ -13,8 +14,8 @@ const stubs = vi.hoisted(() => ({
   capture: vi.fn(),
 }));
 vi.mock("./registry", () => ({ registry: stubs.entries }));
-vi.mock("@/lib/supabase/server", () => ({
-  createServerSupabase: async () => ({ auth: { getUser: stubs.getUser } }),
+vi.mock("@supabase/supabase-js", () => ({
+  createClient: () => ({ auth: { getUser: stubs.getUser } }),
 }));
 vi.mock("@/features/tenants", () => ({ openBrandIds: stubs.openIds }));
 vi.mock("@sentry/nextjs", () => ({ captureException: stubs.capture }));
@@ -52,6 +53,8 @@ const code = async (response: Promise<Response>) => {
 
 beforeEach(() => {
   vi.stubEnv("APP_URL", "https://app.gowaggle.ai");
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "anon");
   vi.resetAllMocks();
   stubs.getUser.mockResolvedValue({ data: { user: { id: "user-1" } }, error: null });
   Object.assign(stubs.entries, {
@@ -96,6 +99,12 @@ describe("who may call", () => {
     expect(run).not.toHaveBeenCalled();
   });
 
+  it("the login is checked once, however often the action asks who it is", async () => {
+    run.mockImplementation(async () => [(await getCurrentUser()).id, (await getCurrentUser()).id]);
+    expect((await answer(ask("test.run"))).body.data).toEqual(["user-1", "user-1"]);
+    expect(stubs.getUser).toHaveBeenCalledTimes(1);
+  });
+
   it("an AI assistant's token (client_id) → 403, whatever the action or input", async () => {
     for (const client_id of ["assistant", "", null]) {
       const token = jwt({ sub: "user-1", client_id });
@@ -136,9 +145,11 @@ describe("the input", () => {
     stubs.openIds.mockResolvedValue({ orgId: "org-1", brandId: "brand-1" });
     const headers = { "x-waggle-org": "org-1", "x-waggle-brand": "brand-1" };
     await ask("test.run", { body: '{"n":2,"extra":1}', headers });
-    expect(seen).toEqual([{ n: 2 }, { token: TOKEN, orgId: "org-1", brandId: "brand-1" }]);
+    const user = { id: "user-1" };
+    const ids = { orgId: "org-1", brandId: "brand-1" };
+    expect(seen).toEqual([{ n: 2 }, { token: TOKEN, user, ...ids }]);
     await ask("test.run", { body: "" });
-    expect(seen).toEqual([{}, { token: TOKEN }]);
+    expect(seen).toEqual([{}, { token: TOKEN, user }]);
   });
 });
 

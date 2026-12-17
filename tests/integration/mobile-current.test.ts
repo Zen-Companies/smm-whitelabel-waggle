@@ -10,6 +10,7 @@ import {
   it,
   vi,
 } from "vitest";
+import * as Sentry from "@sentry/nextjs";
 import { POST } from "@/app/api/mobile/v1/[action]/route";
 import { markOnboardingDone } from "@/lib/setup/onboarding";
 import { getSocialProvider } from "@/lib/social";
@@ -28,6 +29,8 @@ vi.mock("next/headers", () => ({
     delete: () => {},
   }),
 }));
+
+vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }));
 
 const db = serviceClient();
 const userIds: string[] = [];
@@ -175,7 +178,10 @@ beforeAll(() => {
 beforeEach(() => {
   vi.stubEnv("QUIET_PATH_ENABLED", "true");
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.mocked(Sentry.captureException).mockClear();
+});
 
 afterAll(async () => {
   for (const id of tenantIds) await db.from("tenants").delete().eq("id", id);
@@ -211,6 +217,25 @@ describe("connect", () => {
     expect(await ask(owner, { open: other })).toEqual(screen("connect", 1));
     await connect(owner.brand);
     expect(await ask(owner, { open: owner.brand })).toEqual(screen("onboarding/setup", 2));
+  });
+
+  it("day is left out when it can't be looked up: Connect still opens, and we hear of it", async () => {
+    const owner = await newOwner();
+    await showSomething(owner.brand);
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+      new URL(input instanceof Request ? input.url : input).pathname.endsWith("/day_things")
+        ? Promise.resolve(Response.json({ message: "down" }, { status: 500 }))
+        : real(input, init),
+    );
+    try {
+      expect(await ask(owner)).toEqual(screen("connect", 1));
+    } finally {
+      vi.stubGlobal("fetch", real);
+    }
+    expect(vi.mocked(Sentry.captureException).mock.calls).toEqual([
+      [expect.any(Error), { extra: { tenantId: owner.brand, step: "mobile_day_hint" } }],
+    ]);
   });
 });
 
@@ -362,6 +387,12 @@ describe("QUIET_PATH_ENABLED off: nobody is held in onboarding", () => {
     expect(await ask(owner)).toEqual(screen("connect", null));
     await connect(owner.brand);
     expect(await ask(owner)).toEqual(TODAY);
+  });
+
+  it("so does one whose onboarding is done", async () => {
+    const owner = await newOwner();
+    await markOnboardingDone(db, { tenantId: owner.brand, how: "finish_later", userId: null });
+    expect(await ask(owner)).toEqual(screen("connect", null));
   });
 });
 

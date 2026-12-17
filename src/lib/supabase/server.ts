@@ -70,10 +70,21 @@ export async function createServerSupabase() {
   });
 }
 
-/** The verified signed-in user (checked with Supabase Auth, not just the cookie), or /login. */
+/** Supabase Auth said no to the token, rather than being busy or away. */
+const isRefusal = (status = 0) => status >= 400 && status < 500 && status !== 429;
+
+/**
+ * The verified signed-in user (checked with Supabase Auth, not just the cookie), or /login. For
+ * the phone app, asked once per request, and an Auth that can't answer is an error: "/login" would
+ * sign the app out.
+ */
 export async function getCurrentUser(): Promise<User> {
+  const mobile = mobileContext();
+  if (mobile?.user) return mobile.user;
   const supabase = await createServerSupabase();
-  const { data } = await supabase.auth.getUser();
+  const { data, error } = await supabase.auth.getUser();
+  if (mobile && error && !isRefusal(error.status)) throw error;
   if (!data.user) redirect("/login");
+  if (mobile) mobile.user = data.user;
   return data.user;
 }

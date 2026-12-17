@@ -1,4 +1,5 @@
 import "server-only";
+import * as Sentry from "@sentry/nextjs";
 import { requirePhone } from "@/features/account";
 import { reconcileOpenConnect } from "@/features/accounts";
 import { requireBeta } from "@/features/beta";
@@ -14,7 +15,7 @@ import {
   stepsDone,
   type SetupStep,
 } from "@/features/setup";
-import { loadDayThings } from "@/features/setup/day";
+import { hasDayThings } from "@/features/setup/day";
 import { isStaffAdmin } from "@/features/staff";
 import { getCurrentTenant, openBrandIds } from "@/features/tenants";
 import { quietPathEnabled } from "@/lib/flags/quiet-path";
@@ -62,7 +63,11 @@ async function openOr<T>(work: () => Promise<T>): Promise<{ open: T } | { sentTo
 
 /** Connect, saying when the owner already began "Your day with Waggle" for this business. */
 async function connectScreen(db: ServiceClient, tenantId: string, step: SetupStep | null) {
-  const begun = (await loadDayThings(db, tenantId)).length > 0;
+  // Only a hint: without it Connect opens all the same.
+  const begun = await hasDayThings(db, tenantId).catch((e: unknown) => {
+    Sentry.captureException(e, { extra: { tenantId, step: "mobile_day_hint" } });
+    return false;
+  });
   return screen("connect", step, begun ? { day: "1" } : {});
 }
 
@@ -83,7 +88,8 @@ export async function currentScreen(input: { connecting?: string }): Promise<Cur
     });
     if (phoneFirst) return screen("phone");
   }
-  // "Last active", as both layouts do. Never in the way.
+  // "Last active", here as in setup's layout: before the plan check, with or without a business
+  // (the dashboard's does it in its header, once one is open). Never in the way.
   await touchActivity(db, user.id).catch(() => undefined);
 
   const ids = await openOr(openBrandIds);

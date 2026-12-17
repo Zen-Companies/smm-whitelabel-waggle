@@ -103,6 +103,17 @@ export async function loadThings(db: ServiceClient, tenantId: string): Promise<T
   }));
 }
 
+/** Whether the owner has shown Waggle anything here yet. */
+export async function hasDayThings(db: ServiceClient, tenantId: string): Promise<boolean> {
+  const { data, error } = await db
+    .from("day_things")
+    .select("id")
+    .eq("tenant_id", tenantId)
+    .limit(1);
+  if (error) throw new Error(`day: things lookup failed: ${error.message}`);
+  return data.length > 0;
+}
+
 /**
  * What Waggle may answer from: the facts of the things shown, and what the owner has told or
  * checked themselves. Never a fact somebody still has to check from elsewhere.
