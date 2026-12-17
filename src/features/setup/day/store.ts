@@ -68,6 +68,7 @@ const foundSchema = z.object({
     .nullish()
     .catch(null),
   priced: z.string().nullish().catch(null),
+  why: z.literal("old").nullish().catch(null),
 });
 export const foundOf = (json: unknown): FoundWords => {
   const r = foundSchema.safeParse(json);
@@ -111,7 +112,7 @@ export async function loadDayFacts(db: ServiceClient, tenantId: string): Promise
     .eq("tenant_id", tenantId)
     .or("day_thing_id.not.is.null,needs_check.eq.false")
     .order("created_at", { ascending: true })
-    .limit(80);
+    .limit(150);
   if (error) throw new Error(`day: facts lookup failed: ${error.message}`);
   return (data ?? []).map((f) => ({
     id: f.id,
@@ -184,6 +185,7 @@ export async function loadSnapshot(db: ServiceClient, tenantId: string): Promise
       state: t.state,
       items: t.items,
       thumbs: t.workPaths.flatMap((p) => links.get(p) ?? []),
+      old: t.state === "failed" && t.found.why === "old",
     })),
     findings: findingsOf(shown, fromThings),
     conflicts: conflictsOf(shown, fromThings),

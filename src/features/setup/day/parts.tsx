@@ -1,11 +1,28 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { cn } from "cn";
 import { WORDS } from "./day";
 
 // Your day with Waggle (board RDayWithWaggle, approved 17 Dec): the small pieces its screens share.
 // Feedback stays in place, never a toast (design.md §5); 44px targets; light and dark.
+
+/** Whether the window is this wide; false until the page is live, like a phone. */
+export function useMedia(query: string): boolean {
+  const listen = useCallback(
+    (changed: () => void) => {
+      const m = window.matchMedia(query);
+      m.addEventListener("change", changed);
+      return () => m.removeEventListener("change", changed);
+    },
+    [query],
+  );
+  return useSyncExternalStore(
+    listen,
+    () => window.matchMedia(query).matches,
+    () => false,
+  );
+}
 
 export function Preview() {
   return (
@@ -16,7 +33,16 @@ export function Preview() {
 }
 
 /** A screen's title; it takes the focus when the screen opens, so a screen reader says it. */
-export function Title({ children, center = false }: { children: ReactNode; center?: boolean }) {
+export function Title({
+  children,
+  center = false,
+  wide = false,
+}: {
+  children: ReactNode;
+  center?: boolean;
+  /** Larger on a computer (2a on the board). */
+  wide?: boolean;
+}) {
   const ref = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     ref.current?.focus({ preventScroll: true });
@@ -29,6 +55,7 @@ export function Title({ children, center = false }: { children: ReactNode; cente
       className={cn(
         "font-display text-[26px] leading-tight font-semibold outline-none",
         center && "text-center",
+        wide ? "sm:text-[32px]" : "lg:text-[28px]",
       )}
     >
       {children}
@@ -69,6 +96,28 @@ export function Hexagon({ className }: { className?: string }) {
       className={cn("block h-[15px] w-[13px] shrink-0", className)}
       style={{ clipPath: "polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)" }}
     />
+  );
+}
+
+/** One thing Waggle found (a honey cell with a tick), or one still being written (a dashed cell). */
+export function FoundMark({ found }: { found: boolean }) {
+  return (
+    <svg width="17" height="19" viewBox="0 0 17 19" aria-hidden className="shrink-0">
+      {found ? (
+        <>
+          <path d="M8.5 0L17 4.75v9.5L8.5 19 0 14.25v-9.5z" fill="var(--honey)" />
+          <path d="M4.8 9.6l2.6 2.6 4.9-5" fill="none" stroke="#17140F" strokeWidth="1.8" />
+        </>
+      ) : (
+        <path
+          d="M8.5 1L16 5.2v8.6L8.5 18 1 13.8V5.2z"
+          fill="none"
+          stroke="var(--line-strong)"
+          strokeWidth="1.6"
+          strokeDasharray="3 3"
+        />
+      )}
+    </svg>
   );
 }
 

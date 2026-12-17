@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { strToU8, zipSync } from "fflate";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { GenerateObjectInput, LlmClient } from "@/lib/llm/client";
 import { mockEmbedding } from "@/lib/llm/mock";
@@ -62,7 +63,7 @@ function fakeLlm(
 const deps = (llm: LlmClient | null = fakeLlm()) => ({ db, llm, fetch: mockFetchDeps() });
 
 async function addThing(
-  kind: "link" | "words" | "photos" | "file",
+  kind: "link" | "words" | "photos" | "file" | "ai",
   label: string,
   paths: string[] = [],
 ) {
@@ -76,7 +77,7 @@ async function addThing(
 }
 const read = (
   id: string,
-  kind: "link" | "words" | "photos" | "file",
+  kind: "link" | "words" | "photos" | "file" | "ai",
   source: string | null,
   paths: string[] = [],
   llm: LlmClient | null = fakeLlm(),
@@ -202,6 +203,54 @@ describe("reading what the owner shows", () => {
     const { things } = await loadSnapshot(db, tenantId);
     expect(things.find((t) => t.id === id)?.state).toBe("failed");
     await db.from("day_things").delete().eq("id", id);
+  });
+});
+
+describe("part 2: Word, Excel, CSV and their own AI", () => {
+  const WORD = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  const docx = zipSync({
+    "word/document.xml": strToU8(
+      `<w:document><w:p><w:r><w:t>Cake: $45</w:t></w:r></w:p><w:p><w:r><w:t>Pickup only</w:t></w:r></w:p></w:document>`,
+    ),
+  });
+  it("a .docx and a .csv are read without the AI copying them, then deleted", async () => {
+    const word = await upload(WORD, docx);
+    const csv = await upload("text/csv", strToU8("Pickup only"));
+    expect([word.error, csv.error]).toEqual([null, null]);
+    const a = await addThing("file", "menu.docx", [word.path]);
+    await read(a, "file", null, [word.path]);
+    const b = await addThing("file", "menu.csv", [csv.path]);
+    await read(b, "file", null, [csv.path]);
+    expect(await factsOf(a)).toEqual([
+      "Prices|Cake: $45|true",
+      "What you told me|Pickup only|true",
+    ]);
+    expect(await factsOf(b)).toEqual(["What you told me|Pickup only|true"]);
+    expect(await filesLeft()).toEqual([]);
+    await db.from("day_things").delete().in("id", [a, b]);
+  });
+  it("an old .doc renamed .docx (or one with a password) says what to do, and goes", async () => {
+    const old = await upload(WORD, new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1]));
+    const id = await addThing("file", "menu.docx", [old.path]);
+    await read(id, "file", null, [old.path]);
+    expect((await loadSnapshot(db, tenantId)).things[0]).toMatchObject({
+      state: "failed",
+      old: true,
+    });
+    expect(await filesLeft()).toEqual([]);
+    await db.from("day_things").delete().eq("id", id);
+  });
+  it("their AI's answer: its facts wait to be checked, and × takes them", async () => {
+    const id = await addThing("ai", "My AI's answer");
+    const answer = "BUSINESS\nName: Sweet Bee\nHours: Mon-Fri 9am-5pm\nWHAT WE OFFER\n- Cake | $45";
+    await read(id, "ai", answer);
+    expect(await factsOf(id)).toEqual([
+      "Prices|Cake: $45|true",
+      "Opening hours|Mon-Fri 9am-5pm|true",
+    ]);
+    expect((await loadSnapshot(db, tenantId)).name).toBe("Sweet Bee");
+    await db.from("day_things").delete().eq("id", id);
+    expect(await factsOf(id)).toEqual([]);
   });
 });
 

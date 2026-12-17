@@ -2,7 +2,7 @@
 
 import { getBrowserSupabase } from "@/lib/supabase/browser";
 import { addFiles, filesUploaded, type AddFilesResult } from "./actions";
-import { filesProblem, PHOTO_TYPES } from "./day";
+import { filesProblem, fileTypeOf, PHOTO_TYPES } from "./day";
 
 // Your day with Waggle (approved 17 Dec): files go from the browser straight to private storage
 // with one-time links, so their size never meets our server's 4.5 MB request limit.
@@ -38,13 +38,23 @@ async function smaller(file: File): Promise<File> {
 
 export type UploadResult = { ok: true; id: string } | Exclude<AddFilesResult, { ok: true }>;
 
+/**
+ * The same file under the type Waggle goes by: storage checks the type the file carries, and
+ * browsers name a .csv or a .docx differently from one computer to the next.
+ */
+const typed = (file: File) => {
+  const type = fileTypeOf(file)?.type ?? "";
+  return type === file.type ? file : new File([file], file.name, { type });
+};
+
 /** Adds photos or one file: saved, uploaded, then read. `onAdded` runs once it's in the list. */
 export async function uploadThing(
   kind: "photos" | "file",
   picked: readonly File[],
   onAdded: (id: string, files: readonly File[]) => void,
 ): Promise<UploadResult> {
-  const files = kind === "photos" ? await Promise.all(picked.map(smaller)) : [...picked];
+  const known = picked.map(typed);
+  const files = kind === "photos" ? await Promise.all(known.map(smaller)) : known;
   const problem = filesProblem(kind, files, 0);
   if (problem) return { ok: false, reason: problem };
   const added = await addFiles({
@@ -53,6 +63,8 @@ export async function uploadThing(
   });
   if (!added.ok) return added;
   onAdded(added.id, files);
+  // An old .doc or .xls: on the list as one that can't be read, nothing to send.
+  if (!added.uploads.length) return { ok: true, id: added.id };
   const storage = getBrowserSupabase().storage.from(BUCKET);
   // One that doesn't arrive doesn't stop the others: the read says what it couldn't read.
   await Promise.allSettled(

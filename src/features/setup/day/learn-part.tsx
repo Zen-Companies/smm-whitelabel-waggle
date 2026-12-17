@@ -13,7 +13,7 @@ import {
   type DaySnapshot,
   type Finding,
 } from "./day";
-import { Hexagon, Note, Title } from "./parts";
+import { FoundMark, Note, Title } from "./parts";
 
 // Screen 3, "Getting to know {business}": what was really found, one by one; tap one to fix it.
 // 3b: a thing that can't be read is named and the rest carries on. 3c: two things that disagree are
@@ -104,6 +104,7 @@ export function LearnPart({
   onPick,
   onPhotos,
   onFile,
+  onAi,
   onBack,
 }: {
   snap: DaySnapshot;
@@ -119,6 +120,7 @@ export function LearnPart({
   onPick: (key: string, factId: string) => void;
   onPhotos: () => void;
   onFile: () => void;
+  onAi: () => void;
   onBack: () => void;
 }) {
   const shown = snap.findings.slice(0, revealed);
@@ -149,7 +151,7 @@ export function LearnPart({
                   onClick={() => onEdit(f.ref)}
                   className="hover:bg-subtle flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-lg px-1.5 text-left text-[15px]"
                 >
-                  <Hexagon className="bg-honey" />
+                  <FoundMark found />
                   <span className="min-w-0 break-words">
                     <b className="font-semibold">{f.strong}</b>
                     {f.rest}
@@ -160,12 +162,13 @@ export function LearnPart({
           ))}
           {!ask && (
             <li className="text-ink-2 flex min-h-11 items-center gap-2.5 px-1.5 text-[15px]">
-              <Hexagon className="bg-line-strong animate-pulse motion-reduce:animate-none" />
+              <FoundMark found={false} />
               {reading ? WORDS.reading : WORDS.writingPost}
             </li>
           )}
         </ul>
       )}
+      {shown.length > 0 && <p className="text-ink-3 text-center text-sm">{WORDS.tapToFix}</p>}
       {ask && <Ask conflict={ask} busy={busy} onPick={(id) => onPick(ask.key, id)} />}
       {unread.map((t) => (
         <div
@@ -175,24 +178,28 @@ export function LearnPart({
           <p className="break-words">
             <b className="font-semibold">I couldn&apos;t read {thingName(t)}.</b>
             {some && ` ${WORDS.restFine}`}
+            {t.old && ` ${EXTRA_WORDS.oldOffice}`}
           </p>
           <button
             type="button"
             className={`${SECONDARY} w-full`}
-            onClick={t.kind === "photos" ? onPhotos : t.kind === "file" ? onFile : onBack}
+            onClick={
+              { photos: onPhotos, file: onFile, ai: onAi, link: onBack, words: onBack }[t.kind]
+            }
           >
-            {t.kind === "photos"
-              ? EXTRA_WORDS.tryPhoto
-              : t.kind === "link"
-                ? EXTRA_WORDS.tryLink
-                : t.kind === "file"
-                  ? WORDS.tryFile
-                  : EXTRA_WORDS.back}
+            {
+              {
+                photos: EXTRA_WORDS.tryPhoto,
+                file: WORDS.tryFile,
+                ai: WORDS.ai,
+                link: EXTRA_WORDS.tryLink,
+                words: EXTRA_WORDS.back,
+              }[t.kind]
+            }
           </button>
         </div>
       ))}
       <Note text={error} />
-      {shown.length > 0 && <p className="text-ink-3 text-center text-sm">{WORDS.tapToFix}</p>}
       <button type="button" className={cn(QUIET, "self-center")} onClick={onBack}>
         {EXTRA_WORDS.back}
       </button>

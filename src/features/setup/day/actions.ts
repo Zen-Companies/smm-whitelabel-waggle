@@ -3,6 +3,7 @@
 import * as Sentry from "@sentry/nextjs";
 import { after } from "next/server";
 import { z } from "zod";
+import { PASTE_MAX } from "@/features/ai-setup";
 import { saveAnswer } from "@/features/knowledge-base";
 import { POST_TEXT_MAX } from "@/features/publishing";
 import { getTenantFor, openBrandOrgId } from "@/features/tenants";
@@ -22,9 +23,12 @@ import {
   conflictsOf,
   DAYS_PER_DAY,
   EMAILS_PER_HOUR,
+  EXTRA_WORDS,
   filesProblem,
   isBusy,
   itemsOf,
+  LABEL_MAX,
+  OLD_OFFICE_TYPE,
   photosLabel,
   READS_PER_DAY,
   settleConflict,
@@ -151,7 +155,47 @@ function readLater(tenant: Tenant, thing: Omit<ThingToRead, "tenantId" | "actor"
   });
 }
 
-/** "Add": a link or a few words, saved and read at once. */
+/** One thing that's text already: saved, then read after the answer has gone. */
+async function addText(
+  kind: "link" | "words" | "ai",
+  label: string,
+  source: string,
+): Promise<AddResult> {
+  const tenant = await openOrMake();
+  if (!tenant) return FAILED;
+  try {
+    const full = await roomFor(tenant, 1);
+    if (full) return { ok: false, reason: full };
+    const { data, error } = await getServiceClient()
+      .from("day_things")
+      .insert({
+        tenant_id: tenant.id,
+        created_by: tenant.userId,
+        kind,
+        label: label.slice(0, LABEL_MAX),
+        state: "reading",
+      })
+      .select("id")
+      .single();
+    if (error) throw new Error(`day: adding failed: ${error.code}`);
+    await added(tenant, data.id, kind, 1);
+    readLater(tenant, { id: data.id, kind, source, paths: [] });
+    return { ok: true, id: data.id };
+  } catch (e) {
+    report(e, tenant.id, "day_add");
+    return FAILED;
+  }
+}
+
+/** "Ask my AI": what their own AI answered, one thing on the list. */
+export async function addAiAnswer(input: unknown): Promise<AddResult> {
+  const parsed = z.string().trim().max(PASTE_MAX).safeParse(input);
+  if (!parsed.success) return FAILED;
+  if (parsed.data.split(/\s+/).length < 2) return { ok: false, reason: "thin" };
+  return addText("ai", EXTRA_WORDS.aiLabel, parsed.data);
+}
+
+/** "Add": a link or a few words (typed or said), saved and read at once. */
 export async function addTyped(input: unknown): Promise<AddResult> {
   const parsed = z.string().trim().max(WORDS_MAX).safeParse(input);
   if (!parsed.success) return FAILED;
@@ -159,31 +203,7 @@ export async function addTyped(input: unknown): Promise<AddResult> {
   const link = text ? asLink(text) : null;
   if (link && !link.url) return { ok: false, reason: "link" };
   if (!link && text.split(/\s+/).length < 2) return { ok: false, reason: "thin" };
-  const tenant = await openOrMake();
-  if (!tenant) return FAILED;
-  try {
-    const full = await roomFor(tenant, 1);
-    if (full) return { ok: false, reason: full };
-    const kind = link ? "link" : "words";
-    const { data, error } = await getServiceClient()
-      .from("day_things")
-      .insert({
-        tenant_id: tenant.id,
-        created_by: tenant.userId,
-        kind,
-        label: link?.label ?? text,
-        state: "reading",
-      })
-      .select("id")
-      .single();
-    if (error) throw new Error(`day: adding failed: ${error.code}`);
-    await added(tenant, data.id, kind, 1);
-    readLater(tenant, { id: data.id, kind, source: link?.url ?? text, paths: [] });
-    return { ok: true, id: data.id };
-  } catch (e) {
-    report(e, tenant.id, "day_add");
-    return FAILED;
-  }
+  return link ? addText("link", link.label, link.url!) : addText("words", text, text);
 }
 
 const filesSchema = z.object({
@@ -206,7 +226,8 @@ export type AddFilesResult =
 
 /**
  * "Photos" and "A file": the thing is saved first, then the browser uploads with the one-time links
- * given here and calls filesUploaded. A page closed in between is cleaned up by the minute job.
+ * given here and calls filesUploaded. A page closed in between is cleaned up by the minute job. An
+ * old .doc or .xls is never uploaded: it goes on the list as one that couldn't be read (3b).
  */
 export async function addFiles(input: unknown): Promise<AddFilesResult> {
   const parsed = filesSchema.safeParse(input);
@@ -220,7 +241,8 @@ export async function addFiles(input: unknown): Promise<AddFilesResult> {
   try {
     const full = await roomFor(tenant, files.length);
     if (full) return { ok: false, reason: full };
-    const paths = files.map((f) => newPath(tenant.id, f.type));
+    const old = files[0]!.type === OLD_OFFICE_TYPE;
+    const paths = old ? [] : files.map((f) => newPath(tenant.id, f.type));
     const uploads = await signUploads(db, paths);
     const { data, error } = await db
       .from("day_things")
@@ -231,8 +253,9 @@ export async function addFiles(input: unknown): Promise<AddFilesResult> {
         label:
           kind === "photos"
             ? photosLabel(files.length)
-            : files[0]!.name.replace(/\s+/g, " ").trim().slice(0, 120) || "file.pdf",
-        state: "uploading",
+            : files[0]!.name.replace(/\s+/g, " ").trim().slice(0, 120) || "file",
+        state: old ? "failed" : "uploading",
+        ...(old ? { found: { why: "old" } } : {}),
         items: files.length,
         paths,
       })

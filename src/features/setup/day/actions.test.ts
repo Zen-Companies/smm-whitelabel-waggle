@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { EMPTY_SNAPSHOT, type DaySnapshot, type LineView } from "./day";
+import { EMPTY_SNAPSHOT, OLD_OFFICE_TYPE, WORD_TYPE, type DaySnapshot, type LineView } from "./day";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn(), captureMessage: vi.fn() }));
@@ -13,6 +13,7 @@ const openBrandOrgId = vi.fn(async (): Promise<string | null> => "o1");
 vi.mock("@/features/tenants", () => ({ getTenantFor, openBrandOrgId }));
 const saveAnswer = vi.fn(async () => ({ ok: true, id: "k9" }));
 vi.mock("@/features/knowledge-base", () => ({ saveAnswer }));
+vi.mock("@/features/ai-setup", () => ({ PASTE_MAX: 30_000 }));
 vi.mock("@/features/publishing", () => ({ POST_TEXT_MAX: 2200 }));
 const writeAudit = vi.fn();
 vi.mock("@/lib/audit", () => ({ writeAudit }));
@@ -91,7 +92,9 @@ const line = (over: Partial<LineView>): LineView => ({
 });
 const snap = (over: Partial<DaySnapshot> = {}): DaySnapshot => ({
   ...EMPTY_SNAPSHOT,
-  things: [{ id: ID, kind: "words", label: "Cakes", state: "read", items: 1, thumbs: [] }],
+  things: [
+    { id: ID, kind: "words", label: "Cakes", state: "read", items: 1, thumbs: [], old: false },
+  ],
   ...over,
 });
 
@@ -200,13 +203,58 @@ describe("Photos and A file", () => {
       },
     );
     expect(
-      await a.addFiles({ kind: "file", files: [{ ...pdf, type: "application/msword" }] }),
+      await a.addFiles({ kind: "file", files: [{ ...pdf, type: "application/x-msdownload" }] }),
     ).toEqual({ ok: false, reason: "type" });
     expect(await a.addFiles({ kind: "file", files: [pdf, pdf] })).toEqual({
       ok: false,
       reason: "type",
     });
     expect(makeBrandForTry).not.toHaveBeenCalled();
+  });
+});
+
+describe("Word, Excel and my AI's answer (part 2)", () => {
+  it("a .docx gets its link like a PDF does; an old .doc is never uploaded and says so", async () => {
+    const docx = { name: "menu.docx", type: WORD_TYPE, size: 100 };
+    expect(await a.addFiles({ kind: "file", files: [docx] })).toMatchObject({
+      ok: true,
+      uploads: [{ token: "one-time" }],
+    });
+    const old = { name: "old-menu.doc", type: OLD_OFFICE_TYPE, size: 100 };
+    expect(await a.addFiles({ kind: "file", files: [old] })).toMatchObject({
+      ok: true,
+      uploads: [],
+    });
+    expect(rows.filter((r) => r.op === "insert").at(-1)!.values).toMatchObject({
+      label: "old-menu.doc",
+      state: "failed",
+      paths: [],
+      found: { why: "old" },
+    });
+    expect(later).toHaveLength(0);
+  });
+
+  it("the pasted answer is one thing, read after the tap, its words never in the list's name", async () => {
+    expect(await a.addAiAnswer("BUSINESS\nName: Sweet Bee")).toEqual({ ok: true, id: "thing1" });
+    expect(rows[0]!.values).toMatchObject({ kind: "ai", label: "My AI's answer" });
+    await later[0]!();
+    expect(readThing).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ kind: "ai", source: "BUSINESS\nName: Sweet Bee" }),
+    );
+    expect(await a.addAiAnswer(" ")).toEqual({ ok: false, reason: "thin" });
+    expect(await a.addAiAnswer("x ".repeat(20_000))).toEqual({ ok: false, reason: "failed" });
+  });
+
+  it("long words are read whole; the list keeps their start", async () => {
+    const long = "We bake cakes. ".repeat(100).trim();
+    await a.addTyped(long);
+    expect((rows[0]!.values as { label: string }).label).toHaveLength(600);
+    await later[0]!();
+    expect(readThing).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ source: long }),
+    );
   });
 });
 

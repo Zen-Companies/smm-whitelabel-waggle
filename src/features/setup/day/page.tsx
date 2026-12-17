@@ -1,5 +1,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { PASTE_MAX, pastePrompt } from "@/features/ai-setup";
+import { detectInApp } from "@/features/auth";
 import { loadPlatformStatuses } from "@/features/platforms";
 import { getCurrentTenant, getOpenOrg, openBrandOrgId } from "@/features/tenants";
 import { can } from "@/features/orgs";
@@ -50,7 +52,8 @@ export async function DayPage() {
       once: "day_opened",
     }),
   ]);
-  const inApp = isInAppBrowser(h.get("user-agent"));
+  const ua = h.get("user-agent");
+  const inApp = isInAppBrowser(ua);
   // By the time a place is tapped the business has been made (Add makes it).
   const { main, more } = connectRows({ statuses, inApp, hasBrand: true });
   return (
@@ -58,7 +61,12 @@ export async function DayPage() {
       initial={initial}
       places={main}
       morePlaces={more}
-      gate={inApp ? <InAppGate app={inApp} device={deviceOf(h.get("user-agent"))} /> : null}
+      canTalk={!detectInApp(ua)}
+      ai={{
+        prompt: pastePrompt({ businessName: initial.name, questions: [] }),
+        max: PASTE_MAX,
+      }}
+      gate={inApp ? <InAppGate app={inApp} device={deviceOf(ua)} /> : null}
     />
   );
 }

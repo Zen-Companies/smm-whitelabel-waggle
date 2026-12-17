@@ -23,11 +23,50 @@ export const LINE_TRIES = 2;
 
 export const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
 export const PDF_TYPE = "application/pdf";
-export const WORDS_MAX = 600;
+export const WORD_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+export const EXCEL_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+export const CSV_TYPE = "text/csv";
+export const FILE_TYPES = [PDF_TYPE, WORD_TYPE, EXCEL_TYPE, CSV_TYPE] as const;
+/** Word and Excel files from before 2007 (.doc, .xls): can't be read, and never uploaded. */
+export const OLD_OFFICE_TYPE = "application/x-ole-storage";
+/** Typed, or said aloud. */
+export const WORDS_MAX = 2_000;
+/** What the list keeps of it. */
+export const LABEL_MAX = 600;
 export const ANSWER_MAX = 300;
 
-export type ThingKind = "link" | "words" | "photos" | "file";
+/** ai: the answer pasted from the owner's own AI. */
+export type ThingKind = "link" | "words" | "photos" | "file" | "ai";
 export type ThingState = "uploading" | "reading" | "read" | "failed";
+
+const BY_ENDING: Record<string, string> = {
+  pdf: PDF_TYPE,
+  docx: WORD_TYPE,
+  xlsx: EXCEL_TYPE,
+  csv: CSV_TYPE,
+  doc: OLD_OFFICE_TYPE,
+  xls: OLD_OFFICE_TYPE,
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+};
+
+/**
+ * Pure: what a picked or dropped file is, by its ending first: browsers name types by what's
+ * installed (a .csv is "Excel" on many computers, a .docx nothing at all on others). Null: not one
+ * Waggle reads. The server looks inside before it believes it.
+ */
+export function fileTypeOf(file: {
+  name: string;
+  type: string;
+}): { kind: "photos" | "file"; type: string } | null {
+  const ending = /\.([a-z0-9]+)$/i.exec(file.name.trim())?.[1]?.toLowerCase() ?? "";
+  const known = [...PHOTO_TYPES, ...FILE_TYPES] as string[];
+  const type = BY_ENDING[ending] ?? (known.includes(file.type) ? file.type : null);
+  if (!type) return null;
+  return { kind: (PHOTO_TYPES as readonly string[]).includes(type) ? "photos" : "file", type };
+}
 
 /** Pure: what's wrong with the files picked, or null. */
 export function filesProblem(
@@ -37,7 +76,9 @@ export function filesProblem(
 ): "type" | "size" | "full" | null {
   if (!files.length) return "type";
   const ok = (t: string) =>
-    kind === "file" ? t === PDF_TYPE : (PHOTO_TYPES as readonly string[]).includes(t);
+    kind === "file"
+      ? t === OLD_OFFICE_TYPE || (FILE_TYPES as readonly string[]).includes(t)
+      : (PHOTO_TYPES as readonly string[]).includes(t);
   if (files.some((f) => !ok(f.type))) return "type";
   if (files.some((f) => f.size <= 0 || f.size > FILE_MAX_BYTES)) return "size";
   return itemsNow + files.length > THINGS_MAX ? "full" : null;
@@ -56,6 +97,15 @@ export const WORDS = {
   photos: "Photos",
   photosSub: "Price list, menu, or your work",
   file: "A file",
+  fileSub: "PDF, Word or Excel",
+  say: "Say it",
+  saySub: "Just talk, Waggle listens",
+  ai: "Ask my AI",
+  aiSub: "ChatGPT, Claude or Grok knows you",
+  aiCopyTitle: "1 · Copy this into any AI",
+  aiCopySub: "Tell me about my business: what I sell, prices, hours, how I write to customers…",
+  aiCopy: "Copy prompt",
+  aiPaste: "2 · Paste your AI's answer here",
   shown: "What you've shown Waggle",
   keep: "Files are read, then deleted. Photos of your work are kept for your posts.",
   go: "Show me my day",
@@ -100,14 +150,21 @@ export const WORDS = {
 
 /** Not on the board: the states it has no words for (listed for the owner, 17 Dec). */
 export const EXTRA_WORDS = {
-  fileSub: "PDF",
   thin: "Tell me a bit more: what you sell, a price, or when you're open.",
   failed: "Couldn't do that. Please try again.",
   badLink: "Waggle can't open that address. Check it and try again.",
   full: "That's 10 things, the most for now. Remove one to add another.",
   readLimit: "That's a lot for one day. Try again tomorrow.",
   badPhoto: "Use JPG, PNG or WebP photos, up to 10 MB each.",
-  badFile: "Use a PDF, up to 10 MB.",
+  badFile: "Use a PDF, Word, Excel or CSV file, up to 10 MB.",
+  badDrop: (name: string) =>
+    `Waggle can't read ${name}. Use photos, or a PDF, Word, Excel or CSV file.`,
+  oldOffice: "Save it as a PDF, .docx or .xlsx, then add that.",
+  aiLabel: "My AI's answer",
+  listening: "Listening… tap to stop",
+  micBlocked: "Waggle can't hear you. Allow the microphone for this page, or type it.",
+  notHeard: "Waggle didn't hear anything. Tap Say it and try again.",
+  cantListen: "Waggle can't listen right now. Type it instead.",
   unread: "Couldn't read it",
   tryLink: "Try another link",
   tryPhoto: "Try another photo",
@@ -144,6 +201,8 @@ export interface FoundWords {
   language?: string | null;
   /** What its prices are for: "cakes". */
   priced?: string | null;
+  /** Why it couldn't be read, when there's something the owner can do: an old .doc or .xls. */
+  why?: "old" | null;
 }
 
 export interface FactRow {
@@ -168,6 +227,14 @@ export interface Finding {
   rest: string;
   /** What the owner edits. */
   value: string;
+}
+
+/** Pure: whole lines of a fact up to the longest one Teach Waggle keeps. */
+export function fitLines(content: string, max: number): string {
+  if (content.length <= max) return content;
+  const cut = content.slice(0, max);
+  const end = cut.lastIndexOf("\n");
+  return (end > 0 ? cut.slice(0, end) : cut).trimEnd();
 }
 
 /** One price per line, "Birthday cake: $45". */
@@ -253,7 +320,9 @@ function sourceWords(things: readonly ThingFacts[], ids: readonly (string | null
       ? "your website"
       : t?.kind === "words"
         ? "what you told me"
-        : "your price list",
+        : t?.kind === "ai"
+          ? "your AI"
+          : "your price list",
   );
   return words.map((w, i) =>
     words.filter((x) => x === w).length > 1 && of[i] ? thingName(of[i]) : w,
@@ -456,6 +525,8 @@ export interface ThingView {
   items: number;
   /** Its photos still kept (links that work for an hour). */
   thumbs: string[];
+  /** It couldn't be read because it's an old .doc or .xls: saving it again helps. */
+  old: boolean;
 }
 
 export interface DaySnapshot {

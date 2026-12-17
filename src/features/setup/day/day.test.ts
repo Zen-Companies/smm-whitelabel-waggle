@@ -3,8 +3,11 @@ import {
   addedCurrency,
   conflictsOf,
   dayTitle,
+  EXCEL_TYPE,
   filesProblem,
+  fileTypeOf,
   findingsOf,
+  fitLines,
   knowTitle,
   lineHeading,
   linesOf,
@@ -46,6 +49,33 @@ describe("filesProblem", () => {
     expect(filesProblem("photos", [{ ...photo, size: 10 * 1024 * 1024 + 1 }], 0)).toBe("size");
     expect(filesProblem("photos", [photo, photo, photo], 7)).toBeNull();
     expect(filesProblem("photos", [photo, photo, photo], 8)).toBe("full");
+  });
+});
+
+describe("fileTypeOf: browsers name the same file differently", () => {
+  const of = (name: string, type = "") => fileTypeOf({ name, type });
+  it("by its ending first, whatever the browser calls it", () => {
+    expect(of("prices.csv", "application/vnd.ms-excel")).toEqual({
+      kind: "file",
+      type: "text/csv",
+    });
+    expect(of("Prices.XLSX")).toEqual({ kind: "file", type: EXCEL_TYPE });
+    expect(of("cake.jpeg", "image/jpeg")).toEqual({ kind: "photos", type: "image/jpeg" });
+    expect(of("scan", "application/pdf")).toEqual({ kind: "file", type: "application/pdf" });
+  });
+  it("old Word and Excel are known, to say what to do; anything else isn't ours", () => {
+    expect(of("old-menu.doc", "application/msword")?.kind).toBe("file");
+    expect(of("old.xls")?.type).toBe(of("old.doc")?.type);
+    for (const name of ["photo.heic", "macro.docm", "menu.pages", "setup.exe", "docx"]) {
+      expect(of(name)).toBeNull();
+    }
+  });
+});
+
+describe("fitLines", () => {
+  it("whole lines only: never half a price", () => {
+    expect(fitLines("Cake: $45\nCupcakes: $300", 22)).toBe("Cake: $45");
+    expect(fitLines("Cake: $45", 22)).toBe("Cake: $45");
   });
 });
 

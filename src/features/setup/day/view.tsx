@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "cn";
 import type { ChatTurn } from "../try-first";
+import { AiPart } from "./ai-part";
 import {
+  addAiAnswer,
   addTyped,
   dayShown,
   fixFinding,
@@ -21,10 +23,10 @@ import { ChatPart, threadOf } from "./chat-part";
 import {
   DAY_WAIT_MS,
   EXTRA_WORDS,
+  fileTypeOf,
   isBusy,
   isWriting,
   LINE_TRIES,
-  PDF_TYPE,
   shownLines,
   WORDS,
   type DaySnapshot,
@@ -36,16 +38,18 @@ import { FILE_ACCEPT, PHOTO_ACCEPT, ShowPart } from "./show-part";
 import { uploadThing, type UploadResult } from "./upload";
 
 // Your day with Waggle (board RDayWithWaggle, approved 17 Dec), at /connect/try: show Waggle the
-// business (2) → getting to know it (3) → the day (4), a message opened (5), one thing taught (6) →
+// business (2, with their own AI's answer on 2b) → getting to know it (3) → the day (4), a message opened (5), one thing taught (6) →
 // the place to put it (7). What's shown and the day are kept on the server, so leaving and coming
 // back opens the same ones. Nothing is sent to anyone.
 
-type Screen = "show" | "learn" | "day" | "message" | "places";
+type Screen = "show" | "ai" | "learn" | "day" | "message" | "places";
 
 /** While something is being read or written, the screen asks this often. */
 const ASK_MS = 1_500;
 /** Findings appear one by one, then stay a moment before the day opens. */
 const REVEAL_MS = 450;
+/** All of them within this, however many (an AI's answer can give forty). */
+const REVEAL_ALL_MS = 5_000;
 const LINGER_MS = 1_200;
 /** Longer when a thing couldn't be read, so it's seen. */
 const LINGER_UNREAD_MS = 3_500;
@@ -72,12 +76,18 @@ export function DayView({
   places,
   morePlaces,
   gate,
+  canTalk,
+  ai,
 }: {
   initial: DaySnapshot;
   /** Connect's own rows, drawn on the server. */
   places: ReactNode;
   morePlaces: ReactNode;
   gate: ReactNode;
+  /** False inside another app's browser: no microphone there. */
+  canTalk: boolean;
+  /** "Ask my AI": the prompt to copy, and the longest answer read. */
+  ai: { prompt: string; max: number };
 }) {
   const [snap, setSnap] = useState(initial);
   const [screen, setScreen] = useState<Screen>(hasDay(initial) ? "day" : "show");
@@ -181,30 +191,47 @@ export function DayView({
     return r.ok;
   };
 
-  const addPicked = async (kind: "photos" | "file", picked: File[]) => {
-    if (!picked.length) return;
+  /** Their AI's answer: one more thing on the list, then straight on to what it says (2b). */
+  const addAnswer = async (text: string) => {
     taps.current += 1;
     setNote(null);
+    setAdding(true);
+    const r = await addAiAnswer(text).catch(() => ({ ok: false, reason: "failed" }) as const);
+    await refresh();
+    setAdding(false);
+    if (r.ok) learn();
+    else setNote(REASON[r.reason]);
+  };
+
+  /** What to tell them when it couldn't be added, or null. */
+  const addPicked = async (kind: "photos" | "file", picked: File[]) => {
+    taps.current += 1;
     const r = await uploadThing(kind, picked, (id, files) => {
       if (kind === "photos") {
         setPreviews((p) => ({ ...p, [id]: files.map((f) => URL.createObjectURL(f)) }));
       }
       void refresh();
     }).catch((): UploadResult => ({ ok: false, reason: "failed" }));
-    if (!r.ok) {
-      setNote(
-        r.reason === "type" || r.reason === "size"
-          ? { text: kind === "photos" ? EXTRA_WORDS.badPhoto : EXTRA_WORDS.badFile }
-          : REASON[r.reason],
-      );
-    }
     await refresh();
+    if (r.ok) return null;
+    return r.reason === "type" || r.reason === "size"
+      ? { text: kind === "photos" ? EXTRA_WORDS.badPhoto : EXTRA_WORDS.badFile }
+      : REASON[r.reason];
   };
-  const dropped = async (files: File[]) => {
-    const pdfs = files.filter((f) => f.type === PDF_TYPE);
-    const rest = files.filter((f) => f.type !== PDF_TYPE);
-    if (rest.length) await addPicked("photos", rest);
-    for (const pdf of pdfs) await addPicked("file", [pdf]);
+  /**
+   * Files picked or dropped: photos together as one thing, every document as its own. One Waggle
+   * can't read is named at once, and the rest still goes in.
+   */
+  const take = async (files: File[], unreadable: (name: string) => string) => {
+    if (!files.length) return;
+    const bad = files.find((f) => !fileTypeOf(f));
+    setNote(bad ? { text: unreadable(bad.name) } : null);
+    const photosIn = files.filter((f) => fileTypeOf(f)?.kind === "photos");
+    const documents = files.filter((f) => fileTypeOf(f)?.kind === "file");
+    const failed = photosIn.length ? [await addPicked("photos", photosIn)] : [];
+    for (const d of documents) failed.push(await addPicked("file", [d]));
+    const first = failed.find(Boolean);
+    if (first && !bad) setNote(first);
   };
   // The previews' memory goes with the page.
   const kept = useRef(previews);
@@ -228,12 +255,14 @@ export function DayView({
   // --- 3 · Getting to know {business} ------------------------------------------------------------------
 
   const showDay = () => {
+    if (!hasDay(snap)) return learn();
     setNote(null);
     setEditing(null);
-    if (hasDay(snap)) {
-      setScreen("day");
-      return;
-    }
+    setScreen("day");
+  };
+  const learn = () => {
+    setNote(null);
+    setEditing(null);
     startedAt.current = Date.now();
     counted.current = false;
     setTimeUp(false);
@@ -245,7 +274,8 @@ export function DayView({
 
   useEffect(() => {
     if (screen !== "learn" || revealed >= snap.findings.length) return;
-    const t = setTimeout(() => setRevealed((n) => n + 1), REVEAL_MS);
+    const each = Math.min(REVEAL_MS, REVEAL_ALL_MS / snap.findings.length);
+    const t = setTimeout(() => setRevealed((n) => n + 1), each);
     return () => clearTimeout(t);
   }, [screen, revealed, snap.findings.length]);
 
@@ -302,8 +332,17 @@ export function DayView({
   const opened = lines.find((l) => l.id === openId);
   const pickPhotos = () => photos.current?.click();
   const pickFile = () => file.current?.click();
+  const openAi = () => {
+    setNote(null);
+    setScreen("ai");
+  };
   return (
-    <div className={cn("mx-auto w-full", screen === "day" ? "max-w-[920px]" : "max-w-[640px]")}>
+    <div
+      className={cn(
+        "mx-auto w-full",
+        screen === "day" ? "max-w-[920px]" : screen === "show" ? "max-w-[720px]" : "max-w-[640px]",
+      )}
+    >
       <input
         ref={photos}
         type="file"
@@ -313,7 +352,7 @@ export function DayView({
         tabIndex={-1}
         aria-hidden
         onChange={(e) => {
-          void addPicked("photos", [...(e.target.files ?? [])]);
+          void take([...(e.target.files ?? [])], () => EXTRA_WORDS.badPhoto);
           e.target.value = "";
         }}
       />
@@ -321,11 +360,12 @@ export function DayView({
         ref={file}
         type="file"
         accept={FILE_ACCEPT}
+        multiple
         className="sr-only"
         tabIndex={-1}
         aria-hidden
         onChange={(e) => {
-          void addPicked("file", [...(e.target.files ?? [])]);
+          void take([...(e.target.files ?? [])], () => EXTRA_WORDS.badFile);
           e.target.value = "";
         }}
       />
@@ -342,7 +382,20 @@ export function DayView({
           onPick={(key, factId) => void change(key, () => settle({ key, factId }))}
           onPhotos={pickPhotos}
           onFile={pickFile}
+          onAi={openAi}
           onBack={() => setScreen("show")}
+        />
+      ) : screen === "ai" ? (
+        <AiPart
+          prompt={ai.prompt}
+          max={ai.max}
+          busy={adding}
+          error={note}
+          onAdd={(text) => void addAnswer(text)}
+          onBack={() => {
+            setNote(null);
+            setScreen("show");
+          }}
         />
       ) : screen === "message" && opened?.reply ? (
         <ChatPart
@@ -395,10 +448,12 @@ export function DayView({
           error={note}
           adding={adding}
           removing={removing}
+          canTalk={canTalk}
           onAdd={add}
           onPhotos={pickPhotos}
           onFile={pickFile}
-          onFiles={(files) => void dropped(files)}
+          onAi={openAi}
+          onFiles={(files) => void take(files, EXTRA_WORDS.badDrop)}
           onRemove={(id) => void remove(id)}
           onGo={showDay}
         />

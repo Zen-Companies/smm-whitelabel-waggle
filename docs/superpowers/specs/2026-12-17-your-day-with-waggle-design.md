@@ -9,7 +9,7 @@ The sentence-in, chat-out demo "feels pretty standard AI". An owner should see *
 ## Flow (screen numbers as on the board)
 
 1. **Connect card** (changed words): "Not ready to connect? See your day with Waggle". Same rule as now: only before any account is connected.
-2. **Show Waggle your business:** one field (a link or words, "Add") and the tiles Photos, A file. "Say it" and "Ask my AI" are **part 2: do not show them**.
+2. **Show Waggle your business:** one field (a link or words, "Add") and the tiles Photos, A file, Say it, Ask my AI (all four built since part 2, 17 Dec).
    - **2a** The list "What you've shown Waggle", one row per thing, read as soon as it's added, × removes it and its facts. "Show me my day" needs at least one thing read.
 3. **Getting to know {business}:** real findings one by one. Tap one to fix it. Opens the day by itself.
    - **3b** A thing that can't be read is named; the rest carries on. **3c** Two things disagree on a price or hours: ask once, never pick.
@@ -24,7 +24,7 @@ The sentence-in, chat-out demo "feels pretty standard AI". An owner should see *
 
 - No Google lookup in this flow. Remove "Find my business" and `heldGoogleFacts` from it.
 - "Just show me an example" and the sample café are removed.
-- Up to 10 things per business; files up to 10 MB; PDF and images only in part 1. A file over the 4.5 MB request limit must upload straight to storage with a signed URL.
+- Up to 10 things per business; files up to 10 MB; PDF, Word (.docx), Excel (.xlsx), CSV and images (part 2); an old .doc or .xls is named as one that can't be read, with how to save it again. A file over the 4.5 MB request limit must upload straight to storage with a signed URL.
 - Files are deleted after reading. Photos of the owner's work are kept for posts (private bucket rules as for first-post photos).
 - Nothing is sent to anyone, ever, from this flow.
 
@@ -66,6 +66,14 @@ Answers come from the real reply engine (`generateDraft`, with `facts` and `hist
 
 Journey steps: day opened, first thing added (kind only), day shown (seconds taken), post approved, taught one thing, connect tapped (platform), day emailed. Ids and kinds only, never content.
 
-## Not in part 1
+## Part 2 (built 17 Dec)
 
-Word, Excel, voice, Ask my AI, texting the day to a phone, welcome screens, moving the card higher on Connect.
+Everything on the board: Word and Excel, Say it, Ask my AI (2b), and dropping files on a computer.
+
+- **Word, Excel, CSV:** read by our own small text reader on the `fflate` unzip library; sizes, parts, rows and characters are capped, macros, formulas, links and embedded objects are never looked at, and hidden sheets, rows, columns and text stay hidden.
+- **Say it:** the browser's own speech recognition writes into the box; no sound reaches our server. Hidden where the browser can't do it and inside other apps' browsers.
+- **Ask my AI:** the prompt and parser of "Set up with your AI". An answer in another shape is read as ordinary words. Its facts wait "to check".
+
+## Not built
+
+Texting the day to a phone, welcome screens, moving the card higher on Connect.

@@ -16,7 +16,7 @@ import {
   type LineView,
 } from "./day";
 import { CHECK_WITH_OWNER } from "../try-first";
-import { Bubble, Hexagon, Note, Preview, Title, WritingBars } from "./parts";
+import { Bubble, Hexagon, Note, Preview, Title, useMedia, WritingBars } from "./parts";
 
 // Screen 4, "Your {weekday} with Waggle", and 6, Tell Waggle: finished work in the order of the
 // day, each line as soon as it's ready (4a), only as long as what's known allows (4b). It opens on
@@ -25,7 +25,7 @@ import { Bubble, Hexagon, Note, Preview, Title, WritingBars } from "./parts";
 
 export type DayMode = "ask" | "own";
 
-const OK = "text-success text-[13px] font-medium";
+const OK = "text-success text-[13px] font-semibold";
 const QUIET_LINE = "text-ink-3 text-[13px]";
 
 function Tell({
@@ -153,6 +153,13 @@ function Post({
   );
 }
 
+/** "3:00 PM · Your next post". */
+const When = ({ line, hasPhoto }: { line: LineView; hasPhoto: boolean }) => (
+  <span className="text-ink-2 text-[13px]">
+    <b className="text-ink font-semibold">{SLOT_TIME[line.slot]}</b> · {lineHeading(line, hasPhoto)}
+  </span>
+);
+
 function Line({
   line,
   mode,
@@ -172,12 +179,7 @@ function Line({
   onTell: (answer: string) => void;
   onSave: (change: { text?: string; approve?: boolean }) => void;
 }) {
-  const heading = (
-    <span className="text-ink-2 text-[13px]">
-      <b className="text-ink font-semibold">{SLOT_TIME[line.slot]}</b> ·{" "}
-      {lineHeading(line, hasPhoto)}
-    </span>
-  );
+  const heading = <When line={line} hasPhoto={hasPhoto} />;
   const night = line.slot === "night";
   const talk = (
     <>
@@ -192,20 +194,8 @@ function Line({
   // A message Waggle answered opens as a conversation (5).
   const opens = line.channel === "message" && !line.needsOwner && !!line.reply;
   return (
-    <li
-      className={cn(
-        "relative flex flex-col gap-2 pb-6 pl-7 last:pb-0",
-        line.channel === "post" && "lg:col-start-2 lg:row-span-5 lg:row-start-1",
-        line.channel !== "post" && "lg:col-start-1",
-      )}
-    >
-      <span
-        aria-hidden
-        className={cn(
-          "bg-honey-border absolute top-2 bottom-0 left-[6px] w-px",
-          line.channel === "post" && "lg:hidden",
-        )}
-      />
+    <li className="relative flex flex-col gap-2 pb-6 pl-7 last:pb-0">
+      <span aria-hidden className="bg-honey-border absolute top-2 bottom-0 left-[5.5px] w-0.5" />
       <Hexagon
         className={cn(
           "absolute top-[3px] left-0",
@@ -241,7 +231,7 @@ function Line({
               <p className={OK}>{WORDS.knows}</p>
             ) : (
               <>
-                <p className="text-danger text-[13px] font-medium">{WORDS.wontGuess}</p>
+                <p className="text-danger text-[13px] font-semibold">{WORDS.wontGuess}</p>
                 <Tell question={line.question} busy={busy} onTell={onTell} />
               </>
             )
@@ -302,70 +292,98 @@ export function DayPart({
   const writing = !timeUp && all.some(isWriting);
   const hasPhoto = lines.some((l) => l.channel === "post" && l.photo);
   const told = lines.filter((l) => l.told).at(-1)?.told ?? null;
+  // On a computer the post has the right side, with Make this real under it (board).
+  const wide = useMedia("(min-width: 1024px)");
+  const post = wide ? lines.find((l) => l.channel === "post") : undefined;
+  const real = (
+    <button type="button" className={`${PRIMARY} w-full`} onClick={onReal}>
+      {WORDS.real}
+    </button>
+  );
+  const toldCard = told && (
+    <div className="border-ink bg-surface flex flex-col gap-0.5 rounded-[14px] border-2 p-3.5">
+      <span className="text-ink-3 text-[13px]">{WORDS.told}</span>
+      <p className="text-ink text-[15px] break-words">{told}</p>
+    </div>
+  );
   return (
     <section className="flex flex-col gap-4">
-      <Preview />
-      <div className="flex flex-col gap-1.5">
-        <Title>{dayTitle(day.weekday)}</Title>
-        <p className="text-ink-2 text-[15px]">{WORDS.made}</p>
-      </div>
-      <div className="segmented self-start" role="group" aria-label={dayTitle(day.weekday)}>
-        {(
-          [
-            ["ask", WORDS.askFirst],
-            ["own", WORDS.onItsOwn],
-          ] as const
-        ).map(([m, label]) => (
-          <button
-            key={m}
-            type="button"
-            aria-pressed={mode === m}
-            data-active={mode === m ? "" : undefined}
-            onClick={() => onMode(m)}
-            className="cursor-pointer"
+      <div className={cn("grid gap-x-7 gap-y-4", post && "grid-cols-[400px_minmax(0,1fr)]")}>
+        <div className="flex min-w-0 flex-col gap-4">
+          <Preview />
+          <div className="flex flex-col gap-1.5">
+            <Title>{dayTitle(day.weekday)}</Title>
+            <p className="text-ink-2 text-[15px]">{WORDS.made}</p>
+          </div>
+          <div
+            className="segmented !grid w-full grid-cols-2"
+            role="group"
+            aria-label={dayTitle(day.weekday)}
           >
-            {label}
-          </button>
-        ))}
-      </div>
-      {mode === "own" && (
-        <p role="status" className="text-ink-2 text-sm">
-          {WORDS.plan}
-        </p>
-      )}
-      <ol
-        className="flex flex-col lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-10"
-        aria-live="polite"
-      >
-        {lines.map((l) => (
-          <Line
-            key={l.id}
-            line={l}
-            mode={mode}
-            hasPhoto={hasPhoto}
-            busy={busy === l.id}
-            onOpen={() => onOpen(l.id)}
-            onSend={() => onSend(l.id)}
-            onTell={(answer) => onTell(l.id, answer)}
-            onSave={(change) => onSavePost(l.id, change)}
-          />
-        ))}
-      </ol>
-      {writing && (
-        <p role="status" className="text-ink-3 text-sm">
-          {WORDS.stillWriting}
-        </p>
-      )}
-      <Note text={error} />
-      {told && (
-        <div className="border-ink bg-surface flex flex-col gap-0.5 rounded-xl border p-3.5">
-          <span className="text-ink-3 text-[13px]">{WORDS.told}</span>
-          <p className="text-ink text-[15px] break-words">{told}</p>
+            {(
+              [
+                ["ask", WORDS.askFirst],
+                ["own", WORDS.onItsOwn],
+              ] as const
+            ).map(([m, label]) => (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={mode === m}
+                data-active={mode === m ? "" : undefined}
+                onClick={() => onMode(m)}
+                className="cursor-pointer justify-center"
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {mode === "own" && (
+            <p role="status" className="text-ink-2 text-sm">
+              {WORDS.plan}
+            </p>
+          )}
+          <ol className="flex flex-col" aria-live="polite">
+            {lines
+              .filter((l) => l !== post)
+              .map((l) => (
+                <Line
+                  key={l.id}
+                  line={l}
+                  mode={mode}
+                  hasPhoto={hasPhoto}
+                  busy={busy === l.id}
+                  onOpen={() => onOpen(l.id)}
+                  onSend={() => onSend(l.id)}
+                  onTell={(answer) => onTell(l.id, answer)}
+                  onSave={(change) => onSavePost(l.id, change)}
+                />
+              ))}
+          </ol>
+          {writing && (
+            <p role="status" className="text-ink-3 text-sm">
+              {WORDS.stillWriting}
+            </p>
+          )}
+          <Note text={error} />
+          {!post && toldCard}
+          {!post && real}
         </div>
-      )}
-      <button type="button" className={`${PRIMARY} w-full lg:w-1/2 lg:self-end`} onClick={onReal}>
-        {WORDS.real}
-      </button>
+        {post && (
+          <div className="flex min-w-0 flex-col gap-3">
+            <When line={post} hasPhoto={hasPhoto} />
+            <Post
+              line={post}
+              busy={busy === post.id}
+              onSave={(change) => onSavePost(post.id, change)}
+            />
+            <div className="mt-auto flex flex-col gap-3 pt-3">
+              {toldCard}
+              {real}
+            </div>
+          </div>
+        )}
+      </div>
       <button type="button" className={`${QUIET} self-center`} onClick={onBack}>
         {EXTRA_WORDS.back}
       </button>

@@ -2,7 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { sniffPictureType } from "@/lib/pictures";
 import type { ServiceClient } from "@/lib/supabase/service";
-import { PDF_TYPE } from "./day";
+import { CSV_TYPE, EXCEL_TYPE, OLD_OFFICE_TYPE, PDF_TYPE, WORD_TYPE } from "./day";
 
 // Your day with Waggle (approved 17 Dec): the files an owner shows Waggle. They go from the browser
 // straight to the private day-files bucket with a one-time signed link (our server takes 4.5 MB at
@@ -17,7 +17,12 @@ const EXT: Record<string, string> = {
   "image/png": "png",
   "image/webp": "webp",
   [PDF_TYPE]: "pdf",
+  [WORD_TYPE]: "docx",
+  [EXCEL_TYPE]: "xlsx",
+  [CSV_TYPE]: "csv",
 };
+/** A .docx or .xlsx is a zip; which one shows once it's open (office.ts). */
+export const ZIP_TYPE = "application/zip";
 
 /** A path only the server chooses: never the owner's file name. */
 export const newPath = (tenantId: string, type: string) =>
@@ -36,11 +41,16 @@ export async function signUploads(
   );
 }
 
-/** What the bytes really are, whatever the browser said. Pure. */
+/** What the bytes really are, whatever the browser said (a CSV has no mark of its own). Pure. */
 export function sniffType(bytes: Uint8Array): string | null {
   const picture = sniffPictureType(bytes);
   if (picture) return picture;
-  return String.fromCharCode(...bytes.slice(0, 5)) === "%PDF-" ? PDF_TYPE : null;
+  const starts = (...mark: number[]) => mark.every((b, i) => bytes[i] === b);
+  if (starts(0x25, 0x50, 0x44, 0x46, 0x2d)) return PDF_TYPE;
+  if (starts(0x50, 0x4b, 0x03, 0x04)) return ZIP_TYPE;
+  // Also what Office makes of a file with a password.
+  if (starts(0xd0, 0xcf, 0x11, 0xe0)) return OLD_OFFICE_TYPE;
+  return null;
 }
 
 /** A file's bytes and real type, or null (never uploaded, or something else inside). */
@@ -51,7 +61,7 @@ export async function readFile(
   const { data, error } = await db.storage.from(DAY_FILES_BUCKET).download(path);
   if (error || !data) return null;
   const bytes = new Uint8Array(await data.arrayBuffer());
-  const type = sniffType(bytes);
+  const type = sniffType(bytes) ?? (path.endsWith(`.${EXT[CSV_TYPE]}`) ? CSV_TYPE : null);
   return type ? { bytes, type } : null;
 }
 

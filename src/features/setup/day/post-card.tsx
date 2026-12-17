@@ -20,7 +20,7 @@ export function DayPostCard({ post }: { post: DayPost | null | undefined }) {
   return (
     <section
       aria-labelledby="day-post-title"
-      className="border-honey bg-surface flex flex-col gap-3 rounded-2xl border p-4"
+      className="border-honey bg-surface flex flex-col gap-3 rounded-2xl border-2 p-4"
     >
       <h2 id="day-post-title" className="font-display text-[20px] leading-tight font-semibold">
         {WORDS.postReady}
@@ -34,7 +34,7 @@ export function DayPostCard({ post }: { post: DayPost | null | undefined }) {
         {WORDS.seePost}
       </Link>
       {post.things > 0 && (
-        <p className="text-success text-[13px] font-medium">{rememberLine(post.things)}</p>
+        <p className="text-success text-[13px] font-semibold">{rememberLine(post.things)}</p>
       )}
     </section>
   );

@@ -2,7 +2,7 @@
 -- × takes exactly the facts that came from that thing; a purged brand keeps nothing. Rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(17);
+select plan(19);
 
 insert into auth.users (id, email) values
   ('a7000000-0000-4000-8000-000000000001', 'owner-a7@test.local');
@@ -27,7 +27,13 @@ insert into public.day_lines (tenant_id, slot, channel, question) values
 
 -- Shape.
 select throws_ok($$ update public.day_things set kind = 'voice' $$, '23514', null,
-  'part 1 takes links, words, photos and files');
+  'links, words, photos, files and an AI''s answer, nothing else');
+select lives_ok($$ insert into public.day_things (tenant_id, kind, label, state)
+  values ('b7100000-0000-4000-8000-000000000001', 'ai', 'x', 'read') $$, 'an AI''s answer is a thing');
+delete from public.day_things where kind = 'ai';
+select results_eq($$ select count(*)::int from unnest((select allowed_mime_types from storage.buckets
+  where id = 'day-files')) t where t not like 'image/%' $$, array[4],
+  'day-files: PDF, Word, Excel and CSV besides pictures');
 select throws_ok($$ update public.day_things set items = 11 $$, '23514', null, 'at most 10 at once');
 select throws_ok($$ update public.day_previews set weekday = 7 $$, '23514', null, 'a real weekday');
 select throws_ok($$ insert into public.day_lines (tenant_id, slot, channel, question)

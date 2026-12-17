@@ -4,9 +4,12 @@ import { describe, expect, it, vi } from "vitest";
 import { EMPTY_SNAPSHOT, type DaySnapshot, type LineView, type ThingView } from "./day";
 
 vi.mock("./actions", () => ({}));
+const speech = { supported: false, listening: false, problem: null };
+vi.mock("./speech", () => ({ useSpeech: () => speech }));
 vi.mock("next/link", () => ({
   default: (p: Record<string, unknown>) => createElement("a", p as never),
 }));
+const { AiPart } = await import("./ai-part");
 const { DayPart } = await import("./day-part");
 const { LearnPart } = await import("./learn-part");
 const { ShowPart } = await import("./show-part");
@@ -130,6 +133,7 @@ describe("2 · show, 3 · getting to know", () => {
     state: "read",
     items: 1,
     thumbs: [],
+    old: false,
     ...over,
   });
   const show = (things: ThingView[]) =>
@@ -140,6 +144,8 @@ describe("2 · show, 3 · getting to know", () => {
         error: null,
         adding: false,
         removing: null,
+        canTalk: true,
+        onAi: none,
         onAdd: async () => true,
         onPhotos: none,
         onFile: none,
@@ -148,11 +154,37 @@ describe("2 · show, 3 · getting to know", () => {
         onGo: none,
       }),
     );
-  it("part 1 shows Photos and A file, never Say it or Ask my AI", () => {
-    const said = text(show([]));
-    expect(said).toContain("Paste a link, or tell me what you do");
-    expect(said).toContain("|Photos|Price list, menu, or your work|A file|");
-    expect(said).not.toMatch(/Say it|Ask my AI|Word or Excel|Show me my day/);
+  it("2: the board's four ways to add, Say it only where the browser can", () => {
+    // On the server, and where the browser has no speech recognition: the other three.
+    const without = text(show([]));
+    expect(without).toContain("Paste a link, or tell me what you do");
+    expect(without).toContain(
+      "|Photos|Price list, menu, or your work|A file|PDF, Word or Excel|Ask my AI|ChatGPT, Claude or Grok knows you|",
+    );
+    expect(without).not.toMatch(/Say it|Show me my day/);
+    speech.supported = true;
+    expect(text(show([]))).toContain("|Say it|Just talk, Waggle listens|");
+    expect(text(show([thing({})]))).toContain("|Photos|A file|Say it|Ask my AI|");
+    speech.listening = true;
+    expect(text(show([]))).toContain("Listening… tap to stop");
+    Object.assign(speech, { supported: false, listening: false });
+  });
+  it("2b: the prompt, the paste box and Show me my day", () => {
+    const said = text(
+      renderToStaticMarkup(
+        createElement(AiPart, {
+          prompt: "PROMPT",
+          max: 100,
+          busy: false,
+          error: null,
+          onAdd: none,
+          onBack: none,
+        }),
+      ),
+    );
+    expect(said).toContain(
+      "|Ask my AI|1 · Copy this into any AI|Tell me about my business: what I sell, prices, hours, how I write to customers…|Copy prompt|2 · Paste your AI's answer here|Show me my day|",
+    );
   });
   it("Show me my day waits until one thing is read", () => {
     const button = (html: string) => /<button[^>]*>Show me my day/.exec(html)![0];
@@ -175,6 +207,7 @@ describe("2 · show, 3 · getting to know", () => {
           onPick: none,
           onPhotos: none,
           onFile: none,
+          onAi: none,
           onBack: none,
         }),
       ),
@@ -186,6 +219,12 @@ describe("2 · show, 3 · getting to know", () => {
     expect(said).toContain("I couldn't read old-menu.pdf.| The rest is fine.|");
     expect(said).toContain("|Try another file|");
     expect(learn({ things: [failed] })).not.toContain("The rest is fine");
+  });
+  it("an old .doc is named, with what to do about it", () => {
+    const said = learn({
+      things: [thing({}), thing({ id: "t2", label: "old-menu.doc", state: "failed", old: true })],
+    });
+    expect(said).toContain("I couldn't read old-menu.doc.| The rest is fine. Save it as a PDF,");
   });
   it("3c: asks, with each one's source, and isn't writing meanwhile", () => {
     const said = learn({

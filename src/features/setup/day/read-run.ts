@@ -5,8 +5,19 @@ import type { LlmClient } from "@/lib/llm";
 import type { Json } from "@/lib/supabase/database.types";
 import type { ServiceClient } from "@/lib/supabase/service";
 import { readSite, type FetchDeps } from "@/lib/web-read";
-import { STUCK_MS, type FoundWords, type ThingKind } from "./day";
-import { deleteFiles, readFile } from "./files";
+import { KB_CONTENT_MAX } from "@/features/knowledge-base/limits";
+import { factsFromAnswer } from "./ai-answer";
+import {
+  CSV_TYPE,
+  fitLines,
+  OLD_OFFICE_TYPE,
+  PDF_TYPE,
+  STUCK_MS,
+  type FoundWords,
+  type ThingKind,
+} from "./day";
+import { deleteFiles, readFile, ZIP_TYPE } from "./files";
+import { csvText, officeText } from "./office";
 import { copyPdf, copyPhoto, READ_PROMPT_VERSION, readFacts, type Copied } from "./reader";
 import { readVoice } from "./writer";
 
@@ -30,7 +41,7 @@ export interface ThingToRead {
   tenantId: string;
   actor: string;
   kind: ThingKind;
-  /** The address to open (link), or what the owner wrote (words). */
+  /** The address to open (link), what the owner wrote or said (words), or their AI's answer. */
   source: string | null;
   paths: string[];
 }
@@ -40,11 +51,38 @@ interface Got {
   /** Photos of their work, kept. */
   work: string[];
   readable: boolean;
+  /** An old .doc or .xls: the owner can save it another way. */
+  old?: boolean;
+}
+
+/** One document's words: a PDF copied by the AI; Word, Excel and CSV read here, with no AI. */
+async function copyFile(
+  llm: LlmClient,
+  tenantId: string,
+  file: { bytes: Uint8Array; type: string },
+): Promise<Copied | "old" | null> {
+  if (file.type === PDF_TYPE) return copyPdf(llm, { tenantId, bytes: file.bytes });
+  if (file.type === OLD_OFFICE_TYPE) return "old";
+  const text =
+    file.type === ZIP_TYPE
+      ? officeText(file.bytes)
+      : file.type === CSV_TYPE
+        ? csvText(file.bytes)
+        : null;
+  return text ? { about: "list", text } : null;
 }
 
 async function getText(deps: ReadDeps, llm: LlmClient, thing: ThingToRead): Promise<Got> {
   const { db } = deps;
-  if (thing.kind === "words") return { text: thing.source ?? "", work: [], readable: true };
+  if (thing.kind === "words" || thing.kind === "ai") {
+    return { text: thing.source ?? "", work: [], readable: true };
+  }
+  if (thing.kind === "file") {
+    const file = thing.paths[0] ? await readFile(db, thing.paths[0]) : null;
+    const got = file && (await copyFile(llm, thing.tenantId, file));
+    if (got === "old") return { text: "", work: [], readable: false, old: true };
+    return { text: got?.text ?? "", work: [], readable: got?.about === "list" };
+  }
   if (thing.kind === "link") {
     const open = () =>
       readSite(deps.fetch, thing.source ?? "", { signal: AbortSignal.timeout(SITE_BUDGET_MS) });
@@ -63,16 +101,14 @@ async function getText(deps: ReadDeps, llm: LlmClient, thing: ThingToRead): Prom
     thing.paths.map(async (path): Promise<{ path: string; got: Copied | null }> => {
       try {
         const file = await readFile(db, path);
-        if (!file || (file.type === "application/pdf") !== (thing.kind === "file")) {
-          return { path, got: null };
-        }
-        const input = { tenantId: thing.tenantId, bytes: file.bytes };
+        if (!file?.type.startsWith("image/")) return { path, got: null };
         return {
           path,
-          got:
-            thing.kind === "file"
-              ? await copyPdf(llm, input)
-              : await copyPhoto(llm, { ...input, mediaType: file.type }),
+          got: await copyPhoto(llm, {
+            tenantId: thing.tenantId,
+            bytes: file.bytes,
+            mediaType: file.type,
+          }),
         };
       } catch (e) {
         // One photo that can't be read doesn't lose the others.
@@ -88,9 +124,9 @@ async function getText(deps: ReadDeps, llm: LlmClient, thing: ThingToRead): Prom
   return { text: lists.join("\n"), work, readable: lists.length > 0 || work.length > 0 };
 }
 
-/** How they write, from their own website or words only. Not knowing it loses nothing else. */
+/** How they write, from their own website, words or AI. Not knowing it loses nothing else. */
 async function voiceOf(llm: LlmClient, thing: ThingToRead, text: string): Promise<FoundWords> {
-  if (thing.kind !== "link" && thing.kind !== "words") return {};
+  if (thing.kind === "file" || thing.kind === "photos") return {};
   try {
     const v = await readVoice({ llm }, { tenantId: thing.tenantId, text });
     return { tone: v.label, style: v.tone, language: v.language };
@@ -110,13 +146,17 @@ export async function readThing(deps: ReadDeps, thing: ThingToRead): Promise<voi
   let saved = 0;
   try {
     const got = llm ? await getText(deps, llm, thing) : null;
+    if (got?.old) found = { why: "old" };
     if (llm && got?.readable) {
       keep = got.work;
       if (got.text) {
+        // Their AI's answer in the shape the prompt asks for needs no reading by ours.
+        const given = thing.kind === "ai" ? factsFromAnswer(got.text) : null;
         const [read, voice] = await Promise.all([
-          readFacts(llm, { tenantId: thing.tenantId, text: got.text }),
+          given ?? readFacts(llm, { tenantId: thing.tenantId, text: got.text }),
           voiceOf(llm, thing, got.text),
         ]);
+        if (given?.style) voice.style = given.style;
         // The owner's own words always count, even when no fact could be picked from them.
         const facts =
           read.facts.length || thing.kind !== "words"
@@ -129,7 +169,7 @@ export async function readThing(deps: ReadDeps, thing: ThingToRead): Promise<voi
               facts.map((f) => ({
                 tenant_id: thing.tenantId,
                 title: f.title,
-                content: f.content,
+                content: fitLines(f.content, KB_CONTENT_MAX),
                 needs_check: true,
                 found_kind: f.kind,
                 found_source: thing.kind === "link" ? "website" : "owner_demo",
