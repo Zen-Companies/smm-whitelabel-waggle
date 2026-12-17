@@ -306,6 +306,29 @@ describe("the action's answer", () => {
     }
   });
 
+  it("and only the named extras a screen needs with the words, each of its own type", async () => {
+    const error = { code: "action_error", message: "Confirm each price first." };
+    const said = async (extras: object) => {
+      run.mockResolvedValue({ ok: false, error: "Confirm each price first.", ...extras });
+      const { status, body } = await answer(ask("test.run"));
+      expect([status, body.ok]).toEqual([422, false]);
+      return body.error;
+    };
+    expect(await said({ own: true })).toEqual({ ...error, own: true });
+    expect(await said({ unticked: ["a", "b"] })).toEqual({ ...error, unticked: ["a", "b"] });
+    // Some went out before it failed: 0 says none did.
+    expect(await said({ sent: 50, skipped: 2 })).toEqual({ ...error, sent: 50 });
+    expect(await said({ sent: 0 })).toEqual({ ...error, sent: 0 });
+    for (const wrong of [
+      { own: "yes", unticked: "a", sent: "50" },
+      { own: false, unticked: [1], sent: -1 },
+      { own: null, unticked: [], sent: 1.5 },
+      { plan: true, gone: true, tenantId: "t", email: "a@b.c" },
+    ]) {
+      expect(await said(wrong)).toEqual(error);
+    }
+  });
+
   it.each([
     { ok: false, reason: "upgrade" },
     { error: "" },

@@ -701,7 +701,10 @@ _Spec: `walter-build-spec.md` section A, decisions 1, 3, 4, 9, 10. **Changed:** 
   Sentry with the action's name only. The proxy skips this path. Supabase Auth busy or away (no
   answer, 429, 5xx) is a 500 too, never a 401, which would sign the app out; the checked login is
   kept for that one request, so a call asks Auth once. A 422 carries `field` when the action names
-  the form's field. `X-Waggle-Time-Zone` is the phone's clock, as the website's cookie.
+  the form's field. It can also carry `own` (the AI can't write it: the owner does), `unticked` (ids
+  of prices still to confirm) and `sent` (replies already on their way when a later one failed);
+  nothing else of an action's result is passed on (`actionErrorSchema`). `X-Waggle-Time-Zone` is the
+  phone's clock, as the website's cookie.
 - **Phone app: where this person should be (18 Dec).** `setup.current` (`features/mobile/current.ts`)
   answers `{ route, params, step }`: the place someone who opens `/today` on the website ends up. The
   website decides that in its layouts, which the app doesn't have, so it calls the same functions in
@@ -723,6 +726,11 @@ _Spec: `walter-build-spec.md` section A, decisions 1, 3, 4, 9, 10. **Changed:** 
   `orgs.loadPendingInvites` take any brand: an invite is to another organization and is checked
   against the login. No answer has a price, a plan's name or words that sell one: where the website's
   text does, the app gets its own (`mobileContext()`), and X's note only says X charges for use.
+  `setup/app.ts` and `setup/day/app.ts` are extra entry points beside `index.ts`, for
+  `features/mobile` only: `index.ts` also exports the pages' components, and these name one by one
+  what the app may reach, so a new setup action isn't the app's by accident.
+  `tenants.addBrand` names an organization's first business and returns `{ organizationId, brandId }`,
+  which the app sends from then on; ask first when `setup.loadConnectScreen` says `nameFirst`.
   Not there: checkout and free-month actions, in-app-browser and sign-in hand-off actions, and those
   that take another service's key or password (Bluesky, own keys).
 - **Phone app: connecting (18 Dec).** The platform's sign-in opens in the phone's own sign-in window,

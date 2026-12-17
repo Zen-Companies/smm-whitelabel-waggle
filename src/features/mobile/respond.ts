@@ -10,8 +10,11 @@ import { registry } from "./registry";
 import { isLoginPath, toMobileRoute, type MobileRoute } from "./routes";
 
 export type MobileReply<T = unknown> =
-  | { ok: true; data: T; next?: MobileRoute }
-  | { ok: false; error: { code: string; message: string; field?: string } };
+  { ok: true; data: T; next?: MobileRoute } | { ok: false; error: MobileError };
+
+/** What went wrong, in words for the owner. With `action_error` the action itself said no. */
+export type MobileError =
+  { code: keyof typeof ERRORS; message: string } | ({ code: "action_error" } & ActionRefusal);
 
 const ERRORS = {
   unknown_action: [404, "Waggle doesn't know this action. Update the app and try again."],
@@ -22,6 +25,9 @@ const ERRORS = {
   not_found: [404, "That's no longer here."],
   server_error: [500, "Something went wrong. Try again."],
 } as const;
+
+/** By any name, for looking one up: registry itself keeps what each one takes and answers. */
+const actions: Record<string, MobileAction> = registry;
 
 const reply = (status: number, body: MobileReply) => Response.json(body, { status });
 
@@ -36,8 +42,8 @@ function refuse(code: keyof typeof ERRORS): Response {
  */
 export async function answerMobile(name: string, request: Request): Promise<Response> {
   // Own names only: "constructor" and "__proto__" are not actions.
-  if (!Object.hasOwn(registry, name)) return refuse("unknown_action");
-  const entry = registry[name];
+  if (!Object.hasOwn(actions, name)) return refuse("unknown_action");
+  const entry = actions[name];
   try {
     if (entry.auth === "public") return await runAsMobile({ token: "" }, () => run(entry, request));
 
@@ -157,15 +163,30 @@ async function isOpen(asked: { orgId?: string; brandId?: string }): Promise<bool
   }
 }
 
+/**
+ * What an action's refusal tells the app besides the words. Only these, each of its own type: an
+ * action's result can hold more than the app should get.
+ */
 const actionErrorSchema = z.object({
   error: z.string().min(1),
+  /** The form's field it is about. */
   field: z.string().min(1).optional().catch(undefined),
+  /** The AI can't write it (this month's allowance is used up): the owner writes it themselves. */
+  own: z.literal(true).optional().catch(undefined),
+  /** Prices still to confirm: the items' ids. */
+  unticked: z.array(z.string()).min(1).optional().catch(undefined),
+  /** Replies already on their way when a later one failed. */
+  sent: z.number().int().nonnegative().optional().catch(undefined),
 });
 
-/** The action's own words when it said no, and the form's field when it names one. */
-function actionError(result: unknown): { message: string; field?: string } | null {
+type ActionRefusal = { message: string } & Omit<z.output<typeof actionErrorSchema>, "error">;
+
+/** The action's own words when it said no, with what its screen needs. */
+function actionError(result: unknown): ActionRefusal | null {
   const said = actionErrorSchema.safeParse(result).data;
-  return said ? { message: said.error, ...(said.field && { field: said.field }) } : null;
+  if (!said) return null;
+  const { error: message, ...extras } = said;
+  return { message, ...extras };
 }
 
 function answerThrown(name: string, error: unknown): Response {

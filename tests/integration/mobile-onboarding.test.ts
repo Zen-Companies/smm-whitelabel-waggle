@@ -82,6 +82,7 @@ async function call(
   login: { token: string } | null,
   input: unknown = {},
   open?: string,
+  org?: string,
 ) {
   const response = await POST(
     new Request(`http://localhost:3000/api/mobile/v1/${action}`, {
@@ -89,6 +90,7 @@ async function call(
       headers: {
         ...(login ? { authorization: `Bearer ${login.token}` } : {}),
         ...(open ? { "x-waggle-brand": open } : {}),
+        ...(org ? { "x-waggle-org": org } : {}),
         "x-waggle-time-zone": "Asia/Manila",
       },
       body: JSON.stringify(input),
@@ -279,6 +281,87 @@ describe("signing up", () => {
       db.from("organizations").select("id").eq("personal_of", user.user!.id).single(),
     );
     orgIds.push(mine!.id);
+  });
+});
+
+describe("a team's first business", () => {
+  /** An organization shared with others, with no business yet. */
+  async function team(login: Login, role = "owner"): Promise<string> {
+    const { data: org } = await must(
+      db
+        .from("organizations")
+        .insert({ name: "Harbour Group", created_by: login.id })
+        .select("id")
+        .single(),
+    );
+    orgIds.push(org!.id);
+    await must(
+      db.from("organization_members").insert({
+        organization_id: org!.id,
+        user_id: login.id,
+        role,
+        all_brands: true,
+      }),
+    );
+    return org!.id;
+  }
+  const inOrg = (login: Login, org: string, action: string, input: unknown = {}) =>
+    call(action, login, input, undefined, org);
+  const namesIn = async (org: string) =>
+    (await must(db.from("tenants").select("id, name, name_pending").eq("organization_id", org)))
+      .data!;
+
+  it("is asked for its name, made in the open organization, and its id comes back", async () => {
+    const login = await signUp();
+    const org = await team(login);
+    const asked = await inOrg(login, org, "setup.loadConnectScreen");
+    expect(asked.body.data).toMatchObject({ hasBrand: false, mayConnect: true, nameFirst: true });
+
+    const blank = await inOrg(login, org, "tenants.addBrand", { name: "  " });
+    expect([blank.status, blank.body.error.message]).toEqual([422, "Enter the name."]);
+    expect(await namesIn(org)).toEqual([]);
+
+    const { status, body } = await inOrg(login, org, "tenants.addBrand", {
+      name: " Bloom Florist ",
+    });
+    const made = await namesIn(org);
+    expect(made).toEqual([{ id: expect.any(String), name: "Bloom Florist", name_pending: false }]);
+    const ids = { organizationId: org, brandId: made[0].id };
+    expect([status, body]).toEqual([200, { ok: true, data: ids }]);
+    expect(await brandsOf(login)).toEqual([]);
+
+    // Sent on later calls, it is the one that opens.
+    const next = await call("setup.loadConnectScreen", login, {}, ids.brandId, org);
+    expect(next.body.data).toMatchObject({ hasBrand: true, nameFirst: false });
+    const again = await call("tenants.addBrand", login, { name: "Second" }, undefined, org);
+    // Full on this plan: said without the plan's name or a way to a bigger one.
+    expect([again.status, again.body.error.message]).toEqual([
+      422,
+      "Harbour Group has no room for another brand.",
+    ]);
+    expect(await namesIn(org)).toHaveLength(1);
+  });
+
+  it("on your own, the name isn't asked first: it comes from the account", async () => {
+    expect(await data("setup.loadConnectScreen", await signUp())).toMatchObject({
+      hasBrand: false,
+      nameFirst: false,
+    });
+  });
+
+  it("only its Owners and Admins can, and nobody in an organization that isn't theirs", async () => {
+    const login = await signUp();
+    const org = await team(login, "member");
+    const asked = await inOrg(login, org, "setup.loadConnectScreen");
+    expect(asked.body.data).toMatchObject({ mayConnect: false, nameFirst: false });
+    const no = await inOrg(login, org, "tenants.addBrand", { name: "Bloom" });
+    expect([no.status, no.body.error.message]).toEqual([
+      422,
+      "Only Owners and Admins of Harbour Group can add brands.",
+    ]);
+    const stranger = await inOrg(await signUp(), org, "tenants.addBrand", { name: "Bloom" });
+    expect([stranger.status, stranger.body.error.code]).toEqual([403, "brand_unavailable"]);
+    expect(await namesIn(org)).toEqual([]);
   });
 });
 
@@ -654,6 +737,7 @@ describe("what the screens show", () => {
       ["setup.loadScheduled", {}],
       ["setup.loadNextAccount", { connect: "facebook" }],
       ["setup.loadArrived", { platform: "instagram" }],
+      ["setup.loadMissedReturn", {}],
       ["setup.loadMissedAnswer", {}],
       ["setup.loadNewPlatform", { platform: "instagram" }],
     ] as const) {

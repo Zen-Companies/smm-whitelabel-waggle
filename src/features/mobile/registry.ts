@@ -30,7 +30,7 @@ export const areas = [
  * Never one that starts a checkout or a paid month, or takes a key or password of another service.
  * An action that reads cookies() or headers() itself must be checked first: they aren't the app's.
  */
-export const registry: Record<string, MobileAction> = {
+export const registry = {
   ...appEntries,
   ...authEntries,
   ...connectEntries,
@@ -38,4 +38,4 @@ export const registry: Record<string, MobileAction> = {
   ...setupEntries,
   ...setupScreenEntries,
   ...sharedEntries,
-};
+} satisfies Record<string, MobileAction>;

@@ -2,7 +2,12 @@ import "server-only";
 import { z } from "zod";
 import { savePhoneAfterSignup } from "@/features/account";
 import { acceptInviteAndOpen, inviteTokenSchema } from "@/features/orgs";
-import { requestPasswordReset, setupTenantForUser, signUp } from "@/features/tenants";
+import {
+  makeNamedBrand,
+  requestPasswordReset,
+  setupTenantForUser,
+  signUp,
+} from "@/features/tenants";
 import { mobileContext } from "@/lib/mobile/context";
 import { getCurrentUser } from "@/lib/supabase/server";
 import { action, formAction, type MobileAction } from "../action";
@@ -20,7 +25,7 @@ async function afterSignIn({ invite }: { invite?: string }) {
   return { organizationId: (joined && mobileContext()?.orgId) || organizationId, joined };
 }
 
-/** Signing up and the phone step. */
+/** Signing up, the phone step and the first business. */
 export const authEntries = {
   // No plan and no phone number here: the app sells nothing, and the phone is its own step.
   // `next` is the phone step. Its session is lost (it's made here), so the app signs in itself.
@@ -39,6 +44,12 @@ export const authEntries = {
     /** The secret part of an invite link (/invite/…) the app was opened with. */
     input: z.object({ invite: inviteTokenSchema.optional() }),
     run: afterSignIn,
+  }),
+  // The open organization's new business, named by the owner. No `next`: the app opens the ids it
+  // gets back, then asks setup.current.
+  "tenants.addBrand": action({
+    input: z.object({ name: z.string() }),
+    run: ({ name }) => makeNamedBrand({ name }),
   }),
   "account.savePhoneAfterSignup": action({
     input: z.object({
