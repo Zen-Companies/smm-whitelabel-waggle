@@ -1,18 +1,18 @@
 import "server-only";
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import {
   can,
   isOrgRole,
   listMyOrgs,
-  ORG_COOKIE,
+  readOrgCookie,
   type Ability,
   type OrgRole,
 } from "@/features/orgs";
 import { requireBeta } from "@/features/beta";
 import { createServerSupabase, getCurrentUser } from "@/lib/supabase/server";
-import { BRAND_COOKIE, pickOpenBrand } from "./brand-pick";
+import { pickOpenBrand } from "./brand-pick";
+import { readBrandCookie } from "./brands";
 import { closedBrandFor } from "./closed";
 
 export interface CurrentTenant {
@@ -30,21 +30,21 @@ const loadOpenBrand = cache(async () => {
   const user = await getCurrentUser();
   await requireBeta();
   const supabase = await createServerSupabase();
-  const [{ data }, orgs, store] = await Promise.all([
+  const [{ data }, orgs, brandCookie, orgCookie] = await Promise.all([
     supabase
       .from("tenants")
       .select("id, name, zernio_profile_id, organization_id")
       .order("created_at")
       .order("id"),
     listMyOrgs(),
-    cookies(),
+    readBrandCookie(),
+    readOrgCookie(),
   ]);
-  const brandCookie = store.get(BRAND_COOKIE)?.value;
   const open = pickOpenBrand(
     data ?? [],
     orgs.map((o) => o.id),
     brandCookie,
-    store.get(ORG_COOKIE)?.value,
+    orgCookie,
   );
   return { user, tenant: open.brand, brandCookie };
 });

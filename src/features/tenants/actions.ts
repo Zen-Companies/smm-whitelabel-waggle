@@ -12,6 +12,7 @@ import { queueForOwners, queueQuietly } from "@/lib/crm";
 import { BUSINESS_PROFILE_MAX } from "@/lib/classifier/business-context";
 import { createServerSupabase, getCurrentUser } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/service";
+import { mobileContext } from "@/lib/mobile/context";
 import { afterSignupPath } from "@/lib/checkout-link";
 import { ORG_COOKIE } from "@/features/orgs";
 import { BRAND_COOKIE } from "./brand-pick";
@@ -135,9 +136,12 @@ export async function signOut(): Promise<void> {
   const supabase = await createServerSupabase();
   await supabase.auth.signOut();
   // The open brand and organization belong to this login; the next one starts on its own.
-  const store = await cookies();
-  store.delete(BRAND_COOKIE);
-  store.delete(ORG_COOKIE);
+  // The phone app has no such cookies: it forgets its own choice.
+  if (!mobileContext()) {
+    const store = await cookies();
+    store.delete(BRAND_COOKIE);
+    store.delete(ORG_COOKIE);
+  }
   redirect("/login");
 }
 

@@ -5,6 +5,7 @@ import { sendServerConversion } from "@/features/ad-tracking";
 import { classifyUserAgent } from "@/features/auth";
 import { cache } from "react";
 import { recordJourney } from "@/lib/journey";
+import { mobileContext } from "@/lib/mobile/context";
 import { pictureUrl } from "@/lib/pictures";
 import { createServerSupabase, getCurrentUser } from "@/lib/supabase/server";
 import type { ServiceClient } from "@/lib/supabase/service";
@@ -54,12 +55,23 @@ export const listMyOrgs = cache(async (): Promise<OrgSummary[]> => {
     }));
 });
 
+/** The organization chosen in this browser, or by the phone app. Unchecked: match it to the user's. */
 export async function readOrgCookie(): Promise<string | undefined> {
+  const mobile = mobileContext();
+  if (mobile) return mobile.orgId;
   return (await cookies()).get(ORG_COOKIE)?.value;
 }
 
-/** Opens an organization for this browser. Only call it with an id checked against the user. */
+/**
+ * Opens an organization for this browser. Only call it with an id checked against the user. The
+ * phone app keeps its own choice: there it is open for the rest of this request, with no cookie.
+ */
 export async function setOrgCookie(orgId: string): Promise<void> {
+  const mobile = mobileContext();
+  if (mobile) {
+    mobile.orgId = orgId;
+    return;
+  }
   (await cookies()).set(ORG_COOKIE, orgId, {
     httpOnly: true,
     sameSite: "lax",

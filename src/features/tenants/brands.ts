@@ -3,10 +3,11 @@ import { cookies } from "next/headers";
 import {
   chooseOpenOrg,
   listMyOrgs,
-  ORG_COOKIE,
+  readOrgCookie,
   setOrgCookie,
   type OrgSummary,
 } from "@/features/orgs";
+import { mobileContext } from "@/lib/mobile/context";
 import { pictureUrl } from "@/lib/pictures";
 import { requireBeta } from "@/features/beta";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -71,8 +72,23 @@ export async function listBrands(needsYouStatuses: readonly string[]): Promise<B
   }));
 }
 
-/** Opens a brand for this browser. Only call it with a tenant id checked against the user. */
+/** The brand chosen in this browser, or by the phone app. Unchecked: match it to the user's. */
+export async function readBrandCookie(): Promise<string | undefined> {
+  const mobile = mobileContext();
+  if (mobile) return mobile.brandId;
+  return (await cookies()).get(BRAND_COOKIE)?.value;
+}
+
+/**
+ * Opens a brand for this browser. Only call it with a tenant id checked against the user. The
+ * phone app keeps its own choice: there it is open for the rest of this request, with no cookie.
+ */
 export async function setBrandCookie(tenantId: string): Promise<void> {
+  const mobile = mobileContext();
+  if (mobile) {
+    mobile.brandId = tenantId;
+    return;
+  }
   const store = await cookies();
   store.set(BRAND_COOKIE, tenantId, {
     httpOnly: true,
@@ -119,10 +135,12 @@ export async function openCheckedBrand(
  */
 export async function getOpenOrg(): Promise<OrgSummary | null> {
   await requireBeta();
-  const [orgs, store] = await Promise.all([listMyOrgs(), cookies()]);
-  const orgCookie = store.get(ORG_COOKIE)?.value;
+  const [orgs, orgCookie, brandCookie] = await Promise.all([
+    listMyOrgs(),
+    readOrgCookie(),
+    readBrandCookie(),
+  ]);
   let brandOrg: string | null = null;
-  const brandCookie = store.get(BRAND_COOKIE)?.value;
   if (!orgs.some((o) => o.id === orgCookie) && brandCookie) {
     const supabase = await createServerSupabase();
     const { data } = await supabase
