@@ -10,6 +10,8 @@ import { action, formAction, type MobileAction } from "./action";
  *
  * Never add an action that makes a session (signIn, signUpAndJoin, openFinishLink and the like):
  * the new session would be lost here, so the app signs in with Supabase itself.
+ * Never signOut or signOutEverywhere as they are: they end at /login, which answers 401 here.
+ * An action that reads cookies() or headers() itself must be checked first: they aren't the app's.
  */
 export const registry = {
   "alerts.fetchUnreadCount": action({

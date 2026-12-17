@@ -1,7 +1,7 @@
 import { notFound, permanentRedirect, redirect } from "next/navigation";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { mobileContext } from "@/lib/mobile/context";
+import { BrandUnavailable, mobileContext } from "@/lib/mobile/context";
 import { action } from "./action";
 
 // The endpoint's rules, with made-up actions and a stand-in for Supabase Auth. The real route with
@@ -142,6 +142,68 @@ describe("the input", () => {
   });
 });
 
+describe("the size of the input", () => {
+  const MB = 1024 * 1024;
+  /** A body sent in pieces, so it has no Content-Length. */
+  const stream = (pull: (c: ReadableStreamDefaultController) => void, cancel = vi.fn()) =>
+    answerMobile(
+      "test.run",
+      new Request("https://app.gowaggle.ai/api/mobile/v1/test.run", {
+        method: "POST",
+        headers: { authorization: `Bearer ${TOKEN}` },
+        body: new ReadableStream({ pull, cancel }),
+        duplex: "half",
+      } as RequestInit),
+    );
+
+  it("up to 1 MB is read, one byte more → 400, not run", async () => {
+    const body = (size: number) => `{}${" ".repeat(size - 2)}`;
+    expect((await answer(ask("test.run", { body: body(MB) }))).status).toBe(200);
+    run.mockClear();
+    expect(await code(ask("test.run", { body: body(MB + 1) }))).toEqual([400, "bad_input"]);
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("a body that says it is small, or says nothing, stops being read at 1 MB", async () => {
+    const body = `{}${" ".repeat(2 * MB)}`;
+    expect(await code(ask("test.run", { body, headers: { "content-length": "2" } }))).toEqual([
+      400,
+      "bad_input",
+    ]);
+    const cancel = vi.fn();
+    let pieces = 0;
+    const long = stream((c) => {
+      if (pieces++ < 40) c.enqueue(new Uint8Array(MB / 4).fill(32));
+      else c.close();
+    }, cancel);
+    expect(await code(long)).toEqual([400, "bad_input"]);
+    expect(cancel).toHaveBeenCalled();
+    expect(pieces).toBeLessThan(10);
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("letters split between two pieces stay whole", async () => {
+    run.mockImplementation(async (input) => input);
+    Object.assign(stubs.entries, {
+      "test.run": action({ input: z.object({ name: z.string() }), run }),
+    });
+    const pieces = [...new TextEncoder().encode('{"name":"Café"}')].map((b) => Uint8Array.of(b));
+    const sent = stream((c) => {
+      const piece = pieces.shift();
+      if (piece) c.enqueue(piece);
+      else c.close();
+    });
+    expect((await answer(sent)).body).toEqual({ ok: true, data: { name: "Café" } });
+  });
+
+  it("a phone that goes away while sending is not a crash", async () => {
+    const dropped = stream((c) => c.error(new DOMException("aborted", "AbortError")));
+    expect(await code(dropped)).toEqual([400, "bad_input"]);
+    expect(run).not.toHaveBeenCalled();
+    expect(stubs.capture).not.toHaveBeenCalled();
+  });
+});
+
 describe("the organization and brand the app has open", () => {
   const brand = { "x-waggle-brand": "brand-1" };
   const org = { "x-waggle-org": "org-1" };
@@ -169,6 +231,15 @@ describe("the organization and brand the app has open", () => {
     expect((await answer(ask("test.run"))).status).toBe(200);
     expect((await answer(ask("test.any", { headers: brand }))).status).toBe(200);
     expect(stubs.openIds).not.toHaveBeenCalled();
+  });
+
+  it("gone when the check or the action looks → 403, and not a crash", async () => {
+    stubs.openIds.mockRejectedValue(new BrandUnavailable());
+    expect(await code(ask("test.run", { headers: brand }))).toEqual([403, "brand_unavailable"]);
+    expect(run).not.toHaveBeenCalled();
+    run.mockRejectedValue(new BrandUnavailable());
+    expect(await code(ask("test.any", { headers: brand }))).toEqual([403, "brand_unavailable"]);
+    expect(stubs.capture).not.toHaveBeenCalled();
   });
 
   it("a lookup that redirects: to sign in → 401, anywhere else → 403, never run", async () => {

@@ -8,7 +8,7 @@ import { getURLFromRedirectError } from "next/dist/client/components/redirect";
 import { isRedirectError } from "next/dist/client/components/redirect-error";
 import { z } from "zod";
 import { openBrandIds } from "@/features/tenants";
-import { runAsMobile } from "@/lib/mobile/context";
+import { BrandUnavailable, runAsMobile } from "@/lib/mobile/context";
 import { createServerSupabase } from "@/lib/supabase/server";
 import type { MobileAction } from "./action";
 import { registry } from "./registry";
@@ -105,9 +105,38 @@ function claimsOf(token: string): Record<string, unknown> | null {
   }
 }
 
-/** The request's JSON: {} when there is none, undefined (never a valid input) when it isn't JSON. */
+const BODY_MAX_BYTES = 1024 * 1024;
+
+/** The request's body, or null when it is over the limit or the phone went away while sending. */
+async function readBody(request: Request): Promise<string | null> {
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  let bytes = 0;
+  try {
+    // Counted as it arrives: Content-Length can be missing or wrong.
+    for (let piece = await reader.read(); !piece.done; piece = await reader.read()) {
+      bytes += piece.value.byteLength;
+      if (bytes > BODY_MAX_BYTES) {
+        await reader.cancel();
+        return null;
+      }
+      text += decoder.decode(piece.value, { stream: true });
+    }
+  } catch {
+    return null;
+  }
+  return text + decoder.decode();
+}
+
+/**
+ * The request's JSON: {} when there is none, undefined (never a valid input) when it isn't JSON or
+ * can't be read.
+ */
 async function readJson(request: Request): Promise<unknown> {
-  const text = await request.text();
+  const text = await readBody(request);
+  if (text === null) return undefined;
   if (!text.trim()) return {};
   try {
     return JSON.parse(text);
@@ -147,6 +176,7 @@ function answerThrown(name: string, error: unknown): Response {
     return reply(200, { ok: true, data: null, next: toMobileRoute(signal.redirect) });
   }
   if (signal?.status === 404) return refuse("not_found");
+  if (error instanceof BrandUnavailable) return refuse("brand_unavailable");
   // The action's name only: never the input, the token or the ids.
   Sentry.captureException(error, { extra: { action: name } });
   return refuse("server_error");

@@ -5,11 +5,11 @@ import { workAsyncStorage } from "next/dist/server/app-render/work-async-storage
 import { workUnitAsyncStorage } from "next/dist/server/app-render/work-unit-async-storage.external";
 import { after } from "next/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vitest";
-import { openBrand, getOpenOrg, getCurrentTenant } from "@/features/tenants";
-import { listMyOrgs } from "@/features/orgs";
+import { openBrand, openBrandOrgId, getOpenOrg, getCurrentTenant } from "@/features/tenants";
+import { listMyOrgs, setOrgCookie } from "@/features/orgs";
 import { signOut } from "@/features/tenants/actions";
 import { deleteLogin } from "@/features/account/actions";
-import { runAsMobile } from "@/lib/mobile/context";
+import { BrandUnavailable, runAsMobile } from "@/lib/mobile/context";
 import { createServerSupabase, getCurrentUser } from "@/lib/supabase/server";
 import { anonClient, serviceClient, uniqueEmail } from "./helpers";
 
@@ -274,21 +274,59 @@ describe("the open organization and brand come from the phone", () => {
     expect(open?.id).toBe(group);
   });
 
-  it("never opens a brand or organization the login isn't a member of", async () => {
-    await runAsMobile({ token: owner.token, brandId: strangerBrand }, async () => {
-      expect((await getCurrentTenant()).id).toBe(harbour);
-    });
-    await runAsMobile({ token: stranger.token, orgId: group, brandId: roastery }, async () => {
-      expect((await getCurrentTenant()).id).toBe(strangerBrand);
-      expect((await getOpenOrg())?.personal).toBe(true);
-    });
+  it("a brand or organization the login isn't a member of opens nothing, never another", async () => {
+    for (const ctx of [
+      { token: owner.token, brandId: strangerBrand },
+      { token: stranger.token, orgId: group },
+      { token: stranger.token, orgId: group, brandId: strangerBrand },
+    ]) {
+      await runAsMobile(ctx, async () => {
+        await expect(getCurrentTenant()).rejects.toThrow(BrandUnavailable);
+        await expect(openBrandOrgId()).rejects.toThrow(BrandUnavailable);
+        await expect(getOpenOrg()).rejects.toThrow(BrandUnavailable);
+      });
+    }
+    // Theirs, but not in the organization named.
+    const work = runAsMobile({ token: owner.token, orgId: group, brandId: bloom }, () =>
+      getCurrentTenant(),
+    );
+    await expect(work).rejects.toThrow(BrandUnavailable);
   });
+
+  it.each(["organization_members", "tenants", "tenant_members"])(
+    "a failed read of %s is an error, not 'none'",
+    async (table) => {
+      const real = globalThis.fetch;
+      vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+        new URL(input instanceof Request ? input.url : input).pathname.endsWith(`/${table}`)
+          ? Promise.resolve(Response.json({ message: "down" }, { status: 500 }))
+          : real(input, init),
+      );
+      try {
+        for (const ctx of [{}, { orgId: group }, { brandId: bloom }]) {
+          const work = runAsMobile({ token: owner.token, ...ctx }, () => getCurrentTenant());
+          await expect(work).rejects.toThrow(/lookup failed/);
+        }
+      } finally {
+        vi.stubGlobal("fetch", real);
+      }
+    },
+  );
 
   it("a brand our team closed goes to /brands/closed, as on the website", async () => {
     const work = runAsMobile({ token: owner.token, brandId: closedBrand }, () =>
       getCurrentTenant(),
     );
     expect(await redirectOf(work)).toBe("/brands/closed");
+    const org = runAsMobile({ token: owner.token, brandId: closedBrand }, () => openBrandOrgId());
+    expect(await redirectOf(org)).toBe("/brands/closed");
+  });
+
+  it("an organization the work opens replaces the brand the app named", async () => {
+    await runAsMobile({ token: owner.token, brandId: bloom }, async () => {
+      await setOrgCookie(group);
+      expect((await getCurrentTenant()).id).toBe(roastery);
+    });
   });
 
   it("a brand the work opens is open for the rest of that work, with no cookie written", async () => {
@@ -350,6 +388,12 @@ describe("outside a phone request nothing changes", () => {
     browser.cookies.set("waggle_brand", bloom);
     expect((await getCurrentUser()).id).toBe(owner.id);
     expect((await getCurrentTenant()).id).toBe(bloom);
+
+    // A choice that isn't theirs: the first brand, as before.
+    browser.cookies.set("waggle_brand", strangerBrand);
+    browser.cookies.set("waggle_org", strangerBrand);
+    expect((await getCurrentTenant()).id).toBe(harbour);
+    expect((await getOpenOrg())?.personal).toBe(true);
 
     // The phone's token wins over a browser session on the same request.
     const phone = await runAsMobile({ token: stranger.token }, () => getCurrentUser());

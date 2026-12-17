@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { brandInitials, brandTint, pickBrand, pickOpenBrand, sectionPath } from "./brand-pick";
+import {
+  brandInitials,
+  brandTint,
+  pickBrand,
+  pickNamedBrand,
+  pickOpenBrand,
+  sectionPath,
+} from "./brand-pick";
 
 describe("pickBrand", () => {
   const brands = [{ id: "a" }, { id: "b" }];
@@ -40,6 +47,37 @@ describe("pickOpenBrand", () => {
       brand: null,
       emptyOrgId: null,
     });
+  });
+});
+
+describe("pickNamedBrand", () => {
+  const brands = [
+    { id: "a", organization_id: "o1" },
+    { id: "b", organization_id: "o1" },
+    { id: "c", organization_id: "o2" },
+  ];
+  const orgs = ["o1", "o2", "o3"];
+  it("opens the one named, or the first where none is named", () => {
+    expect(pickNamedBrand(brands, orgs, "c", undefined)).toEqual({ brand: brands[2] });
+    expect(pickNamedBrand(brands, orgs, "b", "o1")).toEqual({ brand: brands[1] });
+    expect(pickNamedBrand(brands, orgs, undefined, "o2")).toEqual({ brand: brands[2] });
+    expect(pickNamedBrand(brands, orgs, undefined, undefined)).toEqual({ brand: brands[0] });
+  });
+  it("opens an organization with no brands empty", () => {
+    expect(pickNamedBrand(brands, orgs, undefined, "o3")).toEqual({
+      brand: null,
+      emptyOrgId: "o3",
+    });
+  });
+  it.each([
+    ["gone", undefined],
+    ["gone", "o1"],
+    ["a", "o2"],
+    ["a", "o3"],
+    ["a", "someone-elses"],
+    [undefined, "someone-elses"],
+  ])("never another one: brand %s, organization %s", (brand, org) => {
+    expect(pickNamedBrand(brands, orgs, brand, org)).toBeNull();
   });
 });
 

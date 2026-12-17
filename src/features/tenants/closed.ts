@@ -1,4 +1,6 @@
 import "server-only";
+import { redirect } from "next/navigation";
+import { BrandUnavailable } from "@/lib/mobile/context";
 import { getServiceClient } from "@/lib/supabase/service";
 
 // T21: an owner's brand that our team offboarded. RLS hides it from the owner (it is gone from
@@ -35,4 +37,15 @@ export async function closedBrandFor(
     )
     .sort((a, b) => b.offboardedAt.localeCompare(a.offboardedAt));
   return brands.find((b) => b.id === preferId) ?? brands[0] ?? null;
+}
+
+/**
+ * The phone app named an organization or brand that can't open: "this brand was closed" when the
+ * brand is one of this login's that our team closed, else BrandUnavailable. Someone else's brand
+ * and one that doesn't exist get the same answer.
+ */
+export async function refuseNamedBrand(userId: string, brandId?: string): Promise<never> {
+  const closed = brandId ? await closedBrandFor(userId, brandId) : null;
+  if (closed && closed.id === brandId) redirect("/brands/closed");
+  throw new BrandUnavailable();
 }

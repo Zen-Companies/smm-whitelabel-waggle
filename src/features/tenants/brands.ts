@@ -10,7 +10,7 @@ import {
 import { mobileContext } from "@/lib/mobile/context";
 import { pictureUrl } from "@/lib/pictures";
 import { requireBeta } from "@/features/beta";
-import { createServerSupabase } from "@/lib/supabase/server";
+import { createServerSupabase, getCurrentUser } from "@/lib/supabase/server";
 import { brandPicturePath } from "./brand-picture";
 import {
   BRAND_COOKIE,
@@ -20,6 +20,7 @@ import {
   sectionPath,
   type BRAND_TINTS,
 } from "./brand-pick";
+import { refuseNamedBrand } from "./closed";
 
 export interface BrandSummary {
   id: string;
@@ -111,8 +112,9 @@ export async function openBrand(tenantId: string): Promise<boolean> {
     .eq("id", tenantId)
     .maybeSingle();
   if (!data) return false;
-  await setBrandCookie(tenantId);
+  // The organization first: on the phone, opening one closes the brand open before (setOrgCookie).
   if (data.organization_id) await setOrgCookie(data.organization_id);
+  await setBrandCookie(tenantId);
   return true;
 }
 
@@ -125,13 +127,14 @@ export async function openCheckedBrand(
   tenantId: string,
   organizationId: string | null,
 ): Promise<void> {
-  await setBrandCookie(tenantId);
   if (organizationId) await setOrgCookie(organizationId);
+  await setBrandCookie(tenantId);
 }
 
 /**
  * The organization the user is working in (T54), also on pages without an open brand
- * (/welcome): the organization cookie's, else the open brand's, else their personal one.
+ * (/welcome): the organization cookie's, else the open brand's, else their personal one. The phone
+ * app gets the one it named (or its brand's) or is refused, never another.
  */
 export async function getOpenOrg(): Promise<OrgSummary | null> {
   await requireBeta();
@@ -143,14 +146,22 @@ export async function getOpenOrg(): Promise<OrgSummary | null> {
   let brandOrg: string | null = null;
   if (!orgs.some((o) => o.id === orgCookie) && brandCookie) {
     const supabase = await createServerSupabase();
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("tenants")
       .select("organization_id")
       .eq("id", brandCookie)
       .maybeSingle();
+    if (error && mobileContext()) throw new Error(`brand lookup failed: ${error.message}`);
     brandOrg = data?.organization_id ?? null;
   }
-  return chooseOpenOrg(orgs, orgCookie, brandOrg);
+  const open = chooseOpenOrg(orgs, orgCookie, brandOrg);
+  if (mobileContext() && (orgCookie || brandCookie)) {
+    if (!open || open.id !== (orgCookie ?? brandOrg)) {
+      const { id } = await getCurrentUser();
+      return refuseNamedBrand(id, brandCookie);
+    }
+  }
+  return open;
 }
 
 const ITEM_PATH = /^\/inbox\/items\/[0-9a-f-]{36}$/;

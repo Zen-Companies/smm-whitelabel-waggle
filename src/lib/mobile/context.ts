@@ -10,6 +10,14 @@ export interface MobileContext {
   brandId?: string;
 }
 
+/** The organization or brand the app named isn't open to this login: the endpoint answers 403. */
+export class BrandUnavailable extends Error {
+  constructor() {
+    super("the organization or brand the app has open isn't available to this login");
+    this.name = "BrandUnavailable";
+  }
+}
+
 const storage = new AsyncLocalStorage<MobileContext>();
 
 /**
