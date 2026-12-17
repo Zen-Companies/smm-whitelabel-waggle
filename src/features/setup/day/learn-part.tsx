@@ -127,7 +127,8 @@ export function LearnPart({
   const ask = reading ? null : snap.conflicts[0];
   return (
     <section className="flex flex-col gap-4">
-      <span className="self-center">
+      {/* Flex: the bee's box only keeps its size as a flex child (QA, 17 Dec: it sat on the title). */}
+      <span className="flex self-center">
         <BeeLoading />
       </span>
       <Title center>{knowTitle(snap.name)}</Title>

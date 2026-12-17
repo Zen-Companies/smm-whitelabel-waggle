@@ -5,7 +5,7 @@ import { after } from "next/server";
 import { z } from "zod";
 import { saveAnswer } from "@/features/knowledge-base";
 import { POST_TEXT_MAX } from "@/features/publishing";
-import { getTenantFor } from "@/features/tenants";
+import { getTenantFor, openBrandOrgId } from "@/features/tenants";
 import { writeAudit } from "@/lib/audit";
 import { getMailer } from "@/lib/email/mailer";
 import { markFactChecked } from "@/lib/facts";
@@ -57,13 +57,18 @@ const HOUR_MS = 60 * 60_000;
 type Failed = { ok: false; reason: "failed" };
 const FAILED: Failed = { ok: false, reason: "failed" };
 
-const open = () => getTenantFor("brand.settings");
+const tenantNow = () => getTenantFor("brand.settings");
+/**
+ * The open business, or null when there's none yet: nothing readable was added so far (QA, 17 Dec:
+ * a bad first link sent the owner to Connect, because the tenant lookup redirects without one).
+ */
+const open = async () => ((await openBrandOrgId()) ? tenantNow() : null);
 type Tenant = NonNullable<Awaited<ReturnType<typeof open>>>;
 
 /** The open business, made quietly (no profile on our social layer) if there's none yet. */
 async function openOrMake() {
   await makeBrandForTry();
-  return open();
+  return tenantNow();
 }
 
 const step = (

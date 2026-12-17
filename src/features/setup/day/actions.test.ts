@@ -9,7 +9,8 @@ const makeBrandForTry = vi.fn(async () => {});
 vi.mock("../actions", () => ({ makeBrandForTry }));
 const tenant = { id: "t1", userId: "u1", organizationId: "o1", name: "My business", role: "owner" };
 const getTenantFor = vi.fn(async (): Promise<typeof tenant | null> => tenant);
-vi.mock("@/features/tenants", () => ({ getTenantFor }));
+const openBrandOrgId = vi.fn(async (): Promise<string | null> => "o1");
+vi.mock("@/features/tenants", () => ({ getTenantFor, openBrandOrgId }));
 const saveAnswer = vi.fn(async () => ({ ok: true, id: "k9" }));
 vi.mock("@/features/knowledge-base", () => ({ saveAnswer }));
 vi.mock("@/features/publishing", () => ({ POST_TEXT_MAX: 2200 }));
@@ -169,6 +170,15 @@ describe("Add: a link or a few words", () => {
       kind: "words",
       items: 1,
     });
+  });
+});
+
+describe("nothing readable added yet (QA, 17 Dec)", () => {
+  it("a bad first link leaves no business; how it's going is null, never the lookup that redirects", async () => {
+    openBrandOrgId.mockResolvedValueOnce(null);
+    getTenantFor.mockClear();
+    expect(await a.loadDay()).toBeNull();
+    expect(getTenantFor).not.toHaveBeenCalled();
   });
 });
 
