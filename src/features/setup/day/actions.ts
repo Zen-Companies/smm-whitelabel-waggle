@@ -320,9 +320,13 @@ export async function fixFinding(input: unknown): Promise<{ ok: boolean }> {
     if (ref === "name" || ref === "tone") {
       const things = await loadThings(db, tenant.id);
       for (const t of things.filter((x) => x.found[ref])) {
+        const said = value.slice(0, 120) || null;
         const { error } = await db
           .from("day_things")
-          .update({ found: { ...t.found, [ref]: value.slice(0, 120) || null } })
+          // How they talk, in their own words, is also how the writer writes.
+          .update({
+            found: { ...t.found, [ref]: said, ...(ref === "tone" ? { style: said } : {}) },
+          })
           .eq("id", t.id);
         if (error) throw new Error(`day: fixing failed: ${error.message}`);
       }
@@ -414,7 +418,9 @@ export async function startDay(input: unknown): Promise<StartDayResult> {
     const now = await loadSnapshot(db, tenant.id);
     if (now.things.some(isBusy)) return { ok: false, reason: "reading" };
     if (now.conflicts.length) return { ok: false, reason: "conflict" };
-    if (now.day && !now.day.stale && now.day.lines.length) return { ok: true, day: now };
+    if (now.day && !now.day.stale && now.day.lines.some((l) => l.state !== "failed")) {
+      return { ok: true, day: now };
+    }
     if (!now.things.some((t) => t.state === "read")) return { ok: false, reason: "thin" };
     const today = await countSteps(db, { userId: tenant.userId, step: "day_written", ms: DAY_MS });
     if (today >= DAYS_PER_DAY) return { ok: false, reason: "limit" };
@@ -590,7 +596,7 @@ export async function teachLine(input: unknown): Promise<{ ok: boolean }> {
   const { answer } = parsed.data;
   try {
     const line = await loadLine(db, tenant.id, parsed.data.id);
-    if (!line?.needs_owner) return { ok: false };
+    if (!line || (!line.needs_owner && !line.check_first)) return { ok: false };
     const before = await loadDayFacts(db, tenant.id);
     const same = before.find((f) => !f.thingId && titleKey(f.title) === titleKey(line.question));
     const saved = await saveAnswer(db, {
@@ -613,14 +619,20 @@ export async function teachLine(input: unknown): Promise<{ ok: boolean }> {
           { db, llm },
           { tenantId: tenant.id, channel: "message", question: line.question, facts, things },
         );
-        reply = a.reply;
+        reply = a.held ? null : a.reply;
       }
     } catch (e) {
       report(e, tenant.id, "day_teach_reply");
     }
     const { error } = await db
       .from("day_lines")
-      .update({ reply: reply ?? answer, kb_entry_id: saved.id, state: "ready" })
+      .update({
+        reply: reply ?? answer,
+        kb_entry_id: saved.id,
+        state: "ready",
+        needs_owner: true,
+        check_first: false,
+      })
       .eq("id", line.id)
       .eq("tenant_id", tenant.id);
     if (error) throw new Error(`day: saving the reply failed: ${error.message}`);

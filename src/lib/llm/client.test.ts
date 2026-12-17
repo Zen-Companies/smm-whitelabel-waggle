@@ -258,6 +258,17 @@ describe("createLlmClient.generateObject purpose demo (Try it first, 15 Dec)", (
     ).toBe(true);
   });
 
+  it("effort low turns the thinking down; without it nothing is said about it", async () => {
+    const { fetchMock, models } = fakeOpenRouter(() => errorResponse(400), setupConfig);
+    const llm = createLlmClient({ models, usage: memoryUsage() });
+    const input = { ...call, purpose: "draft" as const, schema, system: "s", prompt: "p" };
+    await expect(llm.generateObject({ ...input, effort: "low" })).rejects.toThrow();
+    await expect(llm.generateObject(input)).rejects.toThrow();
+    const body = (i: number) => JSON.parse(String(fetchMock.mock.calls[i][1]?.body));
+    expect(body(0).reasoning).toEqual({ effort: "low" });
+    expect(body(1)).not.toHaveProperty("reasoning");
+  });
+
   it("sends a PDF as a file part next to the text, and never falls back with one", async () => {
     const { fetchMock, models } = fakeOpenRouter(() => errorResponse(400), setupConfig);
     const llm = createLlmClient({ models, usage: memoryUsage() });

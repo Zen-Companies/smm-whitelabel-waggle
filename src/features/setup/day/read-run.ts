@@ -5,9 +5,10 @@ import type { LlmClient } from "@/lib/llm";
 import type { Json } from "@/lib/supabase/database.types";
 import type { ServiceClient } from "@/lib/supabase/service";
 import { readSite, type FetchDeps } from "@/lib/web-read";
-import { STUCK_MS, type ThingKind } from "./day";
+import { STUCK_MS, type FoundWords, type ThingKind } from "./day";
 import { deleteFiles, readFile } from "./files";
 import { copyPdf, copyPhoto, READ_PROMPT_VERSION, readFacts, type Copied } from "./reader";
+import { readVoice } from "./writer";
 
 // Your day with Waggle (approved 17 Dec): one thing read, start to finish, after the owner added it
 // (the answer to their tap has gone already; the screen asks how it's going). Its facts are saved
@@ -45,9 +46,13 @@ async function getText(deps: ReadDeps, llm: LlmClient, thing: ThingToRead): Prom
   const { db } = deps;
   if (thing.kind === "words") return { text: thing.source ?? "", work: [], readable: true };
   if (thing.kind === "link") {
-    const site = await readSite(deps.fetch, thing.source ?? "", {
-      signal: AbortSignal.timeout(SITE_BUDGET_MS),
-    });
+    const open = () =>
+      readSite(deps.fetch, thing.source ?? "", { signal: AbortSignal.timeout(SITE_BUDGET_MS) });
+    let site = await open();
+    // A slow site often answers the second time. One that says no isn't asked again.
+    if (!site.pages.length && site.failed !== "robots" && site.failed !== "social") {
+      site = await open();
+    }
     const text = site.pages
       .map((p) => [p.title, p.text].filter(Boolean).join("\n"))
       .join("\n\n")
@@ -83,6 +88,20 @@ async function getText(deps: ReadDeps, llm: LlmClient, thing: ThingToRead): Prom
   return { text: lists.join("\n"), work, readable: lists.length > 0 || work.length > 0 };
 }
 
+/** How they write, from their own website or words only. Not knowing it loses nothing else. */
+async function voiceOf(llm: LlmClient, thing: ThingToRead, text: string): Promise<FoundWords> {
+  if (thing.kind !== "link" && thing.kind !== "words") return {};
+  try {
+    const v = await readVoice({ llm }, { tenantId: thing.tenantId, text });
+    return { tone: v.label, style: v.tone, language: v.language };
+  } catch (e) {
+    Sentry.captureException(e, {
+      extra: { tenantId: thing.tenantId, dayThingId: thing.id, step: "day_voice" },
+    });
+    return {};
+  }
+}
+
 export async function readThing(deps: ReadDeps, thing: ThingToRead): Promise<void> {
   const { db, llm } = deps;
   let state: "read" | "failed" = "failed";
@@ -94,7 +113,10 @@ export async function readThing(deps: ReadDeps, thing: ThingToRead): Promise<voi
     if (llm && got?.readable) {
       keep = got.work;
       if (got.text) {
-        const read = await readFacts(llm, { tenantId: thing.tenantId, text: got.text });
+        const [read, voice] = await Promise.all([
+          readFacts(llm, { tenantId: thing.tenantId, text: got.text }),
+          voiceOf(llm, thing, got.text),
+        ]);
         // The owner's own words always count, even when no fact could be picked from them.
         const facts =
           read.facts.length || thing.kind !== "words"
@@ -122,7 +144,8 @@ export async function readThing(deps: ReadDeps, thing: ThingToRead): Promise<voi
           }
           saved = data?.length ?? 0;
         }
-        found = read.found as Json;
+        found = { ...read.found, ...voice } as Json;
+        // A website with almost no text gives no facts: it couldn't be read (3b).
         state = saved || keep.length ? "read" : "failed";
       } else state = "read";
     }

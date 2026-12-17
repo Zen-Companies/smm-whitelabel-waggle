@@ -38,6 +38,11 @@ export interface GenerateObjectInput<T> extends LlmCallContext {
    */
   file?: { data: string; mediaType: "application/pdf"; filename: string };
   /**
+   * Turns the model's hidden thinking down (OpenRouter `reasoning.effort`). Unset: the model's own
+   * default. Only where a test showed the answer stays as good (Your day with Waggle, 17 Dec).
+   */
+  effort?: "low";
+  /**
    * LLM_MODE=mock only: a deterministic answer for this call (checked against `schema`), so a
    * flow can be tried locally and in tests. The real client never reads it.
    */
@@ -109,6 +114,9 @@ export function createLlmClient(deps: { models: ResolvedModels; usage: UsageReco
       ...content,
       output: Output.object({ schema: input.schema }),
       abortSignal: input.signal,
+      ...(input.effort
+        ? { providerOptions: { openrouter: { reasoning: { effort: input.effort } } } }
+        : {}),
     });
     const model = result.response.modelId || resolved.id;
     await usage.record({

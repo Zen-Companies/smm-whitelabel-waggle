@@ -137,8 +137,11 @@ export const thingName = (t: { kind: ThingKind; label: string }) =>
 export interface FoundWords {
   name?: string | null;
   place?: string | null;
-  /** How the business writes: "warm and short". */
+  /** How the business writes, as the screen says it: "warm and short". */
   tone?: string | null;
+  /** The same for the writer: style notes, never facts, and the language they write in. */
+  style?: string | null;
+  language?: string | null;
   /** What its prices are for: "cakes". */
   priced?: string | null;
 }
@@ -409,6 +412,8 @@ export interface LineView {
   state: "waiting" | "writing" | "ready" | "failed";
   /** The facts don't answer it. */
   needsOwner: boolean;
+  /** Answered, but the engine wants the owner to look first: never answered "on its own". */
+  checkFirst: boolean;
   /** What the owner told Waggle for it, once they did. */
   told: string | null;
   sent: boolean;
@@ -428,6 +433,13 @@ export function lineHeading(
   if (line.slot === "night") return "Message, while you slept";
   return line.slot === "morning" ? "Message from Ana" : "Message";
 }
+
+/**
+ * Pure: the line as it shows when Waggle would reply on its own (4c): one the engine wants the owner
+ * to check isn't answered, it needs them.
+ */
+export const onItsOwnLine = (l: LineView): LineView =>
+  l.checkFirst ? { ...l, needsOwner: true, reply: null } : l;
 
 /** Pure: the symbols of money in a text that none of its sources has (rule 8). */
 export function addedCurrency(text: string, sources: readonly string[]): boolean {

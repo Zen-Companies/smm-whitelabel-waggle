@@ -8,7 +8,6 @@ const text = "Sweet Bee Cakes, Austin\nBirthday cake: from $45\nOrder 3 days ahe
 const none = {
   businessName: null,
   place: null,
-  tone: null,
   priced: null,
   prices: [],
   hours: null,
@@ -29,7 +28,6 @@ describe("groundedFacts (rule 8: nothing the text doesn't say)", () => {
         ...none,
         businessName: "Sweet Bee Cakes",
         place: "Austin",
-        tone: "warm and short",
         priced: "cakes",
         prices: [{ item: "Birthday cake", price: "from $45", quote: "Birthday cake: from $45" }],
         facts: [
@@ -41,7 +39,6 @@ describe("groundedFacts (rule 8: nothing the text doesn't say)", () => {
     expect(r.found).toEqual({
       name: "Sweet Bee Cakes",
       place: "Austin",
-      tone: "warm and short",
       priced: "cakes",
     });
     expect(r.facts).toEqual([
@@ -67,7 +64,7 @@ describe("groundedFacts (rule 8: nothing the text doesn't say)", () => {
       },
       text,
     );
-    expect(r).toEqual({ found: { name: null, place: null, tone: null, priced: null }, facts: [] });
+    expect(r).toEqual({ found: { name: null, place: null, priced: null }, facts: [] });
   });
 
   it("a currency sign is never added to a bare number", () => {

@@ -97,7 +97,6 @@ const quoted = z.string().min(1).max(400);
 export const factsSchema = z.object({
   businessName: z.string().max(120).nullable(),
   place: z.string().max(80).nullable(),
-  tone: z.string().max(60).nullable(),
   priced: z.string().max(40).nullable(),
   prices: z
     .array(
@@ -127,7 +126,6 @@ const FACTS_SYSTEM = `You turn what a business owner shared about their business
 Give, only when the text says it:
 - "businessName" and "place" (the town or area), exactly as written.
 - "priced": what its prices are for, in one or two words, plural ("cakes"). Null without prices.
-- "tone": how the business writes to people, in two or three plain words ("warm and short"). Null when there's too little text to tell.
 - "prices": up to 60 items, each with its price exactly as written. Never add a currency sign that isn't there.
 - "hours": the opening hours as stated.
 - "facts": up to 15 other things a customer may ask about (ordering, pickup or delivery, what they do and don't do, address, contact), each with a short title and its content in the owner's own words and language, as short as they can be ("Order 3 days ahead", "Pickup only").
@@ -146,7 +144,6 @@ export function mockFacts(text: string): ReadFacts {
   return {
     businessName: null,
     place: null,
-    tone: null,
     priced: null,
     prices: prices.slice(0, 60),
     hours: null,
@@ -214,9 +211,8 @@ export function groundedFacts(read: ReadFacts, text: string): { found: FoundWord
   };
   return {
     found: {
-      name: read.businessName && inText(read.businessName) ? read.businessName.trim() : null,
+      name: read.businessName && inText(read.businessName) ? read.businessName.replace(/\s+/g, " ").trim() : null,
       place: read.place && inText(read.place) ? read.place.trim() : null,
-      tone: say(read.tone),
       priced: prices.length ? say(read.priced) : null,
     },
     facts,

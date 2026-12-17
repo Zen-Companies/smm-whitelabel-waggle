@@ -1064,6 +1064,7 @@ export type Database = {
           approved_at: string | null
           attempts: number
           channel: string
+          check_first: boolean
           created_at: string
           id: string
           kb_entry_id: string | null
@@ -1082,6 +1083,7 @@ export type Database = {
           approved_at?: string | null
           attempts?: number
           channel: string
+          check_first?: boolean
           created_at?: string
           id?: string
           kb_entry_id?: string | null
@@ -1099,6 +1101,7 @@ export type Database = {
           approved_at?: string | null
           attempts?: number
           channel?: string
+          check_first?: boolean
           created_at?: string
           id?: string
           kb_entry_id?: string | null

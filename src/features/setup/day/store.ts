@@ -60,6 +60,13 @@ const foundSchema = z.object({
   name: z.string().nullish().catch(null),
   place: z.string().nullish().catch(null),
   tone: z.string().nullish().catch(null),
+  style: z.string().max(400).nullish().catch(null),
+  // It goes into a prompt as a word: a language's name and nothing else.
+  language: z
+    .string()
+    .regex(/^[\p{L}][\p{L} ()-]{1,39}$/u)
+    .nullish()
+    .catch(null),
   priced: z.string().nullish().catch(null),
 });
 export const foundOf = (json: unknown): FoundWords => {
@@ -124,6 +131,7 @@ export interface LineRow {
   state: LineView["state"];
   attempts: number;
   needs_owner: boolean;
+  check_first: boolean;
   kb_entry_id: string | null;
   sent_at: string | null;
   approved_at: string | null;
@@ -131,7 +139,7 @@ export interface LineRow {
   updated_at: string;
 }
 export const LINE_COLUMNS =
-  "id, slot, channel, question, reply, state, attempts, needs_owner, kb_entry_id, sent_at, approved_at, photo_path, updated_at";
+  "id, slot, channel, question, reply, state, attempts, needs_owner, check_first, kb_entry_id, sent_at, approved_at, photo_path, updated_at";
 
 export async function loadLine(
   db: ServiceClient,
@@ -192,6 +200,7 @@ export async function loadSnapshot(db: ServiceClient, tenantId: string): Promise
             reply: l.reply,
             state: l.state,
             needsOwner: l.needs_owner,
+            checkFirst: l.check_first,
             told: facts.find((f) => f.id === l.kb_entry_id)?.content ?? null,
             sent: !!l.sent_at,
             approved: !!l.approved_at,

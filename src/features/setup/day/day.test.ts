@@ -8,6 +8,7 @@ import {
   knowTitle,
   lineHeading,
   linesOf,
+  onItsOwnLine,
   rememberLine,
   settleConflict,
   shownLines,
@@ -228,6 +229,11 @@ describe("words", () => {
   it("a currency the owner never gave is caught", () => {
     expect(addedCurrency("From $45", ["Cakes from 45"])).toBe(true);
     expect(addedCurrency("From $45", ["Cakes from $45"])).toBe(false);
+  });
+  it("on its own, a reply the owner should check first isn't answered: it needs them", () => {
+    const line = { reply: "Yes!", needsOwner: false, checkFirst: true } as LineView;
+    expect(onItsOwnLine(line)).toMatchObject({ reply: null, needsOwner: true });
+    expect(onItsOwnLine({ ...line, checkFirst: false }).reply).toBe("Yes!");
   });
   it("a line that couldn't be written is left out", () => {
     const line = (state: LineView["state"]) => ({ state }) as LineView;

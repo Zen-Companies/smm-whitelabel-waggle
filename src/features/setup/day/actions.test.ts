@@ -83,6 +83,7 @@ const line = (over: Partial<LineView>): LineView => ({
   reply: "Yes!",
   state: "ready",
   needsOwner: false,
+  checkFirst: false,
   told: null,
   sent: false,
   approved: false,

@@ -5,9 +5,8 @@ import { inventedNumbers } from "@/features/publishing/client";
 import { writeAudit } from "@/lib/audit";
 import type { LlmClient } from "@/lib/llm";
 import type { ServiceClient } from "@/lib/supabase/service";
-import type { VoiceProfile } from "@/lib/voice/profile";
-import { writeFirstPost } from "../first-post-run";
-import type { ChatTurn } from "../try-first";
+import { factUsed } from "@/lib/facts";
+import { CHECK_WITH_OWNER, type ChatTurn } from "../try-first";
 import {
   addedCurrency,
   businessNameOf,
@@ -18,11 +17,11 @@ import {
   type ThingFacts,
 } from "./day";
 import { loadDayFacts, loadLine, loadThings, type LineRow } from "./store";
-import { DAY_PROMPT_VERSION, planDay } from "./writer";
+import { DAY_PROMPT_VERSION, planDay, writeDayPost, type DayVoice } from "./writer";
 
 // Your day with Waggle (approved 17 Dec): the day, written. The questions come from planDay
-// (writer.ts), every answer from the real reply engine on the owner's facts only, the post from the
-// first-post writer. Nothing here sends anything to anyone.
+// and the post from writeDayPost (writer.ts), every answer from the real reply engine on the owner's
+// facts only. Nothing here sends anything to anyone.
 
 interface Deps {
   db: ServiceClient;
@@ -33,16 +32,16 @@ interface Who {
   userId: string;
 }
 
-/** No platform is known yet: short enough for nearly all of them. */
-const POST_MAX = 500;
-
 const nameFor = (things: readonly ThingFacts[]) => businessNameOf(things) ?? "the business";
 
-/** How they write, for the style of a reply only (never facts). */
-const voiceFor = (things: readonly ThingFacts[]): VoiceProfile | null => {
-  const tone = things.map((t) => t.found.tone).find(Boolean);
-  return tone ? { tone, examples: [] } : null;
-};
+/** How they write and in what language, for the style only (never facts). */
+function voiceFor(things: readonly ThingFacts[]): DayVoice | null {
+  const v = things.map((t) => t.found).find((f) => f.style);
+  if (!v?.style) return null;
+  return { label: v.tone ?? "", tone: v.style, language: v.language ?? "" };
+}
+/** The writer takes no language rather than an empty one: then it's the facts' own. */
+const forWriter = (v: DayVoice | null) => (v?.language ? v : null);
 
 const factsKey = (facts: readonly FactRow[]) =>
   JSON.stringify(facts.map((f) => [f.id, f.title, f.content]));
@@ -57,15 +56,20 @@ export async function planNewDay(deps: Deps, who: Who, weekday: number): Promise
   const read = things.filter((t) => t.state === "read");
   if (!facts.some((f) => f.thingId)) return { ok: false, reason: "thin" };
   const photo = read.flatMap((t) => t.workPaths)[0] ?? null;
-  const plan = await planDay(
-    { llm },
-    {
-      tenantId,
-      businessName: nameFor(read),
-      facts: facts.map((f) => ({ title: f.title, content: f.content })),
-      hasWorkPhoto: !!photo,
-    },
-  );
+  const ask = () =>
+    planDay(
+      { llm },
+      {
+        tenantId,
+        businessName: nameFor(read),
+        facts: facts.map((f) => ({ title: f.title, content: f.content })),
+        hasWorkPhoto: !!photo,
+        voice: forWriter(voiceFor(read)),
+      },
+    );
+  let plan = await ask();
+  // Every question leaned on something that isn't in the facts: once more, never a blank day.
+  if (!plan.questions.length) plan = await ask();
   const lines = linesOf(plan);
   if (!lines.length) return { ok: false, reason: "thin" };
   // Fixed or added while it was planned: this one is already old.
@@ -99,11 +103,16 @@ export async function planNewDay(deps: Deps, who: Who, weekday: number): Promise
   return { ok: true };
 }
 
-export type Answer = { reply: string; needsOwner: false } | { reply: null; needsOwner: true };
+export type Answer =
+  | { reply: string; needsOwner: false; checkFirst: boolean; held: boolean }
+  | { reply: null; needsOwner: true; checkFirst: false; held: false };
+const NEEDS_OWNER: Answer = { reply: null, needsOwner: true, checkFirst: false, held: false };
 
 /**
  * One customer question, answered by the real reply engine from these facts only. Anything the
- * facts don't cover, and any price or currency they don't have, is the owner's to answer.
+ * facts don't cover, and any price or currency they don't have, is the owner's to answer. When the
+ * engine wants the owner to look first but did answer from a fact, the answer still shows, marked
+ * `checkFirst`. `held`: the words were ours leaking, so the owner-check line stands in.
  */
 export async function answerFrom(
   deps: Deps,
@@ -118,6 +127,7 @@ export async function answerFrom(
   },
 ): Promise<Answer> {
   const { facts } = input;
+  const voice = voiceFor(input.things);
   const draft = await generateDraft(deps, {
     tenantId: input.tenantId,
     businessName: nameFor(input.things),
@@ -125,18 +135,28 @@ export async function answerFrom(
     category: "faq",
     text: input.question,
     facts: facts.map((f) => ({ id: f.id, title: f.title, content: f.content, similarity: 1 })),
-    voice: voiceFor(input.things),
+    voice: voice ? { tone: voice.tone, examples: [] } : null,
     signal: () => AbortSignal.timeout(30_000),
     ...(input.history?.length ? { history: input.history } : {}),
   });
   const reply = draft.result.reply.trim();
   const sources = facts.map((f) => `${f.title} ${f.content}`);
-  const safe =
-    !draft.needsHuman &&
-    !!reply &&
-    !inventedNumbers(reply, sources).length &&
-    !addedCurrency(reply, sources);
-  return safe ? { reply, needsOwner: false } : { reply: null, needsOwner: true };
+  if (/business\s+info/i.test(reply)) {
+    return { reply: CHECK_WITH_OWNER, needsOwner: false, checkFirst: true, held: true };
+  }
+  if (
+    !reply ||
+    draft.issues.length ||
+    inventedNumbers(reply, sources).length ||
+    addedCurrency(reply, sources)
+  ) {
+    return NEEDS_OWNER;
+  }
+  if (!draft.needsHuman) return { reply, needsOwner: false, checkFirst: false, held: false };
+  // "Let me check" isn't an answer; one that says something from the facts is.
+  return facts.some((f) => factUsed(reply, f))
+    ? { reply, needsOwner: false, checkFirst: true, held: false }
+    : NEEDS_OWNER;
 }
 
 /** Takes a line to write, once: null when it's done, being written, or tried enough. */
@@ -168,33 +188,49 @@ export async function claimLine(
 export async function writeLine(deps: Deps, who: Who, line: LineRow): Promise<void> {
   const { db, llm } = deps;
   const { tenantId } = who;
+  const again = line.attempts >= LINE_TRIES ? "failed" : "waiting";
   try {
     const [things, facts] = await Promise.all([
       loadThings(db, tenantId),
       loadDayFacts(db, tenantId),
     ]);
     const read = things.filter((t) => t.state === "read");
-    let done: { reply: string | null; needs_owner: boolean };
+    let done: { reply: string | null; needs_owner: boolean; check_first: boolean };
     if (line.channel === "post") {
-      const result = await writeFirstPost(
-        { db, llm },
+      const result = await writeDayPost(
+        { llm },
         {
           tenantId,
-          actor: who.userId,
           businessName: nameFor(read),
-          tag: "brand",
-          mode: "write",
+          facts: facts.map((f) => ({ title: f.title, content: f.content })),
           idea: line.question,
-          current: "",
-          hasPhoto: !!line.photo_path,
-          facts: facts.slice(0, 20).map((f) => ({ label: f.title, value: f.content.slice(0, 600) })),
-          maxLength: POST_MAX,
+          voice: forWriter(voiceFor(read)),
         },
       );
-      if (!result.ok) throw new Error(`day post: ${result.reason}`);
       const sources = [line.question, ...facts.map((f) => f.content)];
-      if (addedCurrency(result.text, sources)) throw new Error("day post: currency added");
-      done = { reply: result.text, needs_owner: false };
+      const refused = !result.ok
+        ? result.reason
+        : addedCurrency(result.text, sources)
+          ? "currency"
+          : null;
+      await writeAudit(db, {
+        tenantId,
+        action: "first_post_written",
+        actor: who.userId,
+        details: {
+          version: DAY_PROMPT_VERSION,
+          from: "day",
+          photo: !!line.photo_path,
+          facts: facts.length,
+          ...(refused ? { refused } : {}),
+        },
+      });
+      if (!result.ok || refused) {
+        // Tried once more, then the day goes without a post.
+        await db.from("day_lines").update({ state: again }).eq("id", line.id);
+        return;
+      }
+      done = { reply: result.text, needs_owner: false, check_first: false };
     } else {
       const a = await answerFrom(deps, {
         tenantId,
@@ -203,7 +239,7 @@ export async function writeLine(deps: Deps, who: Who, line: LineRow): Promise<vo
         facts,
         things: read,
       });
-      done = { reply: a.reply, needs_owner: a.needsOwner };
+      done = { reply: a.reply, needs_owner: a.needsOwner, check_first: a.checkFirst };
     }
     const { error } = await db
       .from("day_lines")
@@ -212,9 +248,6 @@ export async function writeLine(deps: Deps, who: Who, line: LineRow): Promise<vo
     if (error) throw new Error(`day: saving a line failed: ${error.message}`);
   } catch (e) {
     Sentry.captureException(e, { extra: { tenantId, dayLineId: line.id, step: "day_line" } });
-    await db
-      .from("day_lines")
-      .update({ state: line.attempts >= LINE_TRIES ? "failed" : "waiting" })
-      .eq("id", line.id);
+    await db.from("day_lines").update({ state: again }).eq("id", line.id);
   }
 }

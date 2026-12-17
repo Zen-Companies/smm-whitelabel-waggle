@@ -23,7 +23,7 @@ const PNG = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0]);
 const PDF = new TextEncoder().encode("%PDF-1.4 fake");
 
 /** Answers each call by what it's for, like the real prompts would. */
-function fakeLlm(over: { photo?: "list" | "work"; reply?: string; fail?: boolean } = {}): LlmClient {
+function fakeLlm(over: { photo?: "list" | "work"; reply?: string; post?: string; fail?: boolean } = {}): LlmClient {
   return {
     async generateObject<T>(input: GenerateObjectInput<T>) {
       if (over.fail) throw new Error("AI down");
@@ -36,7 +36,9 @@ function fakeLlm(over: { photo?: "list" | "work"; reply?: string; fail?: boolean
         if (input.purpose === "draft") {
           return { reply: over.reply ?? "Cakes are $45!", needsHuman: false, reason: null, lead: null };
         }
-        if (input.purpose === "caption") return { post: "Cakes for $45. Pickup only." };
+        if (input.system.includes("one social media post")) {
+          return { post: over.post ?? "Cakes for $45. Pickup only." };
+        }
         return input.mock!();
       })();
       return { object: input.schema.parse(object), model: "fake" };
@@ -189,6 +191,46 @@ describe("reading what the owner shows", () => {
   });
 });
 
+describe("websites", () => {
+  const page = (body: string) => ({
+    "https://slow.example.com/": { body: `<html><body>${body}</body></html>` },
+  });
+  it("a slow one is tried once more, and how they write is kept with it", async () => {
+    const pages = mockFetchDeps({ pages: page("<p>Cake: $45</p><p>Pickup only</p>") });
+    let calls = 0;
+    const slow = {
+      ...pages,
+      resolve: async (host: string) => {
+        calls += 1;
+        if (calls <= 2) throw new Error("timed out");
+        return pages.resolve(host);
+      },
+    };
+    const id = await addThing("link", "slow.example.com");
+    await readThing(
+      { db, llm: fakeLlm(), fetch: slow },
+      { id, tenantId, actor: userId, kind: "link", source: "https://slow.example.com/", paths: [] },
+    );
+    const snap = await loadSnapshot(db, tenantId);
+    expect(snap.things[0]!.state).toBe("read");
+    expect(snap.findings.at(-1)).toMatchObject({ ref: "tone", rest: " warm and short" });
+    await db.from("day_things").delete().eq("id", id);
+  });
+  it("one with almost no text couldn't be read (3b), never an empty day", async () => {
+    const id = await addThing("link", "slow.example.com");
+    await readThing(
+      { db, llm: fakeLlm(), fetch: mockFetchDeps({ pages: page("") }) },
+      { id, tenantId, actor: userId, kind: "link", source: "https://slow.example.com/", paths: [] },
+    );
+    expect((await loadSnapshot(db, tenantId)).things[0]!.state).toBe("failed");
+    expect(await planNewDay({ db, llm: fakeLlm() }, { tenantId, userId }, 1)).toEqual({
+      ok: false,
+      reason: "thin",
+    });
+    await db.from("day_things").delete().eq("id", id);
+  });
+});
+
 describe("the day", () => {
   it("× takes exactly its own facts; the website stays", async () => {
     const site = await addThing("link", "sunny.example.com");
@@ -221,6 +263,11 @@ describe("the day", () => {
     };
     await write("morning", fakeLlm());
     await write("midday", fakeLlm({ reply: "Only $30 today!" }));
+    // A post with a price nobody gave is refused, then tried once more.
+    await write("afternoon", fakeLlm({ post: "Cakes for $9 today!" }));
+    expect(
+      (await loadSnapshot(db, tenantId)).day!.lines.find((l) => l.slot === "afternoon"),
+    ).toMatchObject({ state: "waiting", reply: null });
     await write("afternoon", fakeLlm());
     await write("night", fakeLlm({ fail: true }));
     day = (await loadSnapshot(db, tenantId)).day!;
