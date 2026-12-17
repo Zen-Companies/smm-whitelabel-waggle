@@ -5,7 +5,7 @@ import { NoObjectGeneratedError } from "ai";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { redraftAfterAnswerChange } from "@/features/catch-up";
-import { BRAND_NAME_MAX, getTenantFor, NOT_ALLOWED } from "@/features/tenants";
+import { getTenantFor, NOT_ALLOWED } from "@/features/tenants";
 import { writeAudit } from "@/lib/audit";
 import { BUSINESS_PROFILE_MAX } from "@/lib/classifier/business-context";
 import { markFactChecked } from "@/lib/facts";
@@ -14,17 +14,22 @@ import { asMessageData } from "@/lib/llm/prompt-data";
 import type { Json } from "@/lib/supabase/database.types";
 import { getServiceClient } from "@/lib/supabase/service";
 import { ASK_FIRST_LABELS, askFirstFloor, withAskFirstFloor } from "@/lib/ask-first";
-import { chatSavedOf, kindAnswer, MISSING_FIELDS, type ChatSaved } from "./chat";
+import {
+  chatAnswerSchema,
+  chatFactSchema,
+  chatHoursSchema,
+  entryIdSchema,
+  typedInputSchema,
+} from "./action-inputs";
+import { chatSavedOf, kindAnswer, type ChatSaved } from "./chat";
 import { chatLogSchema, kindChangedLine, nameSavedLine } from "./chat-log";
 import {
-  FACT_FIELDS,
   answerTurn,
   editorTurn,
   fieldValue,
   hoursTurn,
   knownFacts,
   looksSecret,
-  TYPED_MAX,
   typedOutputSchema,
   typedSystemPrompt,
   typedTurn,
@@ -32,54 +37,16 @@ import {
   type FactField,
   type TypedTurn,
 } from "./chat-fields";
-import { formatHours, openDaysSchema, weekOf } from "./chat-hours";
+import { formatHours, weekOf } from "./chat-hours";
 import { typingAllowed } from "./chat-limit";
 import { storeBusinessFact } from "./fact-store";
-import { BUSINESS_KINDS, CUSTOM_KIND_MAX, kindFromProfile, profileText } from "./starter";
+import { kindFromProfile, profileText } from "./starter";
 
 // Step 3 is a conversation with Waggle (board approved 23 Nov). Every action checks the role
 // first, writes with the service role after it, and audits what the owner did (rule 11). Ids and
 // choices only in audit rows and logs: never what the owner or a customer typed (rule 10).
 
-const KIND_KEYS = BUSINESS_KINDS.map((k) => k.key) as [string, ...string[]];
-
-/** The owner's bubble, kept as first answered. */
-const label = z.string().trim().max(1000).optional();
-
-const answerSchema = z.discriminatedUnion("step", [
-  z.object({
-    step: z.literal("name"),
-    name: z.string().trim().min(1).max(BRAND_NAME_MAX),
-    label,
-  }),
-  z.object({
-    step: z.literal("kind"),
-    kind: z.enum(KIND_KEYS),
-    words: z.string().trim().max(CUSTOM_KIND_MAX).optional(),
-    label,
-  }),
-  z.object({
-    step: z.literal("facts"),
-    checked: z.array(z.uuid()).max(20),
-    toAsk: z.array(z.enum(MISSING_FIELDS)).max(MISSING_FIELDS.length),
-    label,
-  }),
-  z.object({
-    step: z.literal("missing"),
-    field: z.enum(MISSING_FIELDS),
-    outcome: z.enum(["saved", "skipped"]),
-  }),
-  z.object({
-    step: z.literal("replies"),
-    replies: z.enum(["sent", "skipped", "none"]),
-    sent: z.number().int().min(0).max(1000),
-    label,
-  }),
-  z.object({ step: z.literal("needyou") }),
-  z.object({ step: z.literal("topics"), topics: z.array(z.string().max(80)).max(40), label }),
-  z.object({ step: z.literal("mode"), mode: z.enum(["approve", "auto"]), label }),
-]);
-export type ChatAnswer = z.input<typeof answerSchema>;
+export type ChatAnswer = z.input<typeof chatAnswerSchema>;
 
 async function loadSaved(tenantId: string): Promise<ChatSaved> {
   const { data } = await getServiceClient()
@@ -99,7 +66,7 @@ async function writeSaved(tenantId: string, saved: ChatSaved): Promise<boolean> 
 }
 
 /** Pure: the first answer's bubble kept (a later change shows at the bottom of the thread). */
-function keepLabel(saved: ChatSaved, a: z.infer<typeof answerSchema>): ChatSaved["labels"] {
+function keepLabel(saved: ChatSaved, a: z.infer<typeof chatAnswerSchema>): ChatSaved["labels"] {
   if (a.step === "missing" || a.step === "needyou" || !a.label) return saved.labels;
   if (saved.labels?.[a.step]) return saved.labels;
   return { ...saved.labels, [a.step]: a.label };
@@ -112,7 +79,7 @@ function keepLabel(saved: ChatSaved, a: z.infer<typeof answerSchema>): ChatSaved
 export async function saveChatAnswer(
   input: ChatAnswer,
 ): Promise<{ error?: string; line?: string; id?: string; value?: string }> {
-  const parsed = answerSchema.safeParse(input);
+  const parsed = chatAnswerSchema.safeParse(input);
   if (!parsed.success) return { error: "Something went wrong. Please reload." };
   const tenant = await getTenantFor("brand.settings");
   if (!tenant) return { error: NOT_ALLOWED };
@@ -284,11 +251,6 @@ export async function saveChatLog(input: unknown): Promise<{ error?: string }> {
   return {};
 }
 
-const typedSchema = z.object({
-  text: z.string().trim().min(1).max(TYPED_MAX),
-  target: z.object({ field: z.enum(FACT_FIELDS), id: z.uuid().nullable() }).nullable(),
-});
-
 /**
  * The typing box: secrets stop here (no AI call); then, within the rate limit and the AI cap,
  * the AI picks one action (zod-checked), which code turns into one of our turns.
@@ -297,7 +259,7 @@ export async function typeToWaggle(input: {
   text: string;
   target: { field: string; id: string | null } | null;
 }): Promise<TypedTurn> {
-  const parsed = typedSchema.safeParse(input);
+  const parsed = typedInputSchema.safeParse(input);
   if (!parsed.success) return { kind: "ask_which", field: null };
   const tenant = await getTenantFor("brand.settings");
   if (!tenant) return { kind: "error" };
@@ -362,12 +324,6 @@ export async function typeToWaggle(input: {
   return turn;
 }
 
-const factSchema = z.object({
-  field: z.enum(FACT_FIELDS),
-  value: z.string().max(2000),
-  entryId: z.uuid().nullable(),
-});
-
 /**
  * Save on a proposed change: the value is checked again here, saved as business info (checked:
  * the owner wrote it), and only the unsent drafts that used it are written again.
@@ -377,18 +333,13 @@ export async function saveChatFact(input: {
   value: string;
   entryId: string | null;
 }): Promise<{ error?: string; line?: string; id?: string; value?: string }> {
-  const parsed = factSchema.safeParse(input);
+  const parsed = chatFactSchema.safeParse(input);
   if (!parsed.success) return { error: "Something went wrong. Please reload." };
   const { field, entryId } = parsed.data;
   const value = fieldValue(field, parsed.data.value);
   if (!value) return { error: "That doesn’t look right. Try again." };
   return storeFact(field, value, entryId);
 }
-
-const hoursSchema = z.object({
-  days: openDaysSchema.refine((d) => d.length > 0, "no open day"),
-  entryId: z.uuid().nullable(),
-});
 
 /**
  * "Save hours" on the week editor: the days are checked again here and saved as the hours fact's
@@ -398,7 +349,7 @@ export async function saveChatHours(input: {
   days: { day: string; open: string; close: string }[];
   entryId: string | null;
 }): Promise<{ error?: string; line?: string; id?: string; value?: string }> {
-  const parsed = hoursSchema.safeParse(input);
+  const parsed = chatHoursSchema.safeParse(input);
   if (!parsed.success) return { error: "Turn on at least one day, then save." };
   return storeFact("hours", formatHours(weekOf(parsed.data.days)), parsed.data.entryId);
 }
@@ -408,7 +359,7 @@ export async function saveChatHours(input: {
  * customer asks it, the message comes to the owner. Unsent drafts that used it are written again.
  */
 export async function askMeInstead(input: { entryId: string }): Promise<{ error?: string }> {
-  const parsed = z.object({ entryId: z.uuid() }).safeParse(input);
+  const parsed = entryIdSchema.safeParse(input);
   if (!parsed.success) return { error: "Something went wrong. Please reload." };
   const tenant = await getTenantFor("brand.settings");
   if (!tenant) return { error: NOT_ALLOWED };

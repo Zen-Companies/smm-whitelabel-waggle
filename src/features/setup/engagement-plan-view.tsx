@@ -8,7 +8,7 @@ import { EXIT_PLAN_PATH } from "@/lib/setup/onboarding";
 import { nextPlatform } from "./dms-path";
 import { NEXT_ACCOUNT_PATH } from "./dms-plan-view";
 import { ExitLink } from "./exit-link";
-import { loadMorePlaces } from "./missed-view";
+import { loadMorePlaces } from "./missed-data";
 import { PRIMARY } from "./setup-frame";
 
 // Combined onboarding, part 3 (approved 5 Dec, board RCombinedFlow2): Walter's Q6 "Plan" on lane

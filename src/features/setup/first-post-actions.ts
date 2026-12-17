@@ -1,7 +1,6 @@
 "use server";
 
 import * as Sentry from "@sentry/nextjs";
-import { z } from "zod";
 import { orgOnFree } from "@/features/billing";
 import {
   createPost,
@@ -10,7 +9,7 @@ import {
   POST_TEXT_MAX,
   uploadPostPhoto,
 } from "@/features/publishing";
-import { BRAND_NAME_MAX, getTenantFor, NOT_ALLOWED } from "@/features/tenants";
+import { getTenantFor, NOT_ALLOWED } from "@/features/tenants";
 import { writeAudit } from "@/lib/audit";
 import { BUSINESS_PROFILE_MAX } from "@/lib/classifier/business-context";
 import { quietPathEnabled } from "@/lib/flags/quiet-path";
@@ -21,6 +20,15 @@ import { textLimitFor } from "@/features/publishing/client";
 import type { Json } from "@/lib/supabase/database.types";
 import { markOnboardingDone } from "@/lib/setup/onboarding";
 import { getServiceClient, type ServiceClient } from "@/lib/supabase/service";
+import {
+  firstPostSchema,
+  pagePhotoSchema,
+  postFactSchema,
+  postIdeasSchema,
+  sentPostSchema,
+  skippedFactSchema,
+  writePostSchema,
+} from "./action-inputs";
 import { chatSavedOf } from "./chat";
 import { fieldValue } from "./chat-fields";
 import { storeBusinessFact } from "./fact-store";
@@ -29,7 +37,6 @@ import {
   firstPostDestinations,
   becomesFirstPost,
   freePostDecision,
-  IDEA_MAX,
   LISTED_POST_PLATFORMS,
   mediaProblem,
   mediaRule,
@@ -38,14 +45,13 @@ import {
   pagePhotosShown,
   type PagePhoto,
 } from "./first-post";
-import { IDEA_DRAFTS, pageCaptions, type IdeaDraft } from "./first-post-ideas";
+import { pageCaptions, type IdeaDraft } from "./first-post-ideas";
 import { writeIdeaDrafts, type IdeasRunResult } from "./first-post-ideas-run";
 import { loadBusinessFacts, loadConnected, loadLivePost, type LivePost } from "./first-post-data";
-import { WRITE_MODES } from "./first-post-prompt";
 import { writeFirstPost, type FirstPostRunResult } from "./first-post-run";
 import { copyPagePhoto } from "./page-photo";
 import { parseReadAnswers, wantTag } from "./quiet-path";
-import { BUSINESS_KINDS, CUSTOM_KIND_MAX, kindFromProfile, profileText } from "./starter";
+import { kindFromProfile, profileText } from "./starter";
 
 // Quiet accounts, part 2 (board approved 4 Dec): steps 2 to 4 of the first post. Only with
 // QUIET_PATH_ENABLED on. Every action checks the role first (an action is reachable without its
@@ -62,24 +68,12 @@ async function tenantFor(ability: "posts.write" | "brand.settings") {
 
 // --- Step 2: the missing fact ----------------------------------------------------------------------
 
-const KIND_KEYS = BUSINESS_KINDS.map((k) => k.key) as [string, ...string[]];
-
-const factSchema = z.discriminatedUnion("ask", [
-  z.object({ ask: z.literal("name"), name: z.string().trim().min(1).max(BRAND_NAME_MAX) }),
-  z.object({
-    ask: z.literal("kind"),
-    kind: z.enum(KIND_KEYS),
-    words: z.string().trim().max(CUSTOM_KIND_MAX).optional(),
-  }),
-  z.object({ ask: z.literal("place"), value: z.string().max(400) }),
-]);
-
 /**
  * The fact the post needed, saved where setup's chat keeps it (so reply setup won't ask again):
  * the name on the business, the kind at the top of its description, the place as its Address.
  */
 export async function saveFirstPostFact(input: unknown): Promise<{ error?: string }> {
-  const parsed = factSchema.safeParse(input);
+  const parsed = postFactSchema.safeParse(input);
   if (!parsed.success) return { error: "That doesn’t look right. Try again." };
   const tenant = await tenantFor("brand.settings");
   if (!tenant) return { error: NOT_ALLOWED };
@@ -137,7 +131,7 @@ export async function saveFirstPostFact(input: unknown): Promise<{ error?: strin
 
 /** Skip on the missing fact: nothing saved, only that it was skipped. */
 export async function skipFirstPostFact(input: unknown): Promise<void> {
-  const parsed = z.object({ ask: z.enum(["name", "kind", "place"]) }).safeParse(input);
+  const parsed = skippedFactSchema.safeParse(input);
   const tenant = parsed.success ? await tenantFor("brand.settings") : null;
   if (!tenant || !parsed.success) return;
   await writeAudit(getServiceClient(), {
@@ -208,7 +202,7 @@ export async function loadPagePhotos(): Promise<{ photos: PagePhoto[] }> {
 export async function copyPagePhotoAction(
   input: unknown,
 ): Promise<{ url: string } | { error: string }> {
-  const parsed = z.object({ postId: z.string().min(1).max(200) }).safeParse(input);
+  const parsed = pagePhotoSchema.safeParse(input);
   if (!parsed.success) return { error: "Pick the photo again." };
   const tenant = await tenantFor("posts.write");
   if (!tenant) return { error: NOT_ALLOWED };
@@ -262,12 +256,6 @@ async function textMaxFor(db: ServiceClient, tenant: { id: string; organizationI
   }
 }
 
-const ideasSchema = z.object({
-  more: z.boolean(),
-  /** Titles already shown, so "Show 3 more" brings new ones. */
-  avoid: z.array(z.string().trim().min(1).max(80)).max(IDEA_DRAFTS * 2),
-});
-
 export type IdeasState =
   | { ok: true; drafts: IdeaDraft[] }
   /** `own`: Worker Bee can't suggest (the AI cap): the owner types their own line. */
@@ -312,7 +300,7 @@ async function recentCaptions(
  * first post's hourly limit; the page keeps them (Show 3 more asks once more).
  */
 export async function firstPostIdeasAction(input: unknown): Promise<IdeasState> {
-  const parsed = ideasSchema.safeParse(input);
+  const parsed = postIdeasSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Try again." };
   const tenant = await tenantFor("posts.write");
   if (!tenant) return { ok: false, error: NOT_ALLOWED };
@@ -350,13 +338,6 @@ export async function firstPostIdeasAction(input: unknown): Promise<IdeasState> 
 
 // --- Step 3: Worker Bee writes it -------------------------------------------------------------------
 
-const writeSchema = z.object({
-  mode: z.enum(WRITE_MODES),
-  idea: z.string().trim().min(1).max(IDEA_MAX),
-  current: z.string().max(POST_TEXT_MAX),
-  hasPhoto: z.boolean(),
-});
-
 export type WriteState =
   | { ok: true; text: string }
   /** `own`: Worker Bee can't write it (the AI cap): the owner writes it themselves. */
@@ -374,7 +355,7 @@ const WRITE_ERRORS: Record<Exclude<FirstPostRunResult, { ok: true }>["reason"], 
 
 /** ↻ Write again, Shorter, or the first write after Write it for me. Counts toward the AI cap. */
 export async function writeFirstPostAction(input: unknown): Promise<WriteState> {
-  const parsed = writeSchema.safeParse(input);
+  const parsed = writePostSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Write a line about this week first." };
   const tenant = await tenantFor("posts.write");
   if (!tenant) return { ok: false, error: NOT_ALLOWED };
@@ -414,21 +395,6 @@ export async function writeFirstPostAction(input: unknown): Promise<WriteState> 
 
 // --- Post now ------------------------------------------------------------------------------------------
 
-const mediaSchema = z.object({
-  url: z.string().max(2000),
-  type: z.enum(["image", "video"]),
-  seconds: z.number().nonnegative().max(36_000).nullish(),
-  width: z.number().int().positive().max(20_000).nullish(),
-  height: z.number().int().positive().max(20_000).nullish(),
-});
-
-const postSchema = z.object({
-  text: z.string().trim().min(1).max(POST_TEXT_MAX),
-  media: mediaSchema.nullable(),
-  /** TikTok: the owner ticked "I've checked this post and agree to publish it to TikTok". */
-  consent: z.boolean().optional(),
-});
-
 export type PostNowState =
   | { ok: true; post: LivePost }
   /** `plan`: the free post is used; the plan page is the way on. */
@@ -445,7 +411,7 @@ const NO_ACCOUNT = "Connect an account first, and Waggle helps you write your fi
  * given back when the post doesn't go out. The first one that goes out stays the first post.
  */
 export async function postFirstPost(input: unknown): Promise<PostNowState> {
-  const parsed = postSchema.safeParse(input);
+  const parsed = firstPostSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Write the post first." };
   const tenant = await tenantFor("posts.write");
   if (!tenant) return { ok: false, error: NOT_ALLOWED };
@@ -586,7 +552,7 @@ export async function firstPostStatus(input?: unknown): Promise<{ post: LivePost
   const tenant = await tenantFor("posts.write");
   if (!tenant) return { post: null };
   const db = getServiceClient();
-  const asked = z.object({ postId: z.string().uuid() }).safeParse(input);
+  const asked = sentPostSchema.safeParse(input);
   if (asked.success) return { post: await loadLivePost(db, tenant.id, asked.data.postId) };
   const { data: t } = await db.from("tenants").select("first_post_id").eq("id", tenant.id).single();
   return { post: t?.first_post_id ? await loadLivePost(db, tenant.id, t.first_post_id) : null };

@@ -3,7 +3,6 @@
 import * as Sentry from "@sentry/nextjs";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { z } from "zod";
 import {
   connectAccount,
   isFinishPlatform,
@@ -23,13 +22,19 @@ import {
   NOT_ALLOWED,
   openBrand,
 } from "@/features/tenants";
-import { ASK_FIRST_IDS, CUSTOM_MAX, isCustomTopic, withAskFirstFloor } from "@/lib/ask-first";
+import { withAskFirstFloor } from "@/lib/ask-first";
 import { markOnboardingDone } from "@/lib/setup/onboarding";
 import { writeAudit } from "@/lib/audit";
 import { markSetupPassed } from "@/lib/setup/passed";
 import { getSocialProvider } from "@/lib/social";
 import { createServerSupabase, getCurrentUser } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/service";
+import {
+  finishSetupSchema,
+  itemIdsSchema,
+  replyPairsSchema,
+  waitingAnswerSchema,
+} from "./action-inputs";
 import { PENDING_BRAND_NAME } from "./brand-name";
 import { isSetupScreen, type SetupScreen } from "./flow";
 import { chatSavedOf } from "./chat";
@@ -161,11 +166,6 @@ export interface SendState {
   skipped?: number;
 }
 
-const pairSchema = z
-  .array(z.string().regex(/^[0-9a-f-]{36}:[0-9a-f-]{36}$/i))
-  .min(1)
-  .max(200);
-
 /**
  * "Send N replies" (decision 8): each goes through the normal approval (policy, idempotency key,
  * undo window, 25 s spacing per account) via the Inbox's Send all, 50 at a time. Returns at once;
@@ -175,7 +175,7 @@ export async function sendSetupReplies(input: {
   pairs: string[];
   next: string | null;
 }): Promise<SendState> {
-  const parsed = pairSchema.safeParse(input.pairs);
+  const parsed = replyPairsSchema.safeParse(input.pairs);
   if (!parsed.success) return { error: "Something went wrong. Please reload." };
   const tenant = await getTenantFor("replies.approve");
   if (!tenant) return { error: NOT_ALLOWED };
@@ -212,11 +212,6 @@ export interface AnswerWaitingState {
   stillNeedsYou?: boolean;
 }
 
-const answerSchema = z.object({
-  itemId: z.uuid(),
-  facts: z.string().trim().min(1, "Type the answer first.").max(2000, "Keep it shorter."),
-});
-
 /**
  * 3.3 "customers still waiting": the owner types the facts; they're saved as business info
  * (titled with the customer's question) and Waggle writes the reply now, as a draft.
@@ -225,7 +220,7 @@ export async function answerWaitingMessage(input: {
   itemId: string;
   facts: string;
 }): Promise<AnswerWaitingState> {
-  const parsed = answerSchema.safeParse(input);
+  const parsed = waitingAnswerSchema.safeParse(input);
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const tenant = await getTenantFor("brand.settings");
   if (!tenant) return { error: NOT_ALLOWED };
@@ -271,7 +266,7 @@ export async function answerWaitingMessage(input: {
 
 /** "Skip, I'll answer it myself" and "Skip all": the messages stay in the Inbox (audited). */
 export async function skipWaitingMessages(input: { itemIds: string[] }): Promise<void> {
-  const ids = z.array(z.uuid()).max(500).safeParse(input.itemIds);
+  const ids = itemIdsSchema.safeParse(input.itemIds);
   if (!ids.success || ids.data.length === 0) return;
   const tenant = await getTenantFor("brand.settings");
   if (!tenant) return;
@@ -283,25 +278,13 @@ export async function skipWaitingMessages(input: { itemIds: string[] }): Promise
   });
 }
 
-const finishSchema = z.object({
-  // Built-in topics and the owner's own ("custom:…", approved 21 Nov). Refunds and complaints is
-  // always on, chosen or not.
-  topics: z
-    .array(z.union([z.enum(ASK_FIRST_IDS), z.string().refine(isCustomTopic)]))
-    .max(ASK_FIRST_IDS.length + CUSTOM_MAX)
-    // At most CUSTOM_MAX of the owner's own, as everywhere else they're added.
-    .refine((t) => new Set(t.filter(isCustomTopic)).size <= CUSTOM_MAX)
-    .transform((t) => [...new Set(["refunds", ...t])]),
-  mode: z.enum(["approve", "auto"]),
-});
-
 /**
  * 3.4 "Finish setup": saves the Always ask me topics and how replies go out, marks setup done
  * (audited), then the end of setup in its frame (board "Setup, start to finish", 23 Nov), whose
  * "Go to my Inbox" opens the Inbox with the welcome pop-up (/inbox?welcome=1).
  */
 export async function finishSetup(formData: FormData): Promise<void> {
-  const parsed = finishSchema.safeParse({
+  const parsed = finishSetupSchema.safeParse({
     topics: formData.getAll("topic").map(String),
     mode: formData.get("mode") === "auto" ? "auto" : "approve",
   });
