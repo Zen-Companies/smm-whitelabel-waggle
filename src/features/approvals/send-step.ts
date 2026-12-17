@@ -431,9 +431,14 @@ export function createSendStep(opts: {
         }
       }
       // One reply per conversation (26 Nov): it answered the sender's earlier waiting messages
-      // too. The reply is already out: a failure here is reported, not retried.
+      // too, except a question handed to the owner when nobody approved this reply (17 Dec). The
+      // reply is already out: a failure here is reported, not retried.
       try {
-        await closeAnsweredTogether(db, { itemId: item.id, actor: "system" });
+        await closeAnsweredTogether(db, {
+          itemId: item.id,
+          actor: "system",
+          automatic: !draft.decidedBy,
+        });
       } catch (error) {
         Sentry.captureException(error, { extra: { itemId: item.id, draftId: draft.id } });
       }

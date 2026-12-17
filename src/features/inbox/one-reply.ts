@@ -59,11 +59,13 @@ export function answeredByLaterMessage(
 
 /**
  * Pure: the sender's other messages a reply to `answered` covers: DMs received up to it that
- * still wait on the owner.
+ * still wait on the owner. `automatic` (17 Dec): Waggle sent the reply on its own, so a question
+ * already handed to the owner stays open: nobody has seen whether the reply answered it.
  */
 export function coveredByReply(
   answered: ConversationMessage,
   sameSender: readonly ConversationMessage[],
+  opts: { automatic?: boolean } = {},
 ): ConversationMessage[] {
   if (answered.kind !== "dm") return [];
   return sameSender.filter(
@@ -71,6 +73,7 @@ export function coveredByReply(
       m.id !== answered.id &&
       m.kind === "dm" &&
       !later(m, answered) &&
+      !(opts.automatic && m.status === "escalated") &&
       (CLOSABLE as readonly string[]).includes(m.status),
   );
 }
@@ -122,11 +125,17 @@ export async function loadSameSender(
  */
 export async function closeAnsweredTogether(
   db: ServiceClient,
-  input: { itemId: string; /** "system" or the owner's user id. */ actor: string },
+  input: {
+    itemId: string;
+    /** "system" or the owner's user id. */
+    actor: string;
+    /** Waggle sent the reply on its own: questions handed to the owner stay open. */
+    automatic?: boolean;
+  },
 ): Promise<number> {
   const found = await loadSameSender(db, input.itemId);
   if (!found) return 0;
-  const covered = coveredByReply(found.item, found.others);
+  const covered = coveredByReply(found.item, found.others, { automatic: input.automatic });
   let closed = 0;
   for (const m of covered) {
     const { applied } = await transitionItem(db, {
