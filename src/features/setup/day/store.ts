@@ -217,6 +217,25 @@ export async function markStale(db: ServiceClient, tenantId: string): Promise<vo
   if (error) throw new Error(`day: marking the day failed: ${error.message}`);
 }
 
+/**
+ * Screen 8's card: the approved post while it's still to be posted. Null otherwise, and never a
+ * broken page: a failed lookup only leaves the card out.
+ */
+export async function loadDayPost(
+  db: ServiceClient,
+  tenantId: string,
+): Promise<{ text: string; idea: string; photo: string | null; things: number } | null> {
+  try {
+    const { data } = await db.from("tenants").select("first_post_id").eq("id", tenantId).single();
+    if (!data || data.first_post_id) return null;
+    const post = await loadApprovedPost(db, tenantId);
+    return post && { text: post.text, idea: post.idea, photo: post.photo, things: post.things };
+  } catch (e) {
+    Sentry.captureException(e, { extra: { tenantId, step: "day_post" } });
+    return null;
+  }
+}
+
 /** The post they approved, for after connecting (screen 8). Null: none, or not approved. */
 export async function loadApprovedPost(
   db: ServiceClient,

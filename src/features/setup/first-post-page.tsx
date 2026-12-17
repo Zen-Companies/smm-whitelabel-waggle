@@ -8,6 +8,7 @@ import { savedPostDecision } from "./next-posts";
 import { resumeConnect } from "./first-post";
 import { ResumeConnect } from "./resume-connect";
 import { loadSavedPosts } from "./next-posts-data";
+import { loadDayPost } from "./day/store";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -19,12 +20,15 @@ export async function FirstPostPage({
   savedId = null,
   fresh = false,
   connect = null,
+  day = false,
 }: {
   savedId?: string | null;
   /** A new post after the first (?new=1). */
   fresh?: boolean;
   /** Onboarding P10: back from the free month's checkout, the platform to connect now. */
   connect?: string | null;
+  /** ?day=1: the post approved in Your day with Waggle (17 Dec), filled in. */
+  day?: boolean;
 }) {
   const tenant = await getTenantFor("posts.write");
   if (!tenant) redirect("/setup");
@@ -41,6 +45,7 @@ export async function FirstPostPage({
       used: savedPostDecision({ ...post, onFree: screen.noCard }) === "used",
     };
   }
+  const dayPost = day && !saved && !fresh ? await loadDayPost(db, tenant.id) : null;
   const resume = resumeConnect({
     connect,
     noCard: screen.noCard,
@@ -54,6 +59,7 @@ export async function FirstPostPage({
         screen={screen}
         saved={saved}
         fresh={fresh && !saved}
+        day={dayPost && { text: dayPost.text, idea: dayPost.idea, photo: dayPost.photo }}
         connectAction={connectAccount}
       />
     </>

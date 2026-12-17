@@ -68,7 +68,11 @@ export function dayUserPrompt(input: { facts: DayFact[]; hasWorkPhoto: boolean }
     .join("\n");
 }
 
-const squash = (s: string) => s.replace(/[\s"“”'’]+/g, " ").trim().toLowerCase();
+const squash = (s: string) =>
+  s
+    .replace(/[\s"“”'’]+/g, " ")
+    .trim()
+    .toLowerCase();
 
 /** Pure: a question is kept only when the fact it leans on is really in the facts. */
 export function checkDayPlan(out: DayPlanOutput, facts: DayFact[]): DayPlan {

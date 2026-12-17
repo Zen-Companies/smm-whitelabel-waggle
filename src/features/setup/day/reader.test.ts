@@ -14,10 +14,12 @@ const none = {
   facts: [],
 };
 const fakeLlm = (object: unknown) => {
-  const generateObject = vi.fn(async (_input: GenerateObjectInput<unknown>) => ({
-    object,
-    model: "m",
-  }));
+  const generateObject = vi.fn<(input: GenerateObjectInput<unknown>) => Promise<unknown>>(
+    async () => ({
+      object,
+      model: "m",
+    }),
+  );
   return { llm: { generateObject } as unknown as LlmClient, generateObject };
 };
 
@@ -31,7 +33,12 @@ describe("groundedFacts (rule 8: nothing the text doesn't say)", () => {
         priced: "cakes",
         prices: [{ item: "Birthday cake", price: "from $45", quote: "Birthday cake: from $45" }],
         facts: [
-          { title: "Ordering", content: "Order 3 days ahead", kind: "answer", quote: "Order 3 days ahead" },
+          {
+            title: "Ordering",
+            content: "Order 3 days ahead",
+            kind: "answer",
+            quote: "Order 3 days ahead",
+          },
         ],
       },
       text,
@@ -58,7 +65,12 @@ describe("groundedFacts (rule 8: nothing the text doesn't say)", () => {
         ],
         facts: [
           // A single digit matters: 3 days, not 5.
-          { title: "Ordering", content: "Order 5 days ahead", kind: "answer", quote: "Order 3 days ahead" },
+          {
+            title: "Ordering",
+            content: "Order 5 days ahead",
+            kind: "answer",
+            quote: "Order 3 days ahead",
+          },
           { title: "Pickup", content: "Pickup is $3", kind: "answer", quote: "Pickup only" },
         ],
       },
@@ -118,7 +130,9 @@ describe("reading calls", () => {
   });
 
   it("the mock path gives facts that pass the same check", () => {
-    expect(groundedFacts(mockFacts("Cake: $45\nPickup only"), "Cake: $45\nPickup only").facts).toEqual([
+    expect(
+      groundedFacts(mockFacts("Cake: $45\nPickup only"), "Cake: $45\nPickup only").facts,
+    ).toEqual([
       { title: "Prices", content: "Cake: $45", kind: "price" },
       { title: "What you told me", content: "Pickup only", kind: "answer" },
     ]);

@@ -76,7 +76,10 @@ export function Hexagon({ className }: { className?: string }) {
 export function Note({ text, nudge = false }: { text: string | null; nudge?: boolean }) {
   if (!text) return null;
   return (
-    <p role={nudge ? "status" : "alert"} className={cn("text-sm", nudge ? "text-ink-2" : "text-danger")}>
+    <p
+      role={nudge ? "status" : "alert"}
+      className={cn("text-sm", nudge ? "text-ink-2" : "text-danger")}
+    >
       {text}
     </p>
   );

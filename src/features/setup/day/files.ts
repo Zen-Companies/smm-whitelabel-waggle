@@ -64,9 +64,7 @@ export async function deleteFiles(db: ServiceClient, paths: readonly string[]): 
 
 /** Every file of a purged brand (T21): its rows go with the database trigger. */
 export async function deleteTenantFiles(db: ServiceClient, tenantId: string): Promise<void> {
-  const { data, error } = await db.storage
-    .from(DAY_FILES_BUCKET)
-    .list(tenantId, { limit: 1000 });
+  const { data, error } = await db.storage.from(DAY_FILES_BUCKET).list(tenantId, { limit: 1000 });
   if (error) throw new Error(`day files: listing failed: ${error.message}`);
   await deleteFiles(
     db,

@@ -67,9 +67,7 @@ vi.mock("./store", () => ({
   markStale: vi.fn(),
 }));
 const planNewDay = vi.fn(async (): Promise<unknown> => ({ ok: true }));
-const answerFrom = vi.fn(
-  async (): Promise<unknown> => ({ reply: null, needsOwner: true }),
-);
+const answerFrom = vi.fn(async (): Promise<unknown> => ({ reply: null, needsOwner: true }));
 vi.mock("./write-run", () => ({ answerFrom, claimLine: vi.fn(), planNewDay, writeLine: vi.fn() }));
 
 const a = await import("./actions");
@@ -185,13 +183,15 @@ describe("Photos and A file", () => {
 
   it("too big, the wrong type, or two files at once: refused first", async () => {
     const pdf = { name: "p.pdf", type: "application/pdf", size: 100 };
-    expect(await a.addFiles({ kind: "file", files: [{ ...pdf, size: 11 * 1024 * 1024 }] })).toEqual({
-      ok: false,
-      reason: "size",
-    });
-    expect(await a.addFiles({ kind: "file", files: [{ ...pdf, type: "application/msword" }] })).toEqual(
-      { ok: false, reason: "type" },
+    expect(await a.addFiles({ kind: "file", files: [{ ...pdf, size: 11 * 1024 * 1024 }] })).toEqual(
+      {
+        ok: false,
+        reason: "size",
+      },
     );
+    expect(
+      await a.addFiles({ kind: "file", files: [{ ...pdf, type: "application/msword" }] }),
+    ).toEqual({ ok: false, reason: "type" });
     expect(await a.addFiles({ kind: "file", files: [pdf, pdf] })).toEqual({
       ok: false,
       reason: "type",
@@ -245,8 +245,15 @@ describe("the day's taps", () => {
   });
 
   it("Tell Waggle: saved as the owner's fact; when the AI can't write it, their words are the reply", async () => {
-    loadLine.mockResolvedValue({ id: ID, needs_owner: true, question: "Gluten-free?", kb_entry_id: null });
-    expect(await a.teachLine({ id: ID, answer: "Yes, almond flour, $10 more" })).toEqual({ ok: true });
+    loadLine.mockResolvedValue({
+      id: ID,
+      needs_owner: true,
+      question: "Gluten-free?",
+      kb_entry_id: null,
+    });
+    expect(await a.teachLine({ id: ID, answer: "Yes, almond flour, $10 more" })).toEqual({
+      ok: true,
+    });
     expect(saveAnswer).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ question: "Gluten-free?", answer: "Yes, almond flour, $10 more" }),
@@ -308,7 +315,11 @@ describe("Email me my day", () => {
   it("to their own login address, what's on the screen, safely written", async () => {
     loadSnapshot.mockResolvedValue(withDay);
     expect(await a.emailDay()).toEqual({ ok: true, email: "owner@test.local" });
-    const mail = (send.mock.calls as unknown as [{ to: string[]; subject: string; html: string; text: string }][])[0]![0];
+    const mail = (
+      send.mock.calls as unknown as [
+        { to: string[]; subject: string; html: string; text: string },
+      ][]
+    )[0]![0];
     expect(mail.to).toEqual(["owner@test.local"]);
     expect(mail.subject).toBe("Your Saturday with Waggle");
     expect(mail.html).toContain("Do you do &lt;b&gt;cakes&lt;/b&gt;?");

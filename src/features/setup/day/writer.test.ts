@@ -25,10 +25,12 @@ const plan: DayPlanOutput = {
   postIdea: { text: "Birthday cakes", fact: "Birthday cake: $45" },
 };
 const fakeLlm = (object: unknown) => {
-  const generateObject = vi.fn(async (_input: GenerateObjectInput<unknown>) => ({
-    object,
-    model: "m",
-  }));
+  const generateObject = vi.fn<(input: GenerateObjectInput<unknown>) => Promise<unknown>>(
+    async () => ({
+      object,
+      model: "m",
+    }),
+  );
   return { llm: { generateObject } as unknown as LlmClient, generateObject };
 };
 

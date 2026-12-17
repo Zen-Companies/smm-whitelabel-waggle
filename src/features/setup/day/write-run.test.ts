@@ -23,7 +23,12 @@ const things = [
     id: "t",
     kind: "link" as const,
     label: "bee.com",
-    found: { name: "Sweet Bee Cakes", tone: "warm and short", style: "Short.", language: "English" },
+    found: {
+      name: "Sweet Bee Cakes",
+      tone: "warm and short",
+      style: "Short.",
+      language: "English",
+    },
   },
 ];
 const ask = (draft: { reply: string; needsHuman?: boolean; issues?: string[] }) => {
@@ -32,13 +37,16 @@ const ask = (draft: { reply: string; needsHuman?: boolean; issues?: string[] }) 
     needsHuman: draft.needsHuman ?? false,
     issues: draft.issues ?? [],
   });
-  return answerFrom({ db: {} as never, llm: {} as never }, {
-    tenantId: "t1",
-    channel: "message",
-    question: "How much is a birthday cake?",
-    facts,
-    things,
-  });
+  return answerFrom(
+    { db: {} as never, llm: {} as never },
+    {
+      tenantId: "t1",
+      channel: "message",
+      question: "How much is a birthday cake?",
+      facts,
+      things,
+    },
+  );
 };
 
 describe("answerFrom: the real reply engine, the owner's facts only", () => {
@@ -70,7 +78,7 @@ describe("answerFrom: the real reply engine, the owner's facts only", () => {
     ).toMatchObject({ reply: "They're $45. I'll check Saturday for you!", checkFirst: true });
   });
 
-  it("only \"let me check\", a price nobody gave, or an issue found: the owner's to answer", async () => {
+  it('only "let me check", a price nobody gave, or an issue found: the owner\'s to answer', async () => {
     for (const draft of [
       { reply: "Let me check and get back to you.", needsHuman: true },
       { reply: "They're $30." },

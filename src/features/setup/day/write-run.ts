@@ -98,7 +98,12 @@ export async function planNewDay(deps: Deps, who: Who, weekday: number): Promise
     tenantId,
     action: "day_written",
     actor: who.userId,
-    details: { version: DAY_PROMPT_VERSION, lines: lines.length, facts: facts.length, photo: !!photo },
+    details: {
+      version: DAY_PROMPT_VERSION,
+      lines: lines.length,
+      facts: facts.length,
+      photo: !!photo,
+    },
   });
   return { ok: true };
 }
@@ -168,8 +173,7 @@ export async function claimLine(
 ): Promise<LineRow | null> {
   const line = await loadLine(db, tenantId, lineId);
   if (!line) return null;
-  const stuck =
-    line.state === "writing" && now.getTime() - Date.parse(line.updated_at) > STUCK_MS;
+  const stuck = line.state === "writing" && now.getTime() - Date.parse(line.updated_at) > STUCK_MS;
   if (line.state !== "waiting" && !stuck) return null;
   if (line.attempts >= LINE_TRIES) {
     await db.from("day_lines").update({ state: "failed" }).eq("id", line.id);

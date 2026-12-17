@@ -50,6 +50,7 @@ import { ensureReadPath, loadReadState } from "./read-answers";
 import { isStartPath, type StartPath } from "./start-path";
 import type { SetupData } from "./setup-data";
 import { loadOnItsOwn, type OnItsOwnData } from "./on-its-own-data";
+import { loadDayPost } from "./day/store";
 
 // Setup steps 2 and 3 (Walter's flow, one screen at a time; boards approved 20 Nov), on the
 // first-connect engine. Step 1 (Connect) is /welcome.
@@ -274,7 +275,7 @@ export async function SetupView({
     }
     // Quiet accounts (board approved 4 Dec): Worker Bee's questions while Waggle reads, the path
     // saved once the read is done, and, behind QUIET_PATH_ENABLED, "Your page is quiet".
-    const [read, know, readingHold] = await Promise.all([
+    const [read, know, readingHold, dayPost] = await Promise.all([
       quietRead(db, {
         tenantId: tenant.id,
         organizationId: tenant.organizationId,
@@ -299,6 +300,8 @@ export async function SetupView({
             return null;
           })
         : null,
+      // The post approved in Your day with Waggle (17 Dec); its screens are the quiet path's.
+      quietPathEnabled() && can(tenant.role, "posts.write") ? loadDayPost(db, tenant.id) : null,
     ]);
     const hold = readingHold?.hold ?? "go";
     return (
@@ -360,6 +363,9 @@ export async function SetupView({
             onItsOwn={read.onItsOwn ?? null}
             know={know}
             hold={hold}
+            dayPost={
+              dayPost && { text: dayPost.text, photo: dayPost.photo, things: dayPost.things }
+            }
           />
         </ReadingProvider>
       </SetupFrame>

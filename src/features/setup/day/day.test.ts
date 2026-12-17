@@ -53,7 +53,12 @@ describe("findingsOf: only what was really found", () => {
   it("the board's five, in its words", () => {
     const things = [
       thing("t1", {
-        found: { name: "Sweet Bee Cakes", place: "Austin", priced: "cakes", tone: "warm and short" },
+        found: {
+          name: "Sweet Bee Cakes",
+          place: "Austin",
+          priced: "cakes",
+          tone: "warm and short",
+        },
       }),
     ];
     const prices = Array.from({ length: 14 }, (_, i) => `Cake ${i}: $${40 + i}`).join("\n");
@@ -158,11 +163,11 @@ describe("two things disagree: ask once, never pick", () => {
 });
 
 describe("linesOf: the plan as a day", () => {
-  const q = (
-    text: string,
-    channel: "message" | "comment",
-    at: "morning" | "midday" | "night",
-  ) => ({ text, channel, at });
+  const q = (text: string, channel: "message" | "comment", at: "morning" | "midday" | "night") => ({
+    text,
+    channel,
+    at,
+  });
   it("5 lines: message, comment, post, needs you, night message", () => {
     const lines = linesOf({
       questions: [

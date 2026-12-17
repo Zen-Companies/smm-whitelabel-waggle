@@ -249,7 +249,11 @@ const forItem = (item: string) => {
 function sourceWords(things: readonly ThingFacts[], ids: readonly (string | null)[]): string[] {
   const of = ids.map((id) => things.find((t) => t.id === id));
   const words = of.map((t) =>
-    t?.kind === "link" ? "your website" : t?.kind === "words" ? "what you told me" : "your price list",
+    t?.kind === "link"
+      ? "your website"
+      : t?.kind === "words"
+        ? "what you told me"
+        : "your price list",
   );
   return words.map((w, i) =>
     words.filter((x) => x === w).length > 1 && of[i] ? thingName(of[i]) : w,
@@ -261,16 +265,10 @@ function sourceWords(things: readonly ThingFacts[], ids: readonly (string | null
  * Waggle asks once and never picks. An item with several prices in one thing (sizes) isn't a
  * disagreement by itself, nor are hours that can't be read as hours.
  */
-export function conflictsOf(
-  things: readonly ThingFacts[],
-  facts: readonly FactRow[],
-): Conflict[] {
+export function conflictsOf(things: readonly ThingFacts[], facts: readonly FactRow[]): Conflict[] {
   const out: Conflict[] = [];
   const option = (f: FactRow, text: string) => ({ f, text });
-  const add = (
-    c: Omit<Conflict, "options">,
-    picks: { f: FactRow; text: string }[],
-  ) => {
+  const add = (c: Omit<Conflict, "options">, picks: { f: FactRow; text: string }[]) => {
     const from = sourceWords(
       things,
       picks.map((p) => p.f.thingId),
@@ -429,7 +427,8 @@ export function lineHeading(
 ): string {
   if (line.channel === "post") return "Your next post";
   if (line.needsOwner) return "Needs you";
-  if (line.channel === "comment") return hasPhoto ? "Comment on your photo" : "Comment on your post";
+  if (line.channel === "comment")
+    return hasPhoto ? "Comment on your photo" : "Comment on your post";
   if (line.slot === "night") return "Message, while you slept";
   return line.slot === "morning" ? "Message from Ana" : "Message";
 }
@@ -475,7 +474,8 @@ export const EMPTY_SNAPSHOT: DaySnapshot = {
   day: null,
 };
 
-export const isBusy = (t: { state: ThingState }) => t.state === "uploading" || t.state === "reading";
+export const isBusy = (t: { state: ThingState }) =>
+  t.state === "uploading" || t.state === "reading";
 export const itemsOf = (things: readonly { items: number }[]) =>
   things.reduce((n, t) => n + t.items, 0);
 export const isWriting = (l: { state: LineView["state"] }) =>

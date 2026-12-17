@@ -23,7 +23,9 @@ const PNG = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0]);
 const PDF = new TextEncoder().encode("%PDF-1.4 fake");
 
 /** Answers each call by what it's for, like the real prompts would. */
-function fakeLlm(over: { photo?: "list" | "work"; reply?: string; post?: string; fail?: boolean } = {}): LlmClient {
+function fakeLlm(
+  over: { photo?: "list" | "work"; reply?: string; post?: string; fail?: boolean } = {},
+): LlmClient {
   return {
     async generateObject<T>(input: GenerateObjectInput<T>) {
       if (over.fail) throw new Error("AI down");
@@ -34,7 +36,12 @@ function fakeLlm(over: { photo?: "list" | "work"; reply?: string; post?: string;
             : { about: "work", lines: [] };
         }
         if (input.purpose === "draft") {
-          return { reply: over.reply ?? "Cakes are $45!", needsHuman: false, reason: null, lead: null };
+          return {
+            reply: over.reply ?? "Cakes are $45!",
+            needsHuman: false,
+            reason: null,
+            lead: null,
+          };
         }
         if (input.system.includes("one social media post")) {
           return { post: over.post ?? "Cakes for $45. Pickup only." };
@@ -54,7 +61,11 @@ function fakeLlm(over: { photo?: "list" | "work"; reply?: string; post?: string;
 
 const deps = (llm: LlmClient | null = fakeLlm()) => ({ db, llm, fetch: mockFetchDeps() });
 
-async function addThing(kind: "link" | "words" | "photos" | "file", label: string, paths: string[] = []) {
+async function addThing(
+  kind: "link" | "words" | "photos" | "file",
+  label: string,
+  paths: string[] = [],
+) {
   const { data, error } = await db
     .from("day_things")
     .insert({ tenant_id: tenantId, kind, label, state: "reading", paths, items: paths.length || 1 })
@@ -118,7 +129,10 @@ describe("reading what the owner shows", () => {
     const a = await addThing("photos", "1 photo", [list.path]);
     await read(a, "photos", null, [list.path], fakeLlm({ photo: "list" }));
     expect(await filesLeft()).toEqual([]);
-    expect(await factsOf(a)).toEqual(["Prices|Cake: $45|true", "What you told me|Pickup only|true"]);
+    expect(await factsOf(a)).toEqual([
+      "Prices|Cake: $45|true",
+      "What you told me|Pickup only|true",
+    ]);
 
     const work = await upload("image/png", PNG);
     const b = await addThing("photos", "1 photo", [work.path]);
@@ -272,7 +286,11 @@ describe("the day", () => {
     await write("night", fakeLlm({ fail: true }));
     day = (await loadSnapshot(db, tenantId)).day!;
     const at = (slot: string) => day.lines.find((l) => l.slot === slot)!;
-    expect(at("morning")).toMatchObject({ state: "ready", reply: "Cakes are $45!", needsOwner: false });
+    expect(at("morning")).toMatchObject({
+      state: "ready",
+      reply: "Cakes are $45!",
+      needsOwner: false,
+    });
     // A price nobody gave: never shown, the owner answers (rule 8).
     expect(at("midday")).toMatchObject({ state: "ready", reply: null, needsOwner: true });
     expect(at("afternoon")).toMatchObject({ state: "ready", reply: "Cakes for $45. Pickup only." });
@@ -280,9 +298,9 @@ describe("the day", () => {
     expect(at("night").state).toBe("waiting");
     expect(await write("night", fakeLlm({ fail: true }))).toBe(true);
     expect(await write("night", fakeLlm())).toBe(false);
-    expect((await loadSnapshot(db, tenantId)).day!.lines.find((l) => l.slot === "night")!.state).toBe(
-      "failed",
-    );
+    expect(
+      (await loadSnapshot(db, tenantId)).day!.lines.find((l) => l.slot === "night")!.state,
+    ).toBe("failed");
     // Two taps at once: one write.
     expect(await write("morning", fakeLlm())).toBe(false);
   });

@@ -52,16 +52,18 @@ const LINGER_UNREAD_MS = 3_500;
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-const REASON: Record<Exclude<AddResult, { ok: true }>["reason"], { text: string; nudge?: boolean }> =
-  {
-    thin: { text: EXTRA_WORDS.thin, nudge: true },
-    link: { text: EXTRA_WORDS.badLink },
-    full: { text: EXTRA_WORDS.full },
-    limit: { text: EXTRA_WORDS.readLimit },
-    type: { text: EXTRA_WORDS.failed },
-    size: { text: EXTRA_WORDS.failed },
-    failed: { text: EXTRA_WORDS.failed },
-  };
+const REASON: Record<
+  Exclude<AddResult, { ok: true }>["reason"],
+  { text: string; nudge?: boolean }
+> = {
+  thin: { text: EXTRA_WORDS.thin, nudge: true },
+  link: { text: EXTRA_WORDS.badLink },
+  full: { text: EXTRA_WORDS.full },
+  limit: { text: EXTRA_WORDS.readLimit },
+  type: { text: EXTRA_WORDS.failed },
+  size: { text: EXTRA_WORDS.failed },
+  failed: { text: EXTRA_WORDS.failed },
+};
 
 const hasDay = (s: DaySnapshot) => !!s.day && !s.day.stale && shownLines(s.day.lines).length > 0;
 
@@ -210,7 +212,10 @@ export function DayView({
     kept.current = previews;
   }, [previews]);
   useEffect(
-    () => () => Object.values(kept.current).flat().forEach((u) => URL.revokeObjectURL(u)),
+    () => () =>
+      Object.values(kept.current)
+        .flat()
+        .forEach((u) => URL.revokeObjectURL(u)),
     [],
   );
 
@@ -269,11 +274,7 @@ export function DayView({
         await refresh();
       } else {
         setNote(
-          r.reason === "thin"
-            ? REASON.thin
-            : r.reason === "limit"
-              ? REASON.limit
-              : REASON.failed,
+          r.reason === "thin" ? REASON.thin : r.reason === "limit" ? REASON.limit : REASON.failed,
         );
         setScreen("show");
       }

@@ -328,7 +328,10 @@ export function DayPart({
           {WORDS.plan}
         </p>
       )}
-      <ol className="flex flex-col lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-10" aria-live="polite">
+      <ol
+        className="flex flex-col lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-10"
+        aria-live="polite"
+      >
         {lines.map((l) => (
           <Line
             key={l.id}

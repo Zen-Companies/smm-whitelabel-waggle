@@ -191,9 +191,7 @@ export function LearnPart({
         </div>
       ))}
       <Note text={error} />
-      {shown.length > 0 && (
-        <p className="text-ink-3 text-center text-sm">{WORDS.tapToFix}</p>
-      )}
+      {shown.length > 0 && <p className="text-ink-3 text-center text-sm">{WORDS.tapToFix}</p>}
       <button type="button" className={cn(QUIET, "self-center")} onClick={onBack}>
         {EXTRA_WORDS.back}
       </button>

@@ -654,7 +654,8 @@ export async function dayConnectTapped(input: unknown): Promise<void> {
   if (tenant) await step(tenant, "day_connect_tapped", { platform: input as PlatformId });
 }
 
-export type EmailDayResult = { ok: true; email: string } | { ok: false; reason: "limit" | "failed" };
+export type EmailDayResult =
+  { ok: true; email: string } | { ok: false; reason: "limit" | "failed" };
 
 /** "Email me my day": to the owner's own login address, at most EMAILS_PER_HOUR. */
 export async function emailDay(): Promise<EmailDayResult> {

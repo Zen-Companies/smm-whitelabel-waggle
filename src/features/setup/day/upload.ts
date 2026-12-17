@@ -27,9 +27,7 @@ async function smaller(file: File): Promise<File> {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
     image.close();
-    const blob = await new Promise<Blob | null>((done) =>
-      canvas.toBlob(done, "image/jpeg", 0.86),
-    );
+    const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg", 0.86));
     return blob && blob.size < file.size
       ? new File([blob], file.name, { type: "image/jpeg" })
       : file;
@@ -38,9 +36,7 @@ async function smaller(file: File): Promise<File> {
   }
 }
 
-export type UploadResult =
-  | { ok: true; id: string }
-  | Exclude<AddFilesResult, { ok: true }>;
+export type UploadResult = { ok: true; id: string } | Exclude<AddFilesResult, { ok: true }>;
 
 /** Adds photos or one file: saved, uploaded, then read. `onAdded` runs once it's in the list. */
 export async function uploadThing(

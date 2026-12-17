@@ -5,15 +5,7 @@ import { FileText, Image as ImageIcon, Link2, MessageSquare, X } from "lucide-re
 import { useId, useState, useSyncExternalStore } from "react";
 import { cn } from "cn";
 import { PRIMARY, QUIET, SECONDARY } from "../setup-frame";
-import {
-  EXTRA_WORDS,
-  isBusy,
-  PDF_TYPE,
-  thingName,
-  WORDS,
-  WORDS_MAX,
-  type ThingView,
-} from "./day";
+import { EXTRA_WORDS, isBusy, PDF_TYPE, thingName, WORDS, WORDS_MAX, type ThingView } from "./day";
 import { Note, Title } from "./parts";
 
 // Screens 2 and 2a, "Show Waggle your business": one field (a link or words), Photos and A file,
