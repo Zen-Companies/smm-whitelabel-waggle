@@ -35,7 +35,7 @@ export {
 } from "./connect-trace-actions";
 export { ownerReasonSchema, platformIdSchema } from "./connect-insight";
 export { checkFinishedElsewhere } from "./connect-finish-actions";
-export { checkFinishSchema, sendFinishSchema } from "./connect-finish";
+export { checkFinishSchema, finishErrorText, sendFinishSchema } from "./connect-finish";
 export {
   BACKFILL_WINDOW_MS,
   handleAccountConnected,

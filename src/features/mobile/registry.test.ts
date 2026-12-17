@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { z } from "zod";
 import { areas, registry } from "./registry";
 import { answerMobile } from "./respond";
@@ -7,6 +7,21 @@ import { answerMobile } from "./respond";
 // with real logins in tests/integration/mobile-*.test.ts.
 const names = areas.flatMap((area) => Object.keys(area));
 const entries = Object.entries(registry);
+
+/** An `error` that is one of a few fixed words ("limit"), not a sentence (`string`). */
+type CodeOf<Result> = Result extends { error?: infer E }
+  ? string extends E
+    ? never
+    : Extract<E, string>
+  : never;
+/** The entries that answer with one: "accounts.sendFinishLink: limit". */
+type Codes<Area> = Area extends unknown
+  ? {
+      [Name in keyof Area & string]: Area[Name] extends { run(input: never): Promise<infer R> }
+        ? `${Name}: ${CodeOf<R>}`
+        : `${Name}: can't be read`;
+    }[keyof Area & string]
+  : never;
 
 const ask = async (name: string) => {
   const url = `https://app.gowaggle.ai/api/mobile/v1/${name}`;
@@ -52,6 +67,11 @@ describe("the phone app's actions", () => {
       "orgs.respondToInvite",
       "setup.current",
     ]);
+  });
+
+  it("an action's error is words for the owner, never a code (checked by pnpm typecheck)", () => {
+    // The endpoint sends `error` as the message, and the app shows it as it is.
+    expectTypeOf<Codes<(typeof areas)[number]>>().toBeNever();
   });
 
   it("nothing that pays, makes a session, leaves for the website or takes another service's key", () => {

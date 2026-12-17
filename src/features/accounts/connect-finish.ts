@@ -25,6 +25,13 @@ export const FINISH_WINDOW_MS = 60 * 60_000;
 /** Where a used, expired, unknown or someone else's link goes (the page says which). */
 export const FINISH_ENDED_PATH = "/connect/finish/ended";
 
+/** Pure: why the email wasn't sent, in words. */
+export function finishErrorText(error: "limit" | "failed"): string {
+  return error === "limit"
+    ? "That's a few links in an hour. Try again later."
+    : "Couldn't send it. Please try again.";
+}
+
 /** Pure: one of the three platforms; else false. */
 export function isFinishPlatform(p: unknown): p is FinishPlatform {
   return FINISH_PLATFORMS.some((f) => f === p);

@@ -7,6 +7,7 @@ import {
   connectErrorSchema,
   connectionLabel,
   connectNoteCopy,
+  finishErrorText,
   giveConnectReason,
   notInApp,
   ownerReasonSchema,
@@ -19,6 +20,7 @@ import {
   telegramCodeSchema,
   traceConnectReturn,
   type ConnectNoteCopy,
+  type SendFinishLinkResult,
 } from "@/features/accounts";
 import { makeFirstBrand, sendFinishLinkFromConnect } from "@/features/setup/app";
 import { openBrandOrgId } from "@/features/tenants";
@@ -76,6 +78,10 @@ async function startAppTelegram() {
   return { kind: "code" as const, code, expiresAt, botUsername };
 }
 
+/** The website's own words for a link that wasn't sent. */
+const inWords = (sent: SendFinishLinkResult) =>
+  sent.ok ? sent : { error: finishErrorText(sent.error) };
+
 /** Connecting a platform, and what the app saw of the sign-in. */
 export const connectEntries = {
   "accounts.startConnect": action({
@@ -108,10 +114,13 @@ export const connectEntries = {
     run: ({ code }) => checkTelegram(code),
   }),
   // "Finish on my computer": emails the login's own address; the link never comes back here.
-  "accounts.sendFinishLink": action({ input: sendFinishSchema, run: sendFinishLink }),
+  "accounts.sendFinishLink": action({
+    input: sendFinishSchema,
+    run: async (input) => inWords(await sendFinishLink(input)),
+  }),
   "setup.sendFinishLinkFromConnect": action({
     input: checkFinishSchema,
-    run: ({ platform }) => sendFinishLinkFromConnect(platform),
+    run: async ({ platform }) => inWords(await sendFinishLinkFromConnect(platform)),
   }),
   "accounts.checkFinishedElsewhere": action({
     input: checkFinishSchema,

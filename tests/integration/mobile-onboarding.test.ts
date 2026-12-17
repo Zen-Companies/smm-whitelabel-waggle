@@ -483,6 +483,31 @@ describe("connecting", () => {
     });
   });
 
+  it("Finish on my computer: emailed to their own address, 3 an hour, then said in words", async () => {
+    const fresh = await signUp();
+    const owner = await newOwner();
+    const member = await teammate(owner);
+    const { email } = (await db.auth.admin.getUserById(fresh.id)).data.user!;
+    const facebook = { platform: "facebook" };
+    const sent = { ok: true, email };
+    // Before any try: the first business is made for it, as on Connect.
+    expect(await data("setup.sendFinishLinkFromConnect", fresh, facebook)).toEqual(sent);
+    expect(await brandsOf(fresh)).toHaveLength(1);
+    expect(await data("accounts.sendFinishLink", fresh, facebook)).toEqual(sent);
+    expect(await data("accounts.sendFinishLink", fresh, facebook)).toEqual(sent);
+    const said = async (name: string, login: Login, open?: string) => {
+      const { status, body } = await call(name, login, facebook, open);
+      return [status, body.error?.message];
+    };
+    const limit = [422, "That's a few links in an hour. Try again later."];
+    expect(await said("accounts.sendFinishLink", fresh)).toEqual(limit);
+    expect(await said("setup.sendFinishLinkFromConnect", fresh)).toEqual(limit);
+    expect(await said("accounts.sendFinishLink", member, owner.brand)).toEqual([
+      422,
+      "Couldn't send it. Please try again.",
+    ]);
+  });
+
   it("a browser's Facebook connect still goes to our own Page picker", async () => {
     const email = uniqueEmail();
     const browser = createServerClient(inject("supabaseUrl"), inject("supabaseAnonKey"), {
