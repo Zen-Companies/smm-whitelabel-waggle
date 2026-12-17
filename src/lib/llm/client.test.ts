@@ -257,6 +257,31 @@ describe("createLlmClient.generateObject purpose demo (Try it first, 15 Dec)", (
       ),
     ).toBe(true);
   });
+
+  it("sends a PDF as a file part next to the text, and never falls back with one", async () => {
+    const { fetchMock, models } = fakeOpenRouter(() => errorResponse(400), setupConfig);
+    const llm = createLlmClient({ models, usage: memoryUsage() });
+    await expect(
+      llm.generateObject({
+        ...call,
+        purpose: "demo",
+        schema,
+        system: "s",
+        prompt: "Copy this price list.",
+        file: { data: "aGVsbG8=", mediaType: "application/pdf", filename: "prices.pdf" },
+      }),
+    ).rejects.toThrow();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    const user = body.messages.find((m: { role: string }) => m.role === "user");
+    expect(user.content).toEqual([
+      expect.objectContaining({ type: "text", text: "Copy this price list." }),
+      expect.objectContaining({
+        type: "file",
+        file: { filename: "prices.pdf", file_data: "data:application/pdf;base64,aGVsbG8=" },
+      }),
+    ]);
+  });
 });
 
 describe("createLlmClient.embed", () => {
