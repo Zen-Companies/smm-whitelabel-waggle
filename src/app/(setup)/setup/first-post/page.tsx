@@ -16,6 +16,7 @@ async function Body({ searchParams }: { searchParams: SearchParams }) {
     <FirstPostPage
       savedId={saved}
       fresh={params.new === "1"}
+      day={params.day === "1"}
       connect={typeof params.connect === "string" ? params.connect : null}
     />
   );

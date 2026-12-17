@@ -54,7 +54,7 @@ describe("laterNoteShows", () => {
 
 describe("words", () => {
   it("the two new lines, and the try-first card goes to /connect/try", () => {
-    expect(TRY_FIRST_CARD).toBe("Not ready to connect? Try Waggle first");
+    expect(TRY_FIRST_CARD).toBe("Not ready to connect? See your day with Waggle");
     expect(NEED_HELP).toBe("Need help connecting?");
     expect(TRY_FIRST_HREF).toBe("/connect/try");
   });

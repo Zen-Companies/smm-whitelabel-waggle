@@ -46,6 +46,7 @@ import {
 } from "./first-post";
 import type { FirstPostScreen, LivePost } from "./first-post-data";
 import { MORE_IDEAS_MAX, type IdeaDraft } from "./first-post-ideas";
+import { copyDayPhoto } from "./day/post-actions";
 import { postSavedPost, savedPostStatus } from "./next-posts-actions";
 import { SAVED_POST_USED } from "./next-posts";
 import type { WriteMode } from "./first-post-prompt";
@@ -128,6 +129,8 @@ interface KeptPost {
   text: string;
   media: Media | null;
   preview: PreviewMedia | null;
+  /** Started from this post of Your day with Waggle (17 Dec). */
+  day?: string;
 }
 const keptKey = (businessId: string) => `waggle.first-post-kept.${businessId}`;
 
@@ -142,6 +145,7 @@ function readKept(businessId: string): KeptPost | null {
       text: v.text,
       media: v.media && typeof v.media.url === "string" ? v.media : null,
       preview: v.preview && typeof v.preview.src === "string" ? v.preview : null,
+      ...(typeof v.day === "string" ? { day: v.day } : {}),
     };
   } catch {
     return null;
@@ -169,10 +173,34 @@ export interface SavedPostStart {
   used: boolean;
 }
 
+/** The post approved in Your day with Waggle (17 Dec), opened filled in with ?day=1. */
+export interface DayPostStart {
+  text: string;
+  idea: string;
+  /** Its photo, to show; it's copied to where posts are sent from when this opens. */
+  photo: string | null;
+}
+
+/** The day's photo as an upload already on its way. */
+const dayUpload = (src: string): Upload => ({
+  key: "day",
+  kind: "image",
+  src,
+  name: "photo",
+  status: "uploading",
+  progress: 0,
+  error: null,
+  seconds: null,
+  url: null,
+  width: null,
+  height: null,
+});
+
 export function FirstPostFlow({
   screen,
   saved = null,
   fresh = false,
+  day: dayGiven = null,
   connectAction,
 }: {
   screen: FirstPostScreen;
@@ -184,32 +212,45 @@ export function FirstPostFlow({
    * account): opens on the write step even when the first post is live.
    */
   fresh?: boolean;
+  day?: DayPostStart | null;
 }) {
-  const [step, setStep] = useState<FirstPostStep>(
-    firstStep({ saved: !!saved, posted: !fresh && !!screen.posted }),
-  );
+  const day = saved || fresh || screen.posted ? null : dayGiven;
+  const dayNeed = mediaNeed(screen.destinations.map((d) => d.platform));
+  // A photo can't go where a video is needed (TikTok).
+  const dayPhoto = dayNeed.rule === "video" ? null : (day?.photo ?? null);
+  const [step, setStep] = useState<FirstPostStep>(() => {
+    if (!day) return firstStep({ saved: !!saved, posted: !fresh && !!screen.posted });
+    // Straight to "Here's your post", unless this platform still needs a photo or video.
+    const media = dayPhoto ? ("ready" as const) : ("none" as const);
+    return mediaGate({ rule: dayNeed.rule, media, kind: "image", who: dayNeed.who }).ok
+      ? "post"
+      : "write";
+  });
   // Walter's lane 3 look (part 3): the step bar and dots, for the first post in setup only.
   const lane3 = screen.combined && !saved && !fresh;
   const brandName = screen.brandName;
-  const [idea, setIdea] = useState(saved?.title ?? "");
+  const [idea, setIdea] = useState(saved?.title ?? day?.idea.slice(0, IDEA_MAX) ?? "");
 
-  const [drafts, setDrafts] = useState<IdeaDraft[] | null>(null);
+  const dayDraft = day ? { title: day.idea.slice(0, 80), text: day.text } : null;
+  const [drafts, setDrafts] = useState<IdeaDraft[] | null>(dayDraft && [dayDraft]);
   const [moreAsked, setMoreAsked] = useState(0);
   const [ideasBusy, setIdeasBusy] = useState(false);
   const [ideasError, setIdeasError] = useState<string | null>(null);
-  const [picked, setPicked] = useState<IdeaDraft | null>(null);
+  const [picked, setPicked] = useState<IdeaDraft | null>(dayDraft);
 
   const [photos, setPhotos] = useState<PagePhoto[] | null>(null);
-  const [upload, setUpload] = useState<Upload | null>(null);
+  const [upload, setUpload] = useState<Upload | null>(dayPhoto ? dayUpload(dayPhoto) : null);
   const [pagePick, setPagePick] = useState<PagePhoto | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [gateLine, setGateLine] = useState<string | null>(null);
   const [media, setMedia] = useState<Media | null>(null);
-  const [preview, setPreview] = useState<PreviewMedia | null>(null);
-  const uploadKey = useRef<string | null>(null);
+  const [preview, setPreview] = useState<PreviewMedia | null>(
+    dayPhoto ? { src: dayPhoto, type: "image" } : null,
+  );
+  const uploadKey = useRef<string | null>(dayPhoto ? "day" : null);
   const uploadSeq = useRef(0);
 
-  const [text, setText] = useState(saved?.text ?? "");
+  const [text, setText] = useState(saved?.text ?? day?.text ?? "");
   const [editing, setEditing] = useState(false);
   const [writeError, setWriteError] = useState<string | null>(null);
   // Without a card and the free post used: said before Post now, with the plan page.
@@ -247,6 +288,31 @@ export function FirstPostFlow({
     : pagePick
       ? "ready"
       : "none";
+
+  // The day's photo, copied to where posts are sent from (once; taking it off stops waiting for it).
+  const dayCopied = useRef(false);
+  useEffect(() => {
+    if (!dayPhoto || dayCopied.current) return;
+    dayCopied.current = true;
+    void (async () => {
+      const r = await copyDayPhoto().catch(() => ({
+        error: "That photo couldn’t be copied. Pick another, or upload one.",
+      }));
+      if (uploadKey.current !== "day") return;
+      if ("url" in r) {
+        setUpload((u) =>
+          u?.key === "day" ? { ...u, status: "ready", url: r.url, progress: 100 } : u,
+        );
+        setMedia({ url: r.url, type: "image", seconds: null, width: null, height: null });
+        return;
+      }
+      setUpload((u) => (u?.key === "day" ? { ...u, status: "error", error: r.error } : u));
+      setPreview(null);
+      setPhotoError(r.error);
+      setStep("write");
+    })();
+  }, [dayPhoto]);
+  const photoComing = upload?.key === "day" && upload.status === "uploading";
 
   // 2: the page's photos, listed once when the writing page opens.
   useEffect(() => {
@@ -518,19 +584,31 @@ export function FirstPostFlow({
     if (saved || fresh || screen.posted) return;
     const id = setTimeout(() => {
       const kept = readKept(screen.businessId);
-      if (!kept) return;
+      // Opened from the day: its own post, unless it was already being changed here.
+      if (!kept || (day && kept.day !== day.text)) return;
       setIdea(kept.idea);
       setText(kept.text);
-      setMedia(kept.media);
-      setPreview(kept.preview);
+      // The day's photo is being copied again: that one stays.
+      if (!day || (kept.media && kept.media.type === "video")) {
+        uploadKey.current = null;
+        setUpload(null);
+        setMedia(kept.media);
+        setPreview(kept.preview);
+      }
       setStep("post");
     }, 0);
     return () => clearTimeout(id);
-  }, [saved, fresh, screen.posted, screen.businessId]);
+  }, [saved, fresh, day, screen.posted, screen.businessId]);
   useEffect(() => {
     if (saved || step !== "post" || !text.trim()) return;
-    writeKept(screen.businessId, { idea, text, media, preview });
-  }, [saved, step, idea, text, media, preview, screen.businessId]);
+    writeKept(screen.businessId, {
+      idea,
+      text,
+      media,
+      preview,
+      ...(day ? { day: day.text } : {}),
+    });
+  }, [saved, step, idea, text, media, preview, day, screen.businessId]);
 
   if (!first) {
     return (
@@ -892,7 +970,11 @@ export function FirstPostFlow({
             type="button"
             className={PRIMARY}
             disabled={
-              pending || !text.trim() || (postError?.plan ?? false) || (consentNeeded && !consent)
+              pending ||
+              photoComing ||
+              !text.trim() ||
+              (postError?.plan ?? false) ||
+              (consentNeeded && !consent)
             }
             onClick={postNow}
           >

@@ -190,6 +190,62 @@ function ConnectTile({
   );
 }
 
+/** The places that can be connected here, in Connect's order: the main ones, then the rest. */
+function placesHere(statuses: PlatformStatuses, inApp: InApp | null) {
+  const open = oauthPlatforms(statuses, "available");
+  const available = open.filter(fillsStepTwo);
+  const soon = SWITCHABLE.filter(
+    (p) => statusOf(statuses, p.id) === "soon" && wouldFillStepTwo(p.id),
+  ).map((p) => p.id);
+  return {
+    main: usableHere(
+      MAIN.filter((id) => available.includes(id)),
+      inApp,
+    ),
+    others: usableHere(
+      available.filter((id) => !MAIN.includes(id)),
+      inApp,
+    ),
+    soon,
+    later: open.filter((id) => !fillsStepTwo(id)),
+    total: usableHere(available, inApp).length + soon.length,
+  };
+}
+
+/**
+ * Your day with Waggle, screen 7 (approved 17 Dec): Connect's own rows on their own, none of them
+ * suggested. A row goes where it goes on Connect: "Before you connect" first for Instagram, Facebook
+ * and TikTok. `more`: the ones behind Show more places (null: none).
+ */
+export function connectRows(input: {
+  statuses: PlatformStatuses;
+  inApp: InApp | null;
+  hasBrand: boolean;
+}): { main: ReactNode; more: ReactNode } {
+  const { main, others, soon } = placesHere(input.statuses, input.inApp);
+  const row = (id: string, available: boolean) => (
+    <div key={id} data-place={available ? id : undefined}>
+      <ConnectTile
+        id={id}
+        label={labelOf(id)}
+        available={available}
+        connected={false}
+        hasBrand={input.hasBrand}
+      />
+    </div>
+  );
+  return {
+    main: <>{main.map((id) => row(id, true))}</>,
+    more:
+      others.length + soon.length > 0 ? (
+        <>
+          {others.map((id) => row(id, true))}
+          {soon.map((id) => row(id, false))}
+        </>
+      ) : null,
+  };
+}
+
 export function WelcomeConnect({
   cardFirst = false,
   free,
@@ -235,21 +291,7 @@ export function WelcomeConnect({
   invites: ReactNode;
   email: string | undefined;
 }) {
-  const open = oauthPlatforms(statuses, "available");
-  const available = open.filter(fillsStepTwo);
-  const soon = SWITCHABLE.filter(
-    (p) => statusOf(statuses, p.id) === "soon" && wouldFillStepTwo(p.id),
-  ).map((p) => p.id);
-  const main = usableHere(
-    MAIN.filter((id) => available.includes(id)),
-    inApp,
-  );
-  const others = usableHere(
-    available.filter((id) => !MAIN.includes(id)),
-    inApp,
-  );
-  const later = open.filter((id) => !fillsStepTwo(id));
-  const total = usableHere(available, inApp).length + soon.length;
+  const { main, others, soon, later, total } = placesHere(statuses, inApp);
   const shown: { id: string; available: boolean }[] = [
     ...main.map((id) => ({ id, available: true })),
     ...(all
@@ -451,7 +493,7 @@ export function WelcomeConnect({
         )}
 
         {/* Option A (board "Connect screen, tidier", approved 16 Dec): connect, then the trust box,
-            then the other ways: a quiet card to try Waggle first (until an account is in), and
+            then the other ways: a quiet card to see a day with Waggle first (until an account is in), and
             one row opening both helps in a sheet. */}
         {below.map((item) =>
           item === "trust" ? (

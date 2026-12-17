@@ -27,6 +27,7 @@ import {
 } from "./start-path";
 import { pickStartPathAction } from "./start-path-actions";
 import { ExitLink } from "./exit-link";
+import { DayPostCard, type DayPost } from "./day/post-card";
 
 // Combined onboarding, part 1 (approved 5 Dec): Walter's Scan. While Waggle reads, the waggle-dance
 // loader "Reading your last 30 days on <Platform>" with his rotating lines and our number tiles
@@ -290,11 +291,14 @@ export function ChoiceCard({
   progress,
   platform,
   brandName,
+  dayPost,
   onPicked,
 }: {
   progress: CatchUpProgress;
   platform: string;
   brandName: string | null;
+  /** The post approved in Your day with Waggle, on top (17 Dec). */
+  dayPost?: DayPost | null;
   onPicked: (path: StartPath) => void;
 }) {
   const [pending, start] = useTransition();
@@ -321,6 +325,7 @@ export function ChoiceCard({
     });
   return (
     <div className="flex flex-col gap-4">
+      <DayPostCard post={dayPost} />
       <p className="text-success inline-flex items-center gap-1.5 text-[13px] font-semibold">
         <Check className="size-4" strokeWidth={2.4} aria-hidden />
         Read done{brandName ? ` · ${brandName}` : ""}
@@ -381,11 +386,14 @@ export function NothingToCatchUp({
   progress,
   platform,
   homeHref,
+  dayPost,
 }: {
   /** Null: the account was read before (owner, 10 Dec): no numbers, nothing new was read. */
   progress: CatchUpProgress | null;
   platform: string;
   homeHref: string;
+  /** The post approved in Your day with Waggle, on top (17 Dec). */
+  dayPost?: DayPost | null;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -411,6 +419,7 @@ export function NothingToCatchUp({
     });
   return (
     <div className="flex flex-1 flex-col gap-4">
+      <DayPostCard post={dayPost} />
       <div className="flex flex-col gap-1.5">
         <h1 className="font-display text-[24px] leading-tight font-semibold md:text-[28px]">
           Nothing to catch up on

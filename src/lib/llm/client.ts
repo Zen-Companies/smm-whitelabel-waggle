@@ -33,6 +33,16 @@ export interface GenerateObjectInput<T> extends LlmCallContext {
    */
   image?: { data: string; mediaType: string };
   /**
+   * Your day with Waggle (17 Dec): a PDF read with the prompt (base64, no data: prefix), sent as a
+   * file part the way `image` is, and like it never retried on another model. Never logged.
+   */
+  file?: { data: string; mediaType: "application/pdf"; filename: string };
+  /**
+   * Turns the model's hidden thinking down (OpenRouter `reasoning.effort`). Unset: the model's own
+   * default. Only where a test showed the answer stays as good (Your day with Waggle, 17 Dec).
+   */
+  effort?: "low";
+  /**
    * LLM_MODE=mock only: a deterministic answer for this call (checked against `schema`), so a
    * flow can be tried locally and in tests. The real client never reads it.
    */
@@ -73,19 +83,27 @@ export function createLlmClient(deps: { models: ResolvedModels; usage: UsageReco
     resolved: ResolvedModel<LanguageModel>,
     input: GenerateObjectInput<T>,
   ) {
-    const content = input.image
+    const attached = [
+      ...(input.image
+        ? [{ type: "file" as const, mediaType: input.image.mediaType, data: input.image.data }]
+        : []),
+      ...(input.file
+        ? [
+            {
+              type: "file" as const,
+              mediaType: input.file.mediaType,
+              data: input.file.data,
+              filename: input.file.filename,
+            },
+          ]
+        : []),
+    ];
+    const content = attached.length
       ? {
           messages: [
             {
               role: "user" as const,
-              content: [
-                { type: "text" as const, text: input.prompt },
-                {
-                  type: "file" as const,
-                  mediaType: input.image.mediaType,
-                  data: input.image.data,
-                },
-              ],
+              content: [{ type: "text" as const, text: input.prompt }, ...attached],
             },
           ],
         }
@@ -96,6 +114,9 @@ export function createLlmClient(deps: { models: ResolvedModels; usage: UsageReco
       ...content,
       output: Output.object({ schema: input.schema }),
       abortSignal: input.signal,
+      ...(input.effort
+        ? { providerOptions: { openrouter: { reasoning: { effort: input.effort } } } }
+        : {}),
     });
     const model = result.response.modelId || resolved.id;
     await usage.record({
@@ -119,8 +140,9 @@ export function createLlmClient(deps: { models: ResolvedModels; usage: UsageReco
           : input.purpose === "demo"
             ? models.setup
             : models[input.purpose];
-      // setup and demo (Try it first) retry once on the classify model; never with an image.
-      const retries = (input.purpose === "setup" || input.purpose === "demo") && !input.image;
+      // setup and demo retry once on the classify model; never with an image or a PDF.
+      const retries =
+        (input.purpose === "setup" || input.purpose === "demo") && !input.image && !input.file;
       if (!retries || resolved.id === models.classify.id) {
         return callObject(resolved, input);
       }

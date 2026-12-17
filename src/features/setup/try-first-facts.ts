@@ -1,6 +1,6 @@
 import "server-only";
 import { detailsInQuote } from "@/features/knowledge-base";
-import type { DemoFacts } from "./try-first";
+import type { DemoFact } from "./try-first";
 
 // Try it first, server side only (review fix 1, 15 Dec): kept out of try-first.ts, which the
 // screen imports, because the knowledge base module brings server-only code with it.
@@ -10,9 +10,6 @@ import type { DemoFacts } from "./try-first";
  * what the photo said), the same check found facts use. A price the model added on its own is
  * dropped before it's saved.
  */
-export function groundedDemoFacts(
-  facts: DemoFacts["facts"],
-  ownerText: string,
-): DemoFacts["facts"] {
+export function groundedDemoFacts(facts: DemoFact[], ownerText: string): DemoFact[] {
   return facts.filter((f) => detailsInQuote(f.content, ownerText));
 }

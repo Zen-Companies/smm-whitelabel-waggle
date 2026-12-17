@@ -25,6 +25,7 @@ import { DayStripView } from "./day-strip-view";
 import type { SetupScreen } from "./flow";
 import { ConnectSubmit } from "./connect-pending";
 import { ReadingPart, useReading } from "./reading-part";
+import type { DayPost } from "./day/post-card";
 import { ChoiceCard, NoReadChoice, NothingToCatchUp, ScanLoader, ScanTop } from "./scan-view";
 import { OnboardingSteps } from "./onboarding-steps";
 import { SetupLoading } from "@/components/app/setup-loading";
@@ -147,6 +148,8 @@ export interface Step2StoryProps {
    * page was rendered (listing-hold.ts). The poll fetches the page again when it moves.
    */
   hold?: ListingHold;
+  /** Your day with Waggle (17 Dec): the approved post, waiting on the results. Null: none. */
+  dayPost?: DayPost | null;
 }
 
 const REDUCE = "(prefers-reduced-motion: reduce)";
@@ -310,6 +313,7 @@ function Results({
             progress={p}
             platform={props.platform}
             brandName={props.brandName}
+            dayPost={props.dayPost}
             onPicked={setPicked}
           />
         </div>
@@ -338,6 +342,7 @@ function Results({
             progress={p}
             platform={props.platform}
             homeHref={props.choice.homeHref}
+            dayPost={props.dayPost}
           />
         </div>
       );
@@ -398,6 +403,7 @@ function Results({
             progress={null}
             platform={props.platform}
             homeHref={props.choice.homeHref}
+            dayPost={props.dayPost}
           />
         </div>
       );
