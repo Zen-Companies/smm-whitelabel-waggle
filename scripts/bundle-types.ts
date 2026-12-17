@@ -2,8 +2,8 @@ import path from "node:path";
 import ts from "typescript";
 
 // Writes the types a file exports as one declaration file that needs nothing else: every type is
-// spelled out, however many files or packages it comes from. Only what JSON can hold: `any`, a
-// function, a class or a type that contains itself stops it, with the place.
+// spelled out, however many files or packages it comes from. Only what JSON can hold: `any`,
+// `unknown`, a function, a class or a type that contains itself stops it, with the place.
 //
 // The same types always give the same text: TypeScript's own order of a union or of picked keys
 // depends on what it happened to read first, so both are sorted here.
@@ -28,7 +28,7 @@ export function bundleTypes(file: string, options: ts.CompilerOptions): string {
       throw new Error(`${at}: ${why}`);
     };
     if (type.flags & F.Any) return refuse("the type is any (or couldn't be worked out)");
-    if (type.flags & F.Unknown) return "unknown";
+    if (type.flags & F.Unknown) return refuse("the type is unknown");
     if (type.flags & F.Never) return "never";
     if (type.flags & F.Null) return "null";
     if (type.flags & (F.Undefined | F.Void)) return "undefined";

@@ -23,8 +23,8 @@ const message = z.object({ itemId: z.uuid() });
 
 /** Its way on is the website's page: the app's screen instead. */
 async function confirmAiSetup(input: z.output<typeof setup.confirmItemsSchema>) {
-  const { next, ...said } = await setup.confirmAiSetup(input);
-  return { ...said, ...(next && { next: toMobileRoute(next) }) };
+  const said = await setup.confirmAiSetup(input);
+  return said.next === undefined ? said : { next: toMobileRoute(said.next) };
 }
 
 /** Setup's answers, the catch-up behind them, and the first posts. */

@@ -13,6 +13,7 @@ import {
 import { POST } from "@/app/api/mobile/v1/[action]/route";
 import { createServerClient } from "@supabase/ssr";
 import { startConnect } from "@/features/accounts";
+import { addBrand } from "@/features/tenants";
 import { getSocialProvider } from "@/lib/social";
 import { anonClient, serviceClient, uniqueEmail } from "./helpers";
 
@@ -159,6 +160,39 @@ async function connect(brand: string, platform = "instagram"): Promise<string> {
   );
   return made!.id;
 }
+
+/** An owner signed in to the website: their cookies are this test's browser. */
+async function browserOwner(): Promise<{ id: string; org: string; brand: string }> {
+  const email = uniqueEmail();
+  const browser = createServerClient(inject("supabaseUrl"), inject("supabaseAnonKey"), {
+    cookies: {
+      getAll: () => [],
+      setAll: (all) => all.forEach(({ name, value }) => server.cookies.set(name, value)),
+    },
+  });
+  const { data: made } = await must(browser.auth.signUp({ email, password: PASSWORD }));
+  userIds.push(made.user!.id);
+  await must(db.from("beta_access").upsert({ user_id: made.user!.id, via: "existing" }));
+  const { data: org } = await must(db.rpc("create_personal_org", { p_user: made.user!.id }));
+  orgIds.push(org!);
+  const { data: brand } = await must(
+    db.rpc("create_brand_in_org", { p_org: org!, p_actor: made.user!.id, p_name: "Web Shop" }),
+  );
+  return { id: made.user!.id, org: org!, brand: brand![0].tenant_id };
+}
+
+/** Team: as many brands as they like. */
+const onTeam = (org: string) =>
+  must(
+    db.from("org_billing").insert({
+      organization_id: org,
+      stripe_customer_id: `cus_it_${randomUUID()}`,
+      stripe_subscription_id: `sub_it_${randomUUID()}`,
+      plan: "business",
+      status: "active",
+      trial_days: 30,
+    }),
+  );
 
 const brandsOf = async (login: Login) =>
   (await must(db.from("tenants").select("id, zernio_profile_id").eq("organization_id", login.org)))
@@ -362,6 +396,70 @@ describe("a team's first business", () => {
     const stranger = await inOrg(await signUp(), org, "tenants.addBrand", { name: "Bloom" });
     expect([stranger.status, stranger.body.error.code]).toEqual([403, "brand_unavailable"]);
     expect(await namesIn(org)).toEqual([]);
+  });
+
+  it("without the organization it is for: refused in plain words, and nothing is made", async () => {
+    const login = await signUp();
+    const org = await team(login);
+    const owner = await newOwner();
+    for (const [who, open] of [
+      [login, undefined],
+      [owner, undefined],
+      [owner, owner.brand],
+    ] as const) {
+      const { status, body } = await call("tenants.addBrand", who, { name: "Bloom" }, open);
+      expect([status, body.error]).toEqual([
+        422,
+        {
+          code: "action_error",
+          message: "Choose the organization this business is for, then try again.",
+        },
+      ]);
+    }
+    expect(await namesIn(org)).toEqual([]);
+    expect(await brandsOf(login)).toEqual([]);
+    expect(await brandsOf(owner)).toHaveLength(1);
+  });
+
+  it("a name it has already: said in the app's own words", async () => {
+    const login = await signUp();
+    const org = await team(login);
+    await onTeam(org);
+    expect((await inOrg(login, org, "tenants.addBrand", { name: "Bloom Florist" })).status).toBe(
+      200,
+    );
+    const again = await inOrg(login, org, "tenants.addBrand", { name: "bloom florist" });
+    expect([again.status, again.body.error.message]).toEqual([
+      422,
+      "Harbour Group already has a brand called Bloom Florist. Use a different name.",
+    ]);
+    expect(await namesIn(org)).toHaveLength(1);
+  });
+
+  it("the website's form keeps its own words: no room on the plan, and a name it has", async () => {
+    const { org, brand } = await browserOwner();
+    const { data: own } = await must(
+      db.from("organizations").update({ name: "Web Group" }).eq("id", org).select("name").single(),
+    );
+    expect(own!.name).toBe("Web Group");
+    const send = (name: string) => {
+      const form = new FormData();
+      form.set("name", name);
+      form.set("orgId", org);
+      return addBrand({}, form);
+    };
+    expect(await send("Second")).toEqual({
+      name: "Second",
+      error:
+        "Free includes 1 brand, and Web Group has them all. To add another business, upgrade to Team or above. See Your plan.",
+    });
+    await onTeam(org);
+    expect(await send("web shop")).toEqual({
+      name: "web shop",
+      error:
+        "Web Group already has a brand called Web Shop. Pick it from the brand menu, or use a different name.",
+    });
+    expect(await namesIn(org)).toMatchObject([{ id: brand }]);
   });
 });
 
@@ -592,21 +690,7 @@ describe("connecting", () => {
   });
 
   it("a browser's Facebook connect still goes to our own Page picker", async () => {
-    const email = uniqueEmail();
-    const browser = createServerClient(inject("supabaseUrl"), inject("supabaseAnonKey"), {
-      cookies: {
-        getAll: () => [],
-        setAll: (all) => all.forEach(({ name, value }) => server.cookies.set(name, value)),
-      },
-    });
-    const { data: made } = await must(browser.auth.signUp({ email, password: PASSWORD }));
-    userIds.push(made.user!.id);
-    await must(db.from("beta_access").upsert({ user_id: made.user!.id, via: "existing" }));
-    const { data: org } = await must(db.rpc("create_personal_org", { p_user: made.user!.id }));
-    orgIds.push(org!);
-    const { data: brand } = await must(
-      db.rpc("create_brand_in_org", { p_org: org!, p_actor: made.user!.id, p_name: "Web Shop" }),
-    );
+    const { brand } = await browserOwner();
     const asked = vi.spyOn(getSocialProvider(), "getConnectUrl");
     expect((await startConnect("facebook", "here", "/connect")).kind).toBe("go");
     const [sent] = asked.mock.calls[0]!;
@@ -614,7 +698,7 @@ describe("connecting", () => {
     const back = new URL(sent.redirectUrl);
     expect(back.pathname).toBe("/connect/back");
     expect(back.searchParams.get("to")).toMatch(/^\/connect\/facebook\/return\?via=here/);
-    expect(await triesOf(brand![0].tenant_id)).toMatchObject([
+    expect(await triesOf(brand)).toMatchObject([
       { platform: "facebook", mode: "here", origin_screen: "setup_connect" },
     ]);
   });

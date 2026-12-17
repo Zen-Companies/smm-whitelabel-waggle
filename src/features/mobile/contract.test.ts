@@ -102,6 +102,11 @@ describe("what some actions take and answer (checked by pnpm typecheck)", () => 
     }>();
   });
 
+  it("what only comes with a refusal isn't in the answer", () => {
+    expectTypeOf<Out<"setup.confirmAiSetup">>().toEqualTypeOf<{ next: Written.MobileRoute }>();
+    expectTypeOf<Out<"contacts.addContact">>().toEqualTypeOf<{ savedAt: number }>();
+  });
+
   it("one that works without a login", () => {
     expectTypeOf<Written.Contract["tenants.signUp"]>().toEqualTypeOf<{
       input: { fullName: string; email: string; password: string };

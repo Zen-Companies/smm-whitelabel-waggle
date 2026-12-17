@@ -112,7 +112,7 @@ export type Contract = {
       phone?: string;
       tags?: string;
     };
-    output: { field?: string; imported?: { created: number; skipped: number }; savedAt?: number };
+    output: { savedAt: number };
   };
   "day.addAiAnswer": {
     input: { text: string };
@@ -373,7 +373,7 @@ export type Contract = {
   "setup.confirmAiSetup": {
     input: { itemIds: string[]; pricesTicked: string[] };
     output: {
-      next?:
+      next:
         | { params: { path: string }; route: "unknown" }
         | {
             params: { [key: string]: string };
@@ -397,7 +397,6 @@ export type Contract = {
               | "tabs/teach"
               | "tabs/today";
           };
-      unticked?: string[];
     };
   };
   "setup.copyPagePhotoAction": { input: { postId: string }; output: { url: string } };

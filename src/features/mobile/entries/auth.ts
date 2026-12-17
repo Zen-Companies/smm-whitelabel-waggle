@@ -25,6 +25,15 @@ async function afterSignIn({ invite }: { invite?: string }) {
   return { organizationId: (joined && mobileContext()?.orgId) || organizationId, joined };
 }
 
+/** The open organization's new business. Only where the app says: never one picked for it. */
+async function addBrand({ name }: { name: string }) {
+  const orgId = mobileContext()?.orgId;
+  if (!orgId) {
+    return { error: "Choose the organization this business is for, then try again." };
+  }
+  return makeNamedBrand({ name, orgId });
+}
+
 /** Signing up, the phone step and the first business. */
 export const authEntries = {
   // No plan and no phone number here: the app sells nothing, and the phone is its own step.
@@ -45,11 +54,10 @@ export const authEntries = {
     input: z.object({ invite: inviteTokenSchema.optional() }),
     run: afterSignIn,
   }),
-  // The open organization's new business, named by the owner. No `next`: the app opens the ids it
-  // gets back, then asks setup.current.
+  // Named by the owner. No `next`: the app opens the ids it gets back, then asks setup.current.
   "tenants.addBrand": action({
     input: z.object({ name: z.string() }),
-    run: ({ name }) => makeNamedBrand({ name }),
+    run: addBrand,
   }),
   "account.savePhoneAfterSignup": action({
     input: z.object({

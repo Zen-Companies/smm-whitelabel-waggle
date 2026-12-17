@@ -98,7 +98,9 @@ export async function removeSetupItem(input: unknown): Promise<{ error?: string 
  */
 export async function confirmAiSetup(
   input: unknown,
-): Promise<{ error?: string; next?: string; unticked?: string[] }> {
+): Promise<
+  { error: string; unticked?: string[]; next?: undefined } | { next: string; error?: undefined }
+> {
   const parsed = confirmItemsSchema.safeParse(input);
   if (!parsed.success) return { error: "Something went wrong. Please reload." };
   const tenant = await getTenantFor("brand.settings");

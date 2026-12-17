@@ -68,9 +68,10 @@ export async function makeNamedBrand(input: {
       .select("name")
       .eq("id", tenantId)
       .maybeSingle();
-    return {
-      error: `${org.name} already has a brand called ${existing?.name ?? name}. Pick it from the brand menu, or use a different name.`,
-    };
+    const taken = `${org.name} already has a brand called ${existing?.name ?? name}.`;
+    // The app has no brand menu.
+    if (mobileContext()) return { error: `${taken} Use a different name.` };
+    return { error: `${taken} Pick it from the brand menu, or use a different name.` };
   }
 
   // A Zernio failure doesn't block the brand: connecting an account links the profile later.

@@ -24,6 +24,18 @@ function bundle(text: string, other = "export {};"): string {
 }
 
 describe("bundleTypes", () => {
+  it("stops at unknown too, unless it is only what a type's own parameter is when left out", () => {
+    expect(() => bundle("export type A = { x: { y?: unknown } };")).toThrow(
+      "A.x.y: the type is unknown",
+    );
+    expect(() => bundle("export type A = { list: unknown[] };")).toThrow(
+      "A.list[]: the type is unknown",
+    );
+    expect(bundle("export type Reply<T = unknown> = { data: T };")).toBe(
+      `export type Reply<T = unknown> = { "data": T; };`,
+    );
+  });
+
   it("spells out types from other files, and keeps the names it exports", () => {
     const written = bundle(
       `import type { Item } from "./other";
