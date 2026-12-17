@@ -7,6 +7,7 @@ export { NotConnectedYet } from "./not-connected";
 export { ConnectResult } from "./connect-result";
 export { ConnectTrace } from "./connect-trace-beacon";
 export {
+  alertUnfinishedConnects,
   markConnectConnected,
   recordConnectReturn,
   recordConnectStart,

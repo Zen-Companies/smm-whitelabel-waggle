@@ -10,7 +10,8 @@ const PER_RUN = 50;
  * connect_nudge (board "Connect friction", approved 15 Dec): queues one HighLevel event for each
  * new owner who signed up 1–48 hours ago and hasn't connected anything: never tried, or their
  * latest try was abandoned or failed. Once per owner (the event's dedupe key); someone who only
- * joined a team is left out. Database writes only; Walter's workflow sends the email and SMS.
+ * joined a team is left out, and so is one HighLevel heard about 5 minutes into their sign-in
+ * (alertUnfinishedConnects). Database writes only; Walter's workflow sends the email and SMS.
  * Returns how many were queued.
  */
 export async function queueConnectNudges(
@@ -31,12 +32,17 @@ export async function queueConnectNudges(
   if (error) throw new Error(`connect nudge: reading sign-ups failed: ${error.message}`);
   const ids = (signups ?? []).map((s) => s.user_id).filter((id): id is string => !!id);
   if (!ids.length) return 0;
-  const { data: already } = await db
-    .from("crm_events")
-    .select("user_id")
-    .eq("event", "connect_nudge")
-    .in("user_id", ids);
-  const done = new Set((already ?? []).map((r) => r.user_id));
+  // Nudged before, or already told 5 minutes into their sign-in (18 Dec): one message, not two.
+  const [{ data: already }, { data: early }] = await Promise.all([
+    db.from("crm_events").select("user_id").eq("event", "connect_nudge").in("user_id", ids),
+    db
+      .from("crm_events")
+      .select("user_id")
+      .eq("event", "connect_failed")
+      .eq("details->>early", "true")
+      .in("user_id", ids),
+  ]);
+  const done = new Set([...(already ?? []), ...(early ?? [])].map((r) => r.user_id));
 
   let queued = 0;
   for (const s of signups ?? []) {

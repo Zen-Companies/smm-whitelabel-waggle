@@ -56,6 +56,28 @@ describe("queueConnectNudges", () => {
     expect(rows[0]!.details).toMatchObject({ nudge_reason: "never_tried", connect_platform: "" });
   });
 
+  it("leaves out an owner HighLevel already heard about 5 minutes into their sign-in (18 Dec)", async () => {
+    const told = await owner(120);
+    const failed = await owner(120);
+    await db.from("crm_events").insert([
+      {
+        user_id: told.userId,
+        event: "connect_failed",
+        details: { connect_error: "abandoned", early: true },
+        dedupe_key: `connect_early:${randomUUID()}`,
+      },
+      {
+        user_id: failed.userId,
+        event: "connect_failed",
+        details: { connect_error: "oauth_denied" },
+        dedupe_key: `connect_failed:${randomUUID()}`,
+      },
+    ]);
+    await queueConnectNudges(db, now);
+    expect(await nudges(told.userId)).toHaveLength(0);
+    expect(await nudges(failed.userId)).toHaveLength(1);
+  });
+
   it("leaves out someone too new, too old, connected, or who only joined a team", async () => {
     const fresh = await owner(10);
     const old = await owner(3 * 24 * 60);

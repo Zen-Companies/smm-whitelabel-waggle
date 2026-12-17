@@ -5,6 +5,7 @@ import {
   classifyUserAgent,
   CONNECT_ABANDON_AFTER_MS,
   connectFailedDetails,
+  earlyAlerts,
   mayQueueConnectFailed,
   parseConnectReturn,
   returnOutcome,
@@ -206,5 +207,33 @@ describe("abandonedBefore", () => {
     const now = new Date("2026-11-24T12:00:00Z");
     expect(now.getTime() - abandonedBefore(now).getTime()).toBe(CONNECT_ABANDON_AFTER_MS);
     expect(abandonedBefore(now).toISOString()).toBe("2026-11-24T10:00:00.000Z");
+  });
+});
+
+describe("earlyAlerts: a sign-in nobody came back from in 5 minutes (18 Dec)", () => {
+  const now = new Date("2026-12-18T12:00:00Z");
+  const at = (minutesAgo: number) => new Date(now.getTime() - minutesAgo * 60_000).toISOString();
+  const open = (id: string, minutesAgo: number, platform = "facebook") => ({
+    id,
+    tenantId: "t1",
+    platform,
+    startedAt: at(minutesAgo),
+  });
+  const due = (tries: ReturnType<typeof open>[], latest = tries[0]!.startedAt, on: string[] = []) =>
+    earlyAlerts(tries, new Map([["t1", latest]]), new Set(on), now).map((t) => t.id);
+
+  it("from 5 minutes until the 2-hour sweep", () => {
+    expect(due([open("a", 4.9)])).toEqual([]);
+    expect(due([open("a", 5)])).toEqual(["a"]);
+    expect(due([open("a", 119)])).toEqual(["a"]);
+    expect(due([open("a", 120)])).toEqual([]);
+  });
+  it("not while they're trying again, on any platform", () => {
+    expect(due([open("a", 9)], at(2))).toEqual([]);
+    expect(due([open("b", 6, "instagram"), open("a", 9)], at(6))).toEqual(["b"]);
+  });
+  it("not when that platform is connected", () => {
+    expect(due([open("a", 9)], at(9), ["t1:facebook"])).toEqual([]);
+    expect(due([open("a", 9)], at(9), ["t1:instagram", "t2:facebook"])).toEqual(["a"]);
   });
 });
