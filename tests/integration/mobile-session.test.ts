@@ -8,6 +8,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } fro
 import { openBrand, getOpenOrg, getCurrentTenant } from "@/features/tenants";
 import { listMyOrgs } from "@/features/orgs";
 import { signOut } from "@/features/tenants/actions";
+import { deleteLogin } from "@/features/account/actions";
 import { runAsMobile } from "@/lib/mobile/context";
 import { createServerSupabase, getCurrentUser } from "@/lib/supabase/server";
 import { anonClient, serviceClient, uniqueEmail } from "./helpers";
@@ -19,6 +20,7 @@ const browser = vi.hoisted(() => ({
   cookies: new Map<string, string>(),
   headers: new Headers(),
   cookieWrites: [] as string[],
+  connections: 0,
 }));
 vi.mock("next/headers", () => ({
   headers: async () => browser.headers,
@@ -38,7 +40,9 @@ vi.mock("next/headers", () => ({
 }));
 vi.mock("next/server", async (original) => ({
   ...(await original<typeof import("next/server")>()),
-  connection: async () => undefined,
+  connection: async () => {
+    browser.connections += 1;
+  },
 }));
 
 const db = serviceClient();
@@ -151,6 +155,7 @@ beforeEach(() => {
   browser.cookies.clear();
   browser.headers = new Headers();
   browser.cookieWrites.length = 0;
+  browser.connections = 0;
 });
 
 describe("the login comes from the phone's token", () => {
@@ -203,6 +208,26 @@ describe("the login comes from the phone's token", () => {
     expect(await redirectOf(runAsMobile({ token }, () => getCurrentUser()))).toBe("/login");
     expect(browser.cookieWrites).toEqual([]);
     stranger.token = await newToken(stranger);
+  });
+
+  it("deleting the login works, and leaves the browser's cookies alone", async () => {
+    const leaving = await signUp();
+    browser.cookies.set("waggle_brand", "kept");
+    const form = new FormData();
+    form.set("confirm", leaving.email);
+    expect(
+      await redirectOf(runAsMobile({ token: leaving.token }, () => deleteLogin({}, form))),
+    ).toBe("/");
+    const { data } = await db.auth.admin.getUserById(leaving.id);
+    expect(data.user).toBeNull();
+    expect(browser.cookieWrites).toEqual([]);
+  });
+
+  it("waits for the request (connection()) for the browser's login only", async () => {
+    await runAsMobile({ token: owner.token }, () => createServerSupabase());
+    expect(browser.connections).toBe(0);
+    await createServerSupabase();
+    expect(browser.connections).toBe(1);
   });
 
   it("two phones at once each get their own login, organizations and brand", async () => {

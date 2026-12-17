@@ -14,6 +14,13 @@ const MOBILE_SESSION = "mobile-session";
  * getUser(), updateUser() and signOut() all send it and Supabase checks it each time. The expiry
  * here is never reached on purpose: Supabase refuses an expired token, and only the app can
  * refresh it.
+ *
+ * Two differences from the website, where the cookies carry a change on to the next client:
+ * - A method that makes a session (signInWithPassword, signUp, verifyOtp, exchangeCodeForSession)
+ *   keeps it in this one client. The next createServerSupabase() is the phone's token again and
+ *   the app never gets the new session, so the app signs in with Supabase itself.
+ * - After signOut() the next client still sends the old token. getUser() refuses it, but a query
+ *   made without getUser() first is allowed until the token expires.
  */
 function createMobileSupabase(url: string, anonKey: string, token: string) {
   const session = { access_token: token, refresh_token: "", expires_at: Number.MAX_SAFE_INTEGER };

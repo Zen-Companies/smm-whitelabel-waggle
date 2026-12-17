@@ -677,6 +677,14 @@ _Spec: `walter-build-spec.md` section A, decisions 1, 3, 4, 9, 10. **Changed:** 
   operators were migrated to admins.
 - **AI assistants (MCP).** OAuth tokens are refused on every table by a restrictive policy; the
   MCP server reads through the service role after its own checks (docs/mcp/PLAN.md §4.4).
+- **Phone app login (18 Dec).** `runAsMobile(ctx, fn)` (`src/lib/mobile/context.ts`) runs existing
+  code as the login in `ctx.token`, with `ctx.orgId` / `ctx.brandId` in place of the organization
+  and brand cookies. Inside it `createServerSupabase()` sends the token, Supabase Auth checks it on
+  every `getUser()` and RLS applies as that login; the ids are only a choice, memberships decide.
+  The login, organization and brand cookies are neither read nor written. Outside it nothing
+  changes: no header is read. Only
+  the phone app's Route Handler opens it, never a page render (React's `cache()` is shared there).
+  Sessions made inside it are lost, so the app signs in with Supabase itself.
 
 ## 14. Errors and retries
 
