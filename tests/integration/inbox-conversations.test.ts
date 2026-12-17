@@ -448,6 +448,21 @@ describe("one reply per conversation", () => {
     ]);
   });
 
+  it("a reply Waggle sent on its own leaves a question handed to the owner open (17 Dec)", async () => {
+    const { data: before } = await db
+      .from("inbound_items")
+      .select("status")
+      .eq("id", ids.maya2)
+      .single();
+    await db.from("inbound_items").update({ status: "escalated" }).eq("id", ids.maya2);
+    expect(
+      await closeAnsweredTogether(db, { itemId: ids.maya3, actor: "system", automatic: true }),
+    ).toBe(0);
+    const { data } = await db.from("inbound_items").select("status").eq("id", ids.maya2).single();
+    expect(data?.status).toBe("escalated");
+    await db.from("inbound_items").update({ status: before!.status }).eq("id", ids.maya2);
+  });
+
   it("the reply going out closes the earlier waiting message as answered together", async () => {
     const closed = await closeAnsweredTogether(db, { itemId: ids.maya3, actor: "system" });
     expect(closed).toBe(1);
