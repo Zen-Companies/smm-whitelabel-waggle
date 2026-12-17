@@ -9,7 +9,6 @@ vi.mock("./speech", () => ({ useSpeech: () => speech }));
 vi.mock("next/link", () => ({
   default: (p: Record<string, unknown>) => createElement("a", p as never),
 }));
-const { AiPart } = await import("./ai-part");
 const { DayDesk } = await import("./day-desk");
 const { DayPart } = await import("./day-part");
 const { DayScene } = await import("./place-art");
@@ -221,6 +220,7 @@ describe("2 · show, 3 · getting to know", () => {
   const show = (
     things: ThingView[],
     business: { name: string | null; kind: string | null } = { name: null, kind: null },
+    ai: { open?: boolean; text?: string; copied?: boolean } = {},
   ) =>
     renderToStaticMarkup(
       createElement(ShowPart, {
@@ -231,7 +231,21 @@ describe("2 · show, 3 · getting to know", () => {
         adding: false,
         removing: null,
         canTalk: true,
-        onAi: none,
+        ai: {
+          prompt: "PROMPT",
+          max: 100,
+          open: false,
+          text: "",
+          copied: false,
+          busy: false,
+          error: null,
+          onOpen: none,
+          onClose: none,
+          onText: none,
+          onCopied: none,
+          onAdd: none,
+          ...ai,
+        },
         onAdd: async () => true,
         onPhotos: none,
         onFile: none,
@@ -240,17 +254,25 @@ describe("2 · show, 3 · getting to know", () => {
         onGo: none,
       }),
     );
-  it("2: the board's four ways to add, Say it only where the browser can", () => {
+  it("2: Ask my AI on its own row, then the other ways to add, Say it only where the browser can", () => {
     // On the server, and where the browser has no speech recognition: the other three.
     const without = text(show([]));
     expect(without).toContain("Paste a link, or tell me what you do");
     expect(without).toContain(
-      "|Photos|Price list, menu, or your work|A file|PDF, Word or Excel|Ask my AI|ChatGPT, Claude or Grok knows you|",
+      "|Ask my AI|ChatGPT, Claude or Grok knows you|or add|Photos|Price list, menu, or your work|A file|PDF, Word or Excel|",
     );
     expect(without).not.toMatch(/Say it|Show me my day/);
     speech.supported = true;
     expect(text(show([]))).toContain("|Say it|Just talk, Waggle listens|");
-    expect(text(show([thing({})]))).toContain("|Photos|A file|Say it|Ask my AI|");
+    // A link first: the row stays. Their AI's answer in: one more small button.
+    expect(text(show([thing({ kind: "link" })]))).toContain(
+      "|ChatGPT, Claude or Grok knows you|Photos|A file|Say it|",
+    );
+    const answered = text(show([thing({ kind: "ai", label: "My AI's answer" })]));
+    expect(answered).toContain("|Photos|A file|Say it|Ask my AI|");
+    expect(answered).not.toContain("ChatGPT, Claude or Grok knows you");
+    // One that couldn't be read is asked for again.
+    expect(text(show([thing({ kind: "ai", state: "failed" })]))).toContain("Grok knows you");
     speech.listening = true;
     expect(text(show([]))).toContain("Listening… tap to stop");
     Object.assign(speech, { supported: false, listening: false });
@@ -269,22 +291,13 @@ describe("2 · show, 3 · getting to know", () => {
       expect(show([thing({})], { name: "Us", kind })).toContain(">Us</tspan>");
     }
   });
-  it("2b: the prompt, the paste box and Show me my day", () => {
-    const said = text(
-      renderToStaticMarkup(
-        createElement(AiPart, {
-          prompt: "PROMPT",
-          max: 100,
-          busy: false,
-          error: null,
-          onAdd: none,
-          onBack: none,
-        }),
-      ),
+  it("2b: opened, the prompt, the paste box and Add, on the same page", () => {
+    const html = show([], undefined, { open: true });
+    expect(text(html)).toContain(
+      "|1 · Copy this into any AI|Tell me about my business: what I sell, prices, hours, how I write to customers…|Copy prompt|2 · Paste your AI's answer here|Add|",
     );
-    expect(said).toContain(
-      "|Ask my AI|1 · Copy this into any AI|Tell me about my business: what I sell, prices, hours, how I write to customers…|Copy prompt|2 · Paste your AI's answer here|Show me my day|",
-    );
+    expect(text(html)).toContain("Show Waggle your business");
+    expect(text(html)).not.toContain("Show me my day");
   });
   it("Show me my day waits until one thing is read", () => {
     const button = (html: string) => /<button[^>]*>Show me my day/.exec(html)![0];

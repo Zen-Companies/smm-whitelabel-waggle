@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "cn";
 import type { ChatTurn } from "../try-first";
-import { AiPart } from "./ai-part";
 import {
   addAiAnswer,
   addTyped,
@@ -40,11 +39,25 @@ import { FILE_ACCEPT, PHOTO_ACCEPT, ShowPart } from "./show-part";
 import { uploadThing, type UploadResult } from "./upload";
 
 // Your day with Waggle (board RDayWithWaggle, approved 17 Dec), at /connect/try: show Waggle the
-// business (2, with their own AI's answer on 2b) → getting to know it (3) → the day (4), a message opened (5), one thing taught (6) →
+// business (2, their own AI's answer too) → getting to know it (3) → the day (4), a message opened (5), one thing taught (6) →
 // the place to put it (7). What's shown and the day are kept on the server, so leaving and coming
 // back opens the same ones. Nothing is sent to anyone.
 
-type Screen = "show" | "ai" | "learn" | "day" | "message" | "places";
+type Screen = "show" | "learn" | "day" | "message" | "places";
+
+/**
+ * "Ask my AI" sends people to another app, and a phone may drop this page meanwhile: this tab
+ * remembers that it was open and the prompt copied. Never what they pasted.
+ */
+const AI_KEY = "waggle-day-ai";
+const rememberAi = (v: "open" | "copied" | null) => {
+  try {
+    if (v) sessionStorage.setItem(AI_KEY, v);
+    else sessionStorage.removeItem(AI_KEY);
+  } catch {
+    // No storage (a private window): it just isn't remembered.
+  }
+};
 
 /** While something is being read or written, the screen asks this often. */
 const ASK_MS = 1_500;
@@ -197,16 +210,46 @@ export function DayView({
     return r.ok;
   };
 
-  /** Their AI's answer: one more thing on the list, then straight on to what it says (2b). */
-  const addAnswer = async (text: string) => {
+  // --- Ask my AI, opened where it is
+  const [aiOpen, setAiOpen] = useState(false);
+  const [aiCopied, setAiCopied] = useState(false);
+  const [aiText, setAiText] = useState("");
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiNote, setAiNote] = useState<typeof note>(null);
+  useEffect(() => {
+    // After the page is live: the server can't know what this tab remembers.
+    const t = setTimeout(() => {
+      let was: string | null = null;
+      try {
+        was = sessionStorage.getItem(AI_KEY);
+      } catch {}
+      if (!was) return;
+      setAiOpen(true);
+      setAiCopied(was === "copied");
+    });
+    return () => clearTimeout(t);
+  }, []);
+  const openAi = () => {
+    setAiNote(null);
+    setAiOpen(true);
+    rememberAi(aiCopied ? "copied" : "open");
+  };
+  const closeAi = () => {
+    setAiOpen(false);
+    rememberAi(null);
+  };
+  /** Their AI's answer: one more thing on the list. */
+  const addAnswer = async () => {
     taps.current += 1;
-    setNote(null);
-    setAdding(true);
-    const r = await addAiAnswer(text).catch(() => ({ ok: false, reason: "failed" }) as const);
+    setAiNote(null);
+    setAiBusy(true);
+    const r = await addAiAnswer(aiText).catch(() => ({ ok: false, reason: "failed" }) as const);
     await refresh();
-    setAdding(false);
-    if (r.ok) learn();
-    else setNote(REASON[r.reason]);
+    setAiBusy(false);
+    if (!r.ok) return setAiNote(REASON[r.reason]);
+    closeAi();
+    setAiCopied(false);
+    setAiText("");
   };
 
   /** What to tell them when it couldn't be added, or null. */
@@ -342,10 +385,6 @@ export function DayView({
   const opened = lines.find((l) => l.id === openId);
   const pickPhotos = () => photos.current?.click();
   const pickFile = () => file.current?.click();
-  const openAi = () => {
-    setNote(null);
-    setScreen("ai");
-  };
   return (
     <div
       className={cn(
@@ -400,20 +439,11 @@ export function DayView({
           onPick={(key, factId) => void change(key, () => settle({ key, factId }))}
           onPhotos={pickPhotos}
           onFile={pickFile}
-          onAi={openAi}
-          onBack={() => setScreen("show")}
-        />
-      ) : screen === "ai" ? (
-        <AiPart
-          prompt={ai.prompt}
-          max={ai.max}
-          busy={adding}
-          error={note}
-          onAdd={(text) => void addAnswer(text)}
-          onBack={() => {
-            setNote(null);
+          onAi={() => {
             setScreen("show");
+            openAi();
           }}
+          onBack={() => setScreen("show")}
         />
       ) : screen === "message" && opened?.reply ? (
         <ChatPart
@@ -474,7 +504,22 @@ export function DayView({
           onAdd={add}
           onPhotos={pickPhotos}
           onFile={pickFile}
-          onAi={openAi}
+          ai={{
+            ...ai,
+            open: aiOpen,
+            text: aiText,
+            copied: aiCopied,
+            busy: aiBusy,
+            error: aiNote,
+            onOpen: openAi,
+            onClose: closeAi,
+            onText: setAiText,
+            onCopied: () => {
+              setAiCopied(true);
+              rememberAi("copied");
+            },
+            onAdd: () => void addAnswer(),
+          }}
           onFiles={(files) => void take(files, EXTRA_WORDS.badDrop)}
           onRemove={(id) => void remove(id)}
           onGo={showDay}

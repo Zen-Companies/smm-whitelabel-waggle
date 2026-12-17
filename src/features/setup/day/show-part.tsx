@@ -4,7 +4,8 @@ import Link from "next/link";
 import { X } from "lucide-react";
 import { useId, useState } from "react";
 import { cn } from "cn";
-import { PRIMARY, QUIET } from "../setup-frame";
+import { PRIMARY, QUIET, SECONDARY } from "../setup-frame";
+import { AskAiRow, type AskAi } from "./ai-part";
 import {
   EXTRA_WORDS,
   FILE_TYPES,
@@ -20,8 +21,8 @@ import { sceneOf } from "./place";
 import { PlaceArt, ThingIcon } from "./place-art";
 import { useSpeech } from "./speech";
 
-// Screens 2 and 2a, "Show Waggle your business": one field (a link or words, typed or said), four
-// ways to add (Photos, A file, Say it, Ask my AI), and the list of what's been shown, each read as
+// Screens 2 and 2a, "Show Waggle your business": one field (a link or words, typed or said), Ask my
+// AI on its own row, three more ways to add (Photos, A file, Say it), and the list of what's been shown, each read as
 // soon as it's added. On a computer, files can be dropped anywhere on it. Beside them (above, on a
 // phone) is the little place that becomes theirs (place.ts, place-art.tsx).
 
@@ -116,7 +117,7 @@ export function ShowPart({
   onAdd,
   onPhotos,
   onFile,
-  onAi,
+  ai,
   onFiles,
   onRemove,
   onGo,
@@ -135,7 +136,8 @@ export function ShowPart({
   onAdd: (text: string) => Promise<boolean>;
   onPhotos: () => void;
   onFile: () => void;
-  onAi: () => void;
+  /** "Ask my AI", opened where it is. */
+  ai: AskAi;
   /** Dropped here (a computer). */
   onFiles: (files: File[]) => void;
   onRemove: (id: string) => void;
@@ -149,6 +151,9 @@ export function ShowPart({
   const some = things.length > 0;
   const label = !some ? WORDS.firstField : wide ? WORDS.moreFieldWide : WORDS.moreField;
   const ready = things.some((t) => t.state === "read");
+  const aiDone = things.some((t) => t.kind === "ai" && t.state !== "failed");
+  // Small while there's a list, or while the AI's steps need the room.
+  const small = some || (ai.open && wide);
   const add = async () => {
     if (adding || !text.trim()) return;
     speech.cancel();
@@ -171,7 +176,10 @@ export function ShowPart({
     ...(speech.supported
       ? [{ icon: "words" as const, name: WORDS.say, sub: WORDS.saySub, pick: say, on: listening }]
       : []),
-    { icon: "ai" as const, name: WORDS.ai, sub: WORDS.aiSub, pick: onAi, on: false },
+    // Its own row until an answer is in; then one more small button.
+    ...(aiDone
+      ? [{ icon: "ai" as const, name: WORDS.ai, sub: WORDS.aiSub, pick: ai.onOpen, on: ai.open }]
+      : []),
   ];
   const hasFiles = (e: React.DragEvent) => e.dataTransfer.types.includes("Files");
   return (
@@ -199,7 +207,12 @@ export function ShowPart({
       <div className="flex min-w-0 flex-col gap-3.5">
         <div className="flex flex-col gap-1.5">
           <Title wide>{WORDS.showTitle}</Title>
-          <p className={cn("text-ink-2 text-[15px]", some && "hidden sm:block")}>{WORDS.showSub}</p>
+          {/* The AI's steps need the room (board RDayAskAi). */}
+          {!(ai.open && wide) && (
+            <p className={cn("text-ink-2 text-[15px]", some && "hidden sm:block")}>
+              {WORDS.showSub}
+            </p>
+          )}
         </div>
         <form
           onSubmit={(e) => {
@@ -253,15 +266,22 @@ export function ShowPart({
         {error && <Note text={error.text} nudge={error.nudge} />}
         {speech.problem && !listening && <Note text={PROBLEM[speech.problem]} nudge />}
 
-        {some ? (
+        <AskAiRow ai={ai} done={aiDone} />
+
+        {!some && <p className="text-ink-3 text-center text-[13px]">{WORDS.orAdd}</p>}
+        {small ? (
           <div
-            className={cn("grid gap-2 sm:flex", ways.length === 4 ? "grid-cols-4" : "grid-cols-3")}
+            className={cn(
+              "grid gap-2 sm:flex",
+              { 2: "grid-cols-2", 3: "grid-cols-3", 4: "grid-cols-4" }[ways.length],
+            )}
           >
             {ways.map((w) => (
               <button
                 key={w.name}
                 type="button"
-                aria-pressed={w.name === WORDS.say ? w.on : undefined}
+                aria-pressed={w.icon === "words" ? w.on : undefined}
+                aria-expanded={w.icon === "ai" ? w.on : undefined}
                 onClick={w.pick}
                 className={cn(
                   "flex min-h-16 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border px-0.5 py-2 text-[13px] font-semibold transition-colors duration-150 sm:min-h-11 sm:flex-row sm:gap-2 sm:py-0 sm:pr-3.5 sm:pl-2.5 sm:text-sm",
@@ -272,39 +292,34 @@ export function ShowPart({
               >
                 <ThingIcon kind={w.icon} size={24} />
                 <span>
-                  {w.on && <Dot />}
-                  {w.on ? EXTRA_WORDS.listening : w.name}
+                  {w.icon === "words" && w.on && <Dot />}
+                  {w.icon === "words" && w.on ? EXTRA_WORDS.listening : w.name}
                 </span>
               </button>
             ))}
           </div>
         ) : (
-          <>
-            <p className="text-ink-3 text-center text-[13px]">{WORDS.orAdd}</p>
-            <div className="grid grid-cols-2 gap-x-3.5 gap-y-1">
-              {ways.map((w) => (
-                <button
-                  key={w.name}
-                  type="button"
-                  aria-pressed={w.name === WORDS.say ? w.on : undefined}
-                  onClick={w.pick}
-                  className={cn(
-                    "flex min-h-16 cursor-pointer items-center gap-3 rounded-[14px] px-1.5 py-2 text-left transition-colors duration-150",
-                    w.on ? "bg-honey-tint" : "hover:bg-subtle",
-                  )}
-                >
-                  <ThingIcon kind={w.icon} size={40} />
-                  <span className="flex min-w-0 flex-col">
-                    <b className="text-[15px] font-semibold">{w.name}</b>
-                    <span className="text-ink-2 text-[13px] leading-snug">
-                      {w.on && <Dot />}
-                      {w.on ? EXTRA_WORDS.listening : w.sub}
-                    </span>
-                  </span>
-                </button>
-              ))}
-            </div>
-          </>
+          <div className={cn("grid gap-2.5", ways.length === 3 ? "grid-cols-3" : "grid-cols-2")}>
+            {ways.map((w) => (
+              <button
+                key={w.name}
+                type="button"
+                aria-pressed={w.icon === "words" ? w.on : undefined}
+                onClick={w.pick}
+                className={cn(
+                  "flex min-h-16 cursor-pointer flex-col items-start gap-1.5 rounded-[14px] px-1.5 py-2 text-left transition-colors duration-150",
+                  w.on ? "bg-honey-tint" : "hover:bg-subtle",
+                )}
+              >
+                <ThingIcon kind={w.icon} size={40} />
+                <b className="text-[15px] font-semibold">{w.name}</b>
+                <span className="text-ink-2 text-[13px] leading-snug">
+                  {w.on && <Dot />}
+                  {w.on ? EXTRA_WORDS.listening : w.sub}
+                </span>
+              </button>
+            ))}
+          </div>
         )}
         <span role="status" className="sr-only">
           {listening ? EXTRA_WORDS.listening : ""}
@@ -330,7 +345,8 @@ export function ShowPart({
         {some && (
           <button
             type="button"
-            className={`${PRIMARY} w-full`}
+            // One honey button at a time: while the AI's steps are open, theirs is.
+            className={cn(ai.open ? SECONDARY : PRIMARY, "w-full")}
             disabled={!ready}
             onClick={() => {
               speech.cancel();
@@ -340,7 +356,7 @@ export function ShowPart({
             {WORDS.go}
           </button>
         )}
-        <p className="text-ink-3 text-[13px]">{WORDS.keep}</p>
+        {!(ai.open && wide) && <p className="text-ink-3 text-[13px]">{WORDS.keep}</p>}
         <Link href="/connect" className={`${QUIET} self-center lg:self-start`}>
           ← Connect
         </Link>
