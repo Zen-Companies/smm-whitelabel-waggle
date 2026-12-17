@@ -1,4 +1,5 @@
 import "server-only";
+import { connectableHere } from "@/features/accounts";
 import {
   accountAllowance,
   activeAccountsInOrg,
@@ -40,10 +41,11 @@ export async function loadNextAccount(connect: string | null) {
     viewerTimeZone(),
   ]);
   const available = places.more.map((m) => m.platform);
+  const here = connectableHere(available);
   const suggested =
-    connect && isPlatformId(connect) && available.includes(connect)
+    connect && isPlatformId(connect) && here.includes(connect)
       ? connect
-      : nextPlatform(places.connected, available);
+      : nextPlatform(places.connected, here);
   const rows = [
     ...(suggested ? [suggested] : []),
     ...available.filter((p) => p !== suggested),

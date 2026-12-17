@@ -1,4 +1,5 @@
 import "server-only";
+import { connectableHere, notInApp } from "@/features/accounts";
 import { freeAccountsFull } from "@/features/billing";
 import { can } from "@/features/orgs";
 import { loadPlatformStatuses } from "@/features/platforms";
@@ -19,12 +20,20 @@ export async function loadConnectScreen(back: { platform?: string; error?: strin
     loadPlatformStatuses(db),
     freeAccountsFull(db, org.id),
   ]);
+  const { places, more, soon, later } = connectPlaces(statuses);
+  const marked = (list: typeof places) =>
+    list.map((p) => ({ ...p, notInApp: notInApp(p.platform) }));
   return {
     organizationName: org.name,
     hasBrand,
     /** Without a business yet, connecting makes it: only for those who can add one. */
     mayConnect: hasBrand || can(org.role, "brands.add"),
-    ...connectPlaces(statuses),
+    /** `notInApp`: why this one can't be connected in the app, to say before a tap. */
+    places: marked(places),
+    suggested: connectableHere(places.map((p) => p.platform))[0] ?? null,
+    more: marked(more),
+    soon: marked(soon),
+    later: marked(later),
     /** Free, with its accounts all in use. */
     full: free?.full ?? false,
     unfinished,

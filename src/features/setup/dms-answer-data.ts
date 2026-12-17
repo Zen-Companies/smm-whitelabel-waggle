@@ -1,5 +1,6 @@
 import "server-only";
 import { redirect } from "next/navigation";
+import { connectableHere } from "@/features/accounts";
 import { UNDO_WINDOW_MS } from "@/features/approvals";
 import { loadReplyLimit, orgOnFree, planLimitsOn } from "@/features/billing";
 import { can } from "@/features/orgs";
@@ -47,7 +48,7 @@ export async function loadDmsAnswer(
     entryId: f.entryId,
     value: f.value,
   }));
-  const available = places.more.map((m) => m.platform);
+  const available = connectableHere(places.more.map((m) => m.platform));
   const next = nextPlatform(places.connected, available);
   return {
     queue,

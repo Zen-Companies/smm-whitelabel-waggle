@@ -221,7 +221,6 @@ export function connectPlaces(statuses: PlatformStatuses) {
   });
   return {
     places: main.map(place),
-    suggested: main[0] === SUGGESTED ? SUGGESTED : null,
     more: others.map(place),
     soon: soon.map(place),
     later: later.map(place),

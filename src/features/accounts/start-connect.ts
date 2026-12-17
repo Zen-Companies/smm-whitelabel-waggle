@@ -15,7 +15,8 @@ import { isConnectable, type PlatformId } from "@/lib/social/platforms";
 import { isIntegrationKind, SocialProviderError, type IntegrationKind } from "@/lib/social/types";
 import { getServiceClient } from "@/lib/supabase/service";
 import { appReturnHref } from "./connect-app-return";
-import { connectBanner } from "./connect-banner";
+import { connectBanner, connectionLabel } from "./connect-banner";
+import { notInApp } from "./connect-in-app";
 import { CONNECT_BACK_TTL_MS, connectBackHref, usesConnectBack } from "./connect-back";
 import { needsConnectNote, opensWelcome } from "./connect-note";
 import {
@@ -60,8 +61,11 @@ export type StartConnect =
 const fail = (code: string, id: string): StartConnect => ({
   kind: "error",
   text:
-    connectBanner({ connect_error: code, platform: id })?.text ??
-    "Couldn't start connecting. Please try again.",
+    // The phone app sells nothing: no prices and no bigger plan there.
+    code === "accounts_full" && mobileContext()
+      ? `Your plan's connected accounts are all in use, so ${connectionLabel(id)} can't be added.`
+      : (connectBanner({ connect_error: code, platform: id })?.text ??
+        "Couldn't start connecting. Please try again."),
 });
 
 /** CRM: a connect blocked by the plan's accounts (once a day per organization). */
@@ -82,6 +86,9 @@ export async function startConnect(
 ): Promise<StartConnect> {
   const origin = safeReturnPath(back) ?? DEFAULT_RETURN;
   const inApp = mobileContext() !== null;
+  // Before anything is looked up, made or recorded (connect-in-app.ts).
+  const refused = inApp ? notInApp(id) : null;
+  if (refused) return { kind: "error", text: refused };
   const social = isConnectable(id) || SIGNIN_LATER.includes(id);
   if (!social && !isIntegrationKind(id)) return fail("unavailable", id);
   const tenant = await getTenantFor("accounts.manage");
@@ -117,9 +124,8 @@ export async function startConnect(
   const firstAccount = social && (await isFirstAccount(db, tenant.id));
   const after = firstAccount ? firstConnectHref(id) : null;
   // Facebook comes back to Waggle's own one-Page picker first (approved 8 Dec), which then goes
-  // on to the same return address as below. Not from the phone app: that picker needs a Waggle
-  // login and cookie, so Zernio's own Page picker shows there.
-  const ownPicker = social && usesOwnPicker(id) && !inApp;
+  // on to the same return address as below. Never in the phone app, which refuses it above.
+  const ownPicker = social && usesOwnPicker(id);
   const returnPath = inApp
     ? appReturnHref(id)
     : ownPicker

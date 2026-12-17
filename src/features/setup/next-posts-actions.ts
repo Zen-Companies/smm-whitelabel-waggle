@@ -14,6 +14,7 @@ import {
 import { getTenantFor, NOT_ALLOWED } from "@/features/tenants";
 import { writeAudit } from "@/lib/audit";
 import { quietPathEnabled } from "@/lib/flags/quiet-path";
+import { mobileContext } from "@/lib/mobile/context";
 import { getLlmClientOrNull } from "@/lib/llm";
 import { getSocialProvider, resolveSocialProviderMode } from "@/lib/social";
 import { platformLabel } from "@/lib/social/platforms";
@@ -79,6 +80,10 @@ const WRITE_ERRORS: Record<Exclude<NextPostsRunResult, { ok: true }>["reason"], 
   failed: "Worker Bee couldn’t write them just now. Try again.",
 };
 
+/** The same without "more AI": the phone app sells nothing. */
+const AI_USED_UP_IN_APP =
+  "This month’s AI allowance is used up, so Worker Bee can’t write your posts. It’s back next month.";
+
 /**
  * The 3 posts: the saved ones when there are any (no new AI call); else Worker Bee writes them in
  * one call (under the AI cap) from the business facts, the tag and who they want to reach, and
@@ -116,7 +121,10 @@ export async function writeNextPostsAction(): Promise<NextPostsState> {
       maxLength: POST_TEXT_MAX,
     },
   );
-  if (!result.ok) return { ok: false, error: WRITE_ERRORS[result.reason] };
+  if (!result.ok) {
+    const capped = result.reason === "ai_cap_reached" && mobileContext();
+    return { ok: false, error: capped ? AI_USED_UP_IN_APP : WRITE_ERRORS[result.reason] };
+  }
   const plan = await planForTenant(db, tenant.id, {
     timeZone,
     often,
@@ -210,7 +218,14 @@ export async function scheduleNextPostsNow(): Promise<{ error?: string }> {
     { db: getServiceClient(), social: getSocialProvider },
     { tenantId: tenant.id, organizationId: tenant.organizationId, actor: tenant.userId },
   );
-  if (r.outcome === "not_paid") return { error: "Start your free month to schedule them." };
+  if (r.outcome === "not_paid") {
+    // The phone app sells nothing.
+    return {
+      error: mobileContext()
+        ? "These can't be scheduled. Post them one at a time."
+        : "Start your free month to schedule them.",
+    };
+  }
   if (r.outcome === "no_account") {
     return { error: "These need a photo or video each. Add one, then post them one at a time." };
   }

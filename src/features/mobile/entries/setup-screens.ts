@@ -1,7 +1,7 @@
 import "server-only";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
-import { connectErrorSchema, platformIdSchema } from "@/features/accounts";
+import { connectErrorSchema, notInApp, platformIdSchema } from "@/features/accounts";
 import { can, type Ability } from "@/features/orgs";
 import * as setup from "@/features/setup/app";
 import { getCurrentTenant, getTenantFor, NOT_ALLOWED } from "@/features/tenants";
@@ -12,7 +12,7 @@ import { action, type MobileAction } from "../action";
 import { currentScreen } from "../current";
 
 // What onboarding's screens show, as plain data: the website's own loaders, with its pages' checks.
-// No way to pay is in any answer: the app doesn't sell plans.
+// No way to pay, price or plan name is in any answer: the app doesn't sell plans.
 
 const nothing = z.object({});
 const platform = z.string().refine(isPlatformId);
@@ -36,12 +36,18 @@ async function poll<T>(
   return tenant ? load(getServiceClient(), tenant.id) : { error: NOT_ALLOWED };
 }
 
+/** `notInApp`: why a platform offered here can't be connected in the app, to say before a tap. */
+const offered = <P extends { platform: string }>(places: readonly P[]) =>
+  places.map((p) => ({ ...p, notInApp: notInApp(p.platform) }));
+
 async function loadSetupScreen(input: { screen?: string; connecting?: string }) {
   const shown = await setup.loadSetupScreen({
     requested: input.screen ?? null,
     connecting: input.connecting,
   });
-  return shown.kind === "not-allowed" ? { error: NOT_ALLOWED } : shown;
+  if (shown.kind === "not-allowed") return { error: NOT_ALLOWED };
+  if (shown.kind !== "results") return shown;
+  return { ...shown, story: { ...shown.story, more: offered(shown.story.more) } };
 }
 
 async function loadNextPosts() {
@@ -74,6 +80,42 @@ async function loadWaitingPosts() {
     posts,
     waiting: can(tenant.role, "replies.approve") ? home.waiting : null,
   };
+}
+
+async function loadDmsAnswer({ from }: { from: "dms" | "engagement" }) {
+  const shown = await setup.loadDmsAnswer(from);
+  return orNotAllowed(shown && { ...shown, others: offered(shown.others) });
+}
+
+async function loadNextAccount({ connect }: { connect?: string }) {
+  const shown = await setup.loadNextAccount(connect ?? null);
+  const { businessName, suggested, places, connected, canConnect, paid, room } = shown;
+  return {
+    businessName,
+    suggested,
+    places: offered(places),
+    connected,
+    canConnect,
+    /** How many more accounts the plan takes; null without a plan. */
+    room: paid ? Math.max(0, room) : null,
+  };
+}
+
+async function loadScheduled() {
+  const shown = await setup.loadScheduled();
+  if (!shown) return { scheduled: null };
+  const { failed, posts, scheduledOn, needsMedia, hasInstagram } = shown;
+  return { scheduled: { failed, posts, scheduledOn, needsMedia, hasInstagram } };
+}
+
+async function loadMissedReturn({ lastVisit }: { lastVisit: number }) {
+  const shown = await setup.loadMissedReturn(lastVisit);
+  return { ...shown, more: offered(shown.more) };
+}
+
+async function loadMissedAnswer(input: { platform?: string }) {
+  const shown = await setup.loadMissedAnswer(input.platform ?? null);
+  return orNotAllowed(shown && { ...shown, more: offered(shown.more) });
 }
 
 /** What each onboarding screen opens with, and what it asks while it waits. */
@@ -122,7 +164,7 @@ export const setupScreenEntries = {
   }),
   "setup.loadDmsAnswer": action({
     input: z.object({ from: z.enum(["dms", "engagement"]).default("dms") }),
-    run: quiet(async ({ from }) => orNotAllowed(await setup.loadDmsAnswer(from))),
+    run: quiet(loadDmsAnswer),
   }),
   "setup.loadFirstPost": action({
     input: z.object({
@@ -140,12 +182,12 @@ export const setupScreenEntries = {
   // Also schedules the saved posts when the plan is paid, as opening the page does.
   "setup.loadScheduled": action({
     input: nothing,
-    run: quiet(async () => ({ scheduled: await setup.loadScheduled() })),
+    run: quiet(loadScheduled),
   }),
   "setup.loadNextAccount": action({
     /** The platform picked before, suggested first. */
     input: z.object({ connect: platform.optional() }),
-    run: quiet(({ connect }) => setup.loadNextAccount(connect ?? null)),
+    run: quiet(loadNextAccount),
   }),
   "setup.loadArrived": action({
     input: z.object({ platform }),
@@ -154,11 +196,11 @@ export const setupScreenEntries = {
   "setup.loadMissedReturn": action({
     /** When this phone last showed it (ms). */
     input: z.object({ lastVisit: z.number().int().nonnegative().default(0) }),
-    run: ({ lastVisit }) => setup.loadMissedReturn(lastVisit),
+    run: loadMissedReturn,
   }),
   "setup.loadMissedAnswer": action({
     input: z.object({ platform: platform.optional() }),
-    run: async (input) => orNotAllowed(await setup.loadMissedAnswer(input.platform ?? null)),
+    run: loadMissedAnswer,
   }),
   "setup.loadNewPlatform": action({
     input: z.object({

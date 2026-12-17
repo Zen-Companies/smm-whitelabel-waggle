@@ -8,6 +8,7 @@ import {
   connectionLabel,
   connectNoteCopy,
   giveConnectReason,
+  notInApp,
   ownerReasonSchema,
   platformIdSchema,
   reportConnectCameBack,
@@ -23,11 +24,20 @@ import { makeFirstBrand, sendFinishLinkFromConnect } from "@/features/setup/app"
 import { openBrandOrgId } from "@/features/tenants";
 import { action, type MobileAction } from "../action";
 
+type AppNote = Omit<ConnectNoteCopy, "costs">;
+
+/** The website's note, without its price list: that the platform charges is still said. */
+function appNote(platform: string): AppNote {
+  const { costs, ...note } = connectNoteCopy(platform, connectionLabel(platform));
+  if (!costs) return note;
+  return { ...note, access: `${note.access} ${note.platform} charges for what is used.` };
+}
+
 type AppConnect =
   /** Open this in the phone's sign-in window. It ends at waggle://connect/done. */
   | { kind: "open"; url: string }
   /** Show this first; Continue asks again with noteSeen. */
-  | { kind: "note"; note: ConnectNoteCopy }
+  | { kind: "note"; note: AppNote }
   | { kind: "connected" }
   /** The plan's accounts are all in use. No link: the app doesn't sell plans. */
   | { kind: "upgrade" }
@@ -38,6 +48,9 @@ async function startAppConnect(input: {
   noteSeen?: boolean;
 }): Promise<AppConnect> {
   const { platform } = input;
+  // Refused before the first business is made for it. startConnect refuses it too.
+  const refused = notInApp(platform);
+  if (refused) return { error: refused };
   // The organization's first business is made by its first connect, as on Connect.
   if (!(await openBrandOrgId())) await makeFirstBrand({ zernio: true });
   const started = await startConnect(platform, input.noteSeen ? "tab" : "here");
@@ -46,7 +59,7 @@ async function startAppConnect(input: {
     case "open":
       return { kind: "open", url: started.url };
     case "note":
-      return { kind: "note", note: connectNoteCopy(platform, connectionLabel(platform)) };
+      return { kind: "note", note: appNote(platform) };
     case "error":
       return { error: started.text };
     case "upgrade":
