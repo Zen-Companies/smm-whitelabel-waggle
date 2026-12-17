@@ -14,8 +14,8 @@ import { DayScene } from "./place-art";
 
 // Screen 4 on a computer (board RDayDesktop, approved 17 Dec): the whole day on one screen. The
 // moments on the left, the one that's open on the right, under their own place at that hour. One
-// thing to do at a time: after Send or Looks good the next moment opens by itself, and "Make this
-// real" turns honey once the last one has been seen.
+// thing to do at a time: after Send or Looks good the next moment opens by itself, and "Put Waggle
+// on my messages" turns honey once the last one has been seen.
 
 /** "You tapped Send" is seen for this long before the next moment opens. */
 const NEXT_MS = 1_200;
@@ -29,6 +29,12 @@ function doneWords(line: LineView, mode: DayMode): string | null {
   if (line.needsOwner) return line.reply ? WORDS.knows : null;
   if (mode === "own") return line.slot === "night" ? WORDS.answeredNight : WORDS.answered;
   return line.sent ? WORDS.sent : null;
+}
+
+/** Whether the open moment has a button of its own: Send, Looks good or Tell Waggle. */
+function wantsOwner(line: LineView, mode: DayMode): boolean {
+  if (isWriting(line) || doneWords(line, mode)) return false;
+  return line.channel === "post" || line.needsOwner || line.slot !== "night";
 }
 
 function Moment({
@@ -157,7 +163,8 @@ export function DayDesk({
   }, [answered]);
 
   if (!line) return null;
-  const real = mode === "own" || seenLast || lines.length === 1;
+  // The way on stands out at the end of the day, and never while the open moment wants something.
+  const real = (seenLast || lines.length === 1) && !wantsOwner(line, mode);
   return (
     <section className="-my-4 grid grid-cols-[400px_minmax(0,1fr)] items-start gap-7">
       <div className="flex min-w-0 flex-col gap-2.5 [@media(max-height:700px)]:gap-1.5">
@@ -180,16 +187,19 @@ export function DayDesk({
           </p>
         )}
         <Note text={error} />
-        <button
-          type="button"
-          className={cn(real ? PRIMARY : SECONDARY, "w-full shrink-0")}
-          onClick={onReal}
-        >
-          {WORDS.real}
-        </button>
-        <button type="button" className={cn(QUIET, "self-center")} onClick={onBack}>
-          {EXTRA_WORDS.back}
-        </button>
+        {/* Set apart: it goes on from the day, it isn't about the last message. */}
+        <div className="border-line flex flex-col gap-0.5 border-t pt-3 [@media(max-height:700px)]:mt-0 [@media(max-height:700px)]:pt-2">
+          <button
+            type="button"
+            className={cn(real ? PRIMARY : SECONDARY, "w-full shrink-0")}
+            onClick={onReal}
+          >
+            {WORDS.real}
+          </button>
+          <button type="button" className={cn(QUIET, "self-center")} onClick={onBack}>
+            {EXTRA_WORDS.back}
+          </button>
+        </div>
       </div>
       {/* As tall as the window allows; a short one makes the picture shorter, never the messages. */}
       <div className="border-line bg-surface flex h-[clamp(500px,calc(100dvh-7.5rem),660px)] min-w-0 flex-col overflow-hidden rounded-[20px] border">

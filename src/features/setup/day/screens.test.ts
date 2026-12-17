@@ -85,7 +85,7 @@ describe("4 · the day", () => {
       "Waggle won't guess this one.",
       "|Tell Waggle|",
       "Written and ready when you wake up",
-      "|Make this real|",
+      "|Put Waggle on my messages|",
     ]) {
       expect(said).toContain(words);
     }
@@ -182,6 +182,15 @@ describe("4 on a computer (board RDayDesktop)", () => {
     const said = text(desk({ lines: [lines[3]!] }));
     expect(said).toContain("Waggle won't guess this one.");
     expect(said).toContain("|Tell Waggle|");
+  });
+  it("the way on is honey only at the end, and not while something else is", () => {
+    const way = (html: string) => /<button[^>]*>Put Waggle on my messages/.exec(html)![0];
+    const honey = (html: string) => /bg-(honey|primary)/.test(way(html));
+    const night = lines[4]!;
+    expect(honey(desk())).toBe(false);
+    expect(honey(desk({ mode: "own" }))).toBe(false);
+    expect(honey(desk({ lines: [night] }))).toBe(true);
+    expect(honey(desk({ lines: [lines[3]!], mode: "own" }))).toBe(false);
   });
   it("Reply on its own: answered, and the owner's one still isn't", () => {
     const said = text(desk({ mode: "own" }));

@@ -135,7 +135,7 @@ export const WORDS = {
   knows: "Waggle knows this now",
   told: "You told Waggle",
   stillWriting: "Still writing the rest of your day…",
-  real: "Make this real",
+  real: "Put Waggle on my messages",
   fromShown: "From what you showed Waggle",
   replyAs: "Reply as your customer",
   backToDay: "← Back to your day",
