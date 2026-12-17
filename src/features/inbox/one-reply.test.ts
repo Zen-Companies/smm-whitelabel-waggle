@@ -45,6 +45,17 @@ describe("one reply per conversation (26 Nov)", () => {
     expect(coveredByReply(third, waiting).map((x) => x.id)).toEqual(["a", "b", "f"]);
   });
 
+  it("a reply Waggle sent on its own never closes a question handed to the owner (17 Dec)", () => {
+    const waiting = [
+      m("gluten", "2026-11-25T11:38:00Z", "escalated"),
+      m("held", "2026-11-25T11:39:00Z", "awaiting_draft"),
+    ];
+    // "Do you make gluten-free?" isn't in the answers; "Can I pick up Saturday?" is, and goes out.
+    expect(coveredByReply(third, waiting, { automatic: true }).map((x) => x.id)).toEqual(["held"]);
+    // The owner approved the reply, seeing both: closed together, as before.
+    expect(coveredByReply(third, waiting).map((x) => x.id)).toEqual(["gluten", "held"]);
+  });
+
   it("orders two messages with the same time by id", () => {
     const same = "2026-11-25T11:40:00Z";
     expect(answeredByLaterMessage(m("a", same, "new"), [m("b", same, "new")])).toBe(true);
