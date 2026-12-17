@@ -15,6 +15,7 @@ import {
   WORDS,
   type LineView,
 } from "./day";
+import { CHECK_WITH_OWNER } from "../try-first";
 import { Bubble, Hexagon, Note, Preview, Title, WritingBars } from "./parts";
 
 // Screen 4, "Your {weekday} with Waggle", and 6, Tell Waggle: finished work in the order of the
@@ -182,6 +183,10 @@ function Line({
     <>
       <Bubble from="customer">{line.question}</Bubble>
       {line.reply && <Bubble from="waggle">{line.reply}</Bubble>}
+      {/* "When Waggle doesn't know the answer" (board, 17 Dec): on its own, the customer hears back. */}
+      {!line.reply && line.needsOwner && mode === "own" && (
+        <Bubble from="waggle">{CHECK_WITH_OWNER}</Bubble>
+      )}
     </>
   );
   // A message Waggle answered opens as a conversation (5).

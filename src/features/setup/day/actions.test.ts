@@ -288,7 +288,7 @@ describe("the day's taps", () => {
       ]).flat();
     expect(await a.askInDay({ question: "Saturday?", history: turns(1) })).toEqual({
       ok: true,
-      reply: "Good question! Let me check with the owner and get back to you.",
+      reply: "Good question! We'll check and get back to you.",
     });
     expect(await a.askInDay({ question: "x", history: turns(3) })).toMatchObject({ ok: false });
     expect(answerFrom).toHaveBeenCalledTimes(1);

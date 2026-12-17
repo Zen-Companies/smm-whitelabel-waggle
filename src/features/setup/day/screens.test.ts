@@ -96,6 +96,12 @@ describe("4 · the day", () => {
     expect(day("ask", { lines: [line({ checkFirst: true })] })).toContain("From $45");
   });
 
+  it("Needs you: on its own the customer hears back at once; Ask me first sends nothing (17 Dec)", () => {
+    const open = { lines: [line({ needsOwner: true, reply: null, question: "Gluten-free?" })] };
+    expect(day("own", open)).toContain("We'll check and get back to you.");
+    expect(day("ask", open)).not.toContain("We'll check and get back to you.");
+  });
+
   it("4a: what's ready shows, the rest is on its way; after 45 seconds only what's ready", () => {
     const half = [
       line({}),

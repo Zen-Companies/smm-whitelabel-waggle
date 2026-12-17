@@ -3,8 +3,8 @@
 
 import { z } from "zod";
 
-/** The board's answer when the facts don't cover a question. */
-export const CHECK_WITH_OWNER = "Good question! Let me check with the owner and get back to you.";
+/** When the facts don't cover a question (owner, 17 Dec: no "owner" or "team" in it). */
+export const CHECK_WITH_OWNER = "Good question! We'll check and get back to you.";
 
 /** One turn's longest length. */
 const TURN_MAX = 600;

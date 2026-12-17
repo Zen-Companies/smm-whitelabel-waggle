@@ -66,7 +66,7 @@ describe("answerFrom: the real reply engine, the owner's facts only", () => {
 
   it("our own words leaking never reach the screen", async () => {
     expect(await ask({ reply: "The business  info doesn't say, but $45" })).toMatchObject({
-      reply: "Good question! Let me check with the owner and get back to you.",
+      reply: "Good question! We'll check and get back to you.",
       checkFirst: true,
       held: true,
     });
