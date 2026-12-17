@@ -418,7 +418,7 @@ export function TryFirstView() {
                 className={cn(
                   "min-h-11 rounded-full border px-3.5 text-sm",
                   picked === q && !own.trim()
-                    ? "border-ink bg-ink text-white"
+                    ? "border-ink bg-ink text-surface"
                     : "border-line-strong bg-surface text-ink",
                 )}
               >
