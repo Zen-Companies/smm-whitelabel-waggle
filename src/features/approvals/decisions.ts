@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { closeAnsweredTogether, transitionItem } from "@/features/inbox";
 import { writeAudit } from "@/lib/audit";
 import { recordJourney } from "@/lib/journey";
@@ -17,6 +18,9 @@ import { failReason } from "./inbox-data";
 // from another tenant is simply not found.
 
 export { REPLY_MAX };
+
+/** "Your reply" (ownerReplyAction). */
+export const ownerReplySchema = z.object({ itemId: z.uuid(), body: z.string() });
 
 export type DecisionResult =
   | { ok: true }

@@ -34,6 +34,13 @@ export type { FoundEntry } from "./found-facts";
 export type { SaveAnswerResult } from "./answers";
 // Know the business faster (board RKnowFaster, 10 Dec): Google listing + website at first connect.
 export {
+  addWebsiteAction,
+  answerListingAction,
+  noWebsiteAction,
+  searchAgainAction,
+} from "./listing-actions";
+export { listingAnswerSchema, searchAgainSchema, websiteSchema } from "./listing-inputs";
+export {
   dropOldGoogleDetails,
   findListingsAfterConnect,
   pendingGoogleFacts,

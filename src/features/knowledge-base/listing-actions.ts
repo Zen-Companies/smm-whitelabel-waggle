@@ -15,6 +15,7 @@ import { getServiceClient } from "@/lib/supabase/service";
 import { getFetchDeps } from "@/lib/web-read";
 import { embedEntry } from "./embeddings";
 import { KB_CONTENT_MAX } from "./limits";
+import { listingAnswerSchema, searchAgainSchema, websiteSchema } from "./listing-inputs";
 import { answerListing, checkGoogleFact, searchListingAgain } from "./listing-run";
 import { addWebsite, declineWebsite, readPendingWebsites } from "./website-run";
 
@@ -40,13 +41,8 @@ function readWebsiteLater(tenantId: string) {
   });
 }
 
-const answerSchema = z.discriminatedUnion("answer", [
-  z.object({ answer: z.literal("yes"), placeId: z.string().regex(/^[A-Za-z0-9_-]{1,300}$/) }),
-  z.object({ answer: z.enum(["not_me", "none_of_these", "not_on_google"]) }),
-]);
-
 export async function answerListingAction(input: unknown): Promise<ListingActionResult> {
-  const parsed = answerSchema.safeParse(input);
+  const parsed = listingAnswerSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: FAILED };
   const tenant = await getTenantFor("brand.settings");
   if (!tenant) return { ok: false, error: NOT_ALLOWED };
@@ -64,15 +60,10 @@ export async function answerListingAction(input: unknown): Promise<ListingAction
   return { ok: true };
 }
 
-const againSchema = z.object({
-  name: z.string().trim().min(1).max(120),
-  city: z.string().trim().max(80),
-});
-
 export async function searchAgainAction(
   input: unknown,
 ): Promise<{ ok: true; found: boolean } | { ok: false; error: string }> {
-  const parsed = againSchema.safeParse(input);
+  const parsed = searchAgainSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Add your business name." };
   const tenant = await getTenantFor("brand.settings");
   if (!tenant) return { ok: false, error: NOT_ALLOWED };
@@ -88,8 +79,6 @@ export async function searchAgainAction(
     return { ok: false, error: "Couldn't search. Try again." };
   }
 }
-
-const websiteSchema = z.object({ url: z.string().trim().min(1).max(500) });
 
 export async function addWebsiteAction(input: unknown): Promise<ListingActionResult> {
   const parsed = websiteSchema.safeParse(input);

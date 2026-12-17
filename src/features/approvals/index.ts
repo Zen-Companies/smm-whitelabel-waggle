@@ -1,6 +1,7 @@
 export {
   decideDraft,
   markHandledAction,
+  ownerReplyAction,
   sendAllReadyAction,
   undoApprovalAction,
   updateAutonomyMode,
@@ -12,6 +13,7 @@ export {
   hideSpamComment,
   markHandled,
   markNotSpam,
+  ownerReplySchema,
   rejectDraft,
   REPLY_MAX,
   undoApproval,

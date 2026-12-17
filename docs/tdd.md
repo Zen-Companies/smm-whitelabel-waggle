@@ -718,15 +718,24 @@ _Spec: `walter-build-spec.md` section A, decisions 1, 3, 4, 9, 10. **Changed:** 
   calls `auth.afterSignIn` (every time; `invite` joins an organization). Setup's screens are read with
   `setup.load*` and `day.loadDayPage`: each page's data has a loader (`setup-screen.ts`, `*-data.ts`)
   that the page draws and the app gets as it is, with the same role checks, minus anything to buy.
+  Other features' actions those screens use are in `entries/shared.ts` (the reading screen's questions,
+  the automations suggestion, the owner's own reply, feedback, invites). `orgs.respondToInvite` and
+  `orgs.loadPendingInvites` take any brand: an invite is to another organization and is checked
+  against the login. No answer has a price, a plan's name or words that sell one: where the website's
+  text does, the app gets its own (`mobileContext()`), and X's note only says X charges for use.
   Not there: checkout and free-month actions, in-app-browser and sign-in hand-off actions, and those
   that take another service's key or password (Bluesky, own keys).
 - **Phone app: connecting (18 Dec).** The platform's sign-in opens in the phone's own sign-in window,
   where nobody is signed in to the website. So under a phone login `startConnect` always comes back to
   `/connect/done?app=1&platform=…` (no `/connect/back`, no one-time sign-in), which opens
   `waggle://connect/done` with `platform` and `error` only (known ids, a short code), and a "Back to
-  Waggle" link. Facebook uses Zernio's own Page picker there: ours (`/connect/facebook/*`) needs a
-  login and a cookie, and its sign-in token must not go through the app's address. So the app can
-  connect more than one Page to a business, which ours prevents. The try is recorded with mode `app`.
+  Waggle" link. Facebook can't be connected in the app yet: one Page per business (8 Dec) is kept by
+  our own Page picker (`/connect/facebook/*`), which needs a login and a cookie, and its sign-in token
+  must not go through the app's address. The switch is `NOT_IN_APP` in
+  `accounts/connect-in-app.ts`: `startConnect` refuses it under a phone login before anything is made
+  or recorded, and every read that offers platforms says why in `notInApp` and suggests another one.
+  "Finish on my computer" still works for Facebook, since it connects on the website. The try is
+  recorded with mode `app`.
   On an error the app calls `accounts.traceConnectReturn`; on success nothing: the account arriving
   (webhook, or `setup.current` / `setup.loadConnecting` asking Zernio) closes the try.
 

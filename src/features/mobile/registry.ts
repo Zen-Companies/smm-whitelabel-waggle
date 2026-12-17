@@ -6,6 +6,7 @@ import { connectEntries } from "./entries/connect";
 import { dayEntries } from "./entries/day";
 import { setupEntries } from "./entries/setup";
 import { setupScreenEntries } from "./entries/setup-screens";
+import { sharedEntries } from "./entries/shared";
 
 /** Apart only so a test can say when two areas use the same name: the later one would win. */
 export const areas = [
@@ -15,6 +16,7 @@ export const areas = [
   dayEntries,
   setupEntries,
   setupScreenEntries,
+  sharedEntries,
 ];
 
 /**
@@ -35,4 +37,5 @@ export const registry: Record<string, MobileAction> = {
   ...dayEntries,
   ...setupEntries,
   ...setupScreenEntries,
+  ...sharedEntries,
 };

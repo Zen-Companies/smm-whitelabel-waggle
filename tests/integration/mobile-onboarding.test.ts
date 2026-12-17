@@ -11,19 +11,29 @@ import {
   vi,
 } from "vitest";
 import { POST } from "@/app/api/mobile/v1/[action]/route";
+import { createServerClient } from "@supabase/ssr";
+import { startConnect } from "@/features/accounts";
 import { getSocialProvider } from "@/lib/social";
 import { anonClient, serviceClient, uniqueEmail } from "./helpers";
 
 // Signing up and onboarding from the phone app, through the real endpoint with real local logins.
 // The social platforms are the mock. Only what a running Next server provides is a stand-in:
 // cookies, headers, the page cache, and after(), whose work runs when a test asks (afterwards).
-const server = vi.hoisted(() => ({ later: [] as (() => unknown)[], cookieWrites: 0 }));
+const server = vi.hoisted(() => ({
+  later: [] as (() => unknown)[],
+  cookieWrites: 0,
+  /** A browser's cookies, for the one test that isn't the app. */
+  cookies: new Map<string, string>(),
+  /** Staff → Platforms, changed for one test only. */
+  statuses: new Map<string, "available">(),
+}));
 vi.mock("next/headers", () => ({
   headers: async () => new Headers({ "user-agent": "Waggle/1.0 (iPhone)" }),
   cookies: async () => ({
-    get: () => undefined,
-    getAll: () => [],
-    has: () => false,
+    get: (name: string) =>
+      server.cookies.has(name) ? { name, value: server.cookies.get(name)! } : undefined,
+    getAll: () => [...server.cookies].map(([name, value]) => ({ name, value })),
+    has: (name: string) => server.cookies.has(name),
     set: () => void server.cookieWrites++,
     delete: () => void server.cookieWrites++,
   }),
@@ -35,7 +45,16 @@ vi.mock("next/cache", async (original) => ({
 vi.mock("next/server", async (original) => ({
   ...(await original<typeof import("next/server")>()),
   after: (work: () => unknown) => void server.later.push(work),
+  connection: async () => undefined,
 }));
+vi.mock("@/features/platforms", async (original) => {
+  const real = await original<typeof import("@/features/platforms")>();
+  return {
+    ...real,
+    loadPlatformStatuses: async (...args: Parameters<typeof real.loadPlatformStatuses>) =>
+      new Map([...(await real.loadPlatformStatuses(...args)), ...server.statuses]),
+  };
+});
 const afterwards = async () => {
   for (const work of server.later.splice(0)) await work();
 };
@@ -164,6 +183,8 @@ beforeAll(() => {
 beforeEach(() => {
   vi.stubEnv("QUIET_PATH_ENABLED", "true");
   server.later.length = 0;
+  server.statuses.clear();
+  server.cookies.clear();
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -268,15 +289,14 @@ describe("connecting", () => {
     const back = (platform: string) =>
       `http://localhost:3000/connect/done?app=1&platform=${platform}`;
 
-    for (const platform of ["instagram", "facebook", "tiktok"]) {
+    for (const platform of ["instagram", "tiktok"]) {
       const started = await data("accounts.startConnect", owner, { platform });
       expect(started).toEqual({ kind: "open", url: `${back(platform)}&mock_connect=1` });
     }
     const [brand, ...others] = await brandsOf(owner);
     expect(others).toEqual([]);
-    // The platform's own Page picker for Facebook: Waggle's needs a login in that window.
     expect(asked.mock.calls.map(([c]) => c)).toEqual(
-      ["instagram", "facebook", "tiktok"].map((platform) => ({
+      ["instagram", "tiktok"].map((platform) => ({
         platform,
         profileId: brand!.zernio_profile_id,
         redirectUrl: back(platform),
@@ -387,8 +407,108 @@ describe("connecting", () => {
     await connect(owner.brand);
     vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_integration_never_used");
     const full = await data("accounts.startConnect", owner, { platform: "tiktok" });
-    vi.stubEnv("STRIPE_SECRET_KEY", "");
     expect(full).toEqual({ kind: "upgrade" });
+
+    // On a paid plan the website names what an extra account costs. The app only says it's full.
+    await must(
+      db.from("org_billing").insert({
+        organization_id: owner.org,
+        stripe_customer_id: `cus_it_${randomUUID()}`,
+        stripe_subscription_id: `sub_it_${randomUUID()}`,
+        plan: "solo",
+        status: "active",
+        trial_days: 30,
+      }),
+    );
+    for (const platform of ["youtube", "linkedin", "threads", "pinterest", "reddit", "bluesky"]) {
+      await connect(owner.brand, platform);
+    }
+    const paid = await call("accounts.startConnect", owner, { platform: "tiktok" });
+    vi.stubEnv("STRIPE_SECRET_KEY", "");
+    expect([paid.status, paid.body.error.message]).toEqual([
+      422,
+      "Your plan's connected accounts are all in use, so TikTok can't be added.",
+    ]);
+  });
+
+  it("X's note says it is paid by use, without its prices", async () => {
+    server.statuses.set("twitter", "available");
+    const owner = await newOwner();
+    const { kind, note } = await data("accounts.startConnect", owner, { platform: "twitter" });
+    expect([kind, note.platform]).toEqual(["note", "X"]);
+    expect(note.access).toContain("X charges for what is used.");
+    expect(JSON.stringify(note)).not.toMatch(/\$|costs/);
+  });
+
+  const NO_FACEBOOK =
+    "Facebook can't be connected in the app yet. Connect it on the Waggle website.";
+
+  it("Facebook is refused before anything is made, asked for or recorded", async () => {
+    const social = getSocialProvider();
+    const asked = [vi.spyOn(social, "getConnectUrl"), vi.spyOn(social, "createProfile")];
+    const fresh = await signUp();
+    const owner = await newOwner();
+    const audit = async () =>
+      (await must(db.from("audit_log").select("id").eq("tenant_id", owner.brand))).data!.length;
+    const before = await audit();
+    for (const who of [fresh, owner]) {
+      for (const input of [{ platform: "facebook" }, { platform: "facebook", noteSeen: true }]) {
+        const { status, body } = await call("accounts.startConnect", who, input);
+        expect([status, body.error.message]).toEqual([422, NO_FACEBOOK]);
+      }
+    }
+    expect(await brandsOf(fresh)).toEqual([]);
+    expect(await triesOf(owner.brand)).toEqual([]);
+    expect(await audit()).toBe(before);
+    for (const spy of asked) expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("and every screen that offers platforms says so, and suggests another", async () => {
+    const owner = await newOwner();
+    const said = (places: { platform: string; notInApp: string | null }[]) =>
+      Object.fromEntries(places.map((p) => [p.platform, p.notInApp]));
+    const screen = await data("setup.loadConnectScreen", owner);
+    expect(said(screen.places)).toMatchObject({ facebook: NO_FACEBOOK, instagram: null });
+    expect(screen.suggested).toBe("instagram");
+
+    await connect(owner.brand, "instagram");
+    const next = await data("setup.loadNextAccount", owner, { connect: "facebook" });
+    expect(said(next.places)).toMatchObject({ facebook: NO_FACEBOOK });
+    expect(next.suggested).toBe("tiktok");
+    const answer = await data("setup.loadDmsAnswer", owner);
+    expect(answer.next).toMatchObject({ platform: "tiktok" });
+    expect(said(answer.others)).toMatchObject({ facebook: NO_FACEBOOK });
+    expect(said((await data("setup.loadMissedAnswer", owner)).more)).toMatchObject({
+      facebook: NO_FACEBOOK,
+    });
+  });
+
+  it("a browser's Facebook connect still goes to our own Page picker", async () => {
+    const email = uniqueEmail();
+    const browser = createServerClient(inject("supabaseUrl"), inject("supabaseAnonKey"), {
+      cookies: {
+        getAll: () => [],
+        setAll: (all) => all.forEach(({ name, value }) => server.cookies.set(name, value)),
+      },
+    });
+    const { data: made } = await must(browser.auth.signUp({ email, password: PASSWORD }));
+    userIds.push(made.user!.id);
+    await must(db.from("beta_access").upsert({ user_id: made.user!.id, via: "existing" }));
+    const { data: org } = await must(db.rpc("create_personal_org", { p_user: made.user!.id }));
+    orgIds.push(org!);
+    const { data: brand } = await must(
+      db.rpc("create_brand_in_org", { p_org: org!, p_actor: made.user!.id, p_name: "Web Shop" }),
+    );
+    const asked = vi.spyOn(getSocialProvider(), "getConnectUrl");
+    expect((await startConnect("facebook", "here", "/connect")).kind).toBe("go");
+    const [sent] = asked.mock.calls[0]!;
+    expect(sent).toMatchObject({ platform: "facebook", headless: true });
+    const back = new URL(sent.redirectUrl);
+    expect(back.pathname).toBe("/connect/back");
+    expect(back.searchParams.get("to")).toMatch(/^\/connect\/facebook\/return\?via=here/);
+    expect(await triesOf(brand![0].tenant_id)).toMatchObject([
+      { platform: "facebook", mode: "here", origin_screen: "setup_connect" },
+    ]);
   });
 });
 
@@ -441,6 +561,30 @@ describe("what the screens show", () => {
     });
     expect(screen).not.toHaveProperty("offer");
     expect(screen).not.toHaveProperty("priceLine");
+    const unpaid = await call("setup.scheduleNextPostsNow", owner);
+    expect([unpaid.status, unpaid.body.error.message]).toEqual([
+      422,
+      "These can't be scheduled. Post them one at a time.",
+    ]);
+  });
+
+  it("the month's AI used up is said without selling more", async () => {
+    const owner = await newOwner();
+    await connect(owner.brand, "facebook");
+    await must(
+      db.from("ai_usage").insert({
+        tenant_id: owner.brand,
+        purpose: "draft",
+        provider: "openrouter",
+        model: "test",
+        cost_usd: 10_000,
+      }),
+    );
+    const { status, body } = await call("setup.writeNextPostsAction", owner);
+    expect([status, body.error.message]).toEqual([
+      422,
+      "This month’s AI allowance is used up, so Worker Bee can’t write your posts. It’s back next month.",
+    ]);
   });
 
   it("a photo for the first post gets an upload link, within the platforms' size", async () => {
@@ -490,13 +634,26 @@ describe("what the screens show", () => {
     ] as const) {
       seen[`${name} ${JSON.stringify(input)}`] = await data(name, owner, input);
     }
-    expect(seen["setup.loadSetupScreen {}"]).toMatchObject({ kind: "results", onFree: true });
+    expect(seen["setup.loadSetupScreen {}"]).toMatchObject({
+      kind: "results",
+      onFree: true,
+      story: {
+        more: expect.arrayContaining([
+          expect.objectContaining({
+            platform: "facebook",
+            notInApp: expect.stringContaining("Connect it on the Waggle website."),
+          }),
+        ]),
+      },
+    });
     for (const [name, answer] of Object.entries(seen)) {
       const text = JSON.stringify(answer);
-      expect([name, /connect-more|\/plan|checkout|upgrade=|stripe|[Uu]sd"/.exec(text)]).toEqual([
+      expect([
         name,
-        null,
-      ]);
+        /connect-more|\/plan|checkout|upgrade=|stripe|[Uu]sd"|\$\d|add-on|planName|firstCharge|trialEnds/.exec(
+          text,
+        ),
+      ]).toEqual([name, null]);
     }
   });
 
@@ -538,5 +695,184 @@ describe("a teammate who can't", () => {
       db.from("day_things").select("id").eq("tenant_id", owner.brand),
     );
     expect(things).toEqual([]);
+  });
+});
+
+describe("what else the screens use", () => {
+  const actionsOf = async (brand: string) =>
+    (
+      await must(db.from("audit_log").select("action").eq("tenant_id", brand).order("created_at"))
+    ).data!.map((a) => a.action);
+
+  it("the reading screen's questions: is this you, and the website", async () => {
+    const owner = await newOwner();
+    const member = await teammate(owner);
+    await must(
+      db
+        .from("business_listings")
+        .insert({ tenant_id: owner.brand, state: "asking", candidates: [] }),
+    );
+    const wrong = { answer: "yes", placeId: "someone_elses" };
+    expect((await call("knowledge-base.answerListingAction", owner, wrong)).status).toBe(422);
+    const notMe = { answer: "not_me" };
+    const no = await call("knowledge-base.answerListingAction", member, notMe, owner.brand);
+    expect(no.status).toBe(422);
+    expect(await data("knowledge-base.answerListingAction", owner, notMe)).toEqual({ ok: true });
+    expect(
+      await data("knowledge-base.searchAgainAction", owner, { name: "Harbour Bean", city: "" }),
+    ).toEqual({ ok: true, found: expect.any(Boolean) });
+
+    const bad = await call("knowledge-base.addWebsiteAction", owner, { url: "not a site" });
+    expect([bad.status, bad.body.error.message]).toEqual([
+      422,
+      "Waggle can't open that address. Check it and try again.",
+    ]);
+    const site = { url: "harbourbean.com" };
+    expect(await data("knowledge-base.addWebsiteAction", owner, site)).toEqual({ ok: true });
+    // Read after the answer (not here: it would open the site).
+    expect(server.later).toHaveLength(1);
+    expect(await data("knowledge-base.noWebsiteAction", owner)).toEqual({ ok: true });
+    expect(await actionsOf(owner.brand)).toEqual(
+      expect.arrayContaining(["listing_not_me", "listing_searched_again"]),
+    );
+  });
+
+  it("what Waggle can do on its own: switched on, or not now", async () => {
+    const owner = await newOwner();
+    await must(
+      db
+        .from("tenants")
+        .update({ zernio_profile_id: `prof_${randomUUID()}` })
+        .eq("id", owner.brand),
+    );
+    const id = await connect(owner.brand);
+    const { data: account } = await must(
+      db.from("social_accounts").select("zernio_account_id").eq("id", id).single(),
+    );
+    const made = vi.spyOn(getSocialProvider(), "createCommentAutomation");
+    const on = {
+      decision: "on",
+      accountId: account!.zernio_account_id,
+      picks: [{ kind: "menu", message: "Here is our menu" }],
+    };
+    const name = "automations.decideSuggestionsAction";
+    const foreign = await call(name, owner, { ...on, accountId: "acc_someone_else" });
+    expect([foreign.status, made.mock.calls.length]).toEqual([422, 0]);
+    expect(await data(name, owner, on)).toEqual({ ok: true, on: 1 });
+    expect(made).toHaveBeenCalledTimes(1);
+    expect(await data(name, owner, { ...on, decision: "not_now", picks: [] })).toEqual({
+      ok: true,
+      on: 0,
+    });
+  });
+
+  it("the owner's own reply goes through the normal send", async () => {
+    const owner = await newOwner();
+    const account = await connect(owner.brand);
+    const { data: item } = await must(
+      db
+        .from("inbound_items")
+        .insert({
+          tenant_id: owner.brand,
+          social_account_id: account,
+          kind: "comment",
+          zernio_comment_id: randomUUID(),
+          zernio_post_id: "post_1",
+          text: "Do you cater?",
+          status: "escalated",
+          category: "faq",
+          received_at: new Date().toISOString(),
+        })
+        .select("id")
+        .single(),
+    );
+    const reply = { itemId: item!.id, body: "We do, message us!" };
+    const stranger = await newOwner();
+    expect((await call("approvals.ownerReplyAction", stranger, reply)).status).toBe(422);
+    expect(await data("approvals.ownerReplyAction", owner, reply)).toEqual({
+      sent: { at: expect.any(String) },
+    });
+    // Sent once the undo window has passed, not now.
+    expect(server.later).toHaveLength(1);
+    expect((await call("approvals.ownerReplyAction", owner, { ...reply, body: " " })).status).toBe(
+      422,
+    );
+  });
+
+  it("feedback is kept with the business only when it is theirs", async () => {
+    const owner = await newOwner();
+    const stranger = await newOwner();
+    const note = { message: "Love the bee", type: "love", path: "/setup" };
+    const sent = await data("feedback.sendFeedback", owner, note, owner.brand);
+    expect(sent.sentAt).toEqual(expect.any(Number));
+    await data("feedback.sendFeedback", owner, { message: "Hello" }, stranger.brand);
+    const { data: rows } = await must(
+      db
+        .from("feedback")
+        .select("message, type, tenant_id, contact_ok")
+        .eq("user_id", owner.id)
+        .order("created_at"),
+    );
+    expect(rows).toEqual([
+      { message: "Love the bee", type: "love", tenant_id: owner.brand, contact_ok: false },
+      { message: "Hello", type: null, tenant_id: null, contact_ok: false },
+    ]);
+    const empty = await call("feedback.sendFeedback", owner, { message: " " });
+    expect([empty.status, empty.body.error.message]).toEqual([422, "Write a few words first."]);
+  });
+
+  it("an invite is answered by the person it is for, whatever business they have open", async () => {
+    const host = await newOwner();
+    const guest = await newOwner();
+    const other = await newOwner();
+    const emailOf = async (login: Login) =>
+      (await db.auth.admin.getUserById(login.id)).data.user!.email!;
+    const invite = async () =>
+      (
+        await must(
+          db
+            .from("organization_invites")
+            .insert({
+              organization_id: host.org,
+              email: await emailOf(guest),
+              role: "member",
+              all_brands: true,
+              token_hash: randomUUID(),
+              invited_by: host.id,
+              expires_at: new Date(Date.now() + 86_400_000).toISOString(),
+            })
+            .select("id")
+            .single(),
+        )
+      ).data!.id;
+    const membersOf = async (org: string) =>
+      (
+        await must(db.from("organization_members").select("user_id").eq("organization_id", org))
+      ).data!.map((m) => m.user_id);
+    const answer = (login: Owner, inviteId: string, intent: string) =>
+      call("orgs.respondToInvite", login, { inviteId, intent }, login.brand);
+    const open = (login: Owner) => data("orgs.loadPendingInvites", login, {}, login.brand);
+
+    const declined = await invite();
+    // Someone else's: not listed, not joined, not declined.
+    expect(await open(other)).toEqual({ invites: [] });
+    for (const intent of ["join", "decline"]) {
+      expect((await answer(other, declined, intent)).body.next).toEqual({
+        route: "connect",
+        params: {},
+      });
+    }
+    expect(await membersOf(host.org)).toEqual([host.id]);
+    const listed = { id: declined, orgName: expect.any(String), organizationId: host.org };
+    expect(await open(guest)).toEqual({ invites: [listed] });
+
+    expect((await answer(guest, declined, "decline")).body.next.route).toBe("connect");
+    expect(await open(guest)).toEqual({ invites: [] });
+    const accepted = await invite();
+    expect((await answer(guest, accepted, "join")).body.next.route).toBe("tabs/inbox");
+    expect((await membersOf(host.org)).toSorted()).toEqual([host.id, guest.id].toSorted());
+    expect(
+      (await call("orgs.respondToInvite", null, { inviteId: accepted, intent: "join" })).status,
+    ).toBe(401);
   });
 });

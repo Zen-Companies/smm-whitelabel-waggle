@@ -7,7 +7,9 @@ export {
   oneAnswerKind,
   ownerAnswerFrom,
   suggestAutomations,
+  suggestionsDecisionSchema,
 } from "./suggestions";
+export { decideSuggestionsAction } from "./suggestion-actions";
 export type { AutomationSuggestion, ReadSignals, SuggestionsScreen } from "./suggestions";
 export { nextPostWord, suggestionsDecided } from "./suggestions-store";
 export { loadAutomationsWeek } from "./week-data";

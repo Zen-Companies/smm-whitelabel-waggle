@@ -6,7 +6,11 @@ import { respondToInvite } from "./join-actions";
 /** Open invites to this login's email (T56): the teams they can join. */
 export async function loadPendingInvites(userId: string) {
   const { data } = await getServiceClient().rpc("invites_for_user", { p_user: userId });
-  return (data ?? []).map((i) => ({ id: i.invite_id, orgName: i.organization_name }));
+  return (data ?? []).map((i) => ({
+    id: i.invite_id,
+    orgName: i.organization_name,
+    organizationId: i.organization_id,
+  }));
 }
 
 /**

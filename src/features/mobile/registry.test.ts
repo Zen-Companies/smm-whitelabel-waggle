@@ -45,7 +45,13 @@ describe("the phone app's actions", () => {
 
   it("only these answer whatever brand the app has open", () => {
     const any = entries.filter(([, e]) => e.brand === "any").map(([name]) => name);
-    expect(any.toSorted()).toEqual(["auth.afterSignIn", "setup.current"]);
+    expect(any.toSorted()).toEqual([
+      "auth.afterSignIn",
+      "feedback.sendFeedback",
+      "orgs.loadPendingInvites",
+      "orgs.respondToInvite",
+      "setup.current",
+    ]);
   });
 
   it("nothing that pays, makes a session, leaves for the website or takes another service's key", () => {
