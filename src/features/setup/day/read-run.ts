@@ -1,0 +1,206 @@
+import "server-only";
+import * as Sentry from "@sentry/nextjs";
+import { writeAudit } from "@/lib/audit";
+import type { LlmClient } from "@/lib/llm";
+import type { Json } from "@/lib/supabase/database.types";
+import type { ServiceClient } from "@/lib/supabase/service";
+import { readSite, type FetchDeps } from "@/lib/web-read";
+import { STUCK_MS, type ThingKind } from "./day";
+import { deleteFiles, readFile } from "./files";
+import { copyPdf, copyPhoto, READ_PROMPT_VERSION, readFacts, type Copied } from "./reader";
+
+// Your day with Waggle (approved 17 Dec): one thing read, start to finish, after the owner added it
+// (the answer to their tap has gone already; the screen asks how it's going). Its facts are saved
+// "to check" and tied to it, so × takes exactly those. Files are deleted whatever happens; only
+// photos of their work stay. Ids and counts only in logs and audit rows (rule 10).
+
+/** A website's pages (5 at most) stop loading here. */
+const SITE_BUDGET_MS = 20_000;
+
+export interface ReadDeps {
+  db: ServiceClient;
+  /** Null: no AI, or this month's AI is used up. */
+  llm: LlmClient | null;
+  fetch: FetchDeps;
+}
+
+export interface ThingToRead {
+  id: string;
+  tenantId: string;
+  actor: string;
+  kind: ThingKind;
+  /** The address to open (link), or what the owner wrote (words). */
+  source: string | null;
+  paths: string[];
+}
+
+interface Got {
+  text: string;
+  /** Photos of their work, kept. */
+  work: string[];
+  readable: boolean;
+}
+
+async function getText(deps: ReadDeps, llm: LlmClient, thing: ThingToRead): Promise<Got> {
+  const { db } = deps;
+  if (thing.kind === "words") return { text: thing.source ?? "", work: [], readable: true };
+  if (thing.kind === "link") {
+    const site = await readSite(deps.fetch, thing.source ?? "", {
+      signal: AbortSignal.timeout(SITE_BUDGET_MS),
+    });
+    const text = site.pages
+      .map((p) => [p.title, p.text].filter(Boolean).join("\n"))
+      .join("\n\n")
+      .trim();
+    return { text, work: [], readable: !!text };
+  }
+  const copied = await Promise.all(
+    thing.paths.map(async (path): Promise<{ path: string; got: Copied | null }> => {
+      try {
+        const file = await readFile(db, path);
+        if (!file || (file.type === "application/pdf") !== (thing.kind === "file")) {
+          return { path, got: null };
+        }
+        const input = { tenantId: thing.tenantId, bytes: file.bytes };
+        return {
+          path,
+          got:
+            thing.kind === "file"
+              ? await copyPdf(llm, input)
+              : await copyPhoto(llm, { ...input, mediaType: file.type }),
+        };
+      } catch (e) {
+        // One photo that can't be read doesn't lose the others.
+        Sentry.captureException(e, {
+          extra: { tenantId: thing.tenantId, dayThingId: thing.id, step: "day_copy" },
+        });
+        return { path, got: null };
+      }
+    }),
+  );
+  const work = copied.filter((c) => c.got?.about === "work").map((c) => c.path);
+  const lists = copied.filter((c) => c.got?.about === "list").map((c) => c.got!.text);
+  return { text: lists.join("\n"), work, readable: lists.length > 0 || work.length > 0 };
+}
+
+export async function readThing(deps: ReadDeps, thing: ThingToRead): Promise<void> {
+  const { db, llm } = deps;
+  let state: "read" | "failed" = "failed";
+  let keep: string[] = [];
+  let found: Json = {};
+  let saved = 0;
+  try {
+    const got = llm ? await getText(deps, llm, thing) : null;
+    if (llm && got?.readable) {
+      keep = got.work;
+      if (got.text) {
+        const read = await readFacts(llm, { tenantId: thing.tenantId, text: got.text });
+        // The owner's own words always count, even when no fact could be picked from them.
+        const facts =
+          read.facts.length || thing.kind !== "words"
+            ? read.facts
+            : [{ title: "What you told me", content: got.text, kind: "answer" as const }];
+        if (facts.length) {
+          const { data, error } = await db
+            .from("kb_entries")
+            .insert(
+              facts.map((f) => ({
+                tenant_id: thing.tenantId,
+                title: f.title,
+                content: f.content,
+                needs_check: true,
+                found_kind: f.kind,
+                found_source: thing.kind === "link" ? "website" : "owner_demo",
+                found_url: thing.kind === "link" ? thing.source?.slice(0, 500) : null,
+                day_thing_id: thing.id,
+              })),
+            )
+            .select("id");
+          // Removed while it was being read: its facts have nothing to belong to.
+          if (error && error.code !== "23503") {
+            throw new Error(`day: saving facts failed: ${error.code}`);
+          }
+          saved = data?.length ?? 0;
+        }
+        found = read.found as Json;
+        state = saved || keep.length ? "read" : "failed";
+      } else state = "read";
+    }
+  } catch (e) {
+    Sentry.captureException(e, {
+      extra: { tenantId: thing.tenantId, dayThingId: thing.id, step: "day_read" },
+    });
+    keep = [];
+  }
+  // Files are read, then deleted: before the thing says "Read".
+  let left: string[] = [];
+  try {
+    await deleteFiles(
+      db,
+      thing.paths.filter((p) => !keep.includes(p)),
+    );
+  } catch (e) {
+    Sentry.captureException(e, { extra: { tenantId: thing.tenantId, dayThingId: thing.id } });
+    left = thing.paths.filter((p) => !keep.includes(p)); // The sweep tries again.
+  }
+  const { data: row } = await db
+    .from("day_things")
+    .update({ state, found, paths: left, work_paths: keep })
+    .eq("id", thing.id)
+    .select("id");
+  if (!row?.length) {
+    // × while it was being read: nothing of it stays.
+    await deleteFiles(db, thing.paths).catch((e: unknown) =>
+      Sentry.captureException(e, { extra: { tenantId: thing.tenantId, step: "day_read_gone" } }),
+    );
+    return;
+  }
+  await writeAudit(db, {
+    tenantId: thing.tenantId,
+    action: "day_thing_read",
+    actor: thing.actor,
+    details: {
+      dayThingId: thing.id,
+      kind: thing.kind,
+      state,
+      facts: saved,
+      photosKept: keep.length,
+      version: READ_PROMPT_VERSION,
+    },
+  });
+}
+
+/**
+ * The minute job: a page closed during an upload, or a read that was stopped, leaves files behind.
+ * They're deleted and the thing says it couldn't be read. Returns how many were cleaned.
+ */
+export async function sweepDayFiles(
+  db: ServiceClient,
+  opts: { now?: Date; limit?: number; tenantId?: string } = {},
+): Promise<number> {
+  // An upload of 10 MB on a slow phone gets a while; a read never takes this long.
+  const before = new Date((opts.now ?? new Date()).getTime() - 5 * STUCK_MS).toISOString();
+  let query = db
+    .from("day_things")
+    .select("id, state, paths")
+    .or("state.in.(uploading,reading),paths.neq.{}")
+    .lt("updated_at", before)
+    .limit(opts.limit ?? 20);
+  if (opts.tenantId) query = query.eq("tenant_id", opts.tenantId);
+  const { data, error } = await query;
+  if (error) throw new Error(`day files: sweep lookup failed: ${error.message}`);
+  let cleaned = 0;
+  for (const t of data ?? []) {
+    try {
+      await deleteFiles(db, t.paths);
+      await db
+        .from("day_things")
+        .update({ paths: [], ...(t.state === "read" ? {} : { state: "failed" }) })
+        .eq("id", t.id);
+      cleaned += 1;
+    } catch (e) {
+      Sentry.captureException(e, { extra: { dayThingId: t.id, step: "day_sweep" } });
+    }
+  }
+  return cleaned;
+}

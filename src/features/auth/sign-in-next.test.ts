@@ -48,6 +48,12 @@ it("sign-in goes on to setup step 2, the results email's button (quiet accounts,
   expect(signInNext("//evil.com/setup/first-post")).toBe("/settings");
 });
 
+it("sign-in goes back to the day an owner emailed themselves (17 Dec), exactly", () => {
+  expect(signInNext("/connect/try")).toBe("/connect/try");
+  expect(signInNext("/connect/try?x=//evil.com")).toBe("/settings");
+  expect(signInNext("//evil.com/connect/try")).toBe("/settings");
+});
+
 describe("signedInAway (sign-up dead end, 1 Dec)", () => {
   const q = (s: string) => new URLSearchParams(s);
   it("a signed-in owner from the results email goes straight to step 2", () => {

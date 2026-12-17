@@ -4,6 +4,7 @@ import { writeAudit } from "@/lib/audit";
 import { queueAccountDeleted, queueQuietly } from "@/lib/crm";
 import { JOB_EXTERNAL_TIMEOUT_MS } from "@/lib/jobs";
 import { removePicture } from "@/lib/pictures";
+import { deleteDayFiles } from "@/features/setup/day";
 import { getPlatformPause } from "@/lib/social/platform-pause";
 import type { SocialProvider } from "@/lib/social/types";
 import type { ServiceClient } from "@/lib/supabase/service";
@@ -219,6 +220,10 @@ export async function purgeDueBrands(
       if (pErr) throw new Error(`purge_tenant failed: ${pErr.message}`);
       if (purged) {
         summary.purged += 1;
+        // Your day with Waggle (17 Dec): its rows went with a trigger, its files go here.
+        await deleteDayFiles(db, t.id).catch((e: unknown) =>
+          Sentry.captureException(e, { extra: { tenantId: t.id, step: "purge_day_files" } }),
+        );
         // The menu photo is in the public pictures bucket (staging QA, 10 Dec): it goes too.
         if (t.menu_photo_path) {
           await removePicture(db, t.menu_photo_path).catch((e: unknown) =>

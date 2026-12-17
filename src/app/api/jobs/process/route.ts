@@ -53,6 +53,7 @@ import {
   scheduleWantedPosts,
   sendResultsEmails,
 } from "@/features/setup";
+import { sweepDayFiles } from "@/features/setup/day";
 import { getClassifier } from "@/lib/classifier";
 import { createDeadline } from "@/lib/jobs";
 import { getLlmClientOrNull } from "@/lib/llm";
@@ -478,6 +479,12 @@ export async function POST(request: Request): Promise<Response> {
       return { error: true };
     });
 
+    // Your day with Waggle (17 Dec): files left by a closed page or a stopped read are deleted.
+    const dayFilesCleaned = await sweepDayFiles(db).catch((e: unknown) => {
+      Sentry.captureException(e);
+      return { error: true };
+    });
+
     // The Monday email to Owners, after each Monday check-up (never after Check now).
     const weeklyEmails = await sendWeeklyEmails({
       db,
@@ -497,6 +504,7 @@ export async function POST(request: Request): Promise<Response> {
       crm,
       morningAfter,
       resultsEmails,
+      dayFilesCleaned,
       crmSweep,
       digests,
       ...items,

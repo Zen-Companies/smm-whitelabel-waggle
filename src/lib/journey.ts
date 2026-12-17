@@ -21,11 +21,18 @@ export const JOURNEY_STEPS = [
   "chip_tapped",
   // After the card, the platform they paid for (approved 2 Dec): its own screens.
   "new_platform_viewed",
-  // Try it first (board approved 15 Dec): opened (told Waggle), each demo answer, and the
-  // Connect button from the demo.
-  "try_first_opened",
-  "try_first_answered",
-  "try_first_connect",
+  // Your day with Waggle (approved 17 Dec), before connecting: ids, kinds and counts only. Things
+  // added and days written are also counted against the daily limits (setup/day/actions.ts).
+  "day_opened",
+  "day_thing_added",
+  "day_written",
+  "day_shown",
+  "day_post_approved",
+  "day_taught",
+  "day_answered",
+  "day_connect_tapped",
+  "day_emailed",
+  // Many AI calls from one business in a day: one note to staff.
   "try_first_heavy",
 ] as const;
 export type JourneyStep = (typeof JOURNEY_STEPS)[number];
