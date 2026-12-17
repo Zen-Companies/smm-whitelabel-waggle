@@ -340,7 +340,7 @@ export function DayView({
     <div
       className={cn(
         "mx-auto w-full",
-        screen === "day" ? "max-w-[920px]" : screen === "show" ? "max-w-[720px]" : "max-w-[640px]",
+        screen === "day" ? "max-w-[920px]" : screen === "show" ? "max-w-[1084px]" : "max-w-[640px]",
       )}
     >
       <input
@@ -444,6 +444,7 @@ export function DayView({
       ) : (
         <ShowPart
           things={snap.things}
+          business={{ name: snap.name, kind: snap.kind }}
           previews={previews}
           error={note}
           adding={adding}

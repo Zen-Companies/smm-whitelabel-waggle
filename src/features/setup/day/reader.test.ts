@@ -8,6 +8,7 @@ const text = "Sweet Bee Cakes, Austin\nBirthday cake: from $45\nOrder 3 days ahe
 const none = {
   businessName: null,
   place: null,
+  businessKind: null,
   priced: null,
   prices: [],
   hours: null,

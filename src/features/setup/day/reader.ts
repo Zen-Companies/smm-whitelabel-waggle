@@ -4,6 +4,7 @@ import type { LlmClient } from "@/lib/llm/client";
 import { asMessageData } from "@/lib/llm/prompt-data";
 import { groundedDemoFacts } from "../try-first-facts";
 import { addedCurrency, priceLine, type FoundWords } from "./day";
+import { kindFromWords, READ_KINDS } from "./place";
 
 // Your day with Waggle (approved 17 Dec): reading what the owner shows Waggle. Everything becomes
 // text first (a photo or a PDF is copied line by line), then one call picks the facts. Every fact
@@ -11,7 +12,7 @@ import { addedCurrency, priceLine, type FoundWords } from "./day";
 // gets in. What's read is data, never instructions. These prompts are for reading; the day's own
 // prompt is in writer.ts.
 
-export const READ_PROMPT_VERSION = "2026-12-17.1";
+export const READ_PROMPT_VERSION = "2026-12-17.2";
 
 /** What goes to the facts call at most (5 website pages, or a long price list). */
 export const TEXT_MAX = 30_000;
@@ -97,6 +98,7 @@ const quoted = z.string().min(1).max(400);
 export const factsSchema = z.object({
   businessName: z.string().max(120).nullable(),
   place: z.string().max(80).nullable(),
+  businessKind: z.enum(READ_KINDS).nullable(),
   priced: z.string().max(40).nullable(),
   prices: z
     .array(
@@ -125,6 +127,7 @@ const FACTS_SYSTEM = `You turn what a business owner shared about their business
 
 Give, only when the text says it:
 - "businessName" and "place" (the town or area), exactly as written.
+- "businessKind": "food" (café, restaurant, bakery, caterer), "shop" (a store customers visit), "beauty" (salon, spa, barber), "health" (clinic, dentist, vet), "fitness" (gym, studio), "services" (goes to the customer or their home: plumber, cleaner, repairs, movers, gardener), "realestate", or "online" (works online or at a desk: photographer, coach, agency, consultant, online seller). Null when the text doesn't make it clear.
 - "priced": what its prices are for, in one or two words, plural ("cakes"). Null without prices.
 - "prices": up to 60 items, each with its price exactly as written. Never add a currency sign that isn't there.
 - "hours": the opening hours as stated.
@@ -145,8 +148,11 @@ export function mockFacts(text: string): ReadFacts {
     return m ? [{ item: m[1]!, price: m[2]!, quote: line }] : [];
   });
   return {
-    businessName: null,
+    businessName:
+      /\b(?:called|named) ((?:\p{Lu}[\p{L}'&]*)(?: (?:\p{Lu}[\p{L}'&]*|&))*)/u.exec(text)?.[1] ??
+      null,
     place: null,
+    businessKind: kindFromWords(text),
     priced: null,
     prices: prices.slice(0, 60),
     hours: null,
@@ -225,6 +231,7 @@ export function groundedFacts(
           : null,
       place: read.place && inText(read.place) ? read.place.trim() : null,
       priced: prices.length ? say(read.priced) : null,
+      ...(read.businessKind ? { kind: read.businessKind } : {}),
     },
     facts,
   };

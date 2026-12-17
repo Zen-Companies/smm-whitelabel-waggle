@@ -675,6 +675,75 @@
   stroke-dasharray: 100;
   animation: bee-trace 2.6s ease-in-out both;
 }
+/* Show Waggle your business (boards RDayShop, RDayPlaces, 17 Dec): the little street and the place
+   that becomes theirs. Lights on means something was read. */
+.place-art {
+  --pa-line: var(--ink);
+  --pa-wall: #fff;
+  --pa-wall2: var(--subtle);
+  --pa-sign: #fff;
+  --pa-name: #17140f;
+  --pa-white: #fff;
+  --pa-dim: #ede8dc;
+  --pa-lit: #ffe9ae;
+  --pa-frame: #a39b8b;
+  --pa-frame-lit: #b98a22;
+  --pa-spill: #fff1cc;
+  --pa-cone: #fff1cc;
+  --pa-board: #2a241a;
+  --pa-green: #7c9a6a;
+  --pa-rose: #d96c75;
+  --pa-roof: #b5674a;
+}
+:root[data-theme="dark"] .place-art {
+  --pa-line: var(--ink-2);
+  --pa-wall: #2a241a;
+  --pa-wall2: #3a3226;
+  --pa-sign: #1f1a13;
+  --pa-name: #f6c350;
+  --pa-white: #f5f1e8;
+  --pa-dim: #1b1610;
+  --pa-lit: #f6c350;
+  --pa-frame: #857a66;
+  --pa-frame-lit: #7a4f00;
+  --pa-spill: #3d2f12;
+  --pa-cone: #4a3a16;
+  --pa-board: #14110c;
+}
+/* The place comes closer once, the bee flies to what changed, then the new thing is there. */
+@keyframes place-in {
+  from {
+    opacity: 0;
+    transform: scale(0.82);
+  }
+}
+@keyframes place-new {
+  from {
+    opacity: 0;
+  }
+}
+.place-in {
+  transform-origin: 50% 90%;
+  animation: place-in 450ms ease-out;
+}
+.place-new {
+  animation: place-new 250ms ease-out 500ms backwards;
+}
+.place-bee-ink {
+  --ink: #17140f;
+}
+.place-bee {
+  transition: transform 700ms ease-in-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .place-in,
+  .place-new {
+    animation: none;
+  }
+  .place-bee {
+    transition: none;
+  }
+}
 /* Your plan: a faint honeycomb behind the plan header. */
 .hexbg {
   background-color: var(--honey-tint);

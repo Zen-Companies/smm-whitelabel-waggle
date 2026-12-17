@@ -16,6 +16,7 @@ import {
   type ThingState,
 } from "./day";
 import { photoLinks } from "./files";
+import { businessKindOf, READ_KINDS } from "./place";
 
 // Your day with Waggle (approved 17 Dec): reading what's saved. Service role, after the caller
 // checked the role.
@@ -67,6 +68,7 @@ const foundSchema = z.object({
     .regex(/^[\p{L}][\p{L} ()-]{1,39}$/u)
     .nullish()
     .catch(null),
+  kind: z.enum(READ_KINDS).nullish().catch(null),
   priced: z.string().nullish().catch(null),
   why: z.literal("old").nullish().catch(null),
 });
@@ -190,6 +192,7 @@ export async function loadSnapshot(db: ServiceClient, tenantId: string): Promise
     findings: findingsOf(shown, fromThings),
     conflicts: conflictsOf(shown, fromThings),
     name: businessNameOf(shown),
+    kind: businessKindOf(shown),
     day: day
       ? {
           weekday: day.weekday,

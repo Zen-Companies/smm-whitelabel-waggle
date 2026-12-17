@@ -136,10 +136,14 @@ describe("2 · show, 3 · getting to know", () => {
     old: false,
     ...over,
   });
-  const show = (things: ThingView[]) =>
+  const show = (
+    things: ThingView[],
+    business: { name: string | null; kind: string | null } = { name: null, kind: null },
+  ) =>
     renderToStaticMarkup(
       createElement(ShowPart, {
         things,
+        business,
         previews: {},
         error: null,
         adding: false,
@@ -168,6 +172,20 @@ describe("2 · show, 3 · getting to know", () => {
     speech.listening = true;
     expect(text(show([]))).toContain("Listening… tap to stop");
     Object.assign(speech, { supported: false, listening: false });
+  });
+  it("a quiet street, then the place that fits, with its name and their photos (board 2)", () => {
+    expect(show([])).toContain('data-place="street"');
+    expect(show([thing({ state: "reading" })])).toContain('data-place="street"');
+    const van = show(
+      [thing({ kind: "link" }), thing({ id: "t2", kind: "photos", thumbs: ["https://x/1"] })],
+      { name: "Bright Plumbing", kind: "services" },
+    );
+    expect(van).toContain('data-place="van"');
+    expect(van).toContain("Bright Plumbing");
+    expect(van).toContain('href="https://x/1"');
+    for (const kind of ["food", "beauty", "health", "fitness", "realestate", "online", null]) {
+      expect(show([thing({})], { name: "Us", kind })).toContain(">Us</tspan>");
+    }
   });
   it("2b: the prompt, the paste box and Show me my day", () => {
     const said = text(

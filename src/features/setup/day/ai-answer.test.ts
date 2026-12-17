@@ -33,7 +33,7 @@ A: 3 days ahead.`;
 describe("Ask my AI (2b)", () => {
   it("the asked-for shape becomes facts, with no AI call of ours", () => {
     const r = factsFromAnswer(ANSWER)!;
-    expect(r.found).toEqual({ name: "Sweet Bee Cakes" });
+    expect(r.found).toEqual({ name: "Sweet Bee Cakes", kind: "food" });
     expect(r.style).toBe("Warm and short");
     expect(r.facts.map((f) => `${f.kind}|${f.title}|${f.content}`)).toEqual([
       "price|Prices|Birthday cake: $45\nCupcakes: $3",

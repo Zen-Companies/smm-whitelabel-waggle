@@ -1,6 +1,7 @@
 import "server-only";
 import { FIELD_LABEL, parsePaste } from "@/features/ai-setup";
 import { priceLine, type FoundWords } from "./day";
+import { kindFromWords } from "./place";
 import type { NewFact } from "./reader";
 
 // "Ask my AI" (board, 2b; approved 17 Dec): the answer the owner pasted from their own AI, read by
@@ -43,5 +44,12 @@ export function factsFromAnswer(
   field("area", "answer");
   field("contact", "contact");
   for (const a of answers) facts.push({ title: a.question, content: a.answer, kind: "answer" });
-  return { found: { name: business.name ?? null }, facts, style: voice?.tone ?? null };
+  return {
+    found: {
+      name: business.name ?? null,
+      kind: business.type ? kindFromWords(business.type) : null,
+    },
+    facts,
+    style: voice?.tone ?? null,
+  };
 }

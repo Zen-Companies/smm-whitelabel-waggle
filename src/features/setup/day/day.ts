@@ -199,6 +199,8 @@ export interface FoundWords {
   /** The same for the writer: style notes, never facts, and the language they write in. */
   style?: string | null;
   language?: string | null;
+  /** What kind of business it is (place.ts, READ_KINDS): which place its picture shows. */
+  kind?: string | null;
   /** What its prices are for: "cakes". */
   priced?: string | null;
   /** Why it couldn't be read, when there's something the owner can do: an old .doc or .xls. */
@@ -534,6 +536,8 @@ export interface DaySnapshot {
   findings: Finding[];
   conflicts: Conflict[];
   name: string | null;
+  /** What kind of business it is, or null when nothing says it. */
+  kind: string | null;
   day: { weekday: number; stale: boolean; lines: LineView[] } | null;
 }
 
@@ -542,6 +546,7 @@ export const EMPTY_SNAPSHOT: DaySnapshot = {
   findings: [],
   conflicts: [],
   name: null,
+  kind: null,
   day: null,
 };
 
