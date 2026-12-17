@@ -11,6 +11,12 @@ import { z } from "zod";
 
 /** Attempts with no return after this long are marked abandoned by the sweep. */
 export const CONNECT_ABANDON_AFTER_MS = 2 * 60 * 60 * 1000;
+/**
+ * The CRM hears about a sign-in nobody came back from after this long (Walter, 18 Dec), long before
+ * the sweep calls it abandoned: the try stays open, so a late return is still recorded. Some are
+ * still signing in by then, so what it starts should offer help, not say it failed.
+ */
+export const CONNECT_EARLY_AFTER_MS = 5 * 60 * 1000;
 /** The CRM hears about a failed connect at most once per brand + platform in this window. */
 export const CONNECT_FAILED_CRM_GAP_MS = 6 * 60 * 60 * 1000;
 /** Zernio's / Meta's message, kept as sent but no longer than this. */
@@ -187,6 +193,33 @@ export function mayQueueConnectFailed(lastQueuedAt: Date | string | null, now: D
   const last = typeof lastQueuedAt === "string" ? new Date(lastQueuedAt) : lastQueuedAt;
   if (Number.isNaN(last.getTime())) return true;
   return now.getTime() - last.getTime() >= CONNECT_FAILED_CRM_GAP_MS;
+}
+
+/** An open try, as much as the early alert needs. */
+export interface OpenTry {
+  id: string;
+  tenantId: string;
+  platform: string;
+  startedAt: string;
+}
+
+/**
+ * Pure: the open tries to tell the CRM about now: 5 minutes to 2 hours old, the business's latest
+ * try (on any platform: somebody trying again doesn't need it), and its platform not connected.
+ */
+export function earlyAlerts(
+  open: readonly OpenTry[],
+  latestStart: ReadonlyMap<string, string>,
+  connected: ReadonlySet<string>,
+  now: Date,
+): OpenTry[] {
+  return open.filter((t) => {
+    const age = now.getTime() - Date.parse(t.startedAt);
+    if (!(age >= CONNECT_EARLY_AFTER_MS && age < CONNECT_ABANDON_AFTER_MS)) return false;
+    const latest = latestStart.get(t.tenantId);
+    if (latest && Date.parse(latest) > Date.parse(t.startedAt)) return false;
+    return !connected.has(`${t.tenantId}:${t.platform}`);
+  });
 }
 
 /** Pure: an open attempt started before this moment is abandoned. */

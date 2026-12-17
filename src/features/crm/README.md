@@ -47,8 +47,12 @@ HighLevel's workflows can send the right emails. The contract is Walter's "Waggl
 ## Failed connects (Fix 1, 24 Nov)
 
 `connect_failed` is queued for the person who tried (`features/accounts/connect-trace-store.ts`) when a
-connect comes back with an error, comes back with no account, or has no return after 2 hours (the jobs
-route's 15-minute sweep). At most once per brand + platform per 6 hours. Stuck (8 Dec): when an
+connect comes back with an error, comes back with no account, or has no return after 5 minutes (18 Dec,
+every minute: `alertUnfinishedConnects`; skipped when that platform is connected or the business has
+started another try). The try itself is called abandoned after 2 hours (the 15-minute sweep), which sends
+nothing more unless it's stuck. About 4 in 10 successful sign-ins take longer than 5 minutes, so the
+message should offer help and the workflow should end on `account_connected`. At most once per brand +
+platform per 6 hours; an error or no account after the 5-minute alert is still sent. Stuck (8 Dec): when an
 abandoned try makes 2 or more tries on the platform in 7 days that never finished (abandoned, or came
 back to Waggle without finishing) with no success after them, the event says `stuck` instead of
 `abandoned`, at most once per brand + platform per 6 hours counted on stuck events alone. Besides every usual field

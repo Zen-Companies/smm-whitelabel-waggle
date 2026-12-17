@@ -1,7 +1,8 @@
 // Fix 1: record every connect (24 Nov). The connect_attempts rows: one when a sign-in starts,
 // closed by the return, by the account arriving (webhook or reconcile), or by the sweep after
 // 2 hours. Failed, accountless and abandoned ones are audited and told to the CRM
-// (connect_failed, at most once per brand + platform per 6 hours). Database writes only.
+// (connect_failed, at most once per brand + platform per 6 hours); one nobody came back from is
+// told after 5 minutes already (18 Dec). Database writes only.
 
 import * as Sentry from "@sentry/nextjs";
 import { writeAudit } from "@/lib/audit";
@@ -12,7 +13,10 @@ import {
   abandonedBefore,
   auditActionFor,
   classifyUserAgent,
+  CONNECT_EARLY_AFTER_MS,
+  CONNECT_FAILED_CRM_GAP_MS,
   connectFailedDetails,
+  earlyAlerts,
   mayQueueConnectFailed,
   returnOutcome,
   storedUserAgent,
@@ -243,6 +247,8 @@ async function reportProblem(
       .eq("details->>tenant_id", row.tenant_id)
       .eq("details->>platform", row.platform);
     if (stuck) lastQuery = lastQuery.eq("details->>connect_error", "stuck");
+    // A real answer (an error, no account) isn't held back by the early "nobody came back yet".
+    else if (outcome !== "abandoned") lastQuery = lastQuery.is("details->>early", null);
     const { data: last, error } = await lastQuery
       .order("created_at", { ascending: false })
       .limit(1)
@@ -465,6 +471,112 @@ export async function markConnectConnected(
       zernio_account_id: input.zernioAccountId,
     })
     .eq("id", open.id);
+}
+
+/**
+ * Every minute (jobs route): a sign-in nobody came back from in 5 minutes is told to the CRM then
+ * (connect_failed, "abandoned"), once per try and within the same 6 hours per brand + platform.
+ * The try itself stays open until the 2-hour sweep, which says nothing more about it unless it's
+ * stuck. Returns how many were queued.
+ */
+export async function alertUnfinishedConnects(
+  db: ServiceClient,
+  now: Date = new Date(),
+  opts: { tenantId?: string } = {},
+): Promise<number> {
+  let query = db
+    .from("connect_attempts")
+    .select("id, tenant_id, organization_id, user_id, platform, user_agent_class, started_at")
+    .is("outcome", null)
+    .is("returned_at", null)
+    .not("user_id", "is", null)
+    .gte("started_at", abandonedBefore(now).toISOString())
+    .lte("started_at", new Date(now.getTime() - CONNECT_EARLY_AFTER_MS).toISOString())
+    .order("started_at", { ascending: false })
+    .limit(200);
+  if (opts.tenantId) query = query.eq("tenant_id", opts.tenantId);
+  const { data: open, error } = await query;
+  if (error) throw new Error(`connect early: lookup failed: ${error.message}`);
+  if (!open?.length) return 0;
+
+  const tenants = [...new Set(open.map((t) => t.tenant_id))];
+  const [tries, accounts, told] = await Promise.all([
+    db
+      .from("connect_attempts")
+      .select("tenant_id, started_at")
+      .in("tenant_id", tenants)
+      .gte("started_at", abandonedBefore(now).toISOString())
+      .order("started_at", { ascending: false })
+      .limit(1000),
+    db
+      .from("social_accounts")
+      .select("tenant_id, platform")
+      .in("tenant_id", tenants)
+      .eq("status", "active"),
+    db
+      .from("crm_events")
+      .select("created_at, details")
+      .eq("event", "connect_failed")
+      .in("details->>tenant_id", tenants)
+      .gte("created_at", new Date(now.getTime() - CONNECT_FAILED_CRM_GAP_MS).toISOString())
+      .order("created_at", { ascending: false })
+      .limit(1000),
+  ]);
+  const failed = tries.error ?? accounts.error ?? told.error;
+  if (failed) throw new Error(`connect early: facts lookup failed: ${failed.message}`);
+
+  const latest = new Map<string, string>();
+  for (const t of tries.data ?? []) {
+    if (!latest.has(t.tenant_id)) latest.set(t.tenant_id, t.started_at);
+  }
+  const connected = new Set((accounts.data ?? []).map((a) => `${a.tenant_id}:${a.platform}`));
+  const lastTold = new Map<string, string>();
+  for (const e of told.data ?? []) {
+    const d = e.details as { tenant_id?: string; platform?: string } | null;
+    const key = `${d?.tenant_id}:${d?.platform}`;
+    if (!lastTold.has(key)) lastTold.set(key, e.created_at);
+  }
+
+  const due = new Set(
+    earlyAlerts(
+      open.map((t) => ({
+        id: t.id,
+        tenantId: t.tenant_id,
+        platform: t.platform,
+        startedAt: t.started_at,
+      })),
+      latest,
+      connected,
+      now,
+    ).map((t) => t.id),
+  );
+  let queued = 0;
+  for (const row of open) {
+    const last = lastTold.get(`${row.tenant_id}:${row.platform}`) ?? null;
+    if (!due.has(row.id) || !row.user_id || !mayQueueConnectFailed(last, now)) continue;
+    const userId = row.user_id;
+    await traceQuietly(async () => {
+      await queueCrmEvent(db, {
+        event: "connect_failed",
+        userId,
+        orgId: row.organization_id,
+        details: {
+          tenant_id: row.tenant_id,
+          ...connectFailedDetails({
+            platform: row.platform,
+            outcome: "abandoned",
+            error: null,
+            isUserFixable: null,
+            userAgentClass: row.user_agent_class,
+          }),
+          early: true,
+        },
+        dedupeKey: `connect_early:${row.id}`,
+      });
+      queued += 1;
+    });
+  }
+  return queued;
 }
 
 /** Sweep (jobs route): attempts with no return after 2 hours are abandoned. */
