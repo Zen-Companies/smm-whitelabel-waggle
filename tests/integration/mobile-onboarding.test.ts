@@ -52,8 +52,14 @@ vi.mock("@/features/platforms", async (original) => {
   const real = await original<typeof import("@/features/platforms")>();
   return {
     ...real,
-    loadPlatformStatuses: async (...args: Parameters<typeof real.loadPlatformStatuses>) =>
-      new Map([...(await real.loadPlatformStatuses(...args)), ...server.statuses]),
+    // What a new database has: each platform's default. What staff chose in this one is never read,
+    // and the last sign-in (one row for everyone) is never written.
+    loadPlatformStatuses: async () =>
+      new Map([
+        ...real.SWITCHABLE.map((p) => [p.id, real.resolveStatus(p, null)] as const),
+        ...server.statuses,
+      ]),
+    recordSignin: async () => undefined,
   };
 });
 const afterwards = async () => {
@@ -504,6 +510,7 @@ describe("connecting", () => {
       authUrl: "https://accounts.google.com/o/oauth2",
     });
     const platform = "googleanalytics";
+    server.statuses.set(platform, "available");
     const note = await data("accounts.startConnect", owner, { platform });
     expect(note).toEqual({
       kind: "note",
