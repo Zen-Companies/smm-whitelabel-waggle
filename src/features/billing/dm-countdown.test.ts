@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   bannerCountdown,
   countdownOf,
+  countdownRefreshAt,
   inboxCountdown,
+  inboxCountdownLine,
   lockLine,
   openDmsFrom,
   popupCountdown,
@@ -216,5 +218,38 @@ describe("openDmsFrom", () => {
       { conversationId: "a", platform: null, lastCustomerMessageAt: ago(2 * H) },
     ];
     expect(openDmsFrom(rows, NOW)).toEqual([{ closesAt: at(22 * H), platform: "instagram" }]);
+  });
+});
+
+describe("inboxCountdownLine", () => {
+  const t = new Date("2026-12-18T10:00:00Z");
+  const at = (ms: number) => new Date(t.getTime() + ms).toISOString();
+  const dms = [
+    { closesAt: at(3 * 3_600_000 + 20 * 60_000), platform: "instagram" },
+    { closesAt: at(5 * 3_600_000), platform: "instagram" },
+  ];
+  const endOfDay = new Date("2026-12-18T16:00:00Z");
+
+  it("the Inbox's words and colour, as inboxCountdown and countdownOf say", () => {
+    expect(inboxCountdownLine(dms, t, endOfDay, false)).toEqual({
+      text: "2 DMs close today · 3 h left on the first",
+      urgent: false,
+    });
+    expect(inboxCountdownLine(dms, t, endOfDay, true)?.text).toBe(
+      "2 DMs close today. Worker Bee would answer them now.",
+    );
+    expect(inboxCountdownLine([], t, endOfDay, false)).toBeNull();
+  });
+
+  it("when the words next change: the next whole hour or minute left, the day's end, a DM coming in range", () => {
+    // 3 h 20 min left: "3 h" until 3 h 0 min, 20 minutes on (plus a moment).
+    expect(countdownRefreshAt(dms, t, endOfDay)).toEqual(new Date(t.getTime() + 20 * 60_000 + 1));
+    const soon = [{ closesAt: at(90_000), platform: "instagram" }];
+    expect(countdownRefreshAt(soon, t, endOfDay)).toEqual(new Date(t.getTime() + 30_001));
+    const midnight = new Date(t.getTime() + 5 * 60_000);
+    expect(countdownRefreshAt(dms, t, midnight)).toEqual(midnight);
+    const later = [{ closesAt: at(24 * 3_600_000 + 60_000), platform: "instagram" }];
+    expect(countdownRefreshAt(later, t, null)).toEqual(new Date(t.getTime() + 60_000));
+    expect(countdownRefreshAt([], t, null)).toBeNull();
   });
 });

@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { CombMeter } from "@/components/app/bee-plan";
 import { getServiceClient } from "@/lib/supabase/service";
-import { replyLimitNote } from "./reply-limit";
+import { loadReplyLimitToday } from "./reply-limit-today";
 import { upgradeHref } from "./upgrade";
-import { loadPlans, loadReplyLimit, planLimitsOn } from "./usage";
+import { loadPlans } from "./usage";
 
 /**
  * Replies running low (Pricing Bible; canvas "Settings · Your plan, with the bee"): the 80% note
@@ -20,14 +20,10 @@ export async function ReplyLimitNotice({
   where: "today" | "inbox";
 }) {
   if (where !== "today") return null;
+  const today = await loadReplyLimitToday(orgId);
+  if (!today) return null;
+  const { note, limit, free } = today;
   const db = getServiceClient();
-  if (!(await planLimitsOn(db))) return null;
-  const status = await loadReplyLimit(db, orgId, new Date());
-  if (!status || status.limit.level !== "warn") return null;
-  const { limit, plan } = status;
-  const note = replyLimitNote(limit, plan.plan);
-  if (!note) return null;
-  const free = plan.plan === "free";
   // Walter's playbook (25 Nov): the link names what it gets, from Solo's number (Staff → Plans).
   const soloReplies = free ? (await loadPlans(db)).solo.replies : null;
   return (

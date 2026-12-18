@@ -159,12 +159,25 @@ async function ask(
   return { status: response.status, body: await response.json() };
 }
 
-const screen = (route: string, step: number | null, params: Record<string, string> = {}) => ({
+/** The organization and business setup.current opened: null when none was. */
+type Opened = { orgId: string | null; brandId: string | null };
+const NONE: Opened = { orgId: null, brandId: null };
+/** The owner's own organization and business. */
+const own = (owner: Owner): Opened => ({ orgId: owner.org, brandId: owner.brand });
+/** An organization with no business open in it. */
+const orgOnly = (login: Login): Opened => ({ orgId: login.org, brandId: null });
+
+const screen = (
+  route: string,
+  step: number | null,
+  opened: Opened,
+  params: Record<string, string> = {},
+) => ({
   status: 200,
-  body: { ok: true, data: { route, params, step } },
+  body: { ok: true, data: { route, params, step, ...opened } },
 });
-const TODAY = screen("tabs/today", null);
-const PLAN = screen("plan-needed", null);
+const today = (opened: Opened) => screen("tabs/today", null, opened);
+const plan = (opened: Opened) => screen("plan-needed", null, opened);
 
 beforeAll(() => {
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", inject("supabaseUrl"));
@@ -193,30 +206,39 @@ afterAll(async () => {
 describe("phone", () => {
   it("a new owner without a number gives it first, before anything else", async () => {
     const owner = await newOwner({ phone: false, freePlan: false });
-    expect(await ask(owner)).toEqual(screen("phone", null));
+    expect(await ask(owner)).toEqual(screen("phone", null, NONE));
     await close(owner.brand);
-    expect(await ask(owner, { open: owner.brand })).toEqual(screen("phone", null));
+    expect(await ask(owner, { open: owner.brand })).toEqual(screen("phone", null, NONE));
   });
 });
 
 describe("connect", () => {
   it("no business yet", async () => {
-    expect(await ask(await signUp())).toEqual(screen("connect", 1));
+    const login = await signUp();
+    expect(await ask(login)).toEqual(screen("connect", 1, orgOnly(login)));
   });
 
   it("a business with nothing connected", async () => {
     const owner = await newOwner();
-    expect(await ask(owner, { open: owner.brand, org: owner.org })).toEqual(screen("connect", 1));
+    expect(await ask(owner, { open: owner.brand, org: owner.org })).toEqual(
+      screen("connect", 1, own(owner)),
+    );
   });
 
   it("day: only once this business was shown something, and only while nothing is connected", async () => {
     const owner = await newOwner();
     const other = await addBrand(owner, "Bloom Florist");
     await showSomething(owner.brand);
-    expect(await ask(owner, { open: owner.brand })).toEqual(screen("connect", 1, { day: "1" }));
-    expect(await ask(owner, { open: other })).toEqual(screen("connect", 1));
+    expect(await ask(owner, { open: owner.brand })).toEqual(
+      screen("connect", 1, own(owner), { day: "1" }),
+    );
+    expect(await ask(owner, { open: other })).toEqual(
+      screen("connect", 1, { orgId: owner.org, brandId: other }),
+    );
     await connect(owner.brand);
-    expect(await ask(owner, { open: owner.brand })).toEqual(screen("onboarding/setup", 2));
+    expect(await ask(owner, { open: owner.brand })).toEqual(
+      screen("onboarding/setup", 2, own(owner)),
+    );
   });
 
   it("day is left out when it can't be looked up: Connect still opens, and we hear of it", async () => {
@@ -229,7 +251,7 @@ describe("connect", () => {
         : real(input, init),
     );
     try {
-      expect(await ask(owner)).toEqual(screen("connect", 1));
+      expect(await ask(owner)).toEqual(screen("connect", 1, own(owner)));
     } finally {
       vi.stubGlobal("fetch", real);
     }
@@ -243,19 +265,19 @@ describe("onboarding/setup", () => {
   it("connected and mid-setup, with the step they reached", async () => {
     const owner = await newOwner();
     await connect(owner.brand);
-    expect(await ask(owner)).toEqual(screen("onboarding/setup", 2));
+    expect(await ask(owner)).toEqual(screen("onboarding/setup", 2, own(owner)));
     await change(owner.brand, { setup_screen: "chat" });
-    expect(await ask(owner)).toEqual(screen("onboarding/setup", 3));
+    expect(await ask(owner)).toEqual(screen("onboarding/setup", 3, own(owner)));
   });
 
   it("an account connecting right now, as the website's ?connecting=", async () => {
     const owner = await newOwner();
     expect(await ask(owner, { input: { connecting: "instagram" } })).toEqual(
-      screen("onboarding/setup", 1, { connecting: "instagram" }),
+      screen("onboarding/setup", 1, own(owner), { connecting: "instagram" }),
     );
     await connect(owner.brand);
     expect(await ask(owner, { input: { connecting: "instagram" } })).toEqual(
-      screen("onboarding/setup", 2),
+      screen("onboarding/setup", 2, own(owner)),
     );
   });
 });
@@ -279,20 +301,22 @@ describe("a sign-in finished in the platform's own app", () => {
       ],
       complete: true,
     });
-    expect(await ask(owner)).toEqual(screen("connect", 1));
+    expect(await ask(owner)).toEqual(screen("connect", 1, own(owner)));
     expect(health).not.toHaveBeenCalled();
     await must(
       db.from("connect_attempts").insert({ tenant_id: owner.brand, platform: "instagram" }),
     );
-    expect(await ask(owner)).toEqual(screen("onboarding/setup", 2));
+    expect(await ask(owner)).toEqual(screen("onboarding/setup", 2, own(owner)));
     expect(health.mock.calls).toEqual([[{ profileId: profile }]]);
   });
 });
 
 describe("plan-needed", () => {
   it("an organization that never started its free month", async () => {
-    expect(await ask(await newOwner({ freePlan: false }))).toEqual(PLAN);
-    expect(await ask(await signUp({ freePlan: false }))).toEqual(PLAN);
+    const owner = await newOwner({ freePlan: false });
+    expect(await ask(owner)).toEqual(plan(own(owner)));
+    const login = await signUp({ freePlan: false });
+    expect(await ask(login)).toEqual(plan(orgOnly(login)));
   });
 
   it("a free month that ended unpaid, for the owner and the team, in onboarding or after", async () => {
@@ -302,10 +326,10 @@ describe("plan-needed", () => {
       trial_ends_at: new Date(Date.now() - DAY_MS).toISOString(),
     });
     const member = await teammate(owner, "member");
-    expect(await ask(owner)).toEqual(PLAN);
-    expect(await ask(member, { open: owner.brand })).toEqual(PLAN);
+    expect(await ask(owner)).toEqual(plan(own(owner)));
+    expect(await ask(member, { open: owner.brand })).toEqual(plan(own(owner)));
     await markOnboardingDone(db, { tenantId: owner.brand, how: "first_win", userId: null });
-    expect(await ask(owner)).toEqual(PLAN);
+    expect(await ask(owner)).toEqual(plan(own(owner)));
   });
 
   it("not while the free month runs", async () => {
@@ -314,7 +338,7 @@ describe("plan-needed", () => {
       status: "trialing",
       trial_ends_at: new Date(Date.now() + DAY_MS).toISOString(),
     });
-    expect(await ask(owner)).toEqual(screen("connect", 1));
+    expect(await ask(owner)).toEqual(screen("connect", 1, own(owner)));
   });
 });
 
@@ -323,12 +347,14 @@ describe("brand-closed", () => {
     const owner = await newOwner();
     await close(owner.brand);
     expect(await ask(owner, { open: owner.brand, org: owner.org })).toEqual(
-      screen("brand-closed", null),
+      screen("brand-closed", null, NONE),
     );
-    expect(await ask(owner)).toEqual(screen("brand-closed", null));
+    expect(await ask(owner)).toEqual(screen("brand-closed", null, NONE));
     const other = await addBrand(owner, "Bloom Florist");
-    expect(await ask(owner, { open: owner.brand })).toEqual(screen("brand-closed", null));
-    expect(await ask(owner, { open: other })).toEqual(screen("connect", 1));
+    expect(await ask(owner, { open: owner.brand })).toEqual(screen("brand-closed", null, NONE));
+    expect(await ask(owner, { open: other })).toEqual(
+      screen("connect", 1, { orgId: owner.org, brandId: other }),
+    );
   });
 
   it("someone else's business, closed or not, answers like one that doesn't exist", async () => {
@@ -349,31 +375,31 @@ describe("tabs/today", () => {
     const owner = await newOwner();
     await connect(owner.brand);
     await markOnboardingDone(db, { tenantId: owner.brand, how: "finish_later", userId: null });
-    expect(await ask(owner)).toEqual(TODAY);
+    expect(await ask(owner)).toEqual(today(own(owner)));
     await change(owner.brand, { setup_screen: "missed" });
-    expect(await ask(owner, { input: { connecting: "facebook" } })).toEqual(TODAY);
+    expect(await ask(owner, { input: { connecting: "facebook" } })).toEqual(today(own(owner)));
     await must(db.from("social_accounts").delete().eq("tenant_id", owner.brand));
     await showSomething(owner.brand);
-    expect(await ask(owner)).toEqual(TODAY);
+    expect(await ask(owner)).toEqual(today(own(owner)));
   });
 
   it("a teammate isn't held in the owner's onboarding", async () => {
     const owner = await newOwner();
     for (const role of ["admin", "member"] as const) {
       const login = await teammate(owner, role);
-      expect(await ask(login, { open: owner.brand })).toEqual(TODAY);
+      expect(await ask(login, { open: owner.brand })).toEqual(today(own(owner)));
     }
-    expect(await ask(owner)).toEqual(screen("connect", 1));
+    expect(await ask(owner)).toEqual(screen("connect", 1, own(owner)));
   });
 
   it("Waggle's admins skip the phone, the plan and onboarding, but still need a business", async () => {
     const admin = await signUp({ phone: false, freePlan: false });
     await must(db.from("staff_members").insert({ user_id: admin.id, role: "admin" }));
-    expect(await ask(admin)).toEqual(screen("connect", 1));
-    await addBrand(admin);
-    expect(await ask(admin)).toEqual(TODAY);
+    expect(await ask(admin)).toEqual(screen("connect", 1, orgOnly(admin)));
+    const brand = await addBrand(admin);
+    expect(await ask(admin)).toEqual(today({ orgId: admin.org, brandId: brand }));
     await must(db.from("staff_members").update({ role: "support" }).eq("user_id", admin.id));
-    expect(await ask(admin)).toEqual(screen("phone", null));
+    expect(await ask(admin)).toEqual(screen("phone", null, NONE));
   });
 });
 
@@ -384,15 +410,66 @@ describe("QUIET_PATH_ENABLED off: nobody is held in onboarding", () => {
 
   it("mid-setup opens the app; Free with nothing connected still opens Connect", async () => {
     const owner = await newOwner();
-    expect(await ask(owner)).toEqual(screen("connect", null));
+    expect(await ask(owner)).toEqual(screen("connect", null, own(owner)));
     await connect(owner.brand);
-    expect(await ask(owner)).toEqual(TODAY);
+    expect(await ask(owner)).toEqual(today(own(owner)));
   });
 
   it("so does one whose onboarding is done", async () => {
     const owner = await newOwner();
     await markOnboardingDone(db, { tenantId: owner.brand, how: "finish_later", userId: null });
-    expect(await ask(owner)).toEqual(screen("connect", null));
+    expect(await ask(owner)).toEqual(screen("connect", null, own(owner)));
+  });
+});
+
+describe("the organization and business it opened", () => {
+  it("are only ever the login's own, never another organization's", async () => {
+    const owner = await newOwner();
+    const other = await addBrand(owner, "Bloom Florist");
+    const stranger = await newOwner();
+    await connect(stranger.brand);
+    const member = await teammate(owner, "member");
+    const answers = [
+      await ask(owner),
+      await ask(owner, { open: other }),
+      await ask(owner, { org: owner.org, open: owner.brand }),
+      await ask(member),
+      await ask(member, { open: owner.brand }),
+      await ask(stranger),
+    ];
+    for (const [answer, login] of [
+      [answers[0], owner],
+      [answers[1], owner],
+      [answers[2], owner],
+      [answers[3], member],
+      [answers[4], member],
+      [answers[5], stranger],
+    ] as const) {
+      const { orgId, brandId } = answer.body.data;
+      const { data: orgs } = await must(
+        db.from("organization_members").select("organization_id").eq("user_id", login.id),
+      );
+      expect(orgs!.map((o) => o.organization_id)).toContain(orgId);
+      if (brandId) {
+        const { data: brand } = await must(
+          db.from("tenants").select("organization_id").eq("id", brandId).single(),
+        );
+        expect(brand!.organization_id).toBe(orgId);
+      }
+    }
+    // The owner's and the teammate's answers never name the stranger's; the stranger gets their own.
+    expect(answers.slice(0, 5).map((a) => a.body.data.orgId)).not.toContain(stranger.org);
+    expect(answers.slice(0, 5).map((a) => a.body.data.brandId)).not.toContain(stranger.brand);
+    expect(answers[5].body.data).toMatchObject(own(stranger));
+    expect(answers[1].body.data).toMatchObject({ orgId: owner.org, brandId: other });
+    expect(answers[4].body.data).toMatchObject({ orgId: owner.org, brandId: owner.brand });
+
+    // Naming someone else's opens nothing: refused, with no ids at all.
+    for (const asked of [{ open: stranger.brand }, { org: stranger.org }]) {
+      const refused = await ask(owner, asked);
+      expect(refused.status).toBe(403);
+      expect(refused.body).not.toHaveProperty("data");
+    }
   });
 });
 

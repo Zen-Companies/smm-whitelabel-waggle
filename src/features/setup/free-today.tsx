@@ -1,19 +1,17 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { Check, ChevronRight, Lock } from "lucide-react";
 import { cn } from "cn";
 import { PlatformMark } from "@/components/app/platform-mark";
 import { AutomationsWeek } from "@/features/automations";
-import { loadPlans, orgOnFree, PLAN_HREF, soloLocks, type SoloLock } from "@/features/billing";
-import { can } from "@/features/orgs";
+import { loadPlans, PLAN_HREF, soloLocks, type SoloLock } from "@/features/billing";
 import { getCurrentTenant } from "@/features/tenants";
 import { quietPathEnabled } from "@/lib/flags/quiet-path";
 import { platformLabel } from "@/lib/social/platforms";
 import { getServiceClient } from "@/lib/supabase/service";
-import { loadAnswerQueue, type QueueItem } from "./answer-queue";
-import { ANSWER_HREF, DMS_PLAN_FROM, nextPlatform } from "./dms-path";
-import { FreeHomeView, loadEngagementHome } from "./free-home";
+import { ANSWER_HREF, DMS_PLAN_FROM } from "./dms-path";
+import { FreeHomeView } from "./free-home";
+import { loadFreeToday, showsFreeToday } from "./free-today-data";
 import {
   followUpLine,
   followUpTitle,
@@ -22,7 +20,6 @@ import {
   shortAge,
   welcomeBack,
 } from "./free-today-words";
-import { loadMorePlaces } from "./missed-data";
 import { PRIMARY } from "./setup-frame";
 
 // Combined onboarding, part 4 (decision 2, approved 5 Dec; QUIET_PATH_ENABLED): a Free owner's
@@ -37,9 +34,7 @@ const PLAN_PAGE = `/connect-more?from=${DMS_PLAN_FROM}`;
 export async function FreeTodayOr({ children }: { children: React.ReactNode }) {
   if (!quietPathEnabled()) return children;
   const tenant = await getCurrentTenant();
-  if (!can(tenant.role, "billing.view")) return children;
-  const db = getServiceClient();
-  if (!(await orgOnFree(db, tenant.organizationId).catch(() => false))) return children;
+  if (!(await showsFreeToday(tenant))) return children;
   return <FreeToday tenant={tenant} />;
 }
 
@@ -55,14 +50,7 @@ async function FreeToday({
 }) {
   const db = getServiceClient();
   const now = new Date();
-  const [{ data: t }, plans, places, queue] = await Promise.all([
-    db.from("tenants").select("start_path").eq("id", tenant.id).single(),
-    loadPlans(db),
-    loadMorePlaces(db, tenant.id),
-    loadAnswerQueue(db, tenant.id, now).catch(() => [] as QueueItem[]),
-  ]);
-  // Nothing connected yet: Connect first (as What's waiting did).
-  if (!places.connected) redirect("/connect");
+  const [shown, plans] = await Promise.all([loadFreeToday(tenant, now), loadPlans(db)]);
   const locks = <SoloRows locks={soloLocks(plans.free)} />;
   // Board "RAutomationsPage" (11 Dec): what automations did this week, as on Today, only when
   // something ran. Streams in; never holds the home up.
@@ -72,21 +60,16 @@ async function FreeToday({
     </Suspense>
   );
   // The engagement pick: part 3's Free home (Q1a before the first post, Q7b after it).
-  if (t?.start_path === "engagement") {
+  if (shown.kind === "engagement") {
     return (
-      <FreeHomeView home={await loadEngagementHome(db, tenant)}>
+      <FreeHomeView home={shown.home}>
         {automations}
         {locks}
       </FreeHomeView>
     );
   }
   const solo = plans.solo;
-  const platformName = platformLabel(places.connected);
-  const next = nextPlatform(
-    places.connected,
-    places.more.map((m) => m.platform),
-  );
-  const ready = queue.filter((q) => !!q.draft);
+  const { connected, platformName, next, queue, ready } = shown;
   return (
     <main className="mx-auto flex w-full max-w-[560px] flex-col gap-4 px-4 py-6 md:py-10">
       <div className="flex flex-col gap-1">
@@ -129,13 +112,13 @@ async function FreeToday({
         </Link>
       </section>
 
-      {places.using <= 1 && (
+      {shown.using <= 1 && (
         <Link
           href={PLAN_PAGE}
           className="border-honey-border bg-surface hover:border-honey text-ink flex items-center gap-3 rounded-2xl border px-3.5 py-3 no-underline"
         >
           <span className="flex shrink-0 items-center gap-1" aria-hidden>
-            <PlatformMark platform={places.connected} size={20} />
+            <PlatformMark platform={connected} size={20} />
             {next && (
               <span className="opacity-40">
                 <PlatformMark platform={next} size={20} />

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { connectTarget, inboxEmptyState, type InboxEmptyFacts } from "./inbox-empty";
+import { inboxHeadline } from "./inbox-data";
+import { connectTarget, emptyListLine, inboxEmptyState, type InboxEmptyFacts } from "./inbox-empty";
 
 const base: InboxEmptyFacts = {
   accounts: 1,
@@ -50,5 +51,27 @@ describe("connectTarget", () => {
   it("goes to setup's Connect step until setup is finished, then Settings → Accounts", () => {
     expect(connectTarget(false)).toBe("/connect");
     expect(connectTarget(true)).toBe("/settings/accounts");
+  });
+});
+
+describe("the words where rows would be", () => {
+  it("an empty list's line, without its bee", () => {
+    const line = (tab: "for_you" | "answered" | "ignored", by = "all", updatesView = false) =>
+      emptyListLine({ tab, by, updatesView });
+    expect(line("for_you", "all", true)).toBe("No automated senders yet.");
+    expect(line("ignored")).toBe(
+      "Spam Waggle hid and messages that needed no reply show up here. Anything here can go back to For you.",
+    );
+    expect(line("answered", "auto")).toBe("Nothing has gone out on its own yet.");
+    expect(line("answered", "wrote")).toBe("Nothing here yet.");
+    expect(line("answered")).toBe("Replies that went out show up here.");
+  });
+
+  it("the headline", () => {
+    expect([0, 1, 4].map(inboxHeadline)).toEqual([
+      "Nothing needs you",
+      "1 thing needs you",
+      "4 things need you",
+    ]);
   });
 });

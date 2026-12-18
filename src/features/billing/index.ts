@@ -39,10 +39,12 @@ export { welcomeFor } from "./welcome";
 export type { WelcomeContent } from "./welcome";
 export { BillingHost } from "./billing-host";
 export { InboxCountdown } from "./inbox-countdown";
+export { loadInboxCountdownWords } from "./inbox-countdown-words";
 export { DayBanner, DayPill } from "./day-price";
 export { UpgradeNote } from "./upgrade-note";
 export { UpgradeLink } from "./upgrade-link";
 export { NEVER_DARK, limitEmailDue, replyLimit, replyLimitNote } from "./reply-limit";
+export { loadReplyLimitToday } from "./reply-limit-today";
 export type { ReplyLimit, ReplyLimitLevel } from "./reply-limit";
 export {
   accountLimitKind,

@@ -39,13 +39,11 @@ import { cn } from "cn";
 
 import { allowanceNotice } from "./allowance-notice";
 
-import { messageWords } from "./attachments";
-
 import { CaughtUpCard } from "./caught-up-card";
 
 import { EMPTY_LIST_LINE, InboxEmptyCard } from "./inbox-empty-card";
 
-import { connectTarget, inboxEmptyState } from "./inbox-empty";
+import { connectTarget, emptyListLine, inboxEmptyState } from "./inbox-empty";
 
 import { ApprovalCard, RecentSends } from "./approval-card";
 
@@ -65,12 +63,17 @@ import { WhatsAppWindowCard } from "./whatsapp-window-card";
 
 import { CallCard } from "./call-card";
 
+import { itemCard } from "./item-card";
+
+import { inboxRow, type RowMeta } from "./inbox-row";
+
 import {
   answeredBy,
   ANSWERED_FILTERS,
   countAutomatedSenders,
   countInboxTabs,
   heldReason,
+  inboxHeadline,
   normalizeAnsweredBy,
   INBOX_TABS,
   loadEntries,
@@ -83,7 +86,6 @@ import {
   searchPattern,
   tabOf,
   todayLine,
-  needsOwner,
   type InboxConversation,
   type InboxEntry,
   type InboxTab,
@@ -93,16 +95,13 @@ import {
 
 import {
   activeFilterCount,
-  CLOSING_SOON_MS,
   filterParams,
   GROUP_LABELS,
   INBOX_FLAGS,
   INBOX_TYPES,
   inboxType,
   parseInboxFilters,
-  rowCountLabel,
   toggleFilter,
-  windowLeft,
 } from "./inbox-groups";
 
 import { InboxFiltersButton, InboxSortBar } from "./inbox-filters";
@@ -117,11 +116,9 @@ import { InboxLive } from "./inbox-live";
 
 import { InboxSearch } from "./inbox-search";
 
-import { rowNote, rowState } from "./row-note";
-
 import { highlightParts } from "./search-highlight";
 
-import { inboxRules, platformLabel } from "@/lib/social/platforms";
+import { platformLabel } from "@/lib/social/platforms";
 
 import { AddBooking, calendarAccount } from "@/features/calendar";
 
@@ -136,12 +133,6 @@ import { AddBooking, calendarAccount } from "@/features/calendar";
 // Each tab is a place (/inbox, /inbox/answered, /inbox/hidden); the open message and filters
 
 // stay as query (routes, 16 Nov).
-
-/** Inbox by sender (26 Nov): what a row knows beyond its latest message. */
-type RowMeta = Pick<
-  InboxConversation,
-  "newMessages" | "threads" | "posts" | "messages" | "latestAt" | "automated"
->;
 
 /** One list row (design.md §1 rules 2 and 4): who · what they said · what happens next. */
 
@@ -178,34 +169,11 @@ function Row({
   /** Updates & newsletters: "Move to For you" under the row. */
   action?: React.ReactNode;
 }) {
-  const needs = needsOwner(entry.status) && !meta?.automated;
+  const row = inboxRow(entry, meta, now);
 
-  const note = meta?.automated
-    ? { tone: "none" as const, label: undefined, text: "Automated sender" }
-    : rowNote(entry);
-
-  const words = messageWords(entry.text, entry.attachments ?? []);
+  const { needs, count, words, left, closingSoon, at } = row;
 
   const inTab = q ? INBOX_TABS.find((t) => t.key === tabOf(entry.status))?.label : undefined;
-
-  const email = isEmailPlatform(entry.platform);
-
-  const count = meta
-    ? meta.automated
-      ? meta.threads > 1
-        ? `${meta.threads} threads`
-        : null
-      : rowCountLabel({ ...meta, kind: entry.kind, email })
-    : null;
-
-  // The DM window (honey when under 3 hours), while the owner can still answer.
-  const left = needs ? windowLeft(entry.dmWindowClosesAt, now) : null;
-
-  const closingSoon =
-    !!entry.dmWindowClosesAt &&
-    Date.parse(entry.dmWindowClosesAt) - now.getTime() <= CLOSING_SOON_MS;
-
-  const at = meta?.latestAt ?? entry.receivedAt;
 
   return (
     <li className="flex flex-col">
@@ -235,7 +203,7 @@ function Row({
             )}
 
             <span className={cn("truncate", needs ? "font-semibold" : "text-ink-2")}>
-              {entry.authorName ?? "A customer"}
+              {row.name}
             </span>
 
             {count && (
@@ -243,9 +211,7 @@ function Row({
                 className={cn(
                   "shrink-0 rounded-full px-1.5 text-xs font-semibold",
 
-                  meta && meta.newMessages > 0 && !meta.automated
-                    ? "bg-honey-tint text-honey-text"
-                    : "bg-subtle text-ink-2",
+                  row.countNew ? "bg-honey-tint text-honey-text" : "bg-subtle text-ink-2",
                 )}
               >
                 {count}
@@ -267,9 +233,7 @@ function Row({
             )}
           </span>
 
-          {entry.subject && (
-            <span className="truncate text-[14px] font-medium">{entry.subject}</span>
-          )}
+          {row.subject && <span className="truncate text-[14px] font-medium">{row.subject}</span>}
 
           <span className={cn("truncate", needs ? "text-ink-2" : "text-ink-3")}>
             {q
@@ -286,12 +250,8 @@ function Row({
           </span>
 
           <span className="mt-0.5 flex min-w-0 items-center gap-2">
-            <StateLabel
-              state={meta?.automated ? "off" : rowState(entry.status, note.tone)}
-
-              className="min-w-0 text-[13px] whitespace-normal"
-            >
-              {note.label ? `${note.label} · ${note.text}` : note.text}
+            <StateLabel state={row.state} className="min-w-0 text-[13px] whitespace-normal">
+              {row.note}
             </StateLabel>
 
             {left && (
@@ -347,13 +307,9 @@ function UpdatesRow({ count, link }: { count: number; link: string }) {
 /** The headline (design.md §4): what needs the owner, and one gray line about today. */
 
 function InboxHeadline({ today }: { today: TodaySummary }) {
-  const n = today.forYou;
-
   return (
     <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-      <h1 className="page-title">
-        {n === 0 ? "Nothing needs you" : n === 1 ? "1 thing needs you" : `${n} things need you`}
-      </h1>
+      <h1 className="page-title">{inboxHeadline(today.forYou)}</h1>
 
       <p className="text-ink-3">{todayLine(today)}</p>
     </div>
@@ -910,17 +866,7 @@ export async function InboxView({
       Nothing here with these filters.
     </EmptySpot>
   ) : (
-    <p className="meta px-2 py-6">
-      {updatesView
-        ? "No automated senders yet."
-        : tab === "ignored"
-          ? "Spam Waggle hid and messages that needed no reply show up here. Anything here can go back to For you."
-          : by === "auto"
-            ? "Nothing has gone out on its own yet."
-            : by !== "all"
-              ? "Nothing here yet."
-              : "Replies that went out show up here."}
-    </p>
+    <p className="meta px-2 py-6">{emptyListLine({ updatesView, tab, by })}</p>
   );
 
   // Nothing for the owner: the space a conversation would take shows what Waggle did today.
@@ -946,22 +892,29 @@ export async function InboxView({
 
   // T67: a WhatsApp chat past its 24 hours can only be restarted with an approved template.
 
-  const waWindow =
-    selected && whatsappWindowClosed(selected)
-      ? await loadTemplateChoices(supabase, getSocialProvider(), selected)
-      : null;
+  const whatsappClosed = !!selected && whatsappWindowClosed(selected);
+
+  const waWindow = whatsappClosed
+    ? await loadTemplateChoices(supabase, getSocialProvider(), selected)
+    : null;
+
+  // The card under the conversation (item-card.ts).
+
+  const card = selected
+    ? itemCard(selected, { automated: !!selectedMeta?.automated, reason, whatsappClosed })
+    : null;
 
   // One reply per conversation (26 Nov): how many of the sender's messages this reply answers.
 
   const answers = selected?.kind === "dm" && selectedMeta ? Math.max(1, selectedMeta.waiting) : 1;
 
-  const actionFooter = !selected ? null : selected.kind === "call" ? (
+  const actionFooter = !selected ? null : card === "call" ? (
     // T82b: a missed call or voicemail: listen, call back, mark handled. Never a reply.
 
     <CallCard key={selected.itemId} entry={selected} />
-  ) : selected.status === "awaiting_draft" ? (
+  ) : card === "draft-on-open" ? (
     <DraftOnOpenCard key={selected.itemId} itemId={selected.itemId} />
-  ) : selected.status === "awaiting_approval" ? (
+  ) : card === "approval" ? (
     <ApprovalCard
       key={selected.itemId}
 
@@ -971,15 +924,11 @@ export async function InboxView({
 
       nextHref={next ? link(next.itemId) : null}
     />
-  ) : held &&
-    reason === "spam" &&
-    selected.category === "spam" &&
-    selected.kind === "comment" &&
-    inboxRules(selected.platform).hide ? (
+  ) : card === "spam" ? (
     // T40: a spam comment comes to the owner to hide; it's never answered.
 
     <SpamCard key={selected.itemId} entry={selected} />
-  ) : waWindow ? (
+  ) : card === "whatsapp-window" && waWindow ? (
     <WhatsAppWindowCard
       key={selected.itemId}
 
@@ -989,7 +938,7 @@ export async function InboxView({
 
       loadError={waWindow.loadError}
     />
-  ) : held ? (
+  ) : card === "held" ? (
     <HeldCard key={selected.itemId} entry={selected} reason={reason} />
   ) : null;
 
@@ -1013,7 +962,7 @@ export async function InboxView({
 
   // T55: viewers read the conversation; the decision controls show disabled, with a note.
 
-  const footer = !selected ? null : selectedMeta?.automated ? (
+  const footer = !selected ? null : card === "automated" ? (
     <p className="bg-subtle inline-flex items-center gap-2 rounded-xl px-4 py-3 text-sm">
       From an automated sender. Waggle doesn&apos;t answer these.
     </p>
@@ -1021,15 +970,11 @@ export async function InboxView({
     <RoleGate allowed={can(tenant.role, "replies.approve")} role={tenant.role} what="the replies">
       {actionFooter}
     </RoleGate>
-  ) : selected.kind === "comment" &&
-    inboxRules(selected.platform).hide &&
-    (selected.hiddenOnPlatformAt ||
-      (selected.category === "spam" &&
-        (selected.status === "ignored" || selected.status === "handled"))) ? (
+  ) : card === "spam-comment" ? (
     <SpamCommentFooter key={selected.itemId} entry={selected} />
-  ) : selected.kind === "review" ? (
+  ) : card === "review" ? (
     <ReviewReplyFooter entry={selected} />
-  ) : selected.kind === "comment" && selected.draft?.replyVia === "dm" ? (
+  ) : card === "dm-reply" ? (
     <DmReplyFooter entry={selected} />
   ) : (
     <SentFooter entry={selected} />

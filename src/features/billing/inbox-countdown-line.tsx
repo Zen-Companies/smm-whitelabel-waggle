@@ -3,7 +3,7 @@
 import { Clock } from "lucide-react";
 import Link from "next/link";
 import { cn } from "cn";
-import { countdownOf, endOfLocalDay, inboxCountdown, type OpenDm } from "./dm-countdown";
+import { endOfLocalDay, inboxCountdownLine, type OpenDm } from "./dm-countdown";
 import { useMinute } from "./use-minute";
 
 /**
@@ -20,7 +20,7 @@ export function InboxCountdownLine({
   offer: { href: string; label: string } | null;
 }) {
   const now = useMinute();
-  const c = now ? countdownOf(dms, now, endOfLocalDay(now)) : null;
+  const c = now ? inboxCountdownLine(dms, now, endOfLocalDay(now), !!offer) : null;
   if (!c) return null;
   return (
     <p
@@ -30,7 +30,7 @@ export function InboxCountdownLine({
       )}
     >
       <Clock className="size-3.5 shrink-0" aria-hidden />
-      <span>{inboxCountdown(c, !!offer)}</span>
+      <span>{c.text}</span>
       {offer && (
         <Link href={offer.href} className="font-semibold underline">
           {offer.label}

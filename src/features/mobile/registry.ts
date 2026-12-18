@@ -4,9 +4,11 @@ import { appEntries } from "./entries/app";
 import { authEntries } from "./entries/auth";
 import { connectEntries } from "./entries/connect";
 import { dayEntries } from "./entries/day";
+import { inboxEntries } from "./entries/inbox";
 import { setupEntries } from "./entries/setup";
 import { setupScreenEntries } from "./entries/setup-screens";
 import { sharedEntries } from "./entries/shared";
+import { todayEntries } from "./entries/today";
 
 /** Apart only so a test can say when two areas use the same name: the later one would win. */
 export const areas = [
@@ -14,9 +16,11 @@ export const areas = [
   authEntries,
   connectEntries,
   dayEntries,
+  inboxEntries,
   setupEntries,
   setupScreenEntries,
   sharedEntries,
+  todayEntries,
 ];
 
 /**
@@ -35,7 +39,9 @@ export const registry = {
   ...authEntries,
   ...connectEntries,
   ...dayEntries,
+  ...inboxEntries,
   ...setupEntries,
   ...setupScreenEntries,
   ...sharedEntries,
+  ...todayEntries,
 } satisfies Record<string, MobileAction>;

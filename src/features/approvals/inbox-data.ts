@@ -254,6 +254,15 @@ export interface TodaySummary {
   hidden: number;
 }
 
+/** Pure: the Inbox's headline (design.md §4): what needs the owner. */
+export function inboxHeadline(forYou: number): string {
+  return forYou === 0
+    ? "Nothing needs you"
+    : forYou === 1
+      ? "1 thing needs you"
+      : `${forYou} things need you`;
+}
+
 /** Pure: the gray line under the headline (design.md §4); no zeros (rule 4, 16 Nov). */
 export function todayLine(today: Pick<TodaySummary, "answered" | "ignored" | "hidden">): string {
   const parts: string[] = [];

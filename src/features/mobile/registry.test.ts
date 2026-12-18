@@ -57,6 +57,39 @@ describe("the phone app's actions", () => {
     expect(entry.input.safeParse([]).success).toBe(false);
   });
 
+  it("has Today's and the Inbox's actions, and not their settings", () => {
+    const today = [
+      "today.loadToday",
+      "today.loadFreeToday",
+      "weekly.checkNowAction",
+      "weekly.weeklyProgressAction",
+      "idle.dismissIdleNotice",
+    ];
+    const inbox = [
+      "approvals.loadInboxList",
+      "approvals.loadInboxItem",
+      "catch-up.loadMissed",
+      "approvals.attachmentPreviewUrl",
+      "approvals.voicemailUrlAction",
+      "approvals.sendingProgressAction",
+      "approvals.undoApprovalAction",
+      "approvals.sendAllReadyAction",
+      "approvals.markHandledAction",
+      "approvals.retryItemAction",
+      "approvals.hideSpamAction",
+      "approvals.unhideAction",
+      "approvals.notSpamAction",
+      "approvals.replyPubliclyAction",
+      "approvals.ignorePersonAction",
+      "approvals.unignorePersonAction",
+      "approvals.markConversationSeen",
+    ];
+    expect([...today, ...inbox].filter((name) => !names.includes(name))).toEqual([]);
+    const settings =
+      /autonomy|setRepliesPaused|AutoHide|writeRepliesAfterUpgrade|sendTemplate|moveSender|calendar|searchInbox/i;
+    expect(names.filter((name) => settings.test(name))).toEqual([]);
+  });
+
   it("only sign-up and the password reset work without a login", async () => {
     const open = entries.filter(([, e]) => e.auth === "public").map(([name]) => name);
     expect(open.toSorted()).toEqual(["tenants.requestPasswordReset", "tenants.signUp"]);

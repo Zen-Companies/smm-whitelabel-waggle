@@ -3,3 +3,5 @@ export { IdleNotice } from "./idle-notice";
 export { IDLE_DISCONNECT_FLAG, idleDisconnectOn, orgIsFreeForIdle } from "./free";
 export { sweepIdleOrgs } from "./sweep";
 export type { IdleSweepDeps, IdleSweepSummary } from "./sweep";
+export { dismissIdleNotice } from "./actions";
+export { loadIdleNotice } from "./notice-data";

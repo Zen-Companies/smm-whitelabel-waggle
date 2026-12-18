@@ -144,6 +144,44 @@ export function inboxCountdown(c: Countdown, offer: boolean): string {
     : `${closeWhen(c)} · ${left} left on the first`;
 }
 
+/**
+ * Pure: the line above the Inbox list at `now`, or null when no DM closes within 24 hours: its
+ * words (inboxCountdown) and whether it's red. `offer`: Free, with the way to Worker Bee.
+ */
+export function inboxCountdownLine(
+  dms: readonly OpenDm[],
+  now: Date,
+  endOfDay: Date | null,
+  offer: boolean,
+): { text: string; urgent: boolean } | null {
+  const c = countdownOf(dms, now, endOfDay);
+  return c ? { text: inboxCountdown(c, offer), urgent: c.urgent } : null;
+}
+
+/**
+ * Pure: when the line's words next change after `now` (null: never, with no DM open): the time
+ * left on the nearest ticks to the next whole hour or minute, the day ends ("today"), or a DM
+ * comes within 24 hours. For a screen that can't work the line out itself.
+ */
+export function countdownRefreshAt(
+  dms: readonly OpenDm[],
+  now: Date,
+  endOfDay: Date | null,
+): Date | null {
+  const t = now.getTime();
+  const open = dms.map((d) => Date.parse(d.closesAt)).filter((at) => Number.isFinite(at) && at > t);
+  const shown = open.filter((at) => at - t <= COUNTDOWN_WITHIN_MS);
+  const coming = open.filter((at) => at - t > COUNTDOWN_WITHIN_MS);
+  const next: number[] = [];
+  if (shown.length) {
+    const ms = Math.min(...shown) - t;
+    next.push(t + (ms < MINUTE ? ms : ms < HOUR ? (ms % MINUTE) + 1 : (ms % HOUR) + 1));
+    if (endOfDay && endOfDay.getTime() > t) next.push(endOfDay.getTime());
+  }
+  if (coming.length) next.push(Math.min(...coming) - COUNTDOWN_WITHIN_MS);
+  return next.length ? new Date(Math.min(...next)) : null;
+}
+
 /** The end of the viewer's day (browser time), for "close today". */
 export function endOfLocalDay(now: Date): Date {
   const d = new Date(now);

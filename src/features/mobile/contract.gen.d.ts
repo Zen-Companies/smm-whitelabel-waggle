@@ -52,6 +52,10 @@ export type Contract = {
   };
   "accounts.traceConnectReturn": { input: { error: string; platform: string }; output: null };
   "alerts.fetchUnreadCount": { input: { [key: string]: never }; output: number };
+  "approvals.attachmentPreviewUrl": {
+    input: { index: number; itemId: string };
+    output: { url: null | string };
+  };
   "approvals.decideDraft": {
     input: {
       body?: string;
@@ -66,10 +70,224 @@ export type Contract = {
       rejected?: boolean;
     };
   };
+  "approvals.hideSpamAction": {
+    input: { itemId: string };
+    output: { outcome?: "gone" | "hidden" | "not_spam" | "unhidden" };
+  };
+  "approvals.ignorePersonAction": { input: { itemId: string }; output: { ok: true } };
+  "approvals.loadInboxItem": {
+    input: { itemId: string };
+    output:
+      | {
+          answers: number;
+          canAnswer: boolean;
+          card:
+            | "approval"
+            | "automated"
+            | "call"
+            | "dm-reply"
+            | "draft-on-open"
+            | "held"
+            | "review"
+            | "sent"
+            | "spam"
+            | "spam-comment"
+            | "whatsapp-window";
+          chip:
+            | "Couldn't read"
+            | "Couldn't send"
+            | "For you"
+            | "Missed call"
+            | "No reply written"
+            | "Not in your answers"
+            | "Not sure what they want"
+            | "Sent a photo"
+            | "Upset customer"
+            | "Voicemail"
+            | "Wants to buy or book"
+            | null;
+          context: null | {
+            activity: { at: string; text: string }[];
+            customer: {
+              firstSeenAt: string;
+              kind: "call" | "comment" | "dm" | "review";
+              messages: number;
+              name: string;
+              platform: string;
+            };
+            lead: null | {
+              contact: null | string;
+              id: string;
+              name: null | string;
+              request: null | string;
+            };
+          };
+          draftReason: null | { tag: string; urgent: boolean; why: string };
+          elsewhere: null;
+          email: boolean;
+          groupKey: null | string;
+          item: {
+            accountActive: boolean;
+            answeredOnPlatformAt: null | string;
+            attachments: { originalType?: string; type: string }[];
+            attempts: number;
+            authorName: null | string;
+            call: null | { durationSeconds: number; voicemail: boolean };
+            category: null | string;
+            dmRepliesLeft: null | number;
+            dmWindowClosesAt: null | string;
+            draft: null | {
+              body: string;
+              decidedByOwner: boolean;
+              editedBody: null | string;
+              facts: string[];
+              id: string;
+              needsHuman: boolean;
+              needsHumanReason: null | string;
+              replyVia: "dm" | "public";
+              sentAt: null | string;
+              status: string;
+            };
+            hiddenOnPlatformAt: null | string;
+            ignoredPerson: boolean;
+            itemId: string;
+            kind: "call" | "comment" | "dm" | "review";
+            permalink: null | string;
+            platform: string;
+            receivedAt: string;
+            reviewRating: null | number;
+            reviewRecommends: boolean | null;
+            status: string;
+            subject: null | string;
+            text: string;
+          };
+          newCount: number;
+          newSince: null | string;
+          person: null | { canIgnore: boolean; ignoredAt: null | string };
+          preview: null | number;
+          reason: null | string;
+          replyMax: number;
+          tab: "answered" | "for_you" | "ignored";
+          thread: {
+            at: string;
+            attachments?: { originalType?: string; type: string }[];
+            by?: "auto" | "you";
+            from: "business" | "customer";
+            itemId: string;
+            key: string;
+            post?: null | { caption: null | string; permalink: null | string };
+            subject?: null | string;
+            text: string;
+          }[];
+          undoMs: number;
+        }
+      | { elsewhere: { brandId: string; brandName: string; organizationId: null | string } };
+  };
+  "approvals.loadInboxList": {
+    input: { by?: "all" | "approved" | "auto" | "wrote"; tab: "answered" | "for_you" | "ignored" };
+    output: {
+      activity: {
+        at: string;
+        authorName: null | string;
+        itemId: string;
+        kind: "call" | "comment" | "dm" | "review";
+        text: string;
+        what: "answered" | "ignored";
+      }[];
+      allowance: null | string;
+      answeredFilters:
+        { count: number; key: "all" | "approved" | "auto" | "wrote"; label: string }[] | null;
+      by: "all" | "approved" | "auto" | "wrote";
+      canConnect: boolean;
+      connectHref: string;
+      countdown: null | { refreshAt: null | string; text: string; urgent: boolean };
+      empty: "caught-up" | "connect" | "no-replies" | "nothing-hidden" | null;
+      emptyLine: null | string;
+      headline: string;
+      nextPost: null | { id: string; platforms: number; scheduledFor: string; title: string };
+      paused: boolean;
+      rows: {
+        at: string;
+        closingSoon: boolean;
+        count: null | string;
+        countNew: boolean;
+        groupKey: string;
+        heading: null | { count: number; label: string };
+        itemId: string;
+        kind: "call" | "comment" | "dm" | "review";
+        left: null | string;
+        name: string;
+        needs: boolean;
+        note: string;
+        platform: string;
+        state: "attention" | "busy" | "needs" | "off" | "waiting" | "working";
+        subject: null | string;
+        words: string;
+      }[];
+      tab: "answered" | "for_you" | "ignored";
+      tabs: { count: number; key: "answered" | "for_you" | "ignored"; label: string }[];
+      todayLine: string;
+    };
+  };
+  "approvals.markConversationSeen": { input: { itemId: string }; output: null };
+  "approvals.markHandledAction": {
+    input: { asSpam?: "1"; itemId: string };
+    output: {
+      approved?: { at: string };
+      first?: { nextHref: string; spaced: null | string; title: string; usage: string };
+      rejected?: boolean;
+    };
+  };
+  "approvals.notSpamAction": {
+    input: { itemId: string };
+    output: { outcome?: "gone" | "hidden" | "not_spam" | "unhidden" };
+  };
   "approvals.ownerReplyAction": {
     input: { body: string; itemId: string };
     output: { sent?: { at: string } };
   };
+  "approvals.replyPubliclyAction": {
+    input: { itemId: string };
+    output: {
+      approved?: { at: string };
+      first?: { nextHref: string; spaced: null | string; title: string; usage: string };
+      rejected?: boolean;
+    };
+  };
+  "approvals.retryItemAction": {
+    input: { itemId: string };
+    output: {
+      approved?: { at: string };
+      first?: { nextHref: string; spaced: null | string; title: string; usage: string };
+      rejected?: boolean;
+      retried?: boolean;
+    };
+  };
+  "approvals.sendAllReadyAction": {
+    input: { pairs: { draftId: string; itemId: string }[] };
+    output: { sent?: number; skipped?: number };
+  };
+  "approvals.sendingProgressAction": {
+    input: { [key: string]: never };
+    output: null | { current: number; queued: number; sent: number; total: number };
+  };
+  "approvals.undoApprovalAction": {
+    input: { draftId: string; itemId: string };
+    output: {
+      approved?: { at: string };
+      first?: { nextHref: string; spaced: null | string; title: string; usage: string };
+      rejected?: boolean;
+    };
+  };
+  "approvals.unhideAction": {
+    input: { itemId: string };
+    output: { outcome?: "gone" | "hidden" | "not_spam" | "unhidden" };
+  };
+  "approvals.unignorePersonAction": {
+    input: { from: "conversation" | "settings" | "undo"; itemId: string };
+    output: { ok: true };
+  };
+  "approvals.voicemailUrlAction": { input: { itemId: string }; output: { url?: string } };
   "auth.afterSignIn": {
     input: { invite?: string };
     output: { joined: boolean; organizationId: string };
@@ -94,6 +312,21 @@ export type Contract = {
       | { outcome: "not_waiting" }
       | { outcome: "queued" }
       | { outcome: "failed" | "not_allowed" };
+  };
+  "catch-up.loadMissed": {
+    input: { [key: string]: never };
+    output: {
+      messages: {
+        age: string;
+        id: string;
+        platform: string;
+        receivedAt: string;
+        senderName: null | string;
+        text: string;
+      }[];
+      title: string;
+      where: string;
+    };
   };
   "catch-up.redraftPulledItem": {
     input: { itemId: string };
@@ -323,6 +556,7 @@ export type Contract = {
     };
     output: { earlier?: { at: string; id: string; line: string }[]; sentAt?: number };
   };
+  "idle.dismissIdleNotice": { input: { [key: string]: never }; output: null };
   "knowledge-base.addWebsiteAction": { input: { url: string }; output: { ok: true } };
   "knowledge-base.answerListingAction": {
     input:
@@ -403,6 +637,8 @@ export type Contract = {
   "setup.current": {
     input: { connecting?: string };
     output: {
+      brandId: null | string;
+      orgId: null | string;
       params: { [key: string]: string };
       route:
         "brand-closed" | "connect" | "onboarding/setup" | "phone" | "plan-needed" | "tabs/today";
@@ -1721,6 +1957,233 @@ export type Contract = {
   "tenants.signUp": {
     input: { email: string; fullName: string; password: string };
     output: { existing?: boolean; message?: string };
+  };
+  "today.loadFreeToday": {
+    input: { [key: string]: never };
+    output:
+      | {
+          connected: string;
+          free: true;
+          kind: "answer";
+          line: string;
+          next: null | string;
+          platformName: string;
+          queue: {
+            author: string;
+            closesAt: null | string;
+            draft: null | { body: string; draftId: string };
+            itemId: string;
+            kind: "comment" | "dm";
+            needsYou: boolean;
+            notDrafted: boolean;
+            platform: string;
+            receivedAt: string;
+            text: string;
+            writing: boolean;
+          }[];
+          ready: {
+            author: string;
+            closesAt: null | string;
+            draft: null | { body: string; draftId: string };
+            itemId: string;
+            kind: "comment" | "dm";
+            needsYou: boolean;
+            notDrafted: boolean;
+            platform: string;
+            receivedAt: string;
+            text: string;
+            writing: boolean;
+          }[];
+          title: string;
+          using: number;
+          welcome: string;
+        }
+      | { free: false }
+      | {
+          free: true;
+          home: {
+            brandName: null | string;
+            connected: string[];
+            first: null | {
+              error: null | string;
+              id: string;
+              media: null | { type: "image" | "video"; url: string };
+              platform: string;
+              status: string;
+              text: string;
+              url: null | string;
+            };
+            platformId: string;
+            platformName: string;
+            posts: {
+              first: null | {
+                error: null | string;
+                id: string;
+                media: null | { type: "image" | "video"; url: string };
+                platform: string;
+                status: string;
+                text: string;
+                url: null | string;
+              };
+              needsMedia: null | { button: string; long: string; short: string };
+              noCard: boolean;
+              platformName: string;
+              posts: {
+                clock: string;
+                date: number;
+                id: string;
+                mayPost: boolean;
+                month: string;
+                status: null | string;
+                taken: boolean;
+                text: string;
+                title: string;
+                weekday: string;
+              }[];
+            };
+            postsFound: null | number;
+            waiting: null | {
+              count: number;
+              days: number;
+              quote: null | string;
+              replyReady: boolean;
+            };
+          };
+          kind: "engagement";
+        };
+  };
+  "today.loadToday": {
+    input: { [key: string]: never };
+    output:
+      | {
+          accounts: { id: string; name: string; platform: string; working: boolean }[];
+          activity: {
+            at: string;
+            authorName: null | string;
+            itemId: string;
+            kind: "call" | "comment" | "dm" | "review";
+            text: string;
+            what: "answered" | "ignored";
+          }[];
+          canSend: boolean;
+          catchUp:
+            | null
+            | {
+                copy: { line: string; link: string; title: string };
+                href: string;
+                id: string;
+                kind: "progress";
+                phase: "drafting" | "reading" | "ready" | "sorting";
+                platform: string;
+              }
+            | {
+                copy: {
+                  lines: string[];
+                  missedLink: null | string;
+                  missedTitle: null | string;
+                  title: string;
+                };
+                finished: boolean;
+                id: string;
+                kind: "summary";
+                platform: string;
+              };
+          free: false;
+          greeting: string;
+          idle: null | { body: string; canConnect: boolean; platforms: string[]; title: string };
+          line: null | string;
+          name: null | string;
+          nextPost: null | { id: string; platforms: number; scheduledFor: string; title: string };
+          onlyYou: {
+            count: number;
+            line: string;
+            rows: {
+              ago: string;
+              chip: string;
+              itemId: string;
+              name: string;
+              platform: string;
+              text: string;
+            }[];
+          };
+          phoneRows: {
+            count: number;
+            href: string;
+            line?: string;
+            strong?: boolean;
+            title: string;
+          }[];
+          planNote: null | { body: string; title: string };
+          postsThisWeek: number;
+          priceTip: null | string;
+          ready: {
+            items: {
+              ago: string;
+              draftId: string;
+              itemId: string;
+              media: string;
+              name: string;
+              platform: string;
+              reply: string;
+              source: null | string;
+              text: string;
+              where: string;
+            }[];
+            more: number;
+            sendLabel: string;
+          };
+          replyMax: number;
+          seeEverything: boolean;
+          state: "caught-up" | "no-accounts" | "quiet" | "waiting";
+          teachLine: string;
+          undoMs: number;
+          walter: boolean;
+          watching: string[];
+          week: {
+            accounts: {
+              count: number;
+              id: string;
+              label: string;
+              platform: string;
+              share: number;
+            }[];
+            couldntRead: null | string;
+            gaps: { text: string; times: number }[];
+            gapsTitle: null | string;
+            initial:
+              | { kind: "checking"; label: string; note: null | string; runId: string }
+              | { kind: "idle" }
+              | { kind: "used"; line: string };
+            quiet: null | string;
+            subtitle:
+              | { checked: null; firstRun: string; range: null; shortRange: null }
+              | { checked: string; firstRun: null; range: string; shortRange: string };
+            tiles: (
+              | { label: string; n: number; short: string; sub: string }
+              | { label: string; n: number; sub: null | string }
+            )[];
+            topics: { count: number; label: string; topic: string }[];
+          };
+        }
+      | { free: true };
+  };
+  "weekly.checkNowAction": {
+    input: { [key: string]: never };
+    output:
+      | { couldntRead: null | string; kind: "checked"; line: string }
+      | { kind: "checking"; label: string; note: null | string; runId: string }
+      | { kind: "error"; line: string }
+      | { kind: "idle" }
+      | { kind: "used"; line: string };
+  };
+  "weekly.weeklyProgressAction": {
+    input: { runId: string };
+    output:
+      | { couldntRead: null | string; kind: "checked"; line: string }
+      | { kind: "checking"; label: string; note: null | string; runId: string }
+      | { kind: "error"; line: string }
+      | { kind: "idle" }
+      | { kind: "used"; line: string };
   };
 };
 

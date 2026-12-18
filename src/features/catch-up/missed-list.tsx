@@ -1,28 +1,17 @@
 import { PlatformMark } from "@/components/app/platform-mark";
-import { getCurrentTenant } from "@/features/tenants";
-import { platformLabel } from "@/lib/social/platforms";
-import { createServerSupabase } from "@/lib/supabase/server";
-import { loadMissedMessages } from "./data";
-import { messageAge } from "./rules";
+import { loadMissedView } from "./missed-view";
 
 /**
  * Inbox → messages too old to answer (approved 19 Nov). Read only: no draft, no send. The owner
  * answers them in the app itself, if at all.
  */
 export async function MissedList() {
-  const tenant = await getCurrentTenant();
-  const supabase = await createServerSupabase();
-  const messages = await loadMissedMessages(supabase, tenant.id);
-  const now = new Date();
-  const platforms = [...new Set(messages.map((m) => platformLabel(m.platform)))];
-  const where = platforms.length ? platforms.join(" or ") : "Instagram";
+  const { title, where, messages } = await loadMissedView();
 
   return (
     <section className="card p-6" aria-labelledby="missed-title">
       <h1 id="missed-title" className="section-title">
-        {messages.length === 1
-          ? "1 message too old to answer"
-          : `${messages.length} messages too old to answer`}
+        {title}
       </h1>
       <p className="text-ink-3 mt-1 text-sm">
         Customers wrote these more than 24 hours before Waggle was connected.
@@ -49,9 +38,7 @@ export async function MissedList() {
                   {m.text.trim() ? `"${m.text}"` : "Sent something without words"}
                 </span>
               </span>
-              <span className="text-ink-3 shrink-0 text-[13px] tabular-nums">
-                {messageAge(m.receivedAt, now)}
-              </span>
+              <span className="text-ink-3 shrink-0 text-[13px] tabular-nums">{m.age}</span>
             </li>
           ))}
         </ul>

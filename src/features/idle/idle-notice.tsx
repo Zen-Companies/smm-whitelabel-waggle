@@ -2,48 +2,19 @@ import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { connectAccount } from "@/features/accounts";
 import { UpgradeLink } from "@/features/billing";
-import { can } from "@/features/orgs";
 import { getCurrentTenant } from "@/features/tenants";
 import { platformLabel } from "@/lib/social/platforms";
-import { getServiceClient } from "@/lib/supabase/service";
 import { dismissIdleNotice } from "./actions";
-import { idleNoticeCopy, noticeOpen } from "./idle";
+import { loadIdleNotice } from "./notice-data";
 
 /**
  * Free plan (decided 19 Nov): on top of Today after an idle disconnect, until dismissed or every
  * account is back. Only this brand's accounts (Reconnect connects to the open brand).
  */
 export async function IdleNotice() {
-  const tenant = await getCurrentTenant();
-  const db = getServiceClient();
-  const { data: state } = await db
-    .from("org_idle")
-    .select("disconnected_at, notice_dismissed_at, disconnected_account_ids")
-    .eq("organization_id", tenant.organizationId)
-    .maybeSingle();
-  if (
-    !state ||
-    !noticeOpen({ disconnectedAt: state.disconnected_at, dismissedAt: state.notice_dismissed_at })
-  ) {
-    return null;
-  }
-  const ids = state.disconnected_account_ids;
-  if (!ids.length) return null;
-  const { data: accounts } = await db
-    .from("social_accounts")
-    .select("platform, username")
-    .eq("tenant_id", tenant.id)
-    .in("id", ids)
-    .neq("status", "active")
-    .order("created_at");
-  if (!accounts?.length) return null;
-
-  const copy = idleNoticeCopy(
-    accounts.map((a) => ({ platformLabel: platformLabel(a.platform), username: a.username })),
-  );
-  const platforms = [...new Set(accounts.map((a) => a.platform))].slice(0, 3);
-  const canConnect = can(tenant.role, "accounts.manage");
-  const canUpgrade = can(tenant.role, "billing.view");
+  const notice = await loadIdleNotice(await getCurrentTenant());
+  if (!notice) return null;
+  const { copy, platforms, canConnect, canUpgrade } = notice;
 
   return (
     <section
