@@ -403,6 +403,8 @@ export type Contract = {
   "setup.current": {
     input: { connecting?: string };
     output: {
+      brandId: null | string;
+      orgId: null | string;
       params: { [key: string]: string };
       route:
         "brand-closed" | "connect" | "onboarding/setup" | "phone" | "plan-needed" | "tabs/today";
