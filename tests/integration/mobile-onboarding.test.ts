@@ -270,7 +270,13 @@ describe("signing up", () => {
     const phone = { phoneCountry: "US", phone: "2025550143", smsConsent: "on" };
     const saved = await call("account.savePhoneAfterSignup", me, phone);
     expect(saved.body.next).toEqual({ route: "connect", params: {} });
-    expect(await data("setup.current", me)).toEqual({ route: "connect", params: {}, step: 1 });
+    expect(await data("setup.current", me)).toEqual({
+      route: "connect",
+      params: {},
+      step: 1,
+      orgId: first.organizationId,
+      brandId: null,
+    });
   });
 
   it("says what's wrong in the website's words, and that an email has a login already", async () => {
@@ -564,6 +570,8 @@ describe("connecting", () => {
       route: "onboarding/setup",
       params: connecting,
       step: 1,
+      orgId: owner.org,
+      brandId: owner.brand,
     });
     expect((await data("setup.loadSetupScreen", owner, connecting)).kind).toBe("connecting");
     accounts.mockResolvedValue({
@@ -585,6 +593,8 @@ describe("connecting", () => {
       route: "onboarding/setup",
       params: {},
       step: 2,
+      orgId: owner.org,
+      brandId: owner.brand,
     });
     expect(await triesOf(owner.brand)).toMatchObject([{ outcome: "connected" }]);
     expect(["starting", "results"]).toContain((await data("setup.loadSetupScreen", owner)).kind);
