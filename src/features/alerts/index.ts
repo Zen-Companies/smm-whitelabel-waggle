@@ -17,6 +17,7 @@ export type { PlatformPauseResult } from "./platform";
 export { EmailDefaultSwitch, NotificationSettings } from "./notification-settings";
 export { Bell } from "./bell";
 export { MarkItemRead } from "./mark-item-read";
+export { fetchUnreadCount } from "./notification-actions";
 export { countUnreadNeedingAction, describeNotification, loadNotifications } from "./notifications";
 export type { NotificationKind, NotificationView } from "./notifications";
 export { sendMorningAfterEmails } from "./morning-after-send";

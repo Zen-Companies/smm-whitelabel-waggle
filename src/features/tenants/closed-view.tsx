@@ -1,11 +1,10 @@
-import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Brand } from "@/components/app/brand";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { createServerSupabase, getCurrentUser } from "@/lib/supabase/server";
 import { signOut } from "./actions";
-import { BRAND_COOKIE } from "./brand-pick";
+import { readBrandCookie } from "./brands";
 import { closedBrandFor } from "./closed";
 
 const date = (iso: string, year = false) =>
@@ -19,8 +18,7 @@ const date = (iso: string, year = false) =>
 /** What an owner sees on a brand our team offboarded (T21, design v3). */
 export async function ClosedBrandView() {
   const user = await getCurrentUser();
-  const store = await cookies();
-  const closed = await closedBrandFor(user.id, store.get(BRAND_COOKIE)?.value);
+  const closed = await closedBrandFor(user.id, await readBrandCookie());
   if (!closed) redirect("/inbox");
   // Another brand of theirs that is still open (read through RLS: offboarded ones are hidden).
   const supabase = await createServerSupabase();

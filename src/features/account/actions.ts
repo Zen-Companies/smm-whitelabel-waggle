@@ -6,6 +6,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { queueAccountDeleted, queueQuietly, withdrawLoginDeleted } from "@/lib/crm";
+import { mobileContext } from "@/lib/mobile/context";
 import { createServerSupabase, getCurrentUser } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import { countryOf, normalizePhone } from "@/lib/phone";
@@ -217,7 +218,10 @@ export async function deleteLogin(_prev: AccountState, formData: FormData): Prom
     await queueQuietly(() => withdrawLoginDeleted(db, user.id));
     return { error: "Couldn't delete the login. Try again, or ask us for help." };
   }
-  const store = await cookies();
-  for (const c of store.getAll()) if (c.name.startsWith("waggle_")) store.delete(c.name);
+  // The phone app has no such cookies: it forgets its own choices.
+  if (!mobileContext()) {
+    const store = await cookies();
+    for (const c of store.getAll()) if (c.name.startsWith("waggle_")) store.delete(c.name);
+  }
   redirect("/");
 }

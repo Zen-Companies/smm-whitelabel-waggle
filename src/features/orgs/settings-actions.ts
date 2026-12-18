@@ -6,6 +6,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { queueAccountDeleted, queueQuietly } from "@/lib/crm";
+import { mobileContext } from "@/lib/mobile/context";
 import { checkPicture, PICTURE_ERRORS, removePicture, storePicture } from "@/lib/pictures";
 import { getCurrentUser } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/service";
@@ -138,6 +139,6 @@ export async function closeOrganization(
   // brand cookie's name is the tenants feature's (waggle_brand); this feature can't import it.
   const personal = (await listMyOrgs()).find((o) => o.personal);
   if (personal) await setOrgCookie(personal.id);
-  (await cookies()).delete("waggle_brand");
+  if (!mobileContext()) (await cookies()).delete("waggle_brand");
   redirect("/inbox");
 }

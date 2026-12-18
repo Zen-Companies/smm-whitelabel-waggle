@@ -1,18 +1,18 @@
 import "server-only";
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import {
   can,
   isOrgRole,
   listMyOrgs,
-  ORG_COOKIE,
+  readOrgCookie,
   type Ability,
   type OrgRole,
 } from "@/features/orgs";
 import { requireBeta } from "@/features/beta";
 import { createServerSupabase, getCurrentUser } from "@/lib/supabase/server";
-import { BRAND_COOKIE, pickOpenBrand } from "./brand-pick";
+import { pickOpenBrand } from "./brand-pick";
+import { getOpenOrg, readBrandCookie } from "./brands";
 import { closedBrandFor } from "./closed";
 
 export interface CurrentTenant {
@@ -30,21 +30,21 @@ const loadOpenBrand = cache(async () => {
   const user = await getCurrentUser();
   await requireBeta();
   const supabase = await createServerSupabase();
-  const [{ data }, orgs, store] = await Promise.all([
+  const [{ data }, orgs, brandCookie, orgCookie] = await Promise.all([
     supabase
       .from("tenants")
       .select("id, name, zernio_profile_id, organization_id")
       .order("created_at")
       .order("id"),
     listMyOrgs(),
-    cookies(),
+    readBrandCookie(),
+    readOrgCookie(),
   ]);
-  const brandCookie = store.get(BRAND_COOKIE)?.value;
   const open = pickOpenBrand(
     data ?? [],
     orgs.map((o) => o.id),
     brandCookie,
-    store.get(ORG_COOKIE)?.value,
+    orgCookie,
   );
   return { user, tenant: open.brand, brandCookie };
 });
@@ -55,6 +55,17 @@ const loadOpenBrand = cache(async () => {
  */
 export async function openBrandOrgId(): Promise<string | null> {
   return (await loadOpenBrand()).tenant?.organization_id ?? null;
+}
+
+/**
+ * The organization and brand that would open (no redirect when there's no brand), so the phone
+ * app's endpoint can refuse when they aren't the ones the app has open. An organization with no
+ * brands yet opens with a null brand.
+ */
+export async function openBrandIds(): Promise<{ orgId: string | null; brandId: string | null }> {
+  const { tenant } = await loadOpenBrand();
+  if (tenant) return { orgId: tenant.organization_id, brandId: tenant.id };
+  return { orgId: (await getOpenOrg())?.id ?? null, brandId: null };
 }
 
 /**
