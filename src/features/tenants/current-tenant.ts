@@ -10,10 +10,11 @@ import {
   type OrgRole,
 } from "@/features/orgs";
 import { requireBeta } from "@/features/beta";
+import { mobileContext } from "@/lib/mobile/context";
 import { createServerSupabase, getCurrentUser } from "@/lib/supabase/server";
-import { pickOpenBrand } from "./brand-pick";
+import { pickNamedBrand, pickOpenBrand } from "./brand-pick";
 import { getOpenOrg, readBrandCookie } from "./brands";
-import { closedBrandFor } from "./closed";
+import { closedBrandFor, refuseNamedBrand } from "./closed";
 
 export interface CurrentTenant {
   id: string;
@@ -25,12 +26,16 @@ export interface CurrentTenant {
   role: OrgRole;
 }
 
-/** The open brand's row as getCurrentTenant picks it (no redirects). Cached per request. */
+/**
+ * The open brand's row as getCurrentTenant picks it (no redirects). Cached per request. For the
+ * phone app, which names what it has open: never another brand (refuseNamedBrand), and a failed
+ * read is an error, not "no brands".
+ */
 const loadOpenBrand = cache(async () => {
   const user = await getCurrentUser();
   await requireBeta();
   const supabase = await createServerSupabase();
-  const [{ data }, orgs, brandCookie, orgCookie] = await Promise.all([
+  const [{ data, error }, orgs, brandCookie, orgCookie] = await Promise.all([
     supabase
       .from("tenants")
       .select("id, name, zernio_profile_id, organization_id")
@@ -40,12 +45,15 @@ const loadOpenBrand = cache(async () => {
     readBrandCookie(),
     readOrgCookie(),
   ]);
-  const open = pickOpenBrand(
+  const mobile = mobileContext() !== null;
+  if (error && mobile) throw new Error(`brands lookup failed: ${error.message}`);
+  const open = (mobile ? pickNamedBrand : pickOpenBrand)(
     data ?? [],
     orgs.map((o) => o.id),
     brandCookie,
     orgCookie,
   );
+  if (!open) return refuseNamedBrand(user.id, brandCookie);
   return { user, tenant: open.brand, brandCookie };
 });
 
@@ -85,12 +93,13 @@ export const getCurrentTenant = cache(async (): Promise<CurrentTenant> => {
   }
   if (!tenant || !tenant.organization_id) redirect("/connect");
 
-  const { data: member } = await supabase
+  const { data: member, error } = await supabase
     .from("tenant_members")
     .select("role")
     .eq("tenant_id", tenant.id)
     .eq("user_id", user.id)
     .maybeSingle();
+  if (error && mobileContext()) throw new Error(`role lookup failed: ${error.message}`);
   if (!member || !isOrgRole(member.role)) redirect("/connect");
 
   return {

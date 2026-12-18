@@ -1,8 +1,12 @@
 import "server-only";
+import { z } from "zod";
 import { announceBetaJoin } from "@/features/beta";
 import { getServiceClient } from "@/lib/supabase/service";
 import { ensurePersonalOrg, setOrgCookie } from "./server";
 import { hashInviteToken } from "./team";
+
+/** The secret part of an invite link. */
+export const inviteTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{20,100}$/);
 
 /** An invite link's path: `/invite/<token>`. */
 export const INVITE_PATH = /^\/invite\/([A-Za-z0-9_-]{20,100})$/;

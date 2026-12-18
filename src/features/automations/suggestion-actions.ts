@@ -2,12 +2,11 @@
 
 import * as Sentry from "@sentry/nextjs";
 import { revalidatePath } from "next/cache";
-import { z } from "zod";
 import { getTenantFor } from "@/features/tenants";
 import { writeAudit } from "@/lib/audit";
 import { getSocialProvider } from "@/lib/social";
 import { getServiceClient } from "@/lib/supabase/service";
-import { suggestionAutomation, suggestionPickSchema, SUGGESTION_WORD } from "./suggestions";
+import { suggestionAutomation, suggestionsDecisionSchema, SUGGESTION_WORD } from "./suggestions";
 import { SUGGESTIONS_DECIDED, suggestionsDecided } from "./suggestions-store";
 import { automationsPaused, heldIds, holdWhilePaused } from "./holds-store";
 import { wordTakenBy, wordTakenLine } from "./word-clash";
@@ -17,19 +16,12 @@ import { wordTakenBy, wordTakenLine } from "./word-clash";
 // remembers the answer. Owner and admin only, like every automation. On every plan (owner, 11 Dec,
 // M3): a business without a card switches them on too; Zernio charges nothing for automations.
 
-const inputSchema = z.object({
-  decision: z.enum(["on", "not_now"]),
-  /** The Zernio account the read was of (re-checked as this brand's own). */
-  accountId: z.string().min(1).max(100),
-  picks: z.array(suggestionPickSchema).max(3),
-});
-
 export type SuggestionsResult = { ok: true; on: number } | { ok: false; error?: string };
 
 const UNAVAILABLE = "Some couldn't be switched on right now. Try again in a moment.";
 
 export async function decideSuggestionsAction(input: unknown): Promise<SuggestionsResult> {
-  const parsed = inputSchema.safeParse(input);
+  const parsed = suggestionsDecisionSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Something went wrong. Reload the page." };
   const tenant = await getTenantFor("brand.settings");
   if (!tenant) return { ok: false, error: "Only an owner or admin can switch these on." };

@@ -679,8 +679,11 @@ _Spec: `walter-build-spec.md` section A, decisions 1, 3, 4, 9, 10. **Changed:** 
   MCP server reads through the service role after its own checks (docs/mcp/PLAN.md §4.4).
 - **Phone app login (18 Dec).** `runAsMobile(ctx, fn)` (`src/lib/mobile/context.ts`) runs existing
   code as the login in `ctx.token`, with `ctx.orgId` / `ctx.brandId` in place of the organization
-  and brand cookies. Inside it `createServerSupabase()` sends the token, Supabase Auth checks it on
-  every `getUser()` and RLS applies as that login; the ids are only a choice, memberships decide.
+  and brand cookies. An id that can't be opened is refused, never swapped for the login's first one
+  as a stale cookie is: `BrandUnavailable`, or `/brands/closed` for their own closed brand; a failed
+  read of the memberships is an error. Inside it `createServerSupabase()` sends the token, Supabase
+  Auth checks it on every `getUser()` and RLS applies as that login; the ids are only a choice,
+  memberships decide.
   The login, organization and brand cookies are neither read nor written. Outside it nothing
   changes: no header is read. Only the phone app's endpoint opens it, never a page render (React's
   `cache()` is shared there). Sessions made inside it are lost, so the app signs in with Supabase
@@ -690,12 +693,69 @@ _Spec: `walter-build-spec.md` section A, decisions 1, 3, 4, 9, 10. **Changed:** 
   a form; never one that makes a session). Headers: `Authorization: Bearer <Supabase token>`,
   `X-Waggle-Org`, `X-Waggle-Brand`; the body is the input as JSON. Checked in this order: unknown
   action 404, login 401 (Supabase Auth checks the token before anything runs), an AI assistant's
-  token (`client_id` claim) 403, input 400, then 403 `brand_unavailable` when the organization or
-  brand the app has open isn't the one that would open here (`brand: "any"` skips this;
+  token (`client_id` claim) 403, input 400 (also over 1 MB), then 403 `brand_unavailable` when the
+  organization or brand the app has open isn't the one that would open here (`brand: "any"` skips this;
   `auth: "public"` runs with no login). Answers `{ ok: true, data, next? }` or
   `{ ok: false, error: { code, message } }`: the action's own `{ error }` is a 422 with its words, a
   redirect becomes `next` (`toMobileRoute`), one to `/login` a 401, a crash a 500 reported to
-  Sentry with the action's name only. The proxy skips this path.
+  Sentry with the action's name only. The proxy skips this path. Supabase Auth busy or away (no
+  answer, 429, 5xx) is a 500 too, never a 401, which would sign the app out; the checked login is
+  kept for that one request, so a call asks Auth once. A 422 carries `field` when the action names
+  the form's field. It can also carry `own` (the AI can't write it: the owner does), `unticked` (ids
+  of prices still to confirm) and `sent` (replies already on their way when a later one failed);
+  nothing else of an action's result is passed on (`actionErrorSchema`). `X-Waggle-Time-Zone` is the
+  phone's clock, as the website's cookie.
+- **Phone app: where this person should be (18 Dec).** `setup.current` (`features/mobile/current.ts`)
+  answers `{ route, params, step }`: the place someone who opens `/today` on the website ends up. The
+  website decides that in its layouts, which the app doesn't have, so it calls the same functions in
+  the same order: phone number (`requirePhone`), closed business, plan (`accessGateFor`, taken out of
+  `AccessGate`), no business, onboarding (owners only, `onboardingGate` then `setupEntry`), else
+  `tabs/today`. Change a gate there and it must change here. It marks nothing done; like those pages
+  it counts as a visit (`touchActivity`) and, on Connect, asks whether an open try finished
+  (`reconcileOpenConnect`).
+- **Phone app: sign-up and onboarding (18 Dec).** The app's actions are in
+  `features/mobile/entries/*` by area, named `<feature>.<function>`; `registry.ts` merges them and a
+  test refuses a name used twice. What an action takes is the action's own schema
+  (`setup/action-inputs.ts`, `setup/day/inputs.ts`). Only `tenants.signUp` and
+  `tenants.requestPasswordReset` work without a login: the app then signs in with Supabase itself and
+  calls `auth.afterSignIn` (every time; `invite` joins an organization). Setup's screens are read with
+  `setup.load*` and `day.loadDayPage`: each page's data has a loader (`setup-screen.ts`, `*-data.ts`)
+  that the page draws and the app gets as it is, with the same role checks, minus anything to buy.
+  Other features' actions those screens use are in `entries/shared.ts` (the reading screen's questions,
+  the automations suggestion, the owner's own reply, feedback, invites). `orgs.respondToInvite` and
+  `orgs.loadPendingInvites` take any brand: an invite is to another organization and is checked
+  against the login. No answer has a price, a plan's name or words that sell one: where the website's
+  text does, the app gets its own (`mobileContext()`), and X's note only says X charges for use.
+  `setup/app.ts` and `setup/day/app.ts` are extra entry points beside `index.ts`, for
+  `features/mobile` only: `index.ts` also exports the pages' components, and these name one by one
+  what the app may reach, so a new setup action isn't the app's by accident.
+  `tenants.addBrand` names an organization's first business and returns `{ organizationId, brandId }`,
+  which the app sends from then on; ask first when `setup.loadConnectScreen` says `nameFirst`. It is
+  refused without `X-Waggle-Org`: the business would go to whichever organization opens by itself.
+  Not there: checkout and free-month actions, in-app-browser and sign-in hand-off actions, and those
+  that take another service's key or password (Bluesky, own keys).
+- **Phone app: the typed contract (18 Dec).** `pnpm mobile:contract [file]` writes
+  `contract.gen.d.ts`: for each action what the app may send (`input`) and the `data` it gets
+  (`output`), plus `MobileReply`, `MobileError` and `MobileRoute`. It is `features/mobile/contract.ts`,
+  worked out from the registry, with every type spelled out (`scripts/bundle-types.ts`), so the app's
+  repo needs nothing from here. `output` is what arrives (`arrives.ts`): a Date is a string, a result
+  with words in `error` is left out because it is a 422, nothing is null. The script stops at `any`,
+  `unknown` and what JSON can't hold. The copy in `features/mobile` is committed: after changing an action,
+  `pnpm typecheck` names the actions whose copy is old. Write it again, then write it into the app's
+  repo too (`src/api/contract.gen.d.ts`).
+- **Phone app: connecting (18 Dec).** The platform's sign-in opens in the phone's own sign-in window,
+  where nobody is signed in to the website. So under a phone login `startConnect` always comes back to
+  `/connect/done?app=1&platform=…` (no `/connect/back`, no one-time sign-in), which opens
+  `waggle://connect/done` with `platform` and `error` only (known ids, a short code), and a "Back to
+  Waggle" link. Facebook can't be connected in the app yet: one Page per business (8 Dec) is kept by
+  our own Page picker (`/connect/facebook/*`), which needs a login and a cookie, and its sign-in token
+  must not go through the app's address. The switch is `NOT_IN_APP` in
+  `accounts/connect-in-app.ts`: `startConnect` refuses it under a phone login before anything is made
+  or recorded, and every read that offers platforms says why in `notInApp` and suggests another one.
+  "Finish on my computer" still works for Facebook, since it connects on the website. The try is
+  recorded with mode `app`.
+  On an error the app calls `accounts.traceConnectReturn`; on success nothing: the account arriving
+  (webhook, or `setup.current` / `setup.loadConnecting` asking Zernio) closes the try.
 
 ## 14. Errors and retries
 

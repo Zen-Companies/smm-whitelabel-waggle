@@ -114,8 +114,15 @@ export {
   type OrgAccess,
   type SignupMode,
 } from "./access";
-export { AccessGate, gateSkips, orgAccessNow, PreCardPage, preCardFor } from "./locked-screen";
-export type { PreCard } from "./locked-screen";
+export {
+  AccessGate,
+  accessGateFor,
+  gateSkips,
+  orgAccessNow,
+  PreCardPage,
+  preCardFor,
+} from "./locked-screen";
+export type { OrgGate, PreCard } from "./locked-screen";
 export { SignupModeSwitch } from "./signup-mode-switch";
 export { loadSignupMode, signupModeNow } from "./signup-mode";
 export { CheckoutPageView } from "./checkout-page-view";

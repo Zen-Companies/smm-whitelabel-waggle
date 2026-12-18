@@ -5,8 +5,8 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { StateMark } from "@/components/app/state-mark";
 import type { SendFinishLinkResult } from "./connect-finish-actions";
-import { finishSentText, type FinishPlatform } from "./connect-finish";
-import { errorText, useFinishedElsewhere, type Done } from "./connect-rescue-note";
+import { finishErrorText, finishSentText, type FinishPlatform } from "./connect-finish";
+import { useFinishedElsewhere, type Done } from "./connect-rescue-note";
 
 /**
  * "Do it on my computer" (board "Connect friction", approved 15 Dec): on a phone, in "Before you
@@ -83,7 +83,7 @@ export function FinishOnComputerButton({
       </Button>
       {error && (
         <p role="alert" className="text-danger text-sm">
-          {errorText(error)}
+          {finishErrorText(error)}
         </p>
       )}
     </div>

@@ -5,8 +5,8 @@ import { cache } from "react";
 import { recordJourney, recordScreen, screenOfPath } from "@/lib/journey";
 import { getCurrentUser } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/service";
-import { lockedBack, lockedCopy, lockedPick } from "./access";
-import { auditOrg } from "./billing-store";
+import { lockedBack, lockedCopy, lockedPick, type LockReason } from "./access";
+import { auditOrg, type BillingRecord } from "./billing-store";
 import { quietCancelPath } from "./checkout-return";
 import { LockedView } from "./locked-view";
 import { isCustomPrice, isPaidPlanId } from "./plans";
@@ -115,6 +115,40 @@ export async function preCardFor({
   };
 }
 
+export type OrgGate =
+  | { kind: "open" }
+  /** The card-first Owner before the card: the offer on /plan, or a redirect to it. */
+  | { kind: "preCard"; pre: PreCard }
+  /** Teammates of an organization not started yet, and anyone whose free month or plan ended. */
+  | { kind: "locked"; reason: LockReason; bill: BillingRecord | null };
+
+/** What AccessGate does for this organization on `path` (the phone app asks it too). */
+export async function accessGateFor({
+  orgId,
+  isOwner,
+  path,
+}: {
+  orgId: string;
+  isOwner: boolean;
+  path: string;
+}): Promise<OrgGate> {
+  if (gateSkips(path)) return { kind: "open" };
+  const pre = await preCardFor({ orgId, isOwner, path });
+  if (pre === "open") return { kind: "open" };
+  if (pre) return { kind: "preCard", pre };
+  try {
+    const { access, bill } = await orgAccessNow(orgId);
+    return access.open ? { kind: "open" } : { kind: "locked", reason: access.reason, bill };
+  } catch (e) {
+    // Never locks anyone out by mistake: the page shows as before.
+    console.error("billing: access check failed", {
+      orgId,
+      error: e instanceof Error ? e.message : "unknown",
+    });
+    return { kind: "open" };
+  }
+}
+
 /**
  * /plan before the card: the real Your plan page (its plans, prices and Start my free month),
  * not a copy of it (Febron, 1 Dec). Any other page redirects to /plan.
@@ -177,37 +211,26 @@ export async function AccessGate({
   children: React.ReactNode;
 }) {
   if (gateSkips(path)) return children;
-  // The card-first Owner before the card: the offer on /plan, or a redirect to it.
-  const pre = await preCardFor({ orgId, isOwner, path });
+  const gate = await accessGateFor({ orgId, isOwner, path });
   // P0 D2 (1 Dec): each screen's first view, and coming back from Stripe without a card.
   await journeyOnGate({
     orgId,
     path,
-    preCard: !!pre && pre !== "open" && pre.route.kind !== "redirect",
+    preCard: gate.kind === "preCard" && gate.pre.route.kind !== "redirect",
   });
-  if (pre === "open") return children;
-  if (pre) return <PreCardPage pre={pre} aside={aside} />;
+  if (gate.kind === "open") return children;
+  if (gate.kind === "preCard") return <PreCardPage pre={gate.pre} aside={aside} />;
 
-  const { access, bill } = await orgAccessNow(orgId).catch((e: unknown) => {
-    // Never locks anyone out by mistake: the page shows as before.
-    console.error("billing: access check failed", {
-      orgId,
-      error: e instanceof Error ? e.message : "unknown",
-    });
-    return { access: { open: true as const }, bill: null };
-  });
-  if (access.open) return children;
-
-  // Teammates of an organization not started yet, and anyone whose free month or plan ended.
+  const { reason, bill } = gate;
   const db = getServiceClient();
   const url = new URL(path || "/", "http://waggle.local");
   const [plans, offerDays] = await Promise.all([
     loadPlans(db),
-    access.reason === "start" ? offerTrialDays(db, orgId, bill, new Date()) : null,
+    reason === "start" ? offerTrialDays(db, orgId, bill, new Date()) : null,
   ]);
   const unpaid = bill && (bill.status === "past_due" || bill.status === "unpaid");
   const pick = lockedPick(url.searchParams, plans);
-  const copy = lockedCopy(access.reason, plans, {
+  const copy = lockedCopy(reason, plans, {
     isOwner,
     trialDays: offerDays ?? undefined,
     unpaidPlan: unpaid && isPaidPlanId(bill.plan) && !isCustomPrice(bill.plan) ? bill.plan : null,
@@ -221,7 +244,7 @@ export async function AccessGate({
       orgId={orgId}
       copy={copy}
       back={back}
-      restart={access.reason !== "start"}
+      restart={reason !== "start"}
       signOut={signOut}
     >
       {aside}

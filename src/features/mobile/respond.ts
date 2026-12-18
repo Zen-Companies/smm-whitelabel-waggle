@@ -1,22 +1,24 @@
 import "server-only";
 import * as Sentry from "@sentry/nextjs";
-import {
-  getAccessFallbackHTTPStatus,
-  isHTTPAccessFallbackError,
-} from "next/dist/client/components/http-access-fallback/http-access-fallback";
-import { getURLFromRedirectError } from "next/dist/client/components/redirect";
-import { isRedirectError } from "next/dist/client/components/redirect-error";
 import { z } from "zod";
 import { openBrandIds } from "@/features/tenants";
-import { runAsMobile } from "@/lib/mobile/context";
-import { createServerSupabase } from "@/lib/supabase/server";
+import { BrandUnavailable, runAsMobile } from "@/lib/mobile/context";
+import { getCurrentUser } from "@/lib/supabase/server";
 import type { MobileAction } from "./action";
+import type { Flat } from "./arrives";
+import { nextSignal } from "./next-signal";
 import { registry } from "./registry";
 import { isLoginPath, toMobileRoute, type MobileRoute } from "./routes";
 
+/** `next` comes with no data: the action went on to another screen. */
 export type MobileReply<T = unknown> =
-  | { ok: true; data: T; next?: MobileRoute }
-  | { ok: false; error: { code: string; message: string } };
+  | { ok: true; data: T; next?: undefined }
+  | { ok: true; data: null; next: MobileRoute }
+  | { ok: false; error: MobileError };
+
+/** What went wrong, in words for the owner. With `action_error` the action itself said no. */
+export type MobileError =
+  { code: keyof typeof ERRORS; message: string } | Flat<{ code: "action_error" } & ActionRefusal>;
 
 const ERRORS = {
   unknown_action: [404, "Waggle doesn't know this action. Update the app and try again."],
@@ -27,6 +29,9 @@ const ERRORS = {
   not_found: [404, "That's no longer here."],
   server_error: [500, "Something went wrong. Try again."],
 } as const;
+
+/** By any name, for looking one up: registry itself keeps what each one takes and answers. */
+const actions: Record<string, MobileAction> = registry;
 
 const reply = (status: number, body: MobileReply) => Response.json(body, { status });
 
@@ -41,8 +46,8 @@ function refuse(code: keyof typeof ERRORS): Response {
  */
 export async function answerMobile(name: string, request: Request): Promise<Response> {
   // Own names only: "constructor" and "__proto__" are not actions.
-  if (!Object.hasOwn(registry, name)) return refuse("unknown_action");
-  const entry: MobileAction = registry[name as keyof typeof registry];
+  if (!Object.hasOwn(actions, name)) return refuse("unknown_action");
+  const entry = actions[name];
   try {
     if (entry.auth === "public") return await runAsMobile({ token: "" }, () => run(entry, request));
 
@@ -50,8 +55,14 @@ export async function answerMobile(name: string, request: Request): Promise<Resp
     if (!token) return refuse("unauthenticated");
     const orgId = request.headers.get("x-waggle-org") || undefined;
     const brandId = request.headers.get("x-waggle-brand") || undefined;
+    const timeZone = request.headers.get("x-waggle-time-zone") || undefined;
     return await runAsMobile(
-      { token, ...(orgId && { orgId }), ...(brandId && { brandId }) },
+      {
+        token,
+        ...(orgId && { orgId }),
+        ...(brandId && { brandId }),
+        ...(timeZone && { timeZone }),
+      },
       async () => {
         const refused = await checkLogin(token);
         return refused ? refuse(refused) : run(entry, request, { orgId, brandId });
@@ -72,20 +83,14 @@ async function run(
   if (entry.brand === "match" && !(await isOpen(asked))) return refuse("brand_unavailable");
   const result = await entry.run(input.data);
   const said = actionError(result);
-  if (said) return reply(422, { ok: false, error: { code: "action_error", message: said } });
+  if (said) return reply(422, { ok: false, error: { code: "action_error", ...said } });
   return reply(200, { ok: true, data: result ?? null });
 }
 
 /** Why this token can't be used, or null when it can. Runs inside its own phone context. */
 async function checkLogin(token: string): Promise<"unauthenticated" | "client_not_allowed" | null> {
-  const { data, error } = await (await createServerSupabase()).auth.getUser();
-  if (error) {
-    // Only a refusal signs the app out. Supabase being busy or away must not.
-    const { status = 0 } = error;
-    if (status >= 400 && status < 500 && status !== 429) return "unauthenticated";
-    throw error;
-  }
-  if (!data.user) return "unauthenticated";
+  // Refused: a redirect to /login, so a 401 (answerThrown). Supabase busy or away: an error.
+  await getCurrentUser();
   // Supabase has just checked the token's signature, so its claims can be read as they are.
   const claims = claimsOf(token);
   if (!claims) return "unauthenticated";
@@ -105,9 +110,38 @@ function claimsOf(token: string): Record<string, unknown> | null {
   }
 }
 
-/** The request's JSON: {} when there is none, undefined (never a valid input) when it isn't JSON. */
+const BODY_MAX_BYTES = 1024 * 1024;
+
+/** The request's body, or null when it is over the limit or the phone went away while sending. */
+async function readBody(request: Request): Promise<string | null> {
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  let bytes = 0;
+  try {
+    // Counted as it arrives: Content-Length can be missing or wrong.
+    for (let piece = await reader.read(); !piece.done; piece = await reader.read()) {
+      bytes += piece.value.byteLength;
+      if (bytes > BODY_MAX_BYTES) {
+        await reader.cancel();
+        return null;
+      }
+      text += decoder.decode(piece.value, { stream: true });
+    }
+  } catch {
+    return null;
+  }
+  return text + decoder.decode();
+}
+
+/**
+ * The request's JSON: {} when there is none, undefined (never a valid input) when it isn't JSON or
+ * can't be read.
+ */
 async function readJson(request: Request): Promise<unknown> {
-  const text = await request.text();
+  const text = await readBody(request);
+  if (text === null) return undefined;
   if (!text.trim()) return {};
   try {
     return JSON.parse(text);
@@ -133,11 +167,30 @@ async function isOpen(asked: { orgId?: string; brandId?: string }): Promise<bool
   }
 }
 
-const actionErrorSchema = z.object({ error: z.string().min(1) });
+/**
+ * What an action's refusal tells the app besides the words. Only these, each of its own type: an
+ * action's result can hold more than the app should get.
+ */
+const actionErrorSchema = z.object({
+  error: z.string().min(1),
+  /** The form's field it is about. */
+  field: z.string().min(1).optional().catch(undefined),
+  /** The AI can't write it (this month's allowance is used up): the owner writes it themselves. */
+  own: z.literal(true).optional().catch(undefined),
+  /** Prices still to confirm: the items' ids. */
+  unticked: z.array(z.string()).min(1).optional().catch(undefined),
+  /** Replies already on their way when a later one failed. */
+  sent: z.number().int().nonnegative().optional().catch(undefined),
+});
 
-/** The action's own words when it said no: `{ error: "Add their name." }`. */
-function actionError(result: unknown): string | null {
-  return actionErrorSchema.safeParse(result).data?.error ?? null;
+type ActionRefusal = { message: string } & Omit<z.output<typeof actionErrorSchema>, "error">;
+
+/** The action's own words when it said no, with what its screen needs. */
+function actionError(result: unknown): ActionRefusal | null {
+  const said = actionErrorSchema.safeParse(result).data;
+  if (!said) return null;
+  const { error: message, ...extras } = said;
+  return { message, ...extras };
 }
 
 function answerThrown(name: string, error: unknown): Response {
@@ -147,18 +200,8 @@ function answerThrown(name: string, error: unknown): Response {
     return reply(200, { ok: true, data: null, next: toMobileRoute(signal.redirect) });
   }
   if (signal?.status === 404) return refuse("not_found");
+  if (error instanceof BrandUnavailable) return refuse("brand_unavailable");
   // The action's name only: never the input, the token or the ids.
   Sentry.captureException(error, { extra: { action: name } });
   return refuse("server_error");
-}
-
-/**
- * What redirect(), notFound() and the like threw, or null for a real error. Next has no public way
- * to read these (unstable_rethrow only throws them again), so this is the one place that uses its
- * internals; respond.test.ts throws the real ones.
- */
-function nextSignal(error: unknown): { redirect: string } | { status: number } | null {
-  if (isRedirectError(error)) return { redirect: getURLFromRedirectError(error) };
-  if (isHTTPAccessFallbackError(error)) return { status: getAccessFallbackHTTPStatus(error) };
-  return null;
 }

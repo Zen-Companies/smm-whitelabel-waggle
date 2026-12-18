@@ -1,5 +1,6 @@
 export { signIn, signOut, signUp, updateBusinessProfile } from "./actions";
 export type { AuthFormState, ProfileFormState } from "./actions";
+export { requestPasswordReset } from "./password-actions";
 export { AuthForm } from "./auth-form";
 export { recordInAppSwitch } from "./in-app-actions";
 export { BusinessSettings } from "./business-settings";
@@ -21,6 +22,7 @@ export {
 } from "./setup";
 export type { TenantDeps } from "./setup";
 export { AppHeader, AppSidebar } from "./app-header";
+export { makeNamedBrand } from "./add-brand";
 export { addBrand, switchBrand } from "./brand-actions";
 export type { AddBrandState } from "./brand-actions";
 export { BRAND_NAME_MAX } from "./brand-pick";

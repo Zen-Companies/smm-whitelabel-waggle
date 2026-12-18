@@ -15,13 +15,7 @@ import { cookies, headers } from "next/headers";
 import { leaveSteps, parseHandoffPlatform, switchedLine } from "@/features/auth";
 import { platformLabel } from "@/lib/social/platforms";
 import { quietPathEnabled } from "@/lib/flags/quiet-path";
-import {
-  connectBanner,
-  isFinishPlatform,
-  loadUnfinishedConnect,
-  reconcileOpenConnect,
-  type UnfinishedConnect,
-} from "@/features/accounts";
+import { connectBanner, isFinishPlatform } from "@/features/accounts";
 import {
   freeAccountsFull,
   orgOnFree,
@@ -38,13 +32,15 @@ import {
   FOUNDER_HELLO_COOKIE,
   FreeMonthStarted,
   isInAppBrowser,
+  loadConnectOrg,
+  loadConnectTry,
   setUpWithAiAnyway,
   showsFounderHello,
   WelcomeConnect,
 } from "@/features/setup";
-import { AddBrandForm, getCurrentTenant, getOpenOrg } from "@/features/tenants";
+import { AddBrandForm, getOpenOrg } from "@/features/tenants";
 import { parseStartParam, startCheckoutPath } from "@/lib/checkout-link";
-import { createServerSupabase, getCurrentUser } from "@/lib/supabase/server";
+import { getCurrentUser } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/service";
 
 export const metadata = { title: "Welcome" };
@@ -141,14 +137,7 @@ async function Content({
   beta: boolean;
   params: Record<string, string | string[] | undefined>;
 }) {
-  const [user, org] = await Promise.all([getCurrentUser(), getOpenOrg()]);
-  if (!org) redirect("/login");
-  const supabase = await createServerSupabase();
-  const { count } = await supabase
-    .from("tenants")
-    .select("id", { count: "exact", head: true })
-    .eq("organization_id", org.id);
-  const hasBrand = (count ?? 0) > 0;
+  const [user, { org, hasBrand }] = await Promise.all([getCurrentUser(), loadConnectOrg()]);
   const db = getServiceClient();
   // Sign-up from the site's plan card (25 Nov) lands here with ?start=solo (or team). Someone who
   // already has a business (an existing login through Google's sign-up) goes to Your plan's
@@ -156,25 +145,7 @@ async function Content({
   const start = parseStartParam(params.start);
   if (hasBrand && start) redirect(startCheckoutPath(start));
 
-  // Setup step 1 (Walter's flow, 20 Nov): Connect. A business that already has an account goes
-  // on to setup (or Today once setup is finished); one that can't connect goes to Today.
-  let connected: string[] = [];
-  // "Didn't finish?" (26 Nov): a connect that left for the sign-in and never came back.
-  let unfinished: UnfinishedConnect | null = null;
-  if (hasBrand) {
-    const tenant = await getCurrentTenant();
-    if (!can(tenant.role, "accounts.manage")) redirect("/today");
-    // Finished somewhere else (9 Dec): a try still open may have finished in the platform's app,
-    // another browser or on a computer; ask Zernio first so it shows as connected, not a retry.
-    await reconcileOpenConnect(tenant.id);
-    const [{ data: accounts }, { data: t }] = await Promise.all([
-      db.from("social_accounts").select("platform, status").eq("tenant_id", tenant.id),
-      db.from("tenants").select("setup_done_at").eq("id", tenant.id).single(),
-    ]);
-    connected = (accounts ?? []).filter((a) => a.status === "active").map((a) => a.platform);
-    if (connected.length) redirect(t?.setup_done_at ? "/today" : "/setup");
-    unfinished = await loadUnfinishedConnect(supabase, tenant.id, connected);
-  }
+  const unfinished = hasBrand ? await loadConnectTry() : null;
 
   const mayAdd = can(org.role, "brands.add");
   // Card-first (approved 30 Nov): a business that started its free month with a card. Free mode
@@ -298,7 +269,7 @@ async function Content({
             firstName={name}
             free={free}
             hasBrand={hasBrand}
-            connected={connected}
+            connected={[]}
             statuses={statuses}
             all={params.all === "1"}
             before={typeof params.before === "string" ? params.before : null}

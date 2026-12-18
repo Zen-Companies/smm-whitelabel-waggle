@@ -2,27 +2,18 @@
 
 import * as Sentry from "@sentry/nextjs";
 import { revalidatePath } from "next/cache";
-import { z } from "zod";
 import { writeAudit } from "@/lib/audit";
 import { reopensOnboarding } from "@/lib/setup/onboarding";
 import { getTenantFor } from "@/features/tenants";
 import { getServiceClient } from "@/lib/supabase/service";
-import { startPathSchema } from "./start-path";
+import { pickPathSchema } from "./action-inputs";
 
 // Combined onboarding, part 1 (approved 5 Dec): the owner's pick after the read, "Get on top of my
 // DMs" or "Get more engagement", saved on the business (tenants.start_path) and audited. 5a's
 // "Get more messages" changes it to engagement. Only those who can set the business up may pick.
 
-const inputSchema = z.object({
-  path: startPathSchema,
-  /** Where it was tapped: the result card, 5a, or the choice after "already read" (7 Dec). */
-  from: z.enum(["choice", "nothing", "read_before"]),
-  /** What the card marked SUGGESTED (for the log). */
-  suggested: startPathSchema.nullable(),
-});
-
 export async function pickStartPathAction(input: unknown): Promise<{ ok: boolean }> {
-  const parsed = inputSchema.safeParse(input);
+  const parsed = pickPathSchema.safeParse(input);
   if (!parsed.success) return { ok: false };
   const tenant = await getTenantFor("brand.settings");
   if (!tenant) return { ok: false };

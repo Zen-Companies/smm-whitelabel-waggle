@@ -2,14 +2,11 @@
 
 import * as Sentry from "@sentry/nextjs";
 import { redirect } from "next/navigation";
-import { z } from "zod";
 import {
   confirmItems,
   discardItem,
   editItem,
-  PASTE_MAX,
   parsePaste,
-  PRICE_MAX,
   saveVoiceProfile,
   stagePaste,
 } from "@/features/ai-setup";
@@ -20,12 +17,8 @@ import { BUSINESS_PROFILE_MAX } from "@/lib/classifier/business-context";
 import type { Json } from "@/lib/supabase/database.types";
 import { getServiceClient } from "@/lib/supabase/service";
 import { quietPathEnabled } from "@/lib/flags/quiet-path";
-import {
-  voiceExampleSchema,
-  voiceProfileSchema,
-  VOICE_EXAMPLES_MAX,
-  VOICE_TONE_MAX,
-} from "@/lib/voice";
+import { voiceProfileSchema, VOICE_EXAMPLES_MAX, VOICE_TONE_MAX } from "@/lib/voice";
+import { confirmItemsSchema, editItemSchema, itemIdSchema, pastedSchema } from "./action-inputs";
 import { isTeachWay, kindForType } from "./ai-flow";
 import { chatSavedOf } from "./chat";
 import { kindFromProfile, profileText } from "./starter";
@@ -68,17 +61,9 @@ export async function chooseTeachWay(formData: FormData): Promise<void> {
   );
 }
 
-const editSchema = z.object({
-  id: z.uuid(),
-  title: z.string().trim().min(1).max(200).optional(),
-  content: z.string().trim().max(2000).optional(),
-  price: z.string().trim().max(PRICE_MAX).nullable().optional(),
-  examples: z.array(voiceExampleSchema).max(VOICE_EXAMPLES_MAX).optional(),
-});
-
 /** Edit one item on the review screen (still to check). */
 export async function editSetupItem(input: unknown): Promise<{ error?: string }> {
-  const parsed = editSchema.safeParse(input);
+  const parsed = editItemSchema.safeParse(input);
   if (!parsed.success) return { error: "Check what you typed and try again." };
   const tenant = await getTenantFor("brand.settings");
   if (!tenant) return { error: NOT_ALLOWED };
@@ -95,7 +80,7 @@ export async function editSetupItem(input: unknown): Promise<{ error?: string }>
 
 /** Remove one item the owner doesn't want. */
 export async function removeSetupItem(input: unknown): Promise<{ error?: string }> {
-  const parsed = z.object({ id: z.uuid() }).safeParse(input);
+  const parsed = itemIdSchema.safeParse(input);
   if (!parsed.success) return { error: "Something went wrong. Please reload." };
   const tenant = await getTenantFor("brand.settings");
   if (!tenant) return { error: NOT_ALLOWED };
@@ -107,19 +92,16 @@ export async function removeSetupItem(input: unknown): Promise<{ error?: string 
   return ok ? {} : { error: "This was already checked or removed. Reload the page." };
 }
 
-const confirmSchema = z.object({
-  itemIds: z.array(z.uuid()).min(1).max(200),
-  pricesTicked: z.array(z.uuid()).max(200),
-});
-
 /**
  * "Looks right": the items shown move into business info and the voice profile. The business
  * kind follows what the AI said; step 3's conversation then skips what's already answered.
  */
 export async function confirmAiSetup(
   input: unknown,
-): Promise<{ error?: string; next?: string; unticked?: string[] }> {
-  const parsed = confirmSchema.safeParse(input);
+): Promise<
+  { error: string; unticked?: string[]; next?: undefined } | { next: string; error?: undefined }
+> {
+  const parsed = confirmItemsSchema.safeParse(input);
   if (!parsed.success) return { error: "Something went wrong. Please reload." };
   const tenant = await getTenantFor("brand.settings");
   if (!tenant) return { error: NOT_ALLOWED };
@@ -179,7 +161,7 @@ export async function confirmAiSetup(
 
 /** "Can't connect your AI?": the pasted answer, read without any AI call, as "to check". */
 export async function pasteSetup(input: unknown): Promise<{ error?: string; saved?: number }> {
-  const parsed = z.object({ text: z.string().max(PASTE_MAX) }).safeParse(input);
+  const parsed = pastedSchema.safeParse(input);
   if (!parsed.success) return { error: "That's too long to read. Paste only your AI's answer." };
   const tenant = await getTenantFor("brand.settings");
   if (!tenant) return { error: NOT_ALLOWED };

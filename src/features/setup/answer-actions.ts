@@ -7,6 +7,7 @@ import { getTenantFor, NOT_ALLOWED } from "@/features/tenants";
 import { recordJourney } from "@/lib/journey";
 import { markOnboardingDone } from "@/lib/setup/onboarding";
 import { getServiceClient } from "@/lib/supabase/service";
+import { ANSWER_STEPS, sendAnswerSchema } from "./action-inputs";
 import { answerWaitingMessage } from "./actions";
 import { saveChatFact, saveChatHours } from "./chat-actions";
 
@@ -80,19 +81,13 @@ export type AnswerResult =
       /** The DM's 24 hours ran out, or it was answered elsewhere. */ gone?: boolean;
     };
 
-const sendSchema = z.object({
-  itemId: z.uuid(),
-  draftId: z.uuid(),
-  body: z.string().trim().max(2000).optional(),
-});
-
 /** Send (or Edit then send) one reply. */
 export async function sendAnswer(input: {
   itemId: string;
   draftId: string;
   body?: string;
 }): Promise<AnswerResult> {
-  const parsed = sendSchema.safeParse(input);
+  const parsed = sendAnswerSchema.safeParse(input);
   if (!parsed.success) return { error: "Something went wrong. Please reload." };
   const fd = new FormData();
   fd.set("intent", "approve");
@@ -118,7 +113,7 @@ export async function undoAnswer(input: {
   itemId: string;
   draftId: string;
 }): Promise<AnswerResult> {
-  const parsed = sendSchema.pick({ itemId: true, draftId: true }).safeParse(input);
+  const parsed = sendAnswerSchema.pick({ itemId: true, draftId: true }).safeParse(input);
   if (!parsed.success) return { error: "Something went wrong. Please reload." };
   const fd = new FormData();
   fd.set("itemId", parsed.data.itemId);
@@ -239,14 +234,12 @@ export async function teachAnswer(input: { itemId: string; facts: string }): Pro
   return { needsYou: true };
 }
 
-const STEPS = ["missed_viewed", "answer_started", "answers_done", "chip_tapped"] as const;
-
 /** The answering screen's steps (journey_steps), never failing the screen. */
 export async function recordAnswerStep(
-  step: (typeof STEPS)[number],
+  step: (typeof ANSWER_STEPS)[number],
   details: Record<string, string | number | boolean | null> = {},
 ): Promise<void> {
-  if (!(STEPS as readonly string[]).includes(step)) return;
+  if (!(ANSWER_STEPS as readonly string[]).includes(step)) return;
   const tenant = await getTenantFor("inbox.read");
   if (!tenant) return;
   await recordJourney(getServiceClient(), {

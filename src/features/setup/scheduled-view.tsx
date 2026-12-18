@@ -1,19 +1,10 @@
 import Link from "next/link";
 import { ExitLink } from "./exit-link";
-import { redirect } from "next/navigation";
 import { Check } from "lucide-react";
 import { cn } from "cn";
 import { connectAccount } from "@/features/accounts";
-import { loadBilling, loadPlans, NEXT_POSTS_FROM, orgOnPaidPlan } from "@/features/billing";
-import { getSocialProvider } from "@/lib/social";
-import { getTenantFor } from "@/features/tenants";
-import { getServiceClient } from "@/lib/supabase/service";
-import { viewerTimeZone } from "@/lib/time/viewer-zone";
-import { loadConnected } from "./first-post-data";
-import { destinationNames } from "./first-post";
-import { addMediaWords, scheduleTargets, whenWords } from "./next-posts";
-import { loadSavedPosts } from "./next-posts-data";
-import { scheduleSavedPosts } from "./next-posts-schedule";
+import { NEXT_POSTS_FROM } from "@/features/billing";
+import { loadScheduled } from "./scheduled-data";
 import { PRIMARY, QUIET } from "./setup-frame";
 import { NextAccountView } from "./next-account-view";
 
@@ -24,19 +15,6 @@ import { NextAccountView } from "./next-account-view";
 // jobs route should the owner leave first; claimed per post, so never twice. Also "Schedule
 // these" on a paid plan (step 5) lands here.
 
-const onItsWay = (s: string | null) => s === "scheduled" || s === "queued" || s === "publishing";
-
-/** "4 Jan" in the viewer's zone. */
-function shortDay(iso: string, timeZone: string): string {
-  const fmt = (tz: string) =>
-    new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: tz });
-  try {
-    return fmt(timeZone);
-  } catch {
-    return fmt("UTC");
-  }
-}
-
 export async function ScheduledView({
   fromCheckout,
   connect = null,
@@ -45,11 +23,8 @@ export async function ScheduledView({
   /** The platform Q8 named next (?connect=), suggested first on Q9. */
   connect?: string | null;
 }) {
-  const tenant = await getTenantFor("posts.write");
-  if (!tenant) redirect("/today");
-  const db = getServiceClient();
-  const paid = await orgOnPaidPlan(db, tenant.organizationId);
-  if (!paid) {
+  const screen = await loadScheduled();
+  if (!screen) {
     return (
       <Shell>
         {fromCheckout ? (
@@ -78,32 +53,13 @@ export async function ScheduledView({
       </Shell>
     );
   }
-  const run = await scheduleSavedPosts(
-    { db, social: getSocialProvider },
-    { tenantId: tenant.id, organizationId: tenant.organizationId, actor: tenant.userId },
-  );
-  const [posts, accounts, bill, plans, zone] = await Promise.all([
-    loadSavedPosts(db, tenant.id),
-    loadConnected(db, tenant.id),
-    loadBilling(db, tenant.organizationId),
-    loadPlans(db),
-    viewerTimeZone(),
-  ]);
-  const scheduled = posts.filter((p) => p.claim === "schedule" && onItsWay(p.postStatus));
-  const platforms = new Set(accounts.map((a) => a.platform));
-  const planName =
-    bill?.plan && bill.plan in plans ? plans[bill.plan as keyof typeof plans].name : "your plan";
-  const trialEnd = bill?.status === "trialing" ? bill.trial_ends_at : null;
-  // Onboarding fix 2: where words alone went (Facebook, LinkedIn…); Instagram-only or TikTok-only
-  // owners add a photo or video to each and post them from What's waiting.
-  const scheduledOn = destinationNames(scheduleTargets(accounts, false).map((a) => a.platform));
-  const needsMedia = addMediaWords([...platforms]);
+  const { failed, posts: scheduled, planName, trialEnds, scheduledOn, needsMedia } = screen;
   const notes = (
     <>
-      {run.failed > 0 && (
+      {failed > 0 && (
         <p className="border-danger/30 bg-danger-soft m-0 rounded-xl border px-3 py-2.5 text-[13.5px]">
-          {run.failed === 1 ? "One post" : `${run.failed} posts`} couldn’t be scheduled. They’re
-          saved in <Link href="/setup/waiting">What’s waiting</Link>, ready to post.
+          {failed === 1 ? "One post" : `${failed} posts`} couldn’t be scheduled. They’re saved in{" "}
+          <Link href="/setup/waiting">What’s waiting</Link>, ready to post.
         </p>
       )}
       {needsMedia && (
@@ -116,7 +72,7 @@ export async function ScheduledView({
   // Combined onboarding, part 3 (approved 5 Dec): Walter's Q9 after the free month's card,
   // "Your free month has started" + our "Your 3 posts are scheduled" + Connect your next account
   // (part 2's 9b), whose Connect comes back to the waggle dance, then Today.
-  if (trialEnd) {
+  if (trialEnds) {
     return (
       <main className="mx-auto flex min-h-[calc(100dvh-64px)] w-full max-w-[640px] flex-col px-4 py-5 md:py-8">
         <NextAccountView
@@ -146,13 +102,13 @@ export async function ScheduledView({
                           ✓
                         </span>
                         <span>
-                          <b className="font-semibold">{whenWords(p)}</b>{" "}
+                          <b className="font-semibold">{p.when}</b>{" "}
                           <span className="text-ink-2">· {p.title}</span>
                         </span>
                       </li>
                     ))}
                   </ul>
-                  {!platforms.has("instagram") && (
+                  {!screen.hasInstagram && (
                     <span className="text-ink-2 text-[13px]">
                       Connect Instagram and your next posts go there too.
                     </span>
@@ -178,9 +134,9 @@ export async function ScheduledView({
         <h1 className="font-display text-[22px] leading-tight font-semibold md:text-[26px]">
           {fromCheckout ? `You’re on ${planName}` : "Your posts are scheduled"}
         </h1>
-        {trialEnd && (
+        {trialEnds && (
           <p className="text-ink-2 m-0 text-[14px]">
-            Your free month has started. First charge on {shortDay(trialEnd, zone)}
+            Your free month has started. First charge on {trialEnds}
             <span className="hidden sm:inline">, and we’ll email you 3 days before</span>.
           </p>
         )}
@@ -199,8 +155,8 @@ export async function ScheduledView({
                 </span>
                 <span>
                   <b className="font-semibold">
-                    <span className="hidden sm:inline">{whenWords(p)}</span>
-                    <span className="sm:hidden">{whenWords(p, false)}</span>
+                    <span className="hidden sm:inline">{p.when}</span>
+                    <span className="sm:hidden">{p.whenShort}</span>
                   </b>{" "}
                   <span className="text-ink-2">· {p.title}</span>
                 </span>
@@ -210,7 +166,7 @@ export async function ScheduledView({
         </section>
       )}
       {notes}
-      {!platforms.has("instagram") ? (
+      {!screen.hasInstagram ? (
         <>
           <p className="m-0 text-[14px]">Connect Instagram and your next posts go there too.</p>
           <div className="flex flex-wrap items-center gap-3">

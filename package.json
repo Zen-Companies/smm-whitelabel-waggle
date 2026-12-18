@@ -24,6 +24,7 @@
     "demo:seed": "tsx --tsconfig tsconfig.scripts.json scripts/demo-seed.ts",
     "analytics:seed": "tsx --tsconfig tsconfig.scripts.json scripts/analytics-seed.ts",
     "contacts:consent-cleanup": "tsx --tsconfig tsconfig.scripts.json scripts/contacts-consent-cleanup.ts",
+    "mobile:contract": "tsx --tsconfig tsconfig.scripts.json scripts/mobile-contract.ts",
     "test:release": "node --test scripts/release/notes.test.mjs"
   },
   "dependencies": {

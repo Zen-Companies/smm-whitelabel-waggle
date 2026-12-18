@@ -1,3 +1,5 @@
+import { readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isLoginPath, toMobileRoute } from "./routes";
 
@@ -16,6 +18,7 @@ describe("toMobileRoute: the website's places as the app's screens", () => {
     ["/inbox", "tabs/inbox"],
     ["/contacts", "tabs/contacts"],
     ["/teach", "tabs/teach"],
+    ["/teach/business-info", "tabs/teach"],
     ["/more", "tabs/more"],
     ["/plan", "plan-needed"],
     ["/checkout", "plan-needed"],
@@ -23,6 +26,15 @@ describe("toMobileRoute: the website's places as the app's screens", () => {
   ])("%s → %s", (path, route) => {
     expect(toMobileRoute(path)).toEqual({ route, params: {} });
     expect(toMobileRoute(`https://app.gowaggle.ai${path}/`)).toEqual({ route, params: {} });
+  });
+
+  it("every page of setup has its screen (/setup/resume is an old link that only redirects)", () => {
+    const setup = fileURLToPath(new URL("../../app/(setup)/setup", import.meta.url));
+    const pages = readdirSync(setup, { withFileTypes: true }).filter((d) => d.isDirectory());
+    const missing = pages
+      .map((page) => page.name)
+      .filter((page) => toMobileRoute(`/setup/${page}`).route !== `onboarding/${page}`);
+    expect(missing).toEqual(["resume"]);
   });
 
   it("the query becomes params, without the hash", () => {

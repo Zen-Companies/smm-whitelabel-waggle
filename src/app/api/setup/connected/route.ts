@@ -1,8 +1,6 @@
 import * as Sentry from "@sentry/nextjs";
-import { reconcileConnectedAccounts } from "@/features/accounts";
-import { loadSetupConnected } from "@/features/setup";
+import { loadConnecting } from "@/features/setup";
 import { getTenantFor } from "@/features/tenants";
-import { getSocialProvider } from "@/lib/social";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/service";
 
@@ -23,19 +21,10 @@ export async function GET(request: Request): Promise<Response> {
   if (!user) return Response.json({ error: "unauthorized" }, { status: 401 });
   const tenant = await getTenantFor("accounts.manage");
   if (!tenant) return Response.json({ error: "forbidden" }, { status: 403 });
-  const db = getServiceClient();
   try {
-    let state = await loadSetupConnected(db, tenant.id);
-    if (!state.connected && new URL(request.url).searchParams.get("reconcile") === "1") {
-      try {
-        if (await reconcileConnectedAccounts({ db, social: getSocialProvider }, tenant.id)) {
-          state = await loadSetupConnected(db, tenant.id);
-        }
-      } catch (e) {
-        Sentry.captureException(e, { extra: { tenantId: tenant.id } });
-      }
-    }
-    return Response.json({ connected: state.ready }, { headers: noStore });
+    const reconcile = new URL(request.url).searchParams.get("reconcile") === "1";
+    const state = await loadConnecting(getServiceClient(), tenant.id, { reconcile });
+    return Response.json(state, { headers: noStore });
   } catch (error) {
     Sentry.captureException(error, { extra: { tenantId: tenant.id } });
     return Response.json({ error: "failed" }, { status: 500 });

@@ -4,6 +4,7 @@ import {
   FINISH_LINK_TTL_MS,
   FINISH_LINKS_PER_HOUR,
   finishEmailCopy,
+  finishErrorText,
   finishLanding,
   finishLinkUrl,
   finishLinkUsable,
@@ -27,6 +28,11 @@ describe("Finish on my computer: the link's rules", () => {
     expect(mayMakeFinishLink(0)).toBe(true);
     expect(mayMakeFinishLink(2)).toBe(true);
     expect(mayMakeFinishLink(3)).toBe(false);
+  });
+
+  it("says why it wasn't sent", () => {
+    expect(finishErrorText("limit")).toBe("That's a few links in an hour. Try again later.");
+    expect(finishErrorText("failed")).toBe("Couldn't send it. Please try again.");
   });
 
   it("works once and until it expires", () => {

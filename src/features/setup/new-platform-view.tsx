@@ -2,38 +2,13 @@ import Link from "next/link";
 import { BeeBody } from "@/components/app/bee";
 import { PlatformMark } from "@/components/app/platform-mark";
 import { cn } from "cn";
-import { loadCatchUpProgress } from "@/features/catch-up";
-import { can } from "@/features/orgs";
 import { getCurrentTenant } from "@/features/tenants";
 import { isPlatformId, platformLabel } from "@/lib/social/platforms";
-import { recordJourney } from "@/lib/journey";
-import { getServiceClient, type ServiceClient } from "@/lib/supabase/service";
-import { loadAnswerQueue, waitingGroups } from "./answer-queue";
+import { loadNewPlatform } from "./new-platform-data";
 import { RefreshEvery } from "./refresh-every";
 import { PRIMARY } from "./setup-frame";
 import { TrustBadge } from "./trust-badge";
 import { WaitingRows } from "./waiting-rows";
-
-/** Each look's first view, per platform (Staff → Customers' timeline); never stops the page. */
-function seen(
-  db: ServiceClient,
-  tenant: { id: string; userId: string; organizationId: string },
-  platform: string,
-  look: "connecting" | "reading" | "missed" | "failed",
-  waiting?: number,
-): Promise<void> {
-  return recordJourney(db, {
-    userId: tenant.userId,
-    organizationId: tenant.organizationId,
-    tenantId: tenant.id,
-    step: "new_platform_viewed",
-    details: { platform, look, ...(waiting === undefined ? {} : { waiting }) },
-    once: `new_platform:${tenant.id}:${platform}:${look}`,
-  });
-}
-
-/** A platform connected moments ago whose read hasn't started yet. */
-const READ_STARTS_MS = 2 * 60_000;
 
 function Frame({ children }: { children: React.ReactNode }) {
   return (
@@ -92,7 +67,7 @@ export async function NewPlatformView({
   /** The sign-in came back with an error. */
   failed?: boolean;
 }) {
-  const tenant = await getCurrentTenant();
+  await getCurrentTenant();
   const platform = typeof raw === "string" && isPlatformId(raw) ? raw : null;
   const label = platform ? platformLabel(platform) : "your platform";
   if (!platform) {
@@ -105,19 +80,9 @@ export async function NewPlatformView({
       </Frame>
     );
   }
-  const db = getServiceClient();
-  const now = new Date();
-  const { data: account } = await db
-    .from("social_accounts")
-    .select("id, created_at")
-    .eq("tenant_id", tenant.id)
-    .eq("platform", platform)
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  const screen = await loadNewPlatform(platform, failed);
 
-  if (!account && failed) {
-    await seen(db, tenant, platform, "failed");
+  if (screen.look === "failed") {
     return (
       <Frame>
         <Title
@@ -137,8 +102,7 @@ export async function NewPlatformView({
   }
 
   // Back from the sign-in: the account is on its way.
-  if (!account) {
-    await seen(db, tenant, platform, "connecting");
+  if (screen.look === "connecting") {
     return (
       <Frame>
         <Title title={`Connecting ${label}…`} sub="This takes a few seconds." />
@@ -148,22 +112,19 @@ export async function NewPlatformView({
     );
   }
 
-  const progress = await loadCatchUpProgress(db, tenant.id, now);
-  const own = progress && progress.platform === platform ? progress : null;
-  const fresh = now.getTime() - Date.parse(account.created_at) < READ_STARTS_MS;
   // Reading the last 30 days (the first platform's reading screen, here for this one).
-  if ((own && own.phase !== "ready") || (!own && fresh)) {
-    await seen(db, tenant, platform, "reading");
+  if (screen.look === "reading") {
+    const { found } = screen;
     return (
       <Frame>
         <Title title={`Reading your last 30 days on ${label}…`} sub="About two minutes." />
         <Waiting platform={platform} />
-        {own && (
+        {found && (
           <p className="border-line bg-surface m-0 rounded-2xl border px-4 py-3 text-sm">
-            <b className="font-semibold tabular-nums">{own.commentsFound}</b> comment
-            {own.commentsFound === 1 ? "" : "s"} ·{" "}
-            <b className="font-semibold tabular-nums">{own.messagesFound}</b> message
-            {own.messagesFound === 1 ? "" : "s"} found so far
+            <b className="font-semibold tabular-nums">{found.comments}</b> comment
+            {found.comments === 1 ? "" : "s"} ·{" "}
+            <b className="font-semibold tabular-nums">{found.messages}</b> message
+            {found.messages === 1 ? "" : "s"} found so far
           </p>
         )}
         <RefreshEvery slowAfterMs={4 * 60_000} slow={SLOW} />
@@ -171,11 +132,7 @@ export async function NewPlatformView({
     );
   }
 
-  const queue = await loadAnswerQueue(db, tenant.id, now, platform);
-  const groups = waitingGroups(queue, now);
-  const n = queue.length;
-  const mayAnswer = can(tenant.role, "replies.approve");
-  await seen(db, tenant, platform, "missed", n);
+  const { waiting: n, groups, mayAnswer } = screen;
   return (
     <Frame>
       <Title title={`Here’s what you missed on ${label}`} sub="The last 30 days." />

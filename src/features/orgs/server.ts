@@ -22,10 +22,12 @@ const ORG_COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
 export const listMyOrgs = cache(async (): Promise<OrgSummary[]> => {
   const user = await getCurrentUser();
   const supabase = await createServerSupabase();
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("organization_members")
     .select("role, all_brands, organizations (id, name, personal_of, created_at, picture_path)")
     .eq("user_id", user.id);
+  // For the phone app a failed read is an error, never "no organizations".
+  if (error && mobileContext()) throw new Error(`organizations lookup failed: ${error.message}`);
   return (data ?? [])
     .flatMap((m) => {
       const o = m.organizations;
@@ -64,11 +66,13 @@ export async function readOrgCookie(): Promise<string | undefined> {
 
 /**
  * Opens an organization for this browser. Only call it with an id checked against the user. The
- * phone app keeps its own choice: there it is open for the rest of this request, with no cookie.
+ * phone app keeps its own choice: there it is open for the rest of this request, with no cookie,
+ * and the brand it had open in another organization no longer is.
  */
 export async function setOrgCookie(orgId: string): Promise<void> {
   const mobile = mobileContext();
   if (mobile) {
+    if (mobile.orgId !== orgId) mobile.brandId = undefined;
     mobile.orgId = orgId;
     return;
   }

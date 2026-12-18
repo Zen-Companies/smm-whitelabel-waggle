@@ -22,6 +22,21 @@ export {
   safeReturnPath,
 } from "./connect-return";
 export type { ConnectBanner } from "./connect-banner";
+// Connecting from the phone app (18 Dec), and its way back from a platform's sign-in.
+export { appReturnLink, connectErrorSchema } from "./connect-app-return";
+export { connectableHere, notInApp } from "./connect-in-app";
+export { startConnect, type StartConnect } from "./start-connect";
+export { checkTelegram, startTelegram } from "./actions";
+export { telegramCodeSchema } from "./telegram";
+export { connectNoteCopy, type ConnectNoteCopy } from "./connect-note";
+export {
+  giveConnectReason,
+  reportConnectCameBack,
+  traceConnectReturn,
+} from "./connect-trace-actions";
+export { ownerReasonSchema, platformIdSchema } from "./connect-insight";
+export { checkFinishedElsewhere } from "./connect-finish-actions";
+export { checkFinishSchema, finishErrorText, sendFinishSchema } from "./connect-finish";
 export {
   BACKFILL_WINDOW_MS,
   handleAccountConnected,

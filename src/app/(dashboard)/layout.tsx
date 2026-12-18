@@ -194,6 +194,7 @@ async function DashboardFeedback() {
  * brand yet, so /plan (the free-month offer) shows in its own simple frame (PreCardShell) and
  * every other page redirects there. Everyone else gets the app as before. The organization is the
  * open brand's, else the open organization (as setup's pages pick it).
+ * The phone app's copy of these gates: src/features/mobile/current.ts. Change both.
  */
 async function PreCardSwitch({ children }: { children: React.ReactNode }) {
   // Waggle's admins skip the phone step, the card page and "What's waiting" (hotfix 4 Dec). Not

@@ -3,9 +3,7 @@
 import * as Sentry from "@sentry/nextjs";
 import { after } from "next/server";
 import { z } from "zod";
-import { PASTE_MAX } from "@/features/ai-setup";
 import { saveAnswer } from "@/features/knowledge-base";
-import { POST_TEXT_MAX } from "@/features/publishing";
 import { getTenantFor, openBrandOrgId } from "@/features/tenants";
 import { writeAudit } from "@/lib/audit";
 import { getMailer } from "@/lib/email/mailer";
@@ -16,10 +14,21 @@ import { getCurrentUser } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import { getFetchDeps, isSocialSite, normaliseTypedUrl } from "@/lib/web-read";
 import { makeBrandForTry } from "../actions";
-import { CHECK_WITH_OWNER, threadSchema } from "../try-first";
+import { CHECK_WITH_OWNER } from "../try-first";
 import { flagHeavyUse } from "../try-first-store";
 import {
-  ANSWER_MAX,
+  aiAnswerSchema,
+  askSchema,
+  dayPostSchema,
+  filesSchema,
+  fixSchema,
+  settleSchema,
+  shownSchema,
+  teachSchema,
+  typedSchema,
+  weekdaySchema,
+} from "./inputs";
+import {
   conflictsOf,
   DAYS_PER_DAY,
   EMAILS_PER_HOUR,
@@ -33,7 +42,6 @@ import {
   READS_PER_DAY,
   settleConflict,
   THINGS_MAX,
-  WORDS_MAX,
   type DaySnapshot,
 } from "./day";
 import { dayEmail } from "./email";
@@ -189,7 +197,7 @@ async function addText(
 
 /** "Ask my AI": what their own AI answered, one thing on the list. */
 export async function addAiAnswer(input: unknown): Promise<AddResult> {
-  const parsed = z.string().trim().max(PASTE_MAX).safeParse(input);
+  const parsed = aiAnswerSchema.safeParse(input);
   if (!parsed.success) return FAILED;
   if (parsed.data.split(/\s+/).length < 2) return { ok: false, reason: "thin" };
   return addText("ai", EXTRA_WORDS.aiLabel, parsed.data);
@@ -197,7 +205,7 @@ export async function addAiAnswer(input: unknown): Promise<AddResult> {
 
 /** "Add": a link or a few words (typed or said), saved and read at once. */
 export async function addTyped(input: unknown): Promise<AddResult> {
-  const parsed = z.string().trim().max(WORDS_MAX).safeParse(input);
+  const parsed = typedSchema.safeParse(input);
   if (!parsed.success) return FAILED;
   const text = parsed.data;
   const link = text ? asLink(text) : null;
@@ -205,20 +213,6 @@ export async function addTyped(input: unknown): Promise<AddResult> {
   if (!link && text.split(/\s+/).length < 2) return { ok: false, reason: "thin" };
   return link ? addText("link", link.label, link.url!) : addText("words", text, text);
 }
-
-const filesSchema = z.object({
-  kind: z.enum(["photos", "file"]),
-  files: z
-    .array(
-      z.object({
-        name: z.string().max(300),
-        type: z.string().max(100),
-        size: z.number().int().nonnegative(),
-      }),
-    )
-    .min(1)
-    .max(50),
-});
 
 export type AddFilesResult =
   | { ok: true; id: string; uploads: { path: string; token: string }[] }
@@ -332,11 +326,6 @@ export async function removeThing(input: unknown): Promise<{ ok: boolean }> {
 
 // --- 3 · Getting to know {business} ------------------------------------------------------------------
 
-const fixSchema = z.object({
-  ref: z.union([z.enum(["name", "tone"]), z.uuid()]),
-  value: z.string().trim().max(4000),
-});
-
 /** "Something wrong? Tap it.": the owner's version, or nothing when they empty it. */
 export async function fixFinding(input: unknown): Promise<{ ok: boolean }> {
   const parsed = fixSchema.safeParse(input);
@@ -393,7 +382,7 @@ export async function fixFinding(input: unknown): Promise<{ ok: boolean }> {
 
 /** "Which price is right?": the owner's pick stays; the other thing loses that price or its hours. */
 export async function settle(input: unknown): Promise<{ ok: boolean }> {
-  const parsed = z.object({ key: z.string().min(1).max(200), factId: z.uuid() }).safeParse(input);
+  const parsed = settleSchema.safeParse(input);
   const tenant = parsed.success ? await open() : null;
   if (!parsed.success || !tenant) return { ok: false };
   const db = getServiceClient();
@@ -438,7 +427,7 @@ export type StartDayResult =
  * being read, and never starts while two things disagree.
  */
 export async function startDay(input: unknown): Promise<StartDayResult> {
-  const parsed = z.object({ weekday: z.number().int().min(0).max(6) }).safeParse(input);
+  const parsed = weekdaySchema.safeParse(input);
   const tenant = parsed.success ? await open() : null;
   if (!parsed.success || !tenant) return FAILED;
   const db = getServiceClient();
@@ -496,9 +485,7 @@ export async function writeDayLine(input: unknown): Promise<{ ok: boolean }> {
 
 /** The whole day is on the screen: how long it took, once per day written. */
 export async function dayShown(input: unknown): Promise<void> {
-  const parsed = z
-    .object({ seconds: z.number().min(0).max(3600), lines: z.number().int().min(0).max(5) })
-    .safeParse(input);
+  const parsed = shownSchema.safeParse(input);
   const tenant = parsed.success ? await open() : null;
   if (!parsed.success || !tenant) return;
   const { data } = await getServiceClient()
@@ -538,17 +525,9 @@ export async function sendLine(input: unknown): Promise<{ ok: boolean }> {
   return { ok: true };
 }
 
-const postSchema = z.object({
-  id: z.uuid(),
-  /** Change it: the owner's version. */
-  text: z.string().trim().min(1).max(POST_TEXT_MAX).optional(),
-  /** Looks good. */
-  approve: z.boolean().optional(),
-});
-
 /** The post: "Looks good" keeps it for after connecting; "Change it" saves the owner's words. */
 export async function savePost(input: unknown): Promise<{ ok: boolean }> {
-  const parsed = postSchema.safeParse(input);
+  const parsed = dayPostSchema.safeParse(input);
   const tenant = parsed.success ? await open() : null;
   if (!parsed.success || !tenant) return { ok: false };
   const { id, text, approve } = parsed.data;
@@ -578,11 +557,6 @@ export async function savePost(input: unknown): Promise<{ ok: boolean }> {
 
 // --- 5 · Be the customer, 6 · Teach it one thing ------------------------------------------------------
 
-const askSchema = z.object({
-  question: z.string().trim().min(1).max(300),
-  history: threadSchema,
-});
-
 /** A reply in the conversation inside a message: the real reply engine, the owner's facts only. */
 export async function askInDay(input: unknown): Promise<{ ok: true; reply: string } | Failed> {
   const parsed = askSchema.safeParse(input);
@@ -609,7 +583,6 @@ export async function askInDay(input: unknown): Promise<{ ok: true; reply: strin
   }
 }
 
-const teachSchema = z.object({ id: z.uuid(), answer: z.string().trim().min(1).max(ANSWER_MAX) });
 const titleKey = (s: string) => s.slice(0, 120).trim().toLowerCase();
 
 /**

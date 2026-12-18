@@ -34,7 +34,12 @@ async function whatsappAccountId(tenantId: string): Promise<string | null> {
 }
 
 /** Add one contact (T78a). People who reply to the business are added by Zernio on their own. */
-export async function addContact(_prev: ContactFormState, formData: FormData): Promise<ContactFormState> {
+export async function addContact(
+  _prev: ContactFormState,
+  formData: FormData,
+): Promise<
+  { error: string; field?: string; savedAt?: undefined } | { savedAt: number; error?: undefined }
+> {
   const tenant = await getTenantFor("replies.approve");
   if (!tenant) return { error: NOT_ALLOWED };
   if (!tenant.zernioProfileId) return { error: "Connect an account first." };

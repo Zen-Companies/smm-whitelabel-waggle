@@ -22,6 +22,20 @@ vi.mock("next/cache", async (original) => ({
   revalidatePath: () => undefined,
 }));
 
+// What happens to the login right after the endpoint's own check of the open brand.
+const between = vi.hoisted(() => ({ run: null as null | (() => Promise<void>) }));
+vi.mock("@/features/tenants", async (original) => {
+  const real = await original<typeof import("@/features/tenants")>();
+  return {
+    ...real,
+    openBrandIds: async () => {
+      const open = await real.openBrandIds();
+      await between.run?.();
+      return open;
+    },
+  };
+});
+
 const db = serviceClient();
 const auth = `${inject("supabaseUrl")}/auth/v1`;
 const PASSWORD = "password123";
@@ -213,7 +227,10 @@ describe("a signed-in app", () => {
       await call("contacts.addContact", owner.token, { input: { name: " " }, open: bloom }),
     ).toEqual({
       status: 422,
-      body: { ok: false, error: { code: "action_error", message: "Add their name." } },
+      body: {
+        ok: false,
+        error: { code: "action_error", message: "Add their name.", field: "name" },
+      },
     });
     const input = { intent: "reject", itemId: randomUUID(), draftId: randomUUID() };
     expect((await call("approvals.decideDraft", owner.token, { input })).body.error.message).toBe(
@@ -284,6 +301,34 @@ describe("refused", () => {
     }
     expect(await contactsAdded(strangerBrand)).toBe(0);
     expect(await contactsAdded(bloom)).toBe(before);
+  });
+
+  it("a brand lost between the check and the action → 403, and nothing is written", async () => {
+    const lost = await brand(owner.id, "Lost Shop");
+    // The login's first brand can take a contact, so a fallback would write there.
+    await db
+      .from("tenants")
+      .update({ zernio_profile_id: `prof_${randomUUID()}` })
+      .eq("id", harbour);
+    const before = await Promise.all([harbour, bloom].map(contactsAdded));
+    between.run = async () => {
+      const { error } = await db
+        .from("tenant_members")
+        .delete()
+        .eq("tenant_id", lost)
+        .eq("user_id", owner.id);
+      if (error) throw error;
+    };
+    try {
+      const input = { name: "Ana Cruz" };
+      expect(
+        await refusal(call("contacts.addContact", owner.token, { input, open: lost })),
+      ).toEqual([403, "brand_unavailable"]);
+    } finally {
+      between.run = null;
+    }
+    expect(await contactsAdded(lost)).toBe(0);
+    expect(await Promise.all([harbour, bloom].map(contactsAdded))).toEqual(before);
   });
 
   it("an AI assistant's real token → 403, though Supabase accepts it", async () => {

@@ -1,7 +1,6 @@
 "use server";
 
 import * as Sentry from "@sentry/nextjs";
-import { z } from "zod";
 import { getTenantFor } from "@/features/tenants";
 import { writeAudit } from "@/lib/audit";
 import { getMailer } from "@/lib/email/mailer";
@@ -9,18 +8,13 @@ import { getSocialProvider } from "@/lib/social";
 import { platformLabel } from "@/lib/social/platforms";
 import { getCurrentUser } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/service";
-import { FINISH_PLATFORMS, finishLinkUrl, firstNameOf } from "./connect-finish";
+import { checkFinishSchema, finishLinkUrl, firstNameOf, sendFinishSchema } from "./connect-finish";
 import { finishedOnComputer, finishEmail, makeFinishLink } from "./connect-finish-server";
 import { reconcileConnectedAccounts } from "./connect-reconcile";
 
 // "Finish on my computer" (board RPhoneConnectRescue, approved 9 Dec): the phone's two calls.
 // Owners and Admins of the open business only (accounts.manage); input checked by zod. Ids only in
 // logs and audit rows; the email address is never logged (rules 10, 11).
-
-const sendSchema = z.object({
-  platform: z.enum(FINISH_PLATFORMS),
-  attemptId: z.string().uuid().nullish(),
-});
 
 export type SendFinishLinkResult =
   { ok: true; email: string } | { ok: false; error: "limit" | "failed" };
@@ -30,7 +24,7 @@ export type SendFinishLinkResult =
  * platform's connect on a computer. At most 3 an hour per login.
  */
 export async function sendFinishLink(input: unknown): Promise<SendFinishLinkResult> {
-  const parsed = sendSchema.safeParse(input);
+  const parsed = sendFinishSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "failed" };
   const tenant = await getTenantFor("accounts.manage");
   if (!tenant) return { ok: false, error: "failed" };
@@ -88,8 +82,6 @@ export async function sendFinishLink(input: unknown): Promise<SendFinishLinkResu
   }
 }
 
-const checkSchema = z.object({ platform: z.enum(FINISH_PLATFORMS) });
-
 /**
  * The phone, waiting after "Check your email": is the platform connected now (asking Zernio at most
  * once every 15 s per business, in case the webhook got lost), and was it finished with the link?
@@ -98,7 +90,7 @@ export async function checkFinishedElsewhere(
   input: unknown,
 ): Promise<{ connected: boolean; onComputer: boolean }> {
   const none = { connected: false, onComputer: false };
-  const parsed = checkSchema.safeParse(input);
+  const parsed = checkFinishSchema.safeParse(input);
   if (!parsed.success) return none;
   const tenant = await getTenantFor("accounts.manage");
   if (!tenant) return none;

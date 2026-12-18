@@ -8,7 +8,12 @@ export { runCatchUpSlice } from "./slice";
 export { redraftAfterAnswerChange } from "./redraft";
 export { draftOnOpen } from "./draft-on-open";
 export type { DraftOnOpenOutcome } from "./draft-on-open";
-export { draftPulledItem, redraftPulledItem } from "./actions";
+export {
+  dismissCatchUp,
+  dismissTopQuestionsNotice,
+  draftPulledItem,
+  redraftPulledItem,
+} from "./actions";
 export {
   CATCH_UP_COMMENTS_MS,
   CATCH_UP_DMS_MS,

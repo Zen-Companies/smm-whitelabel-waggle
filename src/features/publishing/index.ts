@@ -40,6 +40,8 @@ export { PostApprovals } from "./post-approvals";
 // price check for posts Waggle writes.
 export { inventedNumbers } from "./caption";
 export { prepareVideoUpload, uploadPostPhoto } from "./actions";
+export { photoMetaSchema, preparePhotoUpload } from "./photo-upload";
+export { videoMetaSchema } from "./video";
 export { isUploadedVideoUrl } from "./video";
 export { isUploadedImageUrl } from "./onedrive";
 // Quiet accounts, part 3 (setup's saved posts): wall-clock days and times in the owner's zone.

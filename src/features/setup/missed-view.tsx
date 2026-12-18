@@ -1,66 +1,26 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
 import { cn } from "cn";
-import { can } from "@/features/orgs";
-import { orgOnFree } from "@/features/billing";
-import { loadPlatformStatuses, statusOf } from "@/features/platforms";
-import { ConfirmEmailLine, getCurrentTenant } from "@/features/tenants";
-import { CONNECTABLE, platformLabel } from "@/lib/social/platforms";
-import { getCurrentUser } from "@/lib/supabase/server";
+import { ConfirmEmailLine } from "@/features/tenants";
 import { viewerTimeZone } from "@/lib/time/viewer-zone";
-import { getServiceClient, type ServiceClient } from "@/lib/supabase/service";
-import { UNDO_WINDOW_MS } from "@/features/approvals";
+import { getServiceClient } from "@/lib/supabase/service";
 import { AnswerFlow, ChatLoading } from "./answer-flow";
-import { loadWhatIKnow } from "./what-i-know";
-import { loadAnswerQueue, loadReturnFacts, namesLine, returnLook } from "./answer-queue";
-import { firstNameOf } from "./copy";
+import { loadAnswerQueue, namesLine } from "./answer-queue";
+import { loadMissedAnswer, loadMissedReturn, loadMorePlaces } from "./missed-data";
 import { MarkMissedSeen } from "./missed-seen";
-import { AddPlatformButton, MoreAccounts, type MoreChip } from "./more-accounts";
+import { AddPlatformButton, MoreAccounts } from "./more-accounts";
 import { LAST_VISIT_COOKIE } from "./missed-visit";
 import { PRIMARY, QUIET } from "./setup-frame";
 import { WaggleHandles } from "./waggle-handles";
 import { WaitingRows } from "./waiting-rows";
 import { BeeDivider } from "./bee-divider";
 import { TrustBadge } from "./trust-badge";
-import { quietPathEnabled } from "@/lib/flags/quiet-path";
-import { loadWaitingPosts } from "./next-posts-data";
 import { WaitingPostsBlock } from "./waiting-posts";
 
 // Free is back (board "The whole Free flow", approved 1 Dec, section G): a Free Owner opens on
 // "What's waiting" each visit, with live numbers from the Inbox and what Waggle answered since
 // the last visit, and the + chips pitch (more accounts = Solo or Team). /missed/answer answers
 // them one at a time.
-
-const MORE_FIRST = ["tiktok", "facebook", "instagram", "googlebusiness"] as const;
-const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
-
-/** The places not connected yet, in the pitch's order. */
-export async function loadMorePlaces(
-  db: ServiceClient,
-  tenantId: string,
-): Promise<{ connected: string | null; using: number; more: MoreChip[] }> {
-  const [{ data: accounts }, statuses] = await Promise.all([
-    db
-      .from("social_accounts")
-      .select("platform, created_at")
-      .eq("tenant_id", tenantId)
-      .order("created_at"),
-    loadPlatformStatuses(db),
-  ]);
-  const have = new Set((accounts ?? []).map((a) => a.platform));
-  const places = [
-    ...MORE_FIRST,
-    ...CONNECTABLE.filter((p) => !(MORE_FIRST as readonly string[]).includes(p)),
-  ];
-  return {
-    connected: accounts?.[0]?.platform ?? null,
-    using: have.size,
-    more: places
-      .filter((p) => !have.has(p) && statusOf(statuses, p) === "available")
-      .map((p) => ({ platform: p, label: platformLabel(p) })),
-  };
-}
 
 function Shell({ children, wide = false }: { children: React.ReactNode; wide?: boolean }) {
   return (
@@ -82,39 +42,11 @@ function Shell({ children, wide = false }: { children: React.ReactNode; wide?: b
  * no dashboard, so there's no way into the app from here; adding a platform is the way on.
  */
 export async function MissedReturnView() {
-  const tenant = await getCurrentTenant();
-  const db = getServiceClient();
-  const now = new Date();
-  const [user, onFree, jar, zone] = await Promise.all([
-    getCurrentUser(),
-    orgOnFree(db, tenant.organizationId),
-    cookies(),
-    viewerTimeZone(),
-  ]);
-  const isOwner = can(tenant.role, "billing.view");
-  const lastRaw = Number(jar.get(LAST_VISIT_COOKIE)?.value);
-  const since =
-    Number.isFinite(lastRaw) && lastRaw > 0 && lastRaw < now.getTime()
-      ? new Date(lastRaw)
-      : new Date(now.getTime() - WEEK_MS);
-  const [facts, places, posts] = await Promise.all([
-    loadReturnFacts(db, tenant.id, since, now),
-    loadMorePlaces(db, tenant.id),
-    // Quiet accounts (6b, Option A, 4 Dec): no-card owners with saved posts see them first.
-    quietPathEnabled() && onFree ? loadWaitingPosts(db, tenant) : Promise.resolve(null),
-  ]);
-  // Nothing connected yet: Connect first.
-  if (!places.connected) redirect("/connect");
-  // Combined onboarding, part 4 (decision 2, approved 5 Dec): with the switch on, a Free owner's
-  // home is Today in the app (Walter's Free home, part 3's Q1a/Q7b on the engagement pick), so
-  // What's waiting hands over to it.
-  if (quietPathEnabled() && onFree && isOwner) redirect("/today");
-  const platform = platformLabel(places.connected);
+  const [jar, zone] = await Promise.all([cookies(), viewerTimeZone()]);
+  const { look, since, now, facts, posts, onFree, firstName, platform, more } =
+    await loadMissedReturn(Number(jar.get(LAST_VISIT_COOKIE)?.value));
   const waiting = facts.closeToday + facts.commentsOpen;
-  const look = returnLook(facts, since, now);
-  const name = firstNameOf(user.user_metadata?.full_name, user.email);
   const sinceWords = sinceLine(since, now, zone);
-  const more = isOwner && onFree ? places.more : [];
   const answerLabel =
     look === "same_day"
       ? `Keep going · ${waiting} left`
@@ -137,7 +69,7 @@ export async function MissedReturnView() {
               {look === "away"
                 ? "While you were away"
                 : look === "same_day"
-                  ? `Welcome back, ${name}`
+                  ? `Welcome back, ${firstName}`
                   : "All caught up"}
             </h1>
             <p className="text-ink-2 text-[14px]">
@@ -263,30 +195,16 @@ export async function MissedAnswerView({
   /** Only this platform's messages (a platform just connected after the card, 2 Dec). */
   platform?: string | null;
 } = {}) {
-  const tenant = await getCurrentTenant();
-  if (!can(tenant.role, "replies.approve")) {
+  const screen = await loadMissedAnswer(only);
+  if (!screen) {
     return (
       <Shell>
         <p>An owner or admin answers these.</p>
       </Shell>
     );
   }
-  const db = getServiceClient();
-  const now = new Date();
-  const [queue, places, onFree, know, jar, sentBefore] = await Promise.all([
-    loadAnswerQueue(db, tenant.id, now, only),
-    loadMorePlaces(db, tenant.id),
-    orgOnFree(db, tenant.organizationId),
-    loadWhatIKnow(db, tenant.id),
-    cookies(),
-    // Every reply this business ever sent (the Done checklist's "N replies sent", QA 2 Dec).
-    db
-      .from("drafts")
-      .select("id", { count: "exact", head: true })
-      .eq("tenant_id", tenant.id)
-      .eq("status", "sent")
-      .then((r) => r.count ?? 0),
-  ]);
+  const jar = await cookies();
+  const { now, ...chat } = screen;
   const skipped = decodeURIComponent(jar.get("waggle_skipped")?.value ?? "")
     .split(",")
     .filter((id) => /^[0-9a-f-]{36}$/.test(id));
@@ -297,22 +215,8 @@ export async function MissedAnswerView({
         key={now.getTime()}
         skippedIds={skipped}
         fresh={fresh}
-        queue={queue}
-        platform={only ?? places.connected ?? "instagram"}
-        platformName={
-          only
-            ? platformLabel(only)
-            : places.connected
-              ? platformLabel(places.connected)
-              : "your account"
-        }
-        more={onFree && can(tenant.role, "billing.view") ? places.more : []}
-        undoMs={UNDO_WINDOW_MS}
-        business={know.business}
-        facts={know.facts}
+        {...chat}
         knowSeen={!!jar.get("waggle_know_seen")}
-        sentBefore={sentBefore}
-        onFree={onFree && can(tenant.role, "billing.view")}
       />
     </Shell>
   );

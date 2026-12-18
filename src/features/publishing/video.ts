@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { POST_VIDEO_MAX_BYTES, POST_VIDEO_TYPES, VIDEO_EXT } from "./limits";
 
 // T63: videos go from the browser straight to Zernio's storage. The server hands out the upload
@@ -7,6 +8,12 @@ export type VideoType = (typeof POST_VIDEO_TYPES)[number];
 
 export const isVideoType = (type: string): type is VideoType =>
   (POST_VIDEO_TYPES as readonly string[]).includes(type);
+
+/** What an upload link is asked with (prepareVideoUpload). */
+export const videoMetaSchema = z.object({
+  type: z.string(),
+  size: z.number().int().nonnegative(),
+});
 
 /** Why a picked file can't be uploaded, or null. Checked in the browser and again on the server. */
 export function videoProblem(file: { type: string; size: number }): string | null {

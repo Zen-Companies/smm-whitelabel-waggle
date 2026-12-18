@@ -26,6 +26,7 @@ import {
   writeOwnerReply,
   writeTemplateReply,
   type DecisionResult,
+  ownerReplySchema,
 } from "./decisions";
 import { writeRepliesForWaiting } from "./replies-back";
 import { sendApprovedReplyAfterUndoWindow } from "./send-now";
@@ -237,9 +238,7 @@ export async function ownerReplyAction(
   _prev: OwnerReplyState,
   formData: FormData,
 ): Promise<OwnerReplyState> {
-  const parsed = z
-    .object({ itemId: z.uuid(), body: z.string() })
-    .safeParse(Object.fromEntries(formData));
+  const parsed = ownerReplySchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: "Something went wrong. Please reload." };
   const tenant = await getTenantFor("replies.approve");
   if (!tenant) return { error: NOT_ALLOWED };

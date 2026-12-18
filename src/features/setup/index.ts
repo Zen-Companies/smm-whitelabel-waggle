@@ -13,14 +13,17 @@ export { sendResultsEmails } from "./results-email-send";
 export { nextPostsSummary } from "./next-posts-data";
 export { ReadyLine } from "./ready-line";
 export { WelcomeConnect } from "./welcome-connect";
+export { loadConnectOrg, loadConnectTry } from "./connect-data";
 // A hello from Jason, the founder (owner, 11 Dec), at the top of Connect.
 export { FounderHelloCard } from "./founder-hello-card";
 export { FOUNDER_HELLO_COOKIE, showsFounderHello } from "./founder-hello";
 export { SetupStepper } from "./setup-frame";
 export { connectProblem, isInAppBrowser } from "./first-connect";
 export { deviceOf } from "./connect-help";
-export { setupEntry } from "./flow";
+export { currentStep, setupEntry, stepsDone } from "./flow";
+export type { SetupStep } from "./flow";
 export { loadSetupConnected, loadSetupStrip } from "./setup-data";
+export { loadConnecting, loadReadingProgress } from "./reading-data";
 export { buildBusinessProfiles, buildProfileAfterConnect } from "./profile-run";
 // What customers wanted, in plain words (also the weekly check-up's "What people wanted", 26 Nov).
 export { setupTopic, TOPIC_LABEL } from "./topics";
@@ -32,6 +35,7 @@ export { FreeMonthStarted } from "./free-month-started";
 export { BusinessNameFirst } from "./business-name-first";
 export { asksBusinessName } from "./card-first";
 // Free is back (board "The whole Free flow", approved 1 Dec): What's waiting + answering.
+export { loadMorePlaces } from "./missed-data";
 export {
   MissedAnswerLoading,
   MissedAnswerView,

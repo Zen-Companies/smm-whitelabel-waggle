@@ -20,7 +20,7 @@ import {
   planTitle,
 } from "./dms-path";
 import { ExitLink } from "./exit-link";
-import { loadMorePlaces } from "./missed-view";
+import { loadMorePlaces } from "./missed-data";
 import { PRIMARY, SECONDARY } from "./setup-frame";
 
 // Combined onboarding, part 2 (approved 5 Dec): Walter's 8 "Plan", worded for adding accounts, on

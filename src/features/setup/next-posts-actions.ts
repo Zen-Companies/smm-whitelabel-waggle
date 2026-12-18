@@ -2,7 +2,6 @@
 
 import * as Sentry from "@sentry/nextjs";
 import { redirect } from "next/navigation";
-import { z } from "zod";
 import { NEXT_POSTS_FROM, orgOnFree } from "@/features/billing";
 import { loadCatchUpProgress } from "@/features/catch-up";
 import {
@@ -15,11 +14,13 @@ import {
 import { getTenantFor, NOT_ALLOWED } from "@/features/tenants";
 import { writeAudit } from "@/lib/audit";
 import { quietPathEnabled } from "@/lib/flags/quiet-path";
+import { mobileContext } from "@/lib/mobile/context";
 import { getLlmClientOrNull } from "@/lib/llm";
 import { getSocialProvider, resolveSocialProviderMode } from "@/lib/social";
 import { platformLabel } from "@/lib/social/platforms";
 import { getServiceClient } from "@/lib/supabase/service";
 import { viewerTimeZone } from "@/lib/time/viewer-zone";
+import { savedPostIdSchema, savedPostSchema } from "./action-inputs";
 import { CONSENT_NEEDED, firstPostDestinations, mediaProblem, needsConsentFor } from "./first-post";
 import { loadBusinessFacts, loadConnected, loadLivePost, type LivePost } from "./first-post-data";
 import { hoursWords, NEXT_POSTS, SAVED_POST_USED, savedPostDecision } from "./next-posts";
@@ -34,7 +35,7 @@ import { offerSchedule } from "./next-posts-offer";
 import { oftenFromPosts } from "./next-posts-plan";
 import { nextPlatform } from "./dms-path";
 import { engagementCheckoutHref } from "./engagement-plan-view";
-import { loadMorePlaces } from "./missed-view";
+import { loadMorePlaces } from "./missed-data";
 import { writeNextPosts, type NextPostsRunResult } from "./next-posts-run";
 import { scheduleSavedPosts } from "./next-posts-schedule";
 import { parseReadAnswers, wantTag } from "./quiet-path";
@@ -79,6 +80,10 @@ const WRITE_ERRORS: Record<Exclude<NextPostsRunResult, { ok: true }>["reason"], 
   failed: "Worker Bee couldn’t write them just now. Try again.",
 };
 
+/** The same without "more AI": the phone app sells nothing. */
+const AI_USED_UP_IN_APP =
+  "This month’s AI allowance is used up, so Worker Bee can’t write your posts. It’s back next month.";
+
 /**
  * The 3 posts: the saved ones when there are any (no new AI call); else Worker Bee writes them in
  * one call (under the AI cap) from the business facts, the tag and who they want to reach, and
@@ -116,7 +121,10 @@ export async function writeNextPostsAction(): Promise<NextPostsState> {
       maxLength: POST_TEXT_MAX,
     },
   );
-  if (!result.ok) return { ok: false, error: WRITE_ERRORS[result.reason] };
+  if (!result.ok) {
+    const capped = result.reason === "ai_cap_reached" && mobileContext();
+    return { ok: false, error: capped ? AI_USED_UP_IN_APP : WRITE_ERRORS[result.reason] };
+  }
   const plan = await planForTenant(db, tenant.id, {
     timeZone,
     often,
@@ -171,7 +179,12 @@ export async function startFreeMonthCheckout(): Promise<void> {
   let connect: string | null = null;
   if (tenant) {
     const places = await loadMorePlaces(getServiceClient(), tenant.id).catch(() => null);
-    connect = places ? nextPlatform(places.connected, places.more.map((m) => m.platform)) : null;
+    connect = places
+      ? nextPlatform(
+          places.connected,
+          places.more.map((m) => m.platform),
+        )
+      : null;
   }
   redirect(engagementCheckoutHref(connect));
 }
@@ -205,7 +218,14 @@ export async function scheduleNextPostsNow(): Promise<{ error?: string }> {
     { db: getServiceClient(), social: getSocialProvider },
     { tenantId: tenant.id, organizationId: tenant.organizationId, actor: tenant.userId },
   );
-  if (r.outcome === "not_paid") return { error: "Start your free month to schedule them." };
+  if (r.outcome === "not_paid") {
+    // The phone app sells nothing.
+    return {
+      error: mobileContext()
+        ? "These can't be scheduled. Post them one at a time."
+        : "Start your free month to schedule them.",
+    };
+  }
   if (r.outcome === "no_account") {
     return { error: "These need a photo or video each. Add one, then post them one at a time." };
   }
@@ -213,22 +233,6 @@ export async function scheduleNextPostsNow(): Promise<{ error?: string }> {
 }
 
 // --- 6b: a saved post, by hand ---------------------------------------------------------------------------
-
-const mediaSchema = z.object({
-  url: z.string().max(2000),
-  type: z.enum(["image", "video"]),
-  seconds: z.number().nonnegative().max(36_000).nullish(),
-  width: z.number().int().positive().max(20_000).nullish(),
-  height: z.number().int().positive().max(20_000).nullish(),
-});
-
-const postSchema = z.object({
-  id: z.string().uuid(),
-  text: z.string().trim().min(1).max(POST_TEXT_MAX),
-  media: mediaSchema.nullable(),
-  /** TikTok: the owner ticked "I've checked this post and agree to publish it to TikTok". */
-  consent: z.boolean().optional(),
-});
 
 export type SavedPostNowState =
   | { ok: true; post: LivePost }
@@ -244,7 +248,7 @@ const TRY_AGAIN = "The post couldn’t go out. Try again.";
  * given back when it clearly didn't go out. Nothing else becomes free.
  */
 export async function postSavedPost(input: unknown): Promise<SavedPostNowState> {
-  const parsed = postSchema.safeParse(input);
+  const parsed = savedPostSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Write the post first." };
   const tenant = await tenantFor("posts.write");
   if (!tenant) return { ok: false, error: NOT_ALLOWED };
@@ -369,7 +373,7 @@ export async function postSavedPost(input: unknown): Promise<SavedPostNowState> 
 
 /** The live step asks now and then: the saved post's status and its link once known. */
 export async function savedPostStatus(input: unknown): Promise<{ post: LivePost | null }> {
-  const parsed = z.object({ id: z.string().uuid() }).safeParse(input);
+  const parsed = savedPostIdSchema.safeParse(input);
   const tenant = parsed.success ? await tenantFor("posts.write") : null;
   if (!tenant || !parsed.success) return { post: null };
   const db = getServiceClient();

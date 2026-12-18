@@ -21,7 +21,13 @@ import type { Json } from "@/lib/supabase/database.types";
 import { fixLiveText, movePost, updateScheduledPost, type UpdatePostResult } from "./edit";
 import { liveEditOutcome } from "./live-edit";
 import type { StoredMedia } from "./publish";
-import { isUploadedVideoUrl, isVideoType, videoFilename, videoProblem } from "./video";
+import {
+  isUploadedVideoUrl,
+  isVideoType,
+  videoFilename,
+  videoMetaSchema,
+  videoProblem,
+} from "./video";
 import { driveKind, isUploadedImageUrl, ONEDRIVE_VIDEO_MAX_BYTES, postableItems } from "./onedrive";
 import { parsePostOptions, postOptionsRow, withoutMedia, type PostOptions } from "./post-options";
 import { parsePostWord, POST_WORD_PLATFORMS } from "@/features/automations";
@@ -880,11 +886,6 @@ export async function retryPost(
   revalidatePath("/posts");
   return result.ok ? {} : { error: result.error };
 }
-
-const videoMetaSchema = z.object({
-  type: z.string(),
-  size: z.number().int().nonnegative(),
-});
 
 /**
  * T63: an upload link for one video. The browser PUTs the file straight to Zernio's storage

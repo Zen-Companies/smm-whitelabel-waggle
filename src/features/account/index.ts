@@ -1,4 +1,5 @@
 export { AccountSection } from "./account-view";
+export { savePhoneAfterSignup } from "./actions";
 // Mobile number at sign-up (board "Mobile number and SMS consent", approved 2 Dec).
 export {
   hasBusiness,

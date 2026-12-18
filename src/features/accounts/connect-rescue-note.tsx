@@ -7,7 +7,12 @@ import { Button } from "@/components/ui/button";
 import { StateMark } from "@/components/app/state-mark";
 import { SwitchStepsBody } from "@/features/auth";
 import { checkFinishedElsewhere, sendFinishLink } from "./connect-finish-actions";
-import { finishSentText, FINISH_LINK_TTL_MS, type FinishPlatform } from "./connect-finish";
+import {
+  finishErrorText,
+  finishSentText,
+  FINISH_LINK_TTL_MS,
+  type FinishPlatform,
+} from "./connect-finish";
 import { unfinishedNoteContent } from "./connect-unfinished";
 import { WhatHappenedChips } from "./connect-what-happened";
 
@@ -45,12 +50,6 @@ const LOOK_EVERY_MS = 6_000;
 
 type Sent = { email: string };
 export type Done = { onComputer: boolean };
-
-export function errorText(error: "limit" | "failed"): string {
-  return error === "limit"
-    ? "That's a few links in an hour. Try again later."
-    : "Couldn't send it. Please try again.";
-}
 
 /** After sending: looks every few seconds (only while the page is visible) for 30 minutes. */
 export function useFinishedElsewhere(
@@ -145,7 +144,7 @@ export function PhoneUnfinishedNote({
         <p className="text-ink-2">{words.body}</p>
         {error && (
           <p role="alert" className="text-danger">
-            {errorText(error)}
+            {finishErrorText(error)}
           </p>
         )}
         <div>
@@ -215,7 +214,7 @@ export function PhoneUnfinishedNote({
       </div>
       {error && (
         <p role="alert" className="text-danger">
-          {errorText(error)}
+          {finishErrorText(error)}
         </p>
       )}
       <div className="border-honey-border/60 flex flex-col gap-2 border-t pt-3">

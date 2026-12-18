@@ -1,7 +1,9 @@
 import { notFound, permanentRedirect, redirect } from "next/navigation";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { mobileContext } from "@/lib/mobile/context";
+import { BrandUnavailable, mobileContext } from "@/lib/mobile/context";
+import { getCurrentUser } from "@/lib/supabase/server";
+import { viewerTimeZone } from "@/lib/time/viewer-zone";
 import { action } from "./action";
 
 // The endpoint's rules, with made-up actions and a stand-in for Supabase Auth. The real route with
@@ -13,8 +15,8 @@ const stubs = vi.hoisted(() => ({
   capture: vi.fn(),
 }));
 vi.mock("./registry", () => ({ registry: stubs.entries }));
-vi.mock("@/lib/supabase/server", () => ({
-  createServerSupabase: async () => ({ auth: { getUser: stubs.getUser } }),
+vi.mock("@supabase/supabase-js", () => ({
+  createClient: () => ({ auth: { getUser: stubs.getUser } }),
 }));
 vi.mock("@/features/tenants", () => ({ openBrandIds: stubs.openIds }));
 vi.mock("@sentry/nextjs", () => ({ captureException: stubs.capture }));
@@ -52,6 +54,8 @@ const code = async (response: Promise<Response>) => {
 
 beforeEach(() => {
   vi.stubEnv("APP_URL", "https://app.gowaggle.ai");
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "anon");
   vi.resetAllMocks();
   stubs.getUser.mockResolvedValue({ data: { user: { id: "user-1" } }, error: null });
   Object.assign(stubs.entries, {
@@ -96,6 +100,12 @@ describe("who may call", () => {
     expect(run).not.toHaveBeenCalled();
   });
 
+  it("the login is checked once, however often the action asks who it is", async () => {
+    run.mockImplementation(async () => [(await getCurrentUser()).id, (await getCurrentUser()).id]);
+    expect((await answer(ask("test.run"))).body.data).toEqual(["user-1", "user-1"]);
+    expect(stubs.getUser).toHaveBeenCalledTimes(1);
+  });
+
   it("an AI assistant's token (client_id) → 403, whatever the action or input", async () => {
     for (const client_id of ["assistant", "", null]) {
       const token = jwt({ sub: "user-1", client_id });
@@ -136,9 +146,82 @@ describe("the input", () => {
     stubs.openIds.mockResolvedValue({ orgId: "org-1", brandId: "brand-1" });
     const headers = { "x-waggle-org": "org-1", "x-waggle-brand": "brand-1" };
     await ask("test.run", { body: '{"n":2,"extra":1}', headers });
-    expect(seen).toEqual([{ n: 2 }, { token: TOKEN, orgId: "org-1", brandId: "brand-1" }]);
+    const user = { id: "user-1" };
+    const ids = { orgId: "org-1", brandId: "brand-1" };
+    expect(seen).toEqual([{ n: 2 }, { token: TOKEN, user, ...ids }]);
     await ask("test.run", { body: "" });
-    expect(seen).toEqual([{}, { token: TOKEN }]);
+    expect(seen).toEqual([{}, { token: TOKEN, user }]);
+  });
+
+  it("runs on the phone's clock", async () => {
+    run.mockImplementation(() => viewerTimeZone());
+    const zone = async (headers: Record<string, string>) =>
+      (await answer(ask("test.run", { headers }))).body.data;
+    expect(await zone({ "x-waggle-time-zone": "Asia/Manila" })).toBe("Asia/Manila");
+    expect(await zone({ "x-waggle-time-zone": "Nowhere/Land" })).toBe("UTC");
+    expect(await zone({})).toBe("UTC");
+  });
+});
+
+describe("the size of the input", () => {
+  const MB = 1024 * 1024;
+  /** A body sent in pieces, so it has no Content-Length. */
+  const stream = (pull: (c: ReadableStreamDefaultController) => void, cancel = vi.fn()) =>
+    answerMobile(
+      "test.run",
+      new Request("https://app.gowaggle.ai/api/mobile/v1/test.run", {
+        method: "POST",
+        headers: { authorization: `Bearer ${TOKEN}` },
+        body: new ReadableStream({ pull, cancel }),
+        duplex: "half",
+      } as RequestInit),
+    );
+
+  it("up to 1 MB is read, one byte more → 400, not run", async () => {
+    const body = (size: number) => `{}${" ".repeat(size - 2)}`;
+    expect((await answer(ask("test.run", { body: body(MB) }))).status).toBe(200);
+    run.mockClear();
+    expect(await code(ask("test.run", { body: body(MB + 1) }))).toEqual([400, "bad_input"]);
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("a body that says it is small, or says nothing, stops being read at 1 MB", async () => {
+    const body = `{}${" ".repeat(2 * MB)}`;
+    expect(await code(ask("test.run", { body, headers: { "content-length": "2" } }))).toEqual([
+      400,
+      "bad_input",
+    ]);
+    const cancel = vi.fn();
+    let pieces = 0;
+    const long = stream((c) => {
+      if (pieces++ < 40) c.enqueue(new Uint8Array(MB / 4).fill(32));
+      else c.close();
+    }, cancel);
+    expect(await code(long)).toEqual([400, "bad_input"]);
+    expect(cancel).toHaveBeenCalled();
+    expect(pieces).toBeLessThan(10);
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("letters split between two pieces stay whole", async () => {
+    run.mockImplementation(async (input) => input);
+    Object.assign(stubs.entries, {
+      "test.run": action({ input: z.object({ name: z.string() }), run }),
+    });
+    const pieces = [...new TextEncoder().encode('{"name":"Café"}')].map((b) => Uint8Array.of(b));
+    const sent = stream((c) => {
+      const piece = pieces.shift();
+      if (piece) c.enqueue(piece);
+      else c.close();
+    });
+    expect((await answer(sent)).body).toEqual({ ok: true, data: { name: "Café" } });
+  });
+
+  it("a phone that goes away while sending is not a crash", async () => {
+    const dropped = stream((c) => c.error(new DOMException("aborted", "AbortError")));
+    expect(await code(dropped)).toEqual([400, "bad_input"]);
+    expect(run).not.toHaveBeenCalled();
+    expect(stubs.capture).not.toHaveBeenCalled();
   });
 });
 
@@ -171,6 +254,15 @@ describe("the organization and brand the app has open", () => {
     expect(stubs.openIds).not.toHaveBeenCalled();
   });
 
+  it("gone when the check or the action looks → 403, and not a crash", async () => {
+    stubs.openIds.mockRejectedValue(new BrandUnavailable());
+    expect(await code(ask("test.run", { headers: brand }))).toEqual([403, "brand_unavailable"]);
+    expect(run).not.toHaveBeenCalled();
+    run.mockRejectedValue(new BrandUnavailable());
+    expect(await code(ask("test.any", { headers: brand }))).toEqual([403, "brand_unavailable"]);
+    expect(stubs.capture).not.toHaveBeenCalled();
+  });
+
   it("a lookup that redirects: to sign in → 401, anywhere else → 403, never run", async () => {
     stubs.openIds.mockImplementation(async () => redirect("/login"));
     expect(await code(ask("test.run", { headers: brand }))).toEqual([401, "unauthenticated"]);
@@ -194,11 +286,47 @@ describe("the action's answer", () => {
   });
 
   it("its own { error } → 422 with its words", async () => {
-    run.mockResolvedValue({ error: "Add their name.", field: "name" });
+    run.mockResolvedValue({ error: "Add their name." });
     expect(await answer(ask("test.run"))).toEqual({
       status: 422,
       body: { ok: false, error: { code: "action_error", message: "Add their name." } },
     });
+  });
+
+  it("and the field it is about, when it says one", async () => {
+    const error = { code: "action_error", message: "Add their name." };
+    run.mockResolvedValue({ error: "Add their name.", field: "name", saved: "secret" });
+    expect((await answer(ask("test.run"))).body).toEqual({
+      ok: false,
+      error: { ...error, field: "name" },
+    });
+    for (const field of ["", 3, null, { x: 1 }]) {
+      run.mockResolvedValue({ error: "Add their name.", field });
+      expect((await answer(ask("test.run"))).body).toEqual({ ok: false, error });
+    }
+  });
+
+  it("and only the named extras a screen needs with the words, each of its own type", async () => {
+    const error = { code: "action_error", message: "Confirm each price first." };
+    const said = async (extras: object) => {
+      run.mockResolvedValue({ ok: false, error: "Confirm each price first.", ...extras });
+      const { status, body } = await answer(ask("test.run"));
+      expect([status, body.ok]).toEqual([422, false]);
+      return body.error;
+    };
+    expect(await said({ own: true })).toEqual({ ...error, own: true });
+    expect(await said({ unticked: ["a", "b"] })).toEqual({ ...error, unticked: ["a", "b"] });
+    // Some went out before it failed: 0 says none did.
+    expect(await said({ sent: 50, skipped: 2 })).toEqual({ ...error, sent: 50 });
+    expect(await said({ sent: 0 })).toEqual({ ...error, sent: 0 });
+    for (const wrong of [
+      { own: "yes", unticked: "a", sent: "50" },
+      { own: false, unticked: [1], sent: -1 },
+      { own: null, unticked: [], sent: 1.5 },
+      { plan: true, gone: true, tenantId: "t", email: "a@b.c" },
+    ]) {
+      expect(await said(wrong)).toEqual(error);
+    }
   });
 
   it.each([

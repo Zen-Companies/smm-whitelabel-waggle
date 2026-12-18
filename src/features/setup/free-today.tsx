@@ -22,7 +22,7 @@ import {
   shortAge,
   welcomeBack,
 } from "./free-today-words";
-import { loadMorePlaces } from "./missed-view";
+import { loadMorePlaces } from "./missed-data";
 import { PRIMARY } from "./setup-frame";
 
 // Combined onboarding, part 4 (decision 2, approved 5 Dec; QUIET_PATH_ENABLED): a Free owner's

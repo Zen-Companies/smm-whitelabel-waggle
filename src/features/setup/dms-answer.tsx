@@ -81,18 +81,7 @@ type Screen =
     }
   | { at: "done"; sent: { item: QueueItem; body: string }[] };
 
-export function DmsAnswer({
-  queue,
-  platform,
-  onFree,
-  undoMs,
-  facts: initialFacts,
-  limitNote,
-  next,
-  others,
-  from = "dms",
-  firstPostLive = false,
-}: {
+export interface DmsAnswerProps {
   queue: QueueItem[];
   /** The name of the platform connected first ("Facebook"). */
   platform: string;
@@ -112,7 +101,20 @@ export function DmsAnswer({
   from?: "dms" | "engagement";
   /** Lane 3: the first post is live (B3's checklist). */
   firstPostLive?: boolean;
-}) {
+}
+
+export function DmsAnswer({
+  queue,
+  platform,
+  onFree,
+  undoMs,
+  facts: initialFacts,
+  limitNote,
+  next,
+  others,
+  from = "dms",
+  firstPostLive = false,
+}: DmsAnswerProps) {
   const lane3 = from === "engagement";
   const [cards, setCards] = useState<Record<string, CardState>>(() =>
     Object.fromEntries(

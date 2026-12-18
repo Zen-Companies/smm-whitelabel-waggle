@@ -308,6 +308,14 @@ export const suggestionPickSchema = z.object({
 });
 export type SuggestionPick = z.infer<typeof suggestionPickSchema>;
 
+/** The owner's answer to them (decideSuggestionsAction). */
+export const suggestionsDecisionSchema = z.object({
+  decision: z.enum(["on", "not_now"]),
+  /** The Zernio account the read was of (re-checked as this brand's own). */
+  accountId: z.string().min(1).max(100),
+  picks: z.array(suggestionPickSchema).max(3),
+});
+
 /** The keyword each comment kind listens for (round 3: per business type). */
 export const SUGGESTION_WORD: Record<Exclude<SuggestionKind, "story_thanks">, string> = {
   menu: ONE_ANSWER.menu.word,

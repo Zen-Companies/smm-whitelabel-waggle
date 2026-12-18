@@ -2,42 +2,18 @@ import { Check } from "lucide-react";
 import { cn } from "cn";
 import { PlatformMark } from "@/components/app/platform-mark";
 import { connectAccount } from "@/features/accounts";
-import {
-  accountAllowance,
-  activeAccountsInOrg,
-  chargeDay,
-  firstChargeAt,
-  loadBilling,
-  loadOrgPlan,
-  TRIAL,
-} from "@/features/billing";
 import { InAppGuard } from "@/features/auth";
-import { can } from "@/features/orgs";
-import { getCurrentTenant, recordInAppSwitch } from "@/features/tenants";
-import { isPlatformId, platformLabel } from "@/lib/social/platforms";
-import { connectHint } from "@/lib/social/connect-hints";
-import { getServiceClient } from "@/lib/supabase/service";
-import { viewerTimeZone } from "@/lib/time/viewer-zone";
-import { CONNECTED_PATH, nextPlatform, roomLine } from "./dms-path";
+import { recordInAppSwitch } from "@/features/tenants";
+import { platformLabel } from "@/lib/social/platforms";
+import { CONNECTED_PATH, roomLine } from "./dms-path";
 import { ExitLink } from "./exit-link";
-import { loadMorePlaces } from "./missed-view";
+import { loadNextAccount } from "./next-account-data";
 import { PRIMARY, QUIET } from "./setup-frame";
 
 // Combined onboarding, part 2 (approved 5 Dec): Walter's 9b, where the free month's checkout from
 // the DMs path returns (the card check first, as for every free month). "Your free month has
 // started", then Connect your next account: the platform picked before paying (?connect=) is the
 // suggested one; each Connect opens the platform's sign-in and comes back to the waggle dance (10).
-
-
-/** Used where a platform has no connect hint (connect-hints.ts says what's needed first). */
-const SUBLINE: Record<string, string> = {
-  instagram: "Business or creator account",
-  facebook: "Your Facebook Page",
-  googlebusiness: "Reviews",
-  tiktok: "Business account comments",
-  youtube: "Comments on your videos",
-  linkedin: "Your company page",
-};
 
 function ConnectForm({
   platform,
@@ -72,41 +48,24 @@ export async function NextAccountView({
    */
   posts?: React.ReactNode;
 }) {
-  const tenant = await getCurrentTenant();
-  const db = getServiceClient();
-  const now = new Date();
-  const [places, plan, bill, inUse, zone] = await Promise.all([
-    loadMorePlaces(db, tenant.id),
-    loadOrgPlan(db, tenant.organizationId, now),
-    loadBilling(db, tenant.organizationId),
-    activeAccountsInOrg(db, tenant.organizationId),
-    viewerTimeZone(),
-  ]);
-  const available = places.more.map((m) => m.platform);
-  const suggested =
-    connect && isPlatformId(connect) && available.includes(connect)
-      ? connect
-      : nextPlatform(places.connected, available);
-  const rows = [
-    ...(suggested ? [suggested] : []),
-    ...available.filter((p) => p !== suggested),
-  ].slice(0, 3);
-  const paid = !!plan && plan.plan !== "free";
-  const planName = paid ? plan.details.name : "Solo";
-  const room = paid ? accountAllowance(plan.details, plan.extraAccounts) - inUse : 0;
-  // The webhook may land after the return: the first charge from the free month's length.
-  const firstCharge = chargeDay(
-    bill?.trial_ends_at ?? firstChargeAt({ start: now, freeDays: TRIAL.days }),
-    zone,
-  );
-  const connected = places.connected ? platformLabel(places.connected) : null;
-  const canConnect = can(tenant.role, "brand.settings");
+  const {
+    businessName,
+    suggested,
+    places,
+    paid,
+    planName,
+    freeMonth,
+    room,
+    firstCharge,
+    connected,
+    canConnect,
+  } = await loadNextAccount(connect);
   return (
     <div className="mx-auto flex w-full max-w-[520px] flex-1 flex-col gap-4">
       {paid && (
         <span className="bg-honey-tint text-honey-text self-end rounded-full px-3 py-1 text-[12.5px] font-bold">
           {planName}
-          {plan.freeMonth ? " · free month" : ""}
+          {freeMonth ? " · free month" : ""}
         </span>
       )}
       {(fromCheckout || paid) && (
@@ -142,7 +101,7 @@ export async function NextAccountView({
           ) : (
             <>
               Waggle reads each one&apos;s last 30 days
-              {connected ? `, like it did for ${connected}` : ""}.
+              {connected ? `, like it did for ${connected.label}` : ""}.
             </>
           )}
         </p>
@@ -150,9 +109,9 @@ export async function NextAccountView({
       {/* Any app's browser (phone rescue, 9 Dec): the same warning as setup's first Connect and
           Settings, before a Connect that would fail inside it. */}
       {canConnect && <InAppGuard where="connect" record={recordInAppSwitch} />}
-      {canConnect && rows.length > 0 && (
+      {canConnect && places.length > 0 && (
         <ul className="flex flex-col gap-2.5">
-          {rows.map((p) => {
+          {places.map(({ platform: p, label, needs }) => {
             const on = p === suggested;
             return (
               <li
@@ -164,12 +123,8 @@ export async function NextAccountView({
               >
                 <PlatformMark platform={p} size={32} />
                 <span className="flex min-w-0 flex-1 flex-col">
-                  <b className="text-[15px] font-semibold">{platformLabel(p)}</b>
-                  {(connectHint(p)?.needs ?? SUBLINE[p]) && (
-                    <span className="text-ink-2 text-[13px]">
-                      {connectHint(p)?.needs ?? SUBLINE[p]}
-                    </span>
-                  )}
+                  <b className="text-[15px] font-semibold">{label}</b>
+                  {needs && <span className="text-ink-2 text-[13px]">{needs}</span>}
                 </span>
                 <ConnectForm
                   platform={p}
@@ -187,11 +142,11 @@ export async function NextAccountView({
           })}
         </ul>
       )}
-      {places.connected && (
+      {connected && (
         <p className="text-ink-2 inline-flex items-center gap-1.5 text-[13px]">
-          <PlatformMark platform={places.connected} size={18} />
-          {connected}
-          {tenant.name ? ` · ${tenant.name}` : ""} is connected
+          <PlatformMark platform={connected.platform} size={18} />
+          {connected.label}
+          {businessName ? ` · ${businessName}` : ""} is connected
         </p>
       )}
       <div className="border-line bg-page sticky bottom-0 z-10 -mx-4 mt-auto flex items-center justify-between gap-3 border-t px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))]">

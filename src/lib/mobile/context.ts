@@ -1,5 +1,6 @@
 import "server-only";
 import { AsyncLocalStorage } from "node:async_hooks";
+import type { User } from "@supabase/supabase-js";
 
 /** Who a phone request runs as, and which organization and brand the app has open. */
 export interface MobileContext {
@@ -8,6 +9,18 @@ export interface MobileContext {
   /** Only a choice, like the cookies on the website: membership and RLS still decide. */
   orgId?: string;
   brandId?: string;
+  /** The phone's IANA time zone ("Asia/Manila"), as the browser's cookie. Unchecked. */
+  timeZone?: string;
+  /** The token's user once Supabase has checked it (getCurrentUser), for the rest of this request. */
+  user?: User;
+}
+
+/** The organization or brand the app named isn't open to this login: the endpoint answers 403. */
+export class BrandUnavailable extends Error {
+  constructor() {
+    super("the organization or brand the app has open isn't available to this login");
+    this.name = "BrandUnavailable";
+  }
 }
 
 const storage = new AsyncLocalStorage<MobileContext>();

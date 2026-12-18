@@ -40,6 +40,21 @@ export function pickOpenBrand<T extends { id: string; organization_id: string | 
 }
 
 /**
+ * The phone app's open brand: what pickOpenBrand opens, but null when the app named an
+ * organization or a brand and that one can't open. Never another one in its place.
+ */
+export function pickNamedBrand<T extends { id: string; organization_id: string | null }>(
+  brands: readonly T[],
+  memberOrgIds: readonly string[],
+  brandId: string | undefined,
+  orgId: string | undefined,
+): OpenBrand<T> | null {
+  if (orgId && !memberOrgIds.includes(orgId)) return null;
+  const open = pickOpenBrand(brands, memberOrgIds, brandId, orgId);
+  return brandId && open.brand?.id !== brandId ? null : open;
+}
+
+/**
  * Where to land after switching brand: the same place in the app ("/settings/team" stays,
  * "/posts/<id>" → "/posts"), because a page for one brand's item, post or entry doesn't exist in
  * the other. A sub-place is a plain word ("team", "business-info"); ids have digits. Anything
