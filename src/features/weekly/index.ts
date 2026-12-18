@@ -9,3 +9,5 @@ export { kickWeeklyCheck, MAX_WEEKLY_HOPS } from "./kick";
 export { loadWeekCard } from "./data";
 export type { WeekCardData, WeekProgress, WeekRunView } from "./data";
 export type { WeekSummary } from "./summary";
+export { checkNowAction, weeklyProgressAction } from "./actions";
+export type { CheckNowView } from "./actions";

@@ -40,6 +40,19 @@ export function inboxEmptyState(f: InboxEmptyFacts): InboxEmptyState | null {
   return f.tab === "answered" ? "no-replies" : "nothing-hidden";
 }
 
+/** Pure: an empty list's line when there's no bee (Answered by someone, Updates, Hidden). */
+export function emptyListLine(f: Pick<InboxEmptyFacts, "tab" | "updatesView" | "by">): string {
+  return f.updatesView
+    ? "No automated senders yet."
+    : f.tab === "ignored"
+      ? "Spam Waggle hid and messages that needed no reply show up here. Anything here can go back to For you."
+      : f.by === "auto"
+        ? "Nothing has gone out on its own yet."
+        : f.by !== "all"
+          ? "Nothing here yet."
+          : "Replies that went out show up here.";
+}
+
 /** Where "Connect an account" goes: setup's Connect step until setup is finished, then Settings. */
 export function connectTarget(setupDone: boolean): string {
   return setupDone ? settingsHref("accounts") : "/connect";

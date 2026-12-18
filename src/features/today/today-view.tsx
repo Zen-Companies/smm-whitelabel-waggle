@@ -1,5 +1,3 @@
-import { viewerTimeZone } from "@/lib/time/viewer-zone";
-
 import Link from "next/link";
 
 import { Suspense } from "react";
@@ -21,9 +19,6 @@ import {
   CHIP_TONE_CLASS,
   chipTone,
   decideDraft,
-  loadTodayActivity,
-  messageWords,
-  reasonChip,
   REPLY_MAX,
   sendAllReadyAction,
   SendingProgress,
@@ -31,59 +26,26 @@ import {
   UNDO_WINDOW_MS,
 } from "@/features/approvals";
 
-import {
-  CatchUpCardView,
-  CatchUpRow,
-  loadCatchUpView,
-  TopQuestionsNotice,
-} from "@/features/catch-up";
-
-import { can } from "@/features/orgs";
+import { CatchUpCardView, CatchUpRow, TopQuestionsNotice } from "@/features/catch-up";
 
 import { PostApprovals } from "@/features/publishing";
 
-import { areInLine, loadPriceTip, ReadyLine } from "@/features/setup";
-
-import { quietPathEnabled } from "@/lib/flags/quiet-path";
-
-import { getCurrentTenant } from "@/features/tenants";
+import { ReadyLine } from "@/features/setup";
 
 import { AutomationsWeek } from "@/features/automations";
 import { WeekCard } from "@/features/weekly";
 
 import { platformLabel } from "@/lib/social/platforms";
 
-import { createServerSupabase, getCurrentUser } from "@/lib/supabase/server";
-
-import { loadToday } from "./data";
-
 import { Greeting, LocalWhen, TodayDate } from "./greeting";
 
-import { ReadyList, type ReadyItem } from "./ready-list";
+import { SHOWN, type OnlyYouRow, type PhoneRow } from "./layout";
 
-import {
-  firstName,
-  joinNames,
-  leadsLine,
-  onlyYouLine,
-  shortAgo,
-  sinceYesterdayLine,
-} from "./today";
+import { loadTodayPage } from "./load";
 
-const SHOWN = 8;
+import { ReadyList } from "./ready-list";
 
-const KIND_WORD: Record<string, string> = {
-  dm: "DM",
-
-  comment: "comment",
-
-  review: "review",
-
-  call: "call",
-};
-
-const where = (platform: string, kind: string) =>
-  `${platformLabel(platform)} ${KIND_WORD[kind] ?? ""}`.trim();
+import { joinNames, leadsLine } from "./today";
 
 function Tile({
   href,
@@ -131,137 +93,24 @@ function Tile({
   );
 }
 
-/** Today, the home (T71, design "1 · Today"). */
+/** Today, the home (T71, design "1 · Today"). Laid out by todayLayout() (layout.ts). */
 
 export async function TodayView() {
-  const tenant = await getCurrentTenant();
+  const { tenant, data, activity, layout, catchUp, canSend } = await loadTodayPage();
 
-  const [supabase, user] = await Promise.all([createServerSupabase(), getCurrentUser()]);
+  const noAccounts = layout.state === "no-accounts";
 
-  const now = new Date();
-
-  const data = await loadToday(supabase, tenant.id, now);
-
-  const canSend = can(tenant.role, "replies.approve");
-
-  const chips = data.onlyYou.map((e) => reasonChip(e));
-
-  const name = firstName(user.user_metadata?.full_name);
-
-  const onlyYouRows: OnlyYouRow[] = data.onlyYou.slice(0, SHOWN).map((e, i) => ({
-    itemId: e.itemId,
-    platform: e.platform,
-    name: e.authorName ?? "Someone",
-    chip: chips[i],
-    text: e.text.trim() ? `"${e.text}"` : messageWords(e.text, e.attachments ?? []),
-    ago: shortAgo(e.receivedAt, now),
-  }));
-
-  const ready: ReadyItem[] = data.ready.slice(0, SHOWN).flatMap((e) =>
-    e.draft
-      ? [
-          {
-            itemId: e.itemId,
-
-            draftId: e.draft.id,
-
-            name: e.authorName ?? "Someone",
-
-            platform: e.platform,
-
-            where: where(e.platform, e.kind),
-
-            ago: shortAgo(e.receivedAt, now),
-
-            text: e.text,
-
-            media: messageWords(e.text, e.attachments ?? []),
-
-            reply: e.draft.editedBody ?? e.draft.body,
-
-            source: e.draft.facts[0] ?? null,
-          },
-        ]
-      : [],
-  );
-
-  const noAccounts = data.accounts.length === 0;
+  const quiet = layout.state === "quiet";
 
   const nothingWaiting = data.ready.length === 0 && data.onlyYou.length === 0;
 
-  const quietWeek = data.week.answered === 0 && data.week.leads === 0 && data.week.spamHidden === 0;
+  const { walter, name, watching, phoneRows, priceTip, postsThisWeek } = layout;
 
-  const activity =
-    nothingWaiting && !noAccounts
-      ? await loadTodayActivity(supabase, tenant.id, new Date(), 5, await viewerTimeZone())
-      : [];
+  const onlyYouRows = layout.onlyYou.rows;
 
-  // Connected, but nothing has happened yet (approved 16 Nov, state A2): no tiles of zeros.
-
-  const quiet =
-    !noAccounts &&
-    nothingWaiting &&
-    activity.length === 0 &&
-    data.answeredOnItsOwn === 0 &&
-    data.newLeads.length === 0 &&
-    quietWeek;
-
-  const watching = [
-    ...new Set(data.accounts.filter((a) => a.working).map((a) => platformLabel(a.platform))),
-  ];
-
-  // Combined onboarding, part 2 (approved 5 Dec): Walter's Today for the content area (the tab bar
-  // and app shell are part 4). His three tiles, the top reply with Approve and send, and the
-  // prices tip when people asked about price and Waggle doesn't know them.
-  const walter = quietPathEnabled() && !noAccounts;
-
-  const [postsThisWeek, priceTip] = walter
-    ? await Promise.all([
-        countPostsThisWeek(supabase, tenant.id, now),
-        loadPriceTip(tenant.id, now),
-      ])
-    : [0, null];
-
-  const areIn = walter ? areInLine(watching) : null;
-
-  // First connect's catch-up (19/20 Nov), loaded once: a card on a computer; on a phone the
-  // first-connect one is the first row of the grouped list (HIG part 2, approved 8 Dec).
-  const catchUp = noAccounts ? null : await loadCatchUpView();
+  // On a phone the first-connect catch-up is the first row of the grouped list (HIG part 2,
+  // approved 8 Dec); a card on a computer.
   const catchUpRow = catchUp?.kind === "progress" ? catchUp : null;
-
-  // HIG part 2 (approved 8 Dec, "Today as one grouped list"): on a phone the tiles are rows of
-  // one grouped panel (hairlines, count, ›). The computer keeps the tiles.
-  const phoneRows: PhoneRow[] = walter
-    ? [
-        { href: "/inbox", title: "New messages", count: data.ready.length + data.onlyYou.length },
-        { href: "#ready", title: "Drafts to approve", count: data.ready.length, strong: true },
-        { href: "/posts", title: "Posts this week", count: postsThisWeek },
-      ]
-    : quiet
-      ? []
-      : [
-          {
-            href: "/contacts/leads",
-            title: "New leads",
-            line: leadsLine(data.newLeads),
-            count: data.newLeads.length,
-          },
-          {
-            href: "#ready",
-            title: "Ready to send",
-            line: data.ready.length
-              ? "Replies Waggle wrote from your answers. Read, tap Send, done."
-              : "Nothing waiting. Waggle sent what it could.",
-            count: data.ready.length,
-            strong: data.ready.length > 0,
-          },
-          {
-            href: "#only-you",
-            title: "Only you can answer",
-            line: onlyYouLine(chips),
-            count: data.onlyYou.length,
-          },
-        ];
 
   return (
     <main className="mx-auto flex w-full max-w-[1320px] flex-col gap-7 px-4 py-6 md:px-6 md:py-9">
@@ -275,15 +124,7 @@ export async function TodayView() {
             <Greeting name={name} />
           </h1>
 
-          {!noAccounts && (
-            <p className="text-ink-2 mt-2 text-base">
-              {areIn
-                ? areIn
-                : quiet
-                  ? "Waggle is ready. Nothing has come in yet."
-                  : sinceYesterdayLine(data.answeredOnItsOwn, data.newLeads.length)}
-            </p>
-          )}
+          {!noAccounts && <p className="text-ink-2 mt-2 text-base">{layout.line}</p>}
         </div>
 
         {!noAccounts && !quiet && (
@@ -435,7 +276,7 @@ export async function TodayView() {
 
                 count={data.onlyYou.length}
 
-                line={onlyYouLine(chips)}
+                line={layout.onlyYou.line}
               />
             </div>
           )}
@@ -490,13 +331,13 @@ export async function TodayView() {
                 <CaughtUpCard activity={activity} />
               ) : (
                 <>
-                  {ready.length > 0 && (
+                  {layout.ready.items.length > 0 && (
                     <ReadyList
-                      items={walter ? ready.slice(0, 1) : ready}
+                      items={layout.ready.items}
 
-                      more={Math.max(0, data.ready.length - (walter ? 1 : ready.length))}
+                      more={layout.ready.more}
 
-                      sendLabel={walter ? "Approve and send" : "Send"}
+                      sendLabel={layout.ready.sendLabel}
 
                       decide={decideDraft}
 
@@ -570,11 +411,7 @@ export async function TodayView() {
 
                 title="Teach Waggle"
 
-                text={
-                  data.gaps.length
-                    ? `${data.gaps.length} ${data.gaps.length === 1 ? "question" : "questions"} to answer, in Your week.`
-                    : "Your answers cover what people ask."
-                }
+                text={layout.teachLine}
               />
 
               <section className="card p-6" aria-labelledby="accounts-title">
@@ -662,31 +499,6 @@ function WalterTile({
   );
 }
 
-/** Posts this week for Walter's tile: out in the last 7 days, or scheduled for the next 7. */
-
-async function countPostsThisWeek(
-  db: Awaited<ReturnType<typeof createServerSupabase>>,
-  tenantId: string,
-  now: Date,
-): Promise<number> {
-  const week = 7 * 86_400_000;
-  const [out, ahead] = await Promise.all([
-    db
-      .from("posts")
-      .select("id", { count: "exact", head: true })
-      .eq("tenant_id", tenantId)
-      .gte("published_at", new Date(now.getTime() - week).toISOString()),
-    db
-      .from("posts")
-      .select("id", { count: "exact", head: true })
-      .eq("tenant_id", tenantId)
-      .is("published_at", null)
-      .gte("scheduled_for", now.toISOString())
-      .lte("scheduled_for", new Date(now.getTime() + week).toISOString()),
-  ]);
-  return (out.count ?? 0) + (ahead.count ?? 0);
-}
-
 /** A side card with nothing to show: one line, so empty cards don't stretch the page. */
 
 function Line({ href, title, text }: { href: string; title: string; text: string }) {
@@ -706,15 +518,6 @@ function Line({ href, title, text }: { href: string; title: string; text: string
     </Link>
   );
 }
-
-type OnlyYouRow = {
-  itemId: string;
-  platform: string;
-  name: string;
-  chip: string;
-  text: string;
-  ago: string;
-};
 
 /**
  * "Only you can answer" rows (HIG part 2, 8 Dec): 56px+, ending in ›; the chip is honey for an
@@ -762,8 +565,6 @@ function OnlyYouRows({
     </ul>
   );
 }
-
-type PhoneRow = { href: string; title: string; count: number; line?: string; strong?: boolean };
 
 /**
  * Today on a phone (HIG part 2, approved 8 Dec): a small label above one rounded panel, hairlines

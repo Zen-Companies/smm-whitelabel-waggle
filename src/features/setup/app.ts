@@ -93,6 +93,8 @@ export {
 } from "./first-post-actions";
 export { loadFirstPost } from "./first-post-page-data";
 export { loadEngagementHome } from "./free-home";
+export { loadFreeToday, showsFreeToday } from "./free-today-data";
+export { followUpLine, followUpTitle, welcomeBack } from "./free-today-words";
 export { carryOnWithCommentsAction, checkMessagesAgainAction } from "./messages-access-actions";
 export { loadMissedAnswer, loadMissedReturn } from "./missed-data";
 export { loadNewPlatform } from "./new-platform-data";
