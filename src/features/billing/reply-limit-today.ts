@@ -1,6 +1,6 @@
 import "server-only";
 import { getServiceClient } from "@/lib/supabase/service";
-import { replyLimitNote } from "./reply-limit";
+import { replyLimitNote, replyLimitWarnWords } from "./reply-limit";
 import { loadReplyLimit, planLimitsOn } from "./usage";
 
 /**
@@ -15,5 +15,11 @@ export async function loadReplyLimitToday(orgId: string) {
   if (!status || status.limit.level !== "warn") return null;
   const note = replyLimitNote(status.limit, status.plan.plan);
   if (!note) return null;
-  return { note, limit: status.limit, free: status.plan.plan === "free" };
+  return {
+    note,
+    /** The note's words without any offer (no upgrade line on any plan): for the phone app. */
+    words: replyLimitWarnWords(status.limit),
+    limit: status.limit,
+    free: status.plan.plan === "free",
+  };
 }

@@ -257,6 +257,11 @@ describe("one message", () => {
       replyMax: expect.any(Number),
       undoMs: 8000,
     });
+    // What the item's screens show, not how it was sorted.
+    expect(body.data.item).not.toHaveProperty("classifierUsed");
+    expect(body.data.item).not.toHaveProperty("confidence");
+    expect(body.data.item.draft).toHaveProperty("needsHumanReason");
+    expect(body.data.item).toMatchObject({ status: "awaiting_approval", accountActive: true });
   });
 
   it("approve, then Undo within 8 seconds: back to waiting", async () => {

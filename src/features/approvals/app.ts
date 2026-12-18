@@ -28,6 +28,7 @@ import {
   todayLine,
   type AnsweredBy,
   type InboxConversation,
+  type InboxEntry,
   type InboxTab,
 } from "./inbox-data";
 import { connectTarget, emptyListLine, inboxEmptyState } from "./inbox-empty";
@@ -177,7 +178,7 @@ export async function loadInboxItem(itemId: string) {
   return {
     elsewhere: null,
     tab: tabForStatus(entry.status),
-    item: entry,
+    item: shownItem(entry),
     email: isEmailPlatform(entry.platform),
     card,
     /** Why it came to the owner (Only you can answer's chip), for a held message. */
@@ -211,6 +212,38 @@ export async function loadInboxItem(itemId: string) {
     /** The longest reply the website takes, and how long Undo stays after Send. */
     replyMax: REPLY_MAX,
     undoMs: UNDO_WINDOW_MS,
+  };
+}
+
+/**
+ * The message as the item's screens show it: everything the Inbox renders or chooses a card by.
+ * Not the sorting's own details (which classifier, how sure it was): nothing an owner is shown.
+ */
+function shownItem(e: InboxEntry & { status: string }) {
+  return {
+    itemId: e.itemId,
+    kind: e.kind,
+    platform: e.platform,
+    status: e.status,
+    authorName: e.authorName,
+    text: e.text,
+    receivedAt: e.receivedAt,
+    category: e.category,
+    /** The reply, and why it came to the owner (the held card says it). */
+    draft: e.draft,
+    attempts: e.attempts,
+    dmWindowClosesAt: e.dmWindowClosesAt,
+    subject: e.subject ?? null,
+    call: e.call ?? null,
+    dmRepliesLeft: e.dmRepliesLeft ?? null,
+    permalink: e.permalink,
+    hiddenOnPlatformAt: e.hiddenOnPlatformAt,
+    reviewRecommends: e.reviewRecommends,
+    reviewRating: e.reviewRating ?? null,
+    answeredOnPlatformAt: e.answeredOnPlatformAt ?? null,
+    attachments: e.attachments ?? [],
+    accountActive: e.accountActive ?? true,
+    ignoredPerson: e.ignoredPerson ?? false,
   };
 }
 

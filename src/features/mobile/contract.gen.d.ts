@@ -127,16 +127,14 @@ export type Contract = {
           email: boolean;
           groupKey: null | string;
           item: {
-            accountActive?: boolean;
-            answeredOnPlatformAt?: null | string;
-            attachments?: { originalType?: string; type: string }[];
+            accountActive: boolean;
+            answeredOnPlatformAt: null | string;
+            attachments: { originalType?: string; type: string }[];
             attempts: number;
             authorName: null | string;
-            call?: null | { durationSeconds: number; voicemail: boolean };
+            call: null | { durationSeconds: number; voicemail: boolean };
             category: null | string;
-            classifierUsed: null | string;
-            confidence: null | number;
-            dmRepliesLeft?: null | number;
+            dmRepliesLeft: null | number;
             dmWindowClosesAt: null | string;
             draft: null | {
               body: string;
@@ -151,16 +149,16 @@ export type Contract = {
               status: string;
             };
             hiddenOnPlatformAt: null | string;
-            ignoredPerson?: boolean;
+            ignoredPerson: boolean;
             itemId: string;
             kind: "call" | "comment" | "dm" | "review";
             permalink: null | string;
             platform: string;
             receivedAt: string;
-            reviewRating?: null | number;
+            reviewRating: null | number;
             reviewRecommends: boolean | null;
             status: string;
-            subject?: null | string;
+            subject: null | string;
             text: string;
           };
           newCount: number;

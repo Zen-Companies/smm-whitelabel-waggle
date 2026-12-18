@@ -25,7 +25,13 @@ import {
   countsAsAccount,
   UNCOUNTED_FILTER,
 } from "./plans";
-import { limitEmailDue, NEVER_DARK, replyLimit, replyLimitNote } from "./reply-limit";
+import {
+  limitEmailDue,
+  NEVER_DARK,
+  replyLimit,
+  replyLimitNote,
+  replyLimitWarnWords,
+} from "./reply-limit";
 
 describe("the first paid plan starts with its first month free (Pricing Bible, 24 Nov)", () => {
   it("only for an organization that never had a subscription or a trial", () => {
@@ -176,6 +182,16 @@ describe("the AI reply limit", () => {
     expect(replyLimitNote(replyLimit(750, 750, now), "business")!.offers).toEqual([
       "+200 replies for $15",
     ]);
+  });
+
+  it("the 80% note's own words, on any plan, never with an offer (the phone app's)", () => {
+    const words = { title: "You've used 80 of 100 replies.", body: "Resets on December 1." };
+    expect(replyLimitWarnWords(replyLimit(80, 100, now))).toEqual(words);
+    const free = replyLimitNote(replyLimit(80, 100, now), "free")!;
+    expect(free.title).toBe(words.title);
+    expect(free.body.startsWith(`${words.body} `)).toBe(true);
+    expect(replyLimitWarnWords(replyLimit(10, 100, now))).toBeNull();
+    expect(replyLimitWarnWords(replyLimit(100, 100, now))).toBeNull();
   });
 
   it("on Free, only ever offers Solo (no add-ons)", () => {

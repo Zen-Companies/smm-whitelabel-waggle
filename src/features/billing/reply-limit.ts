@@ -37,6 +37,18 @@ function day(d: Date): string {
 export const NEVER_DARK = "You never go dark. Waggle just stops writing for you until next month.";
 
 /**
+ * Pure: the 80% note's own words, without any offer: "You've used 40 of 50 replies." and
+ * "Resets on May 1." Null below 80% or once they're out.
+ */
+export function replyLimitWarnWords(limit: ReplyLimit): { title: string; body: string } | null {
+  if (limit.level !== "warn") return null;
+  return {
+    title: `You've used ${limit.used} of ${limit.allowance} replies.`,
+    body: `Resets on ${day(limit.resetsAt)}.`,
+  };
+}
+
+/**
  * Pure: the owner's note at 80% and 100% (the Bible's words), or null below 80%. `plan` picks
  * the offer: Free is only offered Solo (no add-ons, 19 Nov); Solo the top-up or Team; Team and
  * Business only the top-up.
@@ -46,12 +58,12 @@ export function replyLimitNote(
   plan: PlanId,
 ): { title: string; body: string; offers: string[] } | null {
   if (limit.level === "ok") return null;
-  const resets = `Resets on ${day(limit.resetsAt)}.`;
   const topUp = `+${EXTRAS.topUp.replies} replies for $${EXTRAS.topUp.usd}`;
-  if (limit.level === "warn") {
+  const warn = replyLimitWarnWords(limit);
+  if (warn) {
     return {
-      title: `You've used ${limit.used} of ${limit.allowance} replies.`,
-      body: plan === "free" ? `${resets} ${upgradeLine("replies")}` : resets,
+      title: warn.title,
+      body: plan === "free" ? `${warn.body} ${upgradeLine("replies")}` : warn.body,
       offers: [],
     };
   }

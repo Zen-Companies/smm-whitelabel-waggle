@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, inject, it, vi } from "vitest";
 import { POST } from "@/app/api/mobile/v1/[action]/route";
+import { loadPlans } from "@/features/billing";
 import { anonClient, serviceClient, uniqueEmail } from "./helpers";
 
 // The phone app's Today through the real endpoint, with real local logins: Supabase Auth, RLS and
@@ -45,8 +46,9 @@ const accounts = new Map<string, string>();
 /** Every answer the app got, to look for prices and plan links. */
 const answers: unknown[] = [];
 
-/** A price, a checkout, the plan page or an upgrade link. */
-const SELLS = /\$\s?\d|checkout|stripe|\/plan\b|\/connect-more|upgrade=|soloUsd|monthlyUsd/i;
+/** A price, a checkout, the plan page, an upgrade link, or a plan named to buy. */
+const SELLS =
+  /\$\s?\d|checkout|stripe|\/plan\b|\/connect-more|upgrade=|upgrade to|\bSolo\b|\bBusiness\b|Worker Bee|soloUsd|monthlyUsd/i;
 
 async function signUp(): Promise<Login> {
   const { data, error } = await anonClient().auth.signUp({
@@ -59,8 +61,8 @@ async function signUp(): Promise<Login> {
   return { id: data.user!.id, token: data.session!.access_token };
 }
 
-async function brand(name: string, connected: boolean): Promise<string> {
-  const { data, error } = await db.rpc("create_brand", { p_user_id: owner.id, p_name: name });
+async function brand(name: string, connected: boolean, login = owner): Promise<string> {
+  const { data, error } = await db.rpc("create_brand", { p_user_id: login.id, p_name: name });
   if (error) throw error;
   const tenantId = data[0].tenant_id as string;
   tenantIds.push(tenantId);
@@ -122,14 +124,14 @@ async function message(tenantId: string, status: string, author: string) {
   return { itemId: id, draftId: draft.id };
 }
 
-async function call(action: string, open: string, input: unknown = {}) {
+async function call(action: string, open: string, input: unknown = {}, login = owner) {
   const { data: org } = await db.from("tenants").select("organization_id").eq("id", open).single();
   const response = await POST(
     new Request(`http://localhost:3000/api/mobile/v1/${action}`, {
       method: "POST",
       headers: {
         "content-type": "application/json",
-        authorization: `Bearer ${owner.token}`,
+        authorization: `Bearer ${login.token}`,
         "x-waggle-brand": open,
         "x-waggle-org": org!.organization_id!,
         "x-waggle-time-zone": "Asia/Manila",
@@ -258,6 +260,31 @@ describe("Today", () => {
     expect(checked.body.data).toEqual({
       kind: "error",
       line: "Couldn't check right now. Try again soon.",
+    });
+  });
+
+  it("a Free business at 80% of its replies: the note's words, never the upgrade line", async () => {
+    // Another login, so these replies don't count on the other businesses' Today.
+    const free = await signUp();
+    const shop = await brand("Free Florist", true, free);
+    const allowance = (await loadPlans(db)).free.replies;
+    const used = Math.ceil(allowance * 0.8);
+    const { itemId } = await message(shop, "sent", "Maya R.");
+    const { error } = await db.from("drafts").insert(
+      Array.from({ length: used }, () => ({
+        tenant_id: shop,
+        item_id: itemId,
+        body: "Thanks!",
+        status: "sent",
+        owner_written: false,
+        sent_at: new Date().toISOString(),
+      })),
+    );
+    if (error) throw error;
+    const { body } = await call("today.loadToday", shop, {}, free);
+    expect(body.data.planNote).toEqual({
+      title: `You've used ${used} of ${allowance} replies.`,
+      body: expect.stringMatching(/^Resets on [A-Z][a-z]+ \d{1,2}\.$/),
     });
   });
 

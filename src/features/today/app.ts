@@ -56,7 +56,7 @@ export async function loadTodayForApp() {
       canConnect: idle.canConnect,
     },
     /** Replies running low: the words, without the way to a plan. */
-    planNote: plan && { title: plan.note.title, body: plan.note.body },
+    planNote: plan?.words ?? null,
     /** Viewers see the replies but can't send them, or check the week. */
     canSend,
     replyMax: REPLY_MAX,
