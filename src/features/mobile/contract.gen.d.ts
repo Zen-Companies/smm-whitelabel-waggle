@@ -181,7 +181,7 @@ export type Contract = {
           }[];
           undoMs: number;
         }
-      | { elsewhere: { brandId: string; brandName: string } };
+      | { elsewhere: { brandId: string; brandName: string; organizationId: null | string } };
   };
   "approvals.loadInboxList": {
     input: { by?: "all" | "approved" | "auto" | "wrote"; tab: "answered" | "for_you" | "ignored" };

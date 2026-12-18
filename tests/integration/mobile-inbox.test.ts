@@ -83,16 +83,24 @@ async function orgOf(tenantId: string): Promise<string> {
 /** A DM in a conversation of its own, with a draft waiting when it waits for approval. */
 async function message(
   tenantId: string,
-  over: { status?: string; text?: string; category?: string; author?: string } = {},
+  over: {
+    status?: string;
+    text?: string;
+    category?: string;
+    author?: string;
+    /** Another of the business's accounts, on another platform. */
+    account?: { id: string; platform: string };
+  } = {},
 ) {
   const sender = `ig_${randomUUID().slice(0, 8)}`;
+  const accountId = over.account?.id ?? accounts.get(tenantId)!;
   const { data: conversation, error: convError } = await db
     .from("conversations")
     .insert({
       tenant_id: tenantId,
-      social_account_id: accounts.get(tenantId)!,
+      social_account_id: accountId,
       zernio_conversation_id: `conv_${randomUUID()}`,
-      platform: "instagram",
+      platform: over.account?.platform ?? "instagram",
       participant_external_id: sender,
       participant_name: over.author ?? "Maya R.",
       last_customer_message_at: new Date().toISOString(),
@@ -105,7 +113,7 @@ async function message(
   const { error } = await db.from("inbound_items").insert({
     id,
     tenant_id: tenantId,
-    social_account_id: accounts.get(tenantId)!,
+    social_account_id: accountId,
     kind: "dm",
     sender_key: sender,
     zernio_message_id: `m_${id}`,
@@ -264,6 +272,25 @@ describe("one message", () => {
     expect(body.data.item).toMatchObject({ status: "awaiting_approval", accountActive: true });
   });
 
+  it("the longest reply is the one the website's cards take: the platform's limit when shorter", async () => {
+    const { data: x, error } = await db
+      .from("social_accounts")
+      .insert({
+        tenant_id: harbour,
+        zernio_account_id: `acc_${randomUUID().slice(0, 8)}`,
+        platform: "twitter",
+      })
+      .select("id")
+      .single();
+    if (error) throw error;
+    const onX = await message(harbour, { account: { id: x.id, platform: "twitter" } });
+    const onInstagram = await message(harbour);
+    const read = async (itemId: string) =>
+      (await call("approvals.loadInboxItem", owner, { itemId })).body.data.replyMax;
+    expect(await read(onX.id)).toBe(280);
+    expect(await read(onInstagram.id)).toBe(1000);
+  });
+
   it("approve, then Undo within 8 seconds: back to waiting", async () => {
     const { id, draftId } = await message(harbour);
     const approve = { intent: "approve", itemId: id, draftId };
@@ -336,7 +363,16 @@ describe("one message", () => {
     const { status, body } = await call("approvals.loadInboxItem", owner, { itemId: id });
     expect([status, body]).toEqual([
       200,
-      { ok: true, data: { elsewhere: { brandId: bloom, brandName: "Bloom Florist" } } },
+      {
+        ok: true,
+        data: {
+          elsewhere: {
+            organizationId: await orgOf(bloom),
+            brandId: bloom,
+            brandName: "Bloom Florist",
+          },
+        },
+      },
     ]);
     expect(JSON.stringify(body)).not.toContain("secret");
   });

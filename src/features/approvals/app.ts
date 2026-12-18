@@ -5,6 +5,7 @@ import { isEmailPlatform, personIgnoredAt } from "@/features/inbox";
 import { can } from "@/features/orgs";
 import { getCurrentTenant } from "@/features/tenants";
 import { loadTenantAiSpend } from "@/lib/llm/spend";
+import { inboxRules } from "@/lib/social/platforms";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import { viewerTimeZone } from "@/lib/time/viewer-zone";
@@ -209,8 +210,11 @@ export async function loadInboxItem(itemId: string) {
     groupKey: meta?.groupKey ?? null,
     /** Ignore a person (9 Dec): DMs and comments, by Owners and Admins. */
     person: personKind ? { ignoredAt, canIgnore: can(tenant.role, "brand.settings") } : null,
-    /** The longest reply the website takes, and how long Undo stays after Send. */
-    replyMax: REPLY_MAX,
+    /**
+     * The longest reply the website's own cards take (approval-card, held-card): the platform's
+     * limit when it's shorter. And how long Undo stays after Send.
+     */
+    replyMax: Math.min(REPLY_MAX, inboxRules(entry.platform).replyMax ?? REPLY_MAX),
     undoMs: UNDO_WINDOW_MS,
   };
 }
@@ -251,7 +255,7 @@ function shownItem(e: InboxEntry & { status: string }) {
 async function brandOf(
   supabase: Awaited<ReturnType<typeof createServerSupabase>>,
   itemId: string,
-): Promise<{ brandId: string; brandName: string }> {
+): Promise<{ organizationId: string | null; brandId: string; brandName: string }> {
   const { data: other } = await supabase
     .from("inbound_items")
     .select("tenant_id")
@@ -260,10 +264,15 @@ async function brandOf(
   if (!other) notFound();
   const { data: brand } = await supabase
     .from("tenants")
-    .select("name")
+    .select("name, organization_id")
     .eq("id", other.tenant_id)
     .maybeSingle();
-  return { brandId: other.tenant_id, brandName: brand?.name ?? "" };
+  return {
+    /** The organization to open first: a business opens inside its organization. */
+    organizationId: brand?.organization_id ?? null,
+    brandId: other.tenant_id,
+    brandName: brand?.name ?? "",
+  };
 }
 
 // The Inbox's and Today's own actions, with what each takes. Named one by one: autonomy, pause,
