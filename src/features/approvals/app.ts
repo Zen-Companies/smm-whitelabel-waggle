@@ -1,5 +1,6 @@
 import "server-only";
 import { notFound } from "next/navigation";
+import { loadInboxCountdownWords } from "@/features/billing";
 import { isEmailPlatform, personIgnoredAt } from "@/features/inbox";
 import { can } from "@/features/orgs";
 import { getCurrentTenant } from "@/features/tenants";
@@ -23,6 +24,7 @@ import {
   loadNextPost,
   loadTodayActivity,
   loadTodaySummary,
+  NEEDS_OWNER,
   todayLine,
   type AnsweredBy,
   type InboxConversation,
@@ -49,16 +51,26 @@ export async function loadInboxList(input: { tab: InboxTab; by?: AnsweredBy | "a
   const timeZone = await viewerTimeZone();
   const now = new Date();
   const filters = DEFAULT_FILTERS;
-  const [rows, counts, { data: accountRows }, { data: settings }, spend, today, nextPost] =
-    await Promise.all([
-      loadInboxConversations(supabase, tenant.id, { tab, filters, now, postIds: null }),
-      countInboxTabs(supabase, tenant.id, filters.customersOnly),
-      supabase.from("social_accounts").select("platform").eq("tenant_id", tenant.id),
-      supabase.from("tenants").select("replies_paused, setup_done_at").eq("id", tenant.id).single(),
-      loadTenantAiSpend(getServiceClient(), tenant.id, now),
-      loadTodaySummary(supabase, tenant.id, now, timeZone),
-      loadNextPost(supabase, tenant.id),
-    ]);
+  const [
+    rows,
+    counts,
+    { data: accountRows },
+    { data: settings },
+    spend,
+    today,
+    nextPost,
+    countdown,
+  ] = await Promise.all([
+    loadInboxConversations(supabase, tenant.id, { tab, filters, now, postIds: null }),
+    countInboxTabs(supabase, tenant.id, filters.customersOnly),
+    supabase.from("social_accounts").select("platform").eq("tenant_id", tenant.id),
+    supabase.from("tenants").select("replies_paused, setup_done_at").eq("id", tenant.id).single(),
+    loadTenantAiSpend(getServiceClient(), tenant.id, now),
+    loadTodaySummary(supabase, tenant.id, now, timeZone),
+    loadNextPost(supabase, tenant.id),
+    // For you's DM countdown, in words, without the way to a plan (Playbook round 2).
+    tab === "for_you" ? loadInboxCountdownWords(tenant.id, NEEDS_OWNER, timeZone) : null,
+  ]);
   const entries: InboxConversation[] =
     by === "all" ? rows : rows.filter((e) => answeredBy(e) === by);
   const byCounts = new Map<string, number>([["all", rows.length]]);
@@ -95,6 +107,9 @@ export async function loadInboxList(input: { tab: InboxTab; by?: AnsweredBy | "a
     /** "Replies are paused. Nothing is sent until you turn them back on in Teach Waggle." */
     paused: !!settings?.replies_paused,
     allowance: allowanceNotice(spend),
+    /** For you: "2 DMs close today · 3 h left on the first", red under an hour. Ask again at
+     * `refreshAt`, when its words change. */
+    countdown,
     /** The bee where the list would be; null when the list has rows or its own line. */
     empty,
     emptyLine:

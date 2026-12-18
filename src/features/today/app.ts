@@ -2,6 +2,7 @@ import "server-only";
 import { REPLY_MAX, UNDO_WINDOW_MS } from "@/features/approvals";
 import { loadReplyLimitToday } from "@/features/billing";
 import { loadIdleNotice } from "@/features/idle";
+import { loadWeekView } from "@/features/weekly";
 import {
   followUpLine,
   followUpTitle,
@@ -30,16 +31,21 @@ function hourIn(timeZone: string, now: Date): number {
  */
 export async function loadTodayForApp() {
   if (await showsFreeToday(await getCurrentTenant())) return { free: true as const };
-  const { tenant, layout, catchUp, canSend } = await loadTodayPage();
-  const [idle, plan] = await Promise.all([
+  const { tenant, data, activity, layout, catchUp, canSend } = await loadTodayPage();
+  const [idle, plan, week] = await Promise.all([
     loadIdleNotice(tenant),
     loadReplyLimitToday(tenant.organizationId),
+    loadWeekView(tenant.id, data.gaps),
   ]);
   return {
     free: false as const,
     /** "Good morning", by the viewer's clock. */
     greeting: greetingFor(hourIn(await viewerTimeZone(), new Date())),
     ...layout,
+    /** Caught up: what Waggle did today (CaughtUpCard). */
+    activity,
+    /** Your week: the latest check-up, Check now's first state, the questions not covered. */
+    week,
     /** First connect's catch-up (19/20 Nov). */
     catchUp,
     /** The note after an idle disconnect: its words and the accounts to reconnect. */

@@ -39,6 +39,8 @@ let fresh: string;
 let quiet: string;
 /** Connected, with replies to send and a message only the owner can answer. */
 let busy: string;
+/** Connected, nothing waiting, but Waggle hid something today. */
+let calm: string;
 const accounts = new Map<string, string>();
 /** Every answer the app got, to look for prices and plan links. */
 const answers: unknown[] = [];
@@ -152,6 +154,7 @@ beforeAll(async () => {
   fresh = await brand("Fresh Shop", false);
   quiet = await brand("Quiet Cafe", true);
   busy = await brand("Busy Bakery", true);
+  calm = await brand("Calm Corner", true);
 });
 
 afterAll(async () => {
@@ -192,6 +195,24 @@ describe("Today", () => {
       onlyYou: { rows: [], count: 0 },
     });
     expect(["Good morning", "Good afternoon", "Good evening"]).toContain(body.data.greeting);
+    expect(body.data.activity).toEqual([]);
+    // Your week before its first check-up: when it runs, and Check now ready.
+    expect(body.data.week).toMatchObject({
+      initial: { kind: "idle" },
+      subtitle: { checked: null, firstRun: expect.any(String) },
+      tiles: [],
+      gaps: [],
+      gapsTitle: null,
+    });
+  });
+
+  it("caught up: what Waggle did today", async () => {
+    const hidden = await message(calm, "ignored", "Spam Bot");
+    const { body } = await call("today.loadToday", calm);
+    expect(body.data).toMatchObject({
+      state: "caught-up",
+      activity: [expect.objectContaining({ itemId: hidden.itemId, what: "ignored", kind: "dm" })],
+    });
   });
 
   it("busy: replies to send, and Send all answers with what went and what didn't", async () => {

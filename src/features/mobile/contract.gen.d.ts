@@ -202,6 +202,7 @@ export type Contract = {
       by: "all" | "approved" | "auto" | "wrote";
       canConnect: boolean;
       connectHref: string;
+      countdown: null | { refreshAt: null | string; text: string; urgent: boolean };
       empty: "caught-up" | "connect" | "no-replies" | "nothing-hidden" | null;
       emptyLine: null | string;
       headline: string;
@@ -2058,6 +2059,14 @@ export type Contract = {
     output:
       | {
           accounts: { id: string; name: string; platform: string; working: boolean }[];
+          activity: {
+            at: string;
+            authorName: null | string;
+            itemId: string;
+            kind: "call" | "comment" | "dm" | "review";
+            text: string;
+            what: "answered" | "ignored";
+          }[];
           canSend: boolean;
           catchUp:
             | null
@@ -2132,6 +2141,31 @@ export type Contract = {
           undoMs: number;
           walter: boolean;
           watching: string[];
+          week: {
+            accounts: {
+              count: number;
+              id: string;
+              label: string;
+              platform: string;
+              share: number;
+            }[];
+            couldntRead: null | string;
+            gaps: { text: string; times: number }[];
+            gapsTitle: null | string;
+            initial:
+              | { kind: "checking"; label: string; note: null | string; runId: string }
+              | { kind: "idle" }
+              | { kind: "used"; line: string };
+            quiet: null | string;
+            subtitle:
+              | { checked: null; firstRun: string; range: null; shortRange: null }
+              | { checked: string; firstRun: null; range: string; shortRange: string };
+            tiles: (
+              | { label: string; n: number; short: string; sub: string }
+              | { label: string; n: number; sub: null | string }
+            )[];
+            topics: { count: number; label: string; topic: string }[];
+          };
         }
       | { free: true };
   };

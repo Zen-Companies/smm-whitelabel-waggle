@@ -212,6 +212,22 @@ describe("the lists", () => {
     });
   });
 
+  it("For you's DM countdown: the words, red or not, and when to ask again; never a plan", async () => {
+    await message(harbour, { status: "escalated" });
+    const forYou = await list("for_you");
+    expect(forYou.countdown).toEqual({
+      text: expect.stringMatching(
+        /^\d+ DMs? closes? (today|within a day) · \d+ h left (to reply|on the first)$/,
+      ),
+      urgent: false,
+      refreshAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT/),
+    });
+    expect(Date.parse(forYou.countdown.refreshAt)).toBeGreaterThan(Date.now());
+    expect(forYou.countdown.text).not.toMatch(/Worker Bee|Solo/);
+    // Only For you has it, as on the website.
+    expect((await list("answered")).countdown).toBeNull();
+  });
+
   it("messages too old to answer", async () => {
     const { status, body } = await call("catch-up.loadMissed", owner);
     expect([status, body.data]).toEqual([
